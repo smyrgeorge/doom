@@ -1,0 +1,346 @@
+;;; tests/unit/test-agent-workspace-config.el -*- lexical-binding: t; -*-
+;; config/agent-workspace.el: this config's layer over the agent-workspace
+;; package (its own tests are the package's, ~/dev/agent-workspace/tests): the
+;; package loaded with Emacs but its parts, its mode on; its keys (Doom's
+;; leader, in an agent's session, evil's states over the package's own); what
+;; a session is told (this config's, not the package's system prompt), its
+;; permissions answered by its role's rules; a terminal for git init, Beads'
+;; issue view and its types' look; what this config asks without loading it
+;; (a frame the app's, a tab's avatar);
+;; the app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
+
+(load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
+(+test-load "config/emacs" "config/tiling" "config/banner" "config/beads"
+            "config/agent-shell" "config/agent-ui" "config/agent-workspace")
+(require 'evil)
+(evil-mode 1)
+
+;; ====== LOADED, AND ON ======
+
+(ert-deftest agent-workspace-config/the-package-on-its-parts-later ()
+  "The package's main file loaded, its mode on; what this config asks of it
+nil while its parts aren't loaded (a session starting, a frame, a tab)."
+  (should (featurep 'agent-workspace))
+  (should agent-workspace-mode)
+  (should (file-executable-p agent-workspace-command))
+  (should (file-directory-p agent-workspace--directory))
+  (should (file-executable-p (expand-file-name "cmd/agent-workspace" +test-root)))
+  ;; Its parts not loaded (the features they provide not there): nothing.
+  (let ((features (seq-remove (lambda (feature) (string-prefix-p "agent-workspace-" (symbol-name feature)))
+                              features)))
+    (should-not (+my/agent-workspace-agent-context))
+    (should-not (+my/agent-workspace-frame-p))
+    (should-not (+my/agent-workspace-tab-prefix (current-buffer))))
+  (should (memq #'+my/agent-workspace-frame-p +my/tiling-left-alone))
+  (should (memq #'+my/agent-workspace-tab-prefix +my/tabs-prefix-functions)))
+
+;; Its parts loaded, as the first use loads them.
+(require 'agent-workspace-parts)
+
+(ert-deftest agent-workspace-config/what-a-session-is-told ()
+  "What a crew's agent is told: through this config's context (every
+session, any agent), not the package's own system prompt; nil for any
+other session."
+  (should-not agent-workspace-system-prompt)
+  (should (memq #'+my/agent-workspace-agent-context +my/agent-shell-context-functions))
+  (should-not (+my/agent-workspace-agent-context))
+  (let ((agent-workspace--starting 'an-agent))
+    (cl-letf (((symbol-function 'agent-workspace-agent-context) (lambda () "You are ada.")))
+      (should (equal (+my/agent-workspace-agent-context) "You are ada.")))))
+
+(ert-deftest agent-workspace-config/another-kind-s-rules ()
+  "An agent other than Claude Code: its role's rules its session's, answered
+by this config's permissions (config/agent-shell/permissions.el)."
+  (should (eq agent-workspace-session-rules-function #'+my/agent-shell-session-rules))
+  (with-temp-buffer
+    (+my/agent-shell-session-rules '(:tools ("Read") :deny ("Bash(git push:*)")))
+    (should (equal +my/agent-shell-permission-rules '(:tools ("Read") :deny ("Bash(git push:*)"))))))
+
+(ert-deftest agent-workspace-config/this-config-s-functions ()
+  "No crew here: a terminal for git init; an issue shown: Beads' view; an
+issue's type: as the issue list draws it, its own table."
+  (should (eq agent-workspace-no-crew-function #'+my/agent-workspace-git-init))
+  (should (eq agent-workspace-open-issue-function #'+my/agent-ui-open-issue))
+  (should (eq agent-workspace-issue-types +my/beads--types-look)))
+
+(ert-deftest agent-workspace-config/its-keys ()
+  "SPC o w and SPC o W open the crew; C-c w in an agent's session its keys;
+the app's keys in evil's normal and motion states too (c, q, a view's own
+j over evil's); the compose line typed in insert state, RET sending there
+and in normal state, q and Q there as in the app."
+  (should (eq (lookup-key doom-leader-map (kbd "o w")) #'agent-workspace-open))
+  (should (eq (lookup-key doom-leader-map (kbd "o W")) #'agent-workspace-open-here))
+  (require 'agent-shell)
+  (should (eq (lookup-key agent-shell-mode-map (kbd "C-c w")) agent-workspace-session-map))
+  (should (eq (lookup-key agent-workspace-session-map "c") #'agent-workspace-new-here))
+  (dolist (state '(normal motion))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-issues-mode-map state) "c")
+                #'agent-workspace-new-here))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-issues-mode-map state) "j")
+                #'agent-workspace-issue-next))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-issues-mode-map state) "gr")
+                #'agent-workspace-issues-refresh))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-room-mode-map state) "q")
+                #'agent-workspace-leave)))
+  (should (eq (evil-initial-state 'agent-workspace-compose-mode) 'insert))
+  (dolist (state '(normal insert))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-compose-mode-map state) (kbd "RET"))
+                #'agent-workspace-compose-send)))
+  (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-compose-mode-map 'normal) "Q")
+              #'agent-workspace-quit)))
+
+;; ====== THE APP UNDER DOOM ======
+
+(require 'agent-shell)
+;; The stage's layout, the minimap off (the package's minimap tests have it).
+(setq agent-workspace-minimap nil)
+
+
+(defun +test-awcfg--git (&rest args)
+  (with-temp-buffer
+    (unless (eql 0 (apply #'call-process "git" nil t nil args))
+      (error "git %S: %s" args (buffer-string)))
+    (string-trim (buffer-string))))
+
+(defun +test-awcfg--project (name)
+  "A git repository NAME in the temp folder, with a commit: its folder."
+  (let ((dir (file-name-as-directory (expand-file-name (concat "awa/" name) +test-tmp))))
+    (when (file-exists-p dir) (delete-directory dir t))
+    (make-directory dir t)
+    (let ((default-directory dir))
+      (+test-awcfg--git "init" "-q" "-b" "main")
+      (write-region "hello\n" nil "README")
+      (+test-awcfg--git "add" "README")
+      (+test-awcfg--git "-c" "user.name=Test" "-c" "user.email=test@example.com" "commit" "-q" "-m" "first"))
+    (file-name-as-directory (file-truename dir))))
+
+(defmacro +test-awcfg (name &rest body)
+  "BODY in a new project NAME (`project'), a frame 160x40, no app or crew
+before or after; agents' sessions plain buffers (no agent runs), at the
+desk; bd not run (`issues': what it answers, plists of bd's JSON)."
+  (declare (indent 1))
+  `(+test-with-reset
+     (let* ((project (+test-awcfg--project ,name))
+            (default-directory project)
+            (agent-workspace--crews (make-hash-table :test #'equal))
+            (agent-workspace--apps (make-hash-table :test #'equal))
+            (agent-workspace-new-asked nil))
+       (ignore agent-workspace-new-asked)
+       ;; Wide enough for the room on the right (its own tests: test-agent-workspace-room.el).
+       (set-frame-size (selected-frame) 220 40)
+       (cl-letf (((symbol-function 'agent-workspace--start)
+                  (lambda (agent)
+                    (let ((buffer (get-buffer-create (agent-workspace-buffer-name agent))))
+                      (with-current-buffer buffer (setq agent-workspace--agent agent))
+                      (setf (agent-workspace-agent-buffer agent) buffer
+                            (agent-workspace-agent-state agent) 'desk)
+                      (agent-workspace--changed agent 'session)
+                      buffer)))
+                 ((symbol-function 'agent-workspace--stop)
+                  (lambda (agent state &rest _)
+                    (when (buffer-live-p (agent-workspace-agent-buffer agent))
+                      (kill-buffer (agent-workspace-agent-buffer agent)))
+                    (setf (agent-workspace-agent-buffer agent) nil
+                          (agent-workspace-agent-state agent) state)
+                    nil))
+                 ((symbol-function 'agent-workspace--issues-refresh) #'ignore))
+         (unwind-protect (progn ,@body)
+           (dolist (project (hash-table-keys agent-workspace--apps))
+             (agent-workspace--close-app project))
+           (agent-workspace-close-all)
+           (set-frame-parameter nil 'agent-workspace nil))))))
+
+(defun +test-awcfg--crew (&rest specs)
+  "Agents made from SPECS ((NAME ROLE)...): the agents."
+  (mapcar (lambda (spec) (agent-workspace-create :role (cadr spec) :name (car spec)))
+          specs))
+
+(defun +test-awcfg--windows ()
+  "The frame's windows but the room's: (BUFFER-NAME WIDTH HEIGHT), in order."
+  (mapcar (lambda (w) (list (buffer-name (window-buffer w)) (window-total-width w) (window-total-height w)))
+          (seq-remove (lambda (w) (window-parameter w 'agent-workspace-room))
+                      (window-list nil 'nomini (frame-first-window)))))
+
+(defun +test-awcfg--relayouts ()
+  "The app's layouts waiting (after a border dragged, a popup gone), run now
+as their 0.2 s would: how many there were."
+  (let ((timers (seq-filter (lambda (timer) (eq (timer--function timer) #'agent-workspace--relayout))
+                            timer-list)))
+    (dolist (timer timers)
+      (cancel-timer timer)
+      (apply (timer--function timer) (timer--args timer)))
+    (length timers)))
+
+(ert-deftest agent-workspace-config/a-file-shown-elsewhere-with-doom-popups ()
+  "With Doom's popups on, a file shown from the app still goes where you came
+from, the app left, the crew going on: from the issue list, a link in an
+agent's session, find-file in its pane (its rule lost, it went in a bar a
+row high, or over the agent's session)."
+  (+test-with-doom-popups
+    (dolist (open (list (lambda (file _pane issues)
+                          (with-current-buffer issues
+                            (pop-to-buffer file)))
+                        (lambda (file pane _issues)
+                          (with-selected-window pane
+                            (funcall agent-shell-markdown-open-file-function (buffer-file-name file))))
+                        (lambda (file pane _issues)
+                          (select-window pane)
+                          (find-file (buffer-file-name file)))))
+      (+test-awcfg "elsewhere"
+        (pcase-let ((`(,ada ,_ken) (+test-awcfg--crew '("ada" "builder") '("ken" "builder"))))
+          (switch-to-buffer (get-buffer-create "mine"))
+          (agent-workspace-open t)
+          (let ((file (find-file-noselect (expand-file-name "README" project)))
+                (session (agent-workspace-agent-buffer ada)))
+            (funcall open file (get-buffer-window session) (agent-workspace--issues-buffer project))
+            (should-not (agent-workspace-frame-p))
+            (should (equal (mapcar #'car (+test-awcfg--windows)) '("README")))
+            (should-not (get-buffer-window session))
+            (should (agent-workspace-agents project))))))))
+
+(ert-deftest agent-workspace-config/display-rule-under-doom-popups ()
+  "The app's display rule is in `display-buffer-alist' with Doom's popups on,
+whichever came first: the app loaded before them (here), before popup mode
+turned on (as in Doom), or with it on (loaded again); a popup rule set (Doom's
+rules put back in the list) keeps it, popup mode turned off and on too."
+  (cl-flet ((in-effect-p ()
+              (and (member agent-workspace--display-rule display-buffer-alist) t))
+            (dropped ()
+              ;; Out of every list, as before the app loaded.
+              (dolist (var '(display-buffer-alist +popup--display-buffer-alist
+                                                  +popup--old-display-buffer-alist))
+                (set var (remove agent-workspace--display-rule (symbol-value var)))))
+            (loaded ()
+              ;; As config/agent-workspace.el loads it: app.el adds the rule,
+              ;; doom.el keeps it.
+              (add-to-list 'display-buffer-alist agent-workspace--display-rule)
+              (+test-load "config/agent-workspace/doom"))
+            (a-popup-rule ()
+              ;; A package loading sets one: Doom's rules put back in the list.
+              (set-popup-rule! "^\\*test-awa-popup\\*" :size 0.3)
+              (should (eq display-buffer-alist +popup--display-buffer-alist))))
+    (+test-with-doom-popups
+      (let ((rules +popup--display-buffer-alist))
+        (unwind-protect
+            (progn
+              ;; This file loaded the app before Doom's popups.
+              (should (in-effect-p))
+              (a-popup-rule)
+              (should (in-effect-p))
+              (+popup-mode -1)
+              (should (in-effect-p))
+              (+popup-mode 1)
+              (should (in-effect-p))
+              ;; The same again, from scratch: the rule in the list alone (as
+              ;; app.el adds it, Doom's popups not loaded), popup mode on after.
+              (+popup-mode -1)
+              (dropped)
+              (add-to-list 'display-buffer-alist agent-workspace--display-rule)
+              (+popup-mode 1)
+              (should (in-effect-p))
+              (a-popup-rule)
+              (should (in-effect-p))
+              ;; Loaded with Doom's popups loaded, before popup mode turned on
+              ;; (as in Doom).
+              (+popup-mode -1)
+              (dropped)
+              (loaded)
+              (+popup-mode 1)
+              (should (in-effect-p))
+              (a-popup-rule)
+              (should (in-effect-p))
+              ;; Loaded with popup mode on.
+              (dropped)
+              (loaded)
+              (should (in-effect-p))
+              (a-popup-rule)
+              (should (in-effect-p))
+              (+popup-mode -1)
+              (should (in-effect-p))
+              (+popup-mode 1)
+              (should (in-effect-p)))
+          (setq +popup--display-buffer-alist rules
+                display-buffer-alist rules)
+          (+my/agent-workspace--keep-display-rule))))))
+
+(ert-deftest agent-workspace-config/doom-popups-stay ()
+  "In the app, Doom's popups stay until closed: the *Messages* a click on
+the echo area opens, help (C-h f), *Warnings*; through a layout (gr) too.
+Closed (q), their rows go back to the app, laid out as before."
+  (+test-with-doom-popups
+    (+test-awcfg "popups"
+      (+test-awcfg--crew '("ada" "builder"))
+      (let ((app (agent-workspace-open t))
+            (laid-out (+test-awcfg--windows)))
+        (dolist (open (list (lambda () (view-echo-area-messages) "*Messages*")
+                            (lambda () (describe-function 'car) "*Help*")
+                            (lambda () (display-buffer (get-buffer-create "*Warnings*")) "*Warnings*")))
+          (let* ((name (funcall open))
+                 (popup (get-buffer-window name)))
+            (should popup)
+            (should (window-parameter popup 'popup))
+            (should (eq (window-parameter popup 'window-side) 'bottom))
+            ;; Its rows Emacs took: nothing laid out, it stays.
+            (agent-workspace--resized-h (selected-frame))
+            (should (= (+test-awcfg--relayouts) 0))
+            (should (eq (get-buffer-window name) popup))
+            ;; gr: it stays.
+            (agent-workspace-layout app)
+            (should (eq (get-buffer-window name) popup))
+            ;; q: gone, the app as it was.
+            (with-selected-window popup (+popup/quit-window))
+            (should-not (window-live-p popup))
+            (agent-workspace--resized-h (selected-frame))
+            (should (= (+test-awcfg--relayouts) 1))
+            (should (equal (+test-awcfg--windows) laid-out))))))))
+
+(ert-deftest agent-workspace-config/laid-out-when-a-window-can-t-go ()
+  "A window Emacs can't delete as the app is laid out (\"Deletion failed\":
+the windows left can't fill its room): the popups kept go too, the app laid
+out all the same, as before the popup came."
+  (+test-with-doom-popups
+    (+test-awcfg "undeletable"
+      (+test-awcfg--crew '("ada" "builder"))
+      (let ((app (agent-workspace-open t))
+            (laid-out (+test-awcfg--windows)))
+        (view-echo-area-messages)
+        (should (get-buffer-window "*Messages*"))
+        (let ((failed 0))
+          (cl-letf* ((delete (symbol-function 'delete-window))
+                     ((symbol-function 'delete-window)
+                      (lambda (&optional window)
+                        (if (= failed 0)
+                            (progn (cl-incf failed) (error "Deletion failed"))
+                          (funcall delete window)))))
+            (agent-workspace-layout app))
+          (should (= failed 1)))
+        (should-not (get-buffer-window "*Messages*"))
+        (should (equal (+test-awcfg--windows) laid-out))))))
+
+(ert-deftest agent-workspace-config/z-sleeps-or-wakes-s-is-evil-snipe-s ()
+  "Z sleeps or wakes an agent in the bars, the issues, the minimap, the
+stage's hint and the branches, in evil's normal and motion states with
+evil-snipe on there (its s, a minor mode's, comes before the app's): s is
+evil-snipe's, not the app's, anywhere (doom-pbk.132)."
+  (let ((snipe (require 'evil-snipe nil t)))
+    (dolist (map (list agent-workspace-bar-mode-map agent-workspace-issues-mode-map
+                       agent-workspace-minimap-mode-map agent-workspace-hint-mode-map
+                       agent-workspace-branches-mode-map agent-workspace-session-map))
+      (should (eq (lookup-key map "Z") #'agent-workspace-sleep-here))
+      (should-not (eq (lookup-key map "s") #'agent-workspace-sleep-here)))
+    (should (equal (rassq 'agent-workspace-sleep-here agent-workspace-app-keys)
+                   '("Z" . agent-workspace-sleep-here)))
+    (dolist (mode '(agent-workspace-bar-mode agent-workspace-issues-mode agent-workspace-minimap-mode
+                    agent-workspace-hint-mode agent-workspace-branches-mode))
+      (with-temp-buffer
+        (funcall mode)
+        (evil-local-mode 1)
+        (when snipe (evil-snipe-local-mode 1))
+        (dolist (state '(normal motion))
+          (evil-change-state state)
+          (evil-normalize-keymaps)
+          (ert-info ((format "%s, %s state" mode state))
+            (should (eq (key-binding "Z") #'agent-workspace-sleep-here))
+            (should-not (eq (key-binding "s") #'agent-workspace-sleep-here))
+            (when snipe
+              (should (eq (key-binding "s") #'evil-snipe-s)))))))))

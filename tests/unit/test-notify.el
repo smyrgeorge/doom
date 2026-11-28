@@ -550,6 +550,8 @@ again: not twice)."
 ;; ====== AN AGENT CREW'S (config/notify/agent-workspace.el) ======
 
 (+test-load "config/agent-workspace")
+;; Its parts, loaded when first used otherwise.
+(require 'agent-workspace-parts)
 
 (defmacro +test-notify-crew (&rest body)
   "BODY as `+test-notify' away from Emacs, with an agent `ada' (a builder of

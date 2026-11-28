@@ -40,7 +40,7 @@
 (defvar +my/example-agent-workspace--crew nil
   "The example's agents, as made.")
 
-;; config/agent-workspace.el's: bound dynamically below.
+;; The package's (agent-workspace.el): bound dynamically below.
 (defvar agent-workspace-loop)
 
 ;; ====== CODE ======
@@ -91,6 +91,8 @@
 running it)."
   (require 'agent-shell)
   (require 'agent-shell-mock-agent)
+  ;; The workspace's parts, as its first use loads them.
+  (require 'agent-workspace-parts)
   (setq agent-shell-mock-agent-acp-command
         (list (expand-file-name invocation-name invocation-directory) "--batch" "-Q"
               (concat "--init-directory=" (expand-file-name "agent-workspace-stand-in/" temporary-file-directory))

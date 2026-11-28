@@ -10,13 +10,7 @@
 
 ;; Only agent-ui.el is loaded with Emacs: its parts (agent-ui-parts.el)
 ;; the first time agent-shell is loaded or Agent UI used (65-90 ms of
-;; Emacs's start before). This config's own views drawn with its core's
-;; helpers (agent-workspace's lines, issues, branches, minimap; a run's
-;; pane): its core loaded when one is first called, not its parts.
-(dolist (fn '(agent-ui-even-glyphs agent-ui-blend agent-ui-color agent-ui-background
-              agent-ui-svg-image agent-ui--svg-font agent-ui-format-compact
-              agent-ui-error-message))
-  (autoload fn "agent-ui-core"))
+;; Emacs's start before).
 
 ;; ====== VARIABLES ======
 

@@ -61,5 +61,5 @@ checklists, tables, text, Markdown, updated as it works ([Agent UI](agent-ui.md)
 ## A crew of agents
 
 Several agents can work on one project at once, each with a role and its own worktree. That's the
-[agent workspace](agent-workspace.md#roles). A role is a Markdown file, as Claude Code's own agents are. It gives the
+[agent workspace](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md). A role is a Markdown file, as Claude Code's own agents are. It gives the
 agent, its instructions, its tools and its permission mode.

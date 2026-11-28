@@ -1,5 +1,5 @@
 ;;; $DOOMDIR/config/notify/agent-workspace.el -*- lexical-binding: t; -*-
-;; The agent workspace's notifications (config/agent-workspace.el).
+;; The agent workspace's notifications (its package: config/agent-workspace.el).
 ;; Loaded from config/notify.el.
 ;;
 ;; An agent of a crew raises its hand, finishes its turn, is stuck, naps (it
@@ -8,7 +8,9 @@
 ;; it selected, its pane open. agent-shell's own kinds leave a crew's
 ;; sessions to these (no notification twice).
 ;; Once per change of state, and not again for the same agent and kind
-;; within `+my/notify-crew-quiet' seconds.
+;; within `+my/notify-crew-quiet' seconds. Its hooks set before its parts
+;; load (the first time it's used); asked of every agent-shell session, nil
+;; until then (no crew).
 
 ;; THE KINDS (see config/notify.el)
 (+my/notify-define 'agent-workspace-hand "Agent crew" "An agent of a crew raises its hand: a permission, a question")
@@ -92,7 +94,8 @@ issue it works on."
 (defun +my/notify-crew--own-p (buffer)
   "Non-nil if BUFFER is a crew's agent's session (its notifications are
 these). In `+my/notify-agent-shell-own-functions'."
-  (when-let* ((agent (agent-workspace-buffer-agent buffer)))
+  (when-let* (((featurep 'agent-workspace-core))
+              (agent (agent-workspace-buffer-agent buffer)))
     (eq (agent-workspace-agent-buffer agent) buffer)))
 
 (add-hook '+my/notify-agent-shell-own-functions #'+my/notify-crew--own-p)
@@ -101,7 +104,8 @@ these). In `+my/notify-agent-shell-own-functions'."
 (defun +my/notify-crew--message (buffer text)
   "A crew's agent's message TEXT, from its session BUFFER: named by it. In
 `+my/notify-agent-shell-message-functions'."
-  (when-let* ((agent (agent-workspace-buffer-agent buffer)))
+  (when-let* (((featurep 'agent-workspace-core))
+              (agent (agent-workspace-buffer-agent buffer)))
     (+my/notify-crew 'agent-workspace-message agent (concat ": " text))))
 
 (add-hook '+my/notify-agent-shell-message-functions #'+my/notify-crew--message)

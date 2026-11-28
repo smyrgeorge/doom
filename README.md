@@ -104,6 +104,12 @@ it live. Its agents are [agent-shell](https://github.com/xenodium/agent-shell) s
 
 ### Agent workspace
 
+> [!NOTE]
+> Agent workspace has moved to a repository of its own: [smyrgeorge/agent-workspace](https://github.com/smyrgeorge/agent-workspace),
+> an Emacs package built on Agent UI and agent-shell (its code, tests and docs are there now). This config installs it
+> (`packages.el`) and adds its own layer on top: Doom's leader keys and Vim's, what a session is told, another agent's
+> permissions, Beads' issue view, its notifications (`config/agent-workspace.el`).
+
 Several agents work on one project at once, as a crew. Each has a name, a role and a colour, and works in its own git
 worktree. The crew's app shows the project's issues, the stage where the agents work, and the room where they talk.
 Each agent is an [agent-shell](https://github.com/xenodium/agent-shell) session ([more](docs/agent-workspace.md)).
@@ -111,7 +117,7 @@ Each agent is an [agent-shell](https://github.com/xenodium/agent-shell) session 
 | Key | Action |
 |---|---|
 | `SPC o w` | Open the project's crew |
-| `c` | Add an agent, or a whole crew |
+| `c` (in the crew's app) | Add an agent, or a whole crew |
 | `t` (on an issue) | Give the issue to an agent |
 | `#` | Talk to an agent in the room |
 | `?` | The keys of where you are |

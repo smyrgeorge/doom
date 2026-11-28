@@ -462,7 +462,7 @@ session is closed."
     (let* ((agent-ui-focus-questions nil)
            (session (+my/example-agent-ui))
            (dir (car (buffer-local-value '+my/example--closing session)))
-           (name (agent-ui--session-name session)))
+           (name (agent-ui-session-name session)))
       (should (eq (window-buffer (selected-window)) session))
       (should (= (length (window-list nil 'nomini)) 1))
       (should (+test-wait-for #'+my/example-agent-ui-ready 40))
@@ -521,7 +521,7 @@ it's closed."
   "The session closed as its canvases play out: they stop, gone with it."
   (+test-examples
     (let* ((session (+my/example-agent-ui))
-           (canvas (agent-ui-canvas-buffer-name (agent-ui--session-name session))))
+           (canvas (agent-ui-canvas-buffer-name (agent-ui-session-name session))))
       (should (+test-wait-for (lambda () (timerp +my/example-agent-ui--timer)) 20))
       (should (get-buffer canvas))
       (kill-buffer session)

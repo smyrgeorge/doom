@@ -89,7 +89,7 @@ cmd/agent-workspace loop linus on                       # as L; off turns it off
   names the crews there are.
 - `give`, `wake`, `sleep` and `loop` are said in the room, with who did them (`shell gave doom-a1b to grace`).
 - From an agent's session, `give`, `wake`, `sleep`, `loop`, `new` and `crew` are refused unless the agent's role leads
-  ([The lead](agent-workspace.md#the-lead)). This holds whatever its `AGENT_WORKSPACE_AGENT` says. `status` works from
+  ([The lead](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#the-lead)). This holds whatever its `AGENT_WORKSPACE_AGENT` says. `status` works from
   any session.
 - An event is queued, and delivered when its agent is free, as data from its source
   ([The inbox](agent-workspace.md#the-inbox)).

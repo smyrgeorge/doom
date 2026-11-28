@@ -4,14 +4,14 @@
 ;; Read from its lock and agents, never requiring it. Loaded from
 ;; config/agent-workflow.el.
 
-(declare-function agent-workspace-agents "agent-workspace/core")
-(declare-function agent-workspace-agent-state "agent-workspace/core")
+(declare-function agent-workspace-agents "agent-workspace-core")
+(declare-function agent-workspace-agent-state "agent-workspace-core")
 
 (defun +my/agent-workflow-crew-running (project)
   "Why the pool runs no agent in PROJECT: its agent-workspace crew runs (its
 agents in this Emacs, or its lock held by an Emacs alive); nil if it doesn't.
 One of `agent-workflow-project-busy-functions'."
-  (when (or (and (fboundp 'agent-workspace-agents)
+  (when (or (and (featurep 'agent-workspace-core)
                  (seq-some (lambda (agent) (not (memq (agent-workspace-agent-state agent) '(asleep home))))
                            (ignore-errors (agent-workspace-agents project))))
             (when-let* ((file (expand-file-name ".agent-shell/agent-workspace/crew.lock" project))

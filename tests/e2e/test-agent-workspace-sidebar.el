@@ -1,5 +1,5 @@
 ;;; tests/e2e/test-agent-workspace-sidebar.el -*- lexical-binding: t; -*-
-;; config/agent-workspace/sidebar.el with the real treemacs in a GUI Emacs:
+;; The agent-workspace package's sidebar with the real treemacs in a GUI Emacs:
 ;; once the app is left, the crew's lanes under treemacs's window (a side
 ;; window of its own, as wide), drawn; treemacs closed, gone; opened again,
 ;; back. No agent runs: sessions are buffers.
@@ -17,6 +17,7 @@
 (require 'agent-shell)
 (require 'nerd-icons)
 (+test-load "config/emacs" "config/treemacs" "config/agent-ui" "config/agent-workspace")
+(require 'agent-workspace-parts)
 (require 'treemacs)
 (treemacs-git-mode -1)
 (treemacs-filewatch-mode -1)

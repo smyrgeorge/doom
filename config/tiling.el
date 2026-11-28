@@ -132,7 +132,7 @@ the height; of the row's width).")
 ;; pane with its last tab. The agent workspace's crew (config/agent-workspace.el:
 ;; its stage arranges itself). Each function, called with a frame, says so;
 ;; one not defined (its module not loaded) is skipped.
-(defvar +my/tiling-left-alone '(agent-workspace-frame-p)
+(defvar +my/tiling-left-alone '(+my/agent-workspace-frame-p)
   "Functions of a frame: non-nil, tiling leaves it alone (see FRAMES LEFT
 ALONE above).")
 

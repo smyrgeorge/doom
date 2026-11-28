@@ -27,7 +27,7 @@ happened there.
 | `agent-workspace-hand` | An agent of a [crew](agent-workspace.md) wants your permission or asks you something, named: "ada (builder) wants to run npm install" |
 | `agent-workspace-done` | An agent finished its turn: "ada (builder) finished doom-a1b" |
 | `agent-workspace-stuck` | An error stopped an agent, saying why |
-| `agent-workspace-napping` | A [looping](agent-workspace.md#loops) agent found no ready issue left: "ada (builder) is napping: nothing to build" |
+| `agent-workspace-napping` | A [looping](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#loops) agent found no ready issue left: "ada (builder) is napping: nothing to build" |
 | `agent-workspace-message` | An agent's own message: "ada (builder): the tests pass" |
 | `agent-workflow-needs-you` | A [workflow](agent-workflow.md)'s run waits for you, a click opening its pane |
 | `agent-workflow-message` | A run's agent's own message: "doom-a1b · feature, build: the tests pass", a click opening its pane |
