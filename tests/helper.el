@@ -100,7 +100,7 @@ name (macOS's /var is a link to /private/var): buffers visit files by theirs
 ;; No test sees the shell's Beads (bd) settings, nor does what it runs: an
 ;; agent of a crew runs the tests with BEADS_DIR set to the project's issues,
 ;; BEADS_ACTOR and AGENT_WORKSPACE_AGENT to its name
-;; (config/agent-workspace/session.el). Inherited, bd in a test's throwaway
+;; (the agent-workspace package's session part). Inherited, bd in a test's throwaway
 ;; project used the project's issues (bd init failed there, already
 ;; initialized; a test's writes landed in them) and wrote as the agent.
 ;; Every BEADS_ and BD_ variable (bd's settings) and AGENT_WORKSPACE_AGENT

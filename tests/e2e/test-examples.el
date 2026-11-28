@@ -242,7 +242,7 @@ closed: its views and folder gone."
            (canvas nil))
       (should (+test-wait-for #'+my/example-agent-ui-ready 40))
       (redisplay t)
-      (setq canvas (get-buffer (agent-ui-canvas-buffer-name (agent-ui--session-name session))))
+      (setq canvas (get-buffer (agent-ui-canvas-buffer-name (agent-ui-session-name session))))
       (let ((window (get-buffer-window canvas)))
         (should window)
         (with-current-buffer canvas

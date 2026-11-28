@@ -59,8 +59,8 @@
 ;; native Emacs buffer. Needs its adapter: scripts/tools.sh installs your
 ;; agent's (config.el's), or those AGENTS names.
 ;; Pinned: the agent workspace advises agent-shell's internals (its queue, its
-;; steering: config/agent-workspace/session.el), checked with these commits
-;; (tests/unit/test-agent-workspace-*.el); the tests on GitHub build the same.
+;; steering: the agent-workspace package's agent-workspace-session.el), checked
+;; with these commits; the tests on GitHub build the same.
 (package! shell-maker :pin "6745635b4f5e62c3fe07a0f09b8dd4d92b79839d")
 (package! acp :pin "041470ecff003630e03f061584d41071c36f0124")
 (package! agent-shell :pin "3f86a162dbb21037bbc2b5d93bd89b1b2b7cf757")
@@ -104,6 +104,18 @@
       :recipe (:local-repo "~/dev/agent-workflow" :files (:defaults "bin" "skills" "starters")))
   (package! agent-workflow
     :recipe (:host github :repo "smyrgeorge/agent-workflow" :files (:defaults "bin" "skills" "starters"))))
+
+;; Agent workspace: a crew of coding agents on one project, run from one app
+;; (config/agent-workspace.el), its own package (github.com/smyrgeorge/
+;; agent-workspace), on agent-shell and Agent UI; its bin/ and starters/ with
+;; its Lisp. From its working copy in ~/dev/agent-workspace where there's one
+;; (its changes, as they're made); else from GitHub, not pinned: its latest
+;; commit (doom sync -u to update).
+(if (file-directory-p "~/dev/agent-workspace")
+    (package! agent-workspace
+      :recipe (:local-repo "~/dev/agent-workspace" :files (:defaults "bin" "starters")))
+  (package! agent-workspace
+    :recipe (:host github :repo "smyrgeorge/agent-workspace" :files (:defaults "bin" "starters"))))
 
 ;; Beads: a git-backed issue tracker (bd, scripts/tools.sh) in Emacs: SPC o i
 ;; (config/beads.el). Pinned: config/beads.el mends beads.el for bd 1.x, the

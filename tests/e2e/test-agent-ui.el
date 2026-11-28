@@ -26,7 +26,7 @@
             (agent-ui--watch-questions-h))
           (delete-other-windows)
           (switch-to-buffer session)
-          (let ((name (agent-ui--session-name session)))
+          (let ((name (agent-ui-session-name session)))
             ;; More than its pane shows, then the question.
             (agent-ui-show (list :id "steps" :type "text"
                                  :text (mapconcat (lambda (i) (format "Step %d done" i)) (number-sequence 1 150) "\n"))
@@ -77,7 +77,7 @@ session's pane, then takes the focus once Emacs is idle a moment."
           (delete-other-windows)
           (switch-to-buffer session)
           (set-window-buffer (split-window-right) notes)
-          (let ((name (concat (agent-ui--session-name session) " / ask")))
+          (let ((name (concat (agent-ui-session-name session) " / ask")))
             (run-with-timer 0.2 nil (lambda ()
                                       (agent-ui-show '(:id "fix" :type "choice" :question "Which fix?"
                                                        :options ("Change the test" "Revert the message"))

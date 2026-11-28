@@ -132,7 +132,7 @@ session BUFFER was closed."
 runs."
   (when (buffer-live-p buffer)
     (agent-shell-insert :text +my/example-agent-ui--prompt :submit t :no-focus t :shell-buffer buffer)
-    (+my/example-agent-ui--play buffer (+my/example-agent-ui--steps (agent-ui--session-name buffer)))))
+    (+my/example-agent-ui--play buffer (+my/example-agent-ui--steps (agent-ui-session-name buffer)))))
 
 (defun +my/example-agent-ui--answered (buffer)
   "The agent's turn over in session BUFFER: the conversation shown to its

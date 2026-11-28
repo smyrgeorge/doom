@@ -55,7 +55,7 @@ the pool is loaded, every session where the skill is."
 session's, answered by this config's permissions: done allowed, a denied
 command, an edit of .agent-workflow/ refused, there or in the main
 checkout; its own files not decided here."
-  (should (eq agent-workflow-session-rules-function #'+my/agent-workflow-session-rules))
+  (should (eq agent-workflow-session-rules-function #'+my/agent-shell-session-rules))
   (let* ((project (file-name-as-directory (+test-tmp-file "awfc-rules/project/")))
          (dir (file-name-as-directory (+test-tmp-file "awfc-rules/worktree/")))
          (rules (agent-workflow--rules '(:tools ("Read") :deny ("Bash(git push:*)")) project))
@@ -65,7 +65,7 @@ checkout; its own files not decided here."
                                    (cl-loop for (key value) on more by #'cddr collect (cons key value)))
                      dir))))
     (with-temp-buffer
-      (+my/agent-workflow-session-rules rules)
+      (+my/agent-shell-session-rules rules)
       (should (equal +my/agent-shell-permission-rules rules)))
     (should (eq (funcall verdict "execute" :raw-input `((command . ,(concat agent-workflow-command " done approved \"ok\""))))
                 'allow))

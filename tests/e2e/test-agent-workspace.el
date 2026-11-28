@@ -15,8 +15,10 @@
 (require 'agent-shell)
 (require 'nerd-icons)
 (+test-load "config/agent-ui" "config/agent-workspace")
-;; The Beads panel's look: the issue list's types are drawn as it draws them.
+;; The Beads panel's look: the issue list's types are drawn as it draws them
+;; (loaded at startup, before the workspace's parts, as in the config).
 (+test-load "config/beads/look")
+(require 'agent-workspace-parts)
 
 (defun +test-e2e-aw--project ()
   "A git repository with a commit: its folder."
@@ -326,7 +328,7 @@ Agent UI's own changes not taken for a border dragged (no layout again)."
         (write-region +test-e2e-aw--panel nil (expand-file-name (format ".agent-ui/dashboards/%s.el" name) worktree)))
       (agent-ui-trust-project project)
       (let* ((session (agent-workspace-agent-buffer ada))
-             (canvas (agent-ui-canvas (agent-ui--session-name session))))
+             (canvas (agent-ui-canvas (agent-ui-session-name session))))
         (with-current-buffer canvas (setq agent-ui--session-buffer session))
         (agent-ui-show '(:type "text" :id "hello" :text "Hello") :canvas canvas)
         (let* ((logs (agent-ui-open-dashboard "logs" worktree t))
