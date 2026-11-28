@@ -7,7 +7,7 @@ and **Linux** with **Emacs 31**, as a GUI app or in a terminal (`emacs -nw`).
 
 > [!NOTE]
 > This project is still under development. Features change, and some are still being built (the agent workspace, the
-> agent workflow). See [Next steps](#next-steps).
+> agent workflow).
 
 On top of Doom it adds:
 
@@ -42,15 +42,6 @@ else:
   and their agents keep running, and you reach them from where you are.
 - **Any agent.** agent-shell speaks ACP, so Claude Code, Codex or Gemini run the same way, with the same views.
 - **Yours.** Free software: a config in Git, tested on every push, on macOS and Linux, in a GUI or a terminal.
-
-## Next steps
-
-- [x] Agent UI in a repository of its own, an Emacs library that works without this config
-  ([smyrgeorge/agent-ui](https://github.com/smyrgeorge/agent-ui))
-- [x] Agent workflow in a repository of its own, an Emacs library that works without this config
-  ([smyrgeorge/agent-workflow](https://github.com/smyrgeorge/agent-workflow))
-- [ ] Agent workspace in a repository of its own, an Emacs library that works without this config
-- [ ] Expand what the agent workspace can do
 
 ## A tour
 
