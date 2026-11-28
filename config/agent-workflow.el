@@ -43,7 +43,7 @@
 ;; ====== CODE ======
 
 (load! "agent-workflow/beads")          ; Beads, its issue tracker; the picker's look
-(load! "agent-workflow/context")        ; what an agent is told, its permissions
+(load! "agent-workflow/context")        ; what an agent is told
 (load! "agent-workflow/crew")           ; no pool where a crew runs
 
 ;; ====== ON ======
@@ -59,7 +59,7 @@
 (add-hook '+my/agent-shell-context-functions #'+my/agent-workflow-agent-context t)
 (add-hook '+my/agent-shell-context-functions #'agent-workflow-skill-context t)
 ;; An agent other than Claude Code: its requests answered by its rules.
-(setq agent-workflow-session-rules-function #'+my/agent-workflow-session-rules)
+(setq agent-workflow-session-rules-function #'+my/agent-shell-session-rules)
 ;; A project whose agent-workspace crew runs: no pool there.
 (add-hook 'agent-workflow-project-busy-functions #'+my/agent-workflow-crew-running)
 

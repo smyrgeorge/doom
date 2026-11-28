@@ -30,7 +30,7 @@ nothing hidden before or after; its canvases killed after."
                  ((symbol-function 'message) #'ignore))
          (switch-to-buffer notes)
          (pop-to-buffer session '(+my/tiling-display-buffer))
-         (let ((name (agent-ui--session-name session)))
+         (let ((name (agent-ui-session-name session)))
            (unwind-protect (progn ,@body)
              (set-frame-parameter nil '+my/tiling-hidden nil)
              (dolist (canvas (agent-ui-canvases)) (kill-buffer canvas))

@@ -160,7 +160,7 @@ Its scripts read these from Emacs's environment (`(setenv "GITHUB_POLL" "60")`):
 | `packages.el` | The `agent-workflow` package, from `~/dev/agent-workflow` |
 | `config/agent-workflow.el` | This config's layer over it: settings, hooks, keys |
 | `config/agent-workflow/beads.el` | Beads as its issue tracker; the picker's look |
-| `config/agent-workflow/context.el` | What an agent of a run is told, its permissions |
+| `config/agent-workflow/context.el` | What an agent of a run is told |
 | `config/agent-workflow/crew.el` | No pool where the agent workspace's crew runs |
 | `cmd/agent-workflow` | The package's command line (its `bin/agent-workflow`), for this config's docs and scripts |
 | `.agent-workflow/` | This config's own workflows, agents and scripts |

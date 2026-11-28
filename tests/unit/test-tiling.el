@@ -491,7 +491,7 @@ it was, isn't; an error in one is said, the others still told."
 ;; pane laid out when one closes, nothing shown redirected, no pane closed
 ;; with its last tab.
 (ert-deftest tiling/a-frame-left-alone ()
-  (should (equal +my/tiling-left-alone '(agent-workspace-frame-p)))
+  (should (equal +my/tiling-left-alone '(+my/agent-workspace-frame-p)))
   (+test-tiling
     (let ((main (selected-window))
           (+my/tiling-left-alone (list (lambda (frame) (frame-parameter frame '+test-alone)))))
