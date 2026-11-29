@@ -370,8 +370,9 @@ of its pane blank)."
 
 (ert-deftest e2e-tiling/markdown-preview-closed-by-its-tab-opens-again ()
   "The preview's pane closed by its tab's ✕ (the pane goes with its last tab,
-the preview stays on): the notice's Open preview shows it again, in a new
-pane, the notice still there."
+the preview killed with it, its Markdown buffer's preview off): the
+notice's Open preview opens it again, in a new pane, the notice still
+there."
   (+test-needs-webkit)
   (+test-tiling
     (let* ((left (selected-window))
@@ -389,9 +390,11 @@ pane, the notice still there."
         (with-selected-window (get-buffer-window preview)
           (+my/tabs-close-current))
         (should (= (length (+my/tiling--panes)) 1))
-        (should (buffer-local-value '+md-preview-mode readme))
+        (should-not (buffer-live-p preview))
+        (should-not (buffer-local-value '+md-preview-mode readme))
         (funcall open)
-        (should (eq (buffer-local-value '+md-preview--buffer readme) preview))
+        (setq preview (buffer-local-value '+md-preview--buffer readme))
+        (should (buffer-live-p preview))
         (should (get-buffer-window preview))
         (should (= (length (+my/tiling--panes)) 2))
         (should (eq (selected-window) left))
