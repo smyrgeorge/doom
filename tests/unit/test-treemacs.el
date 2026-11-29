@@ -1920,6 +1920,28 @@ expanded again, drawn anew: still hidden; off: nothing hidden."
           (should-not +my/treemacs--hidden-root)
           (should-not (invisible-p (point-min))))))))
 
+(ert-deftest treemacs/sticky-first-line-hidden-in-another-workspace-s-tree ()
+  "The tree of a workspace not shown: its project's line changed there (its
+branch, written in every tree, no workspace bound) stays hidden, not shown
+under its title once that workspace is back (doom-djc.43)."
+  (+test-treemacs
+    (let ((root (+test-treemacs--project "own-title" "README.md")))
+      (+test-treemacs-hidden-tree root
+        (with-current-buffer tree
+          (should (eq (treemacs-current-workspace) shown))
+          (should (invisible-p (point-min))))
+        (+my/treemacs--branch-set (directory-file-name root) "  main ↑1")
+        (with-current-buffer tree
+          (should (string-suffix-p "main ↑1" (buffer-substring-no-properties
+                                               (point-min) (save-excursion (goto-char (point-min))
+                                                                           (line-end-position)))))
+          (should (invisible-p (point-min)))
+          (should (= (overlay-end +my/treemacs--hidden-root)
+                     (save-excursion (goto-char (point-min)) (line-beginning-position 2))))
+          ;; Its title, from its own workspace's project.
+          (let ((treemacs-override-workspace own))
+            (should (string-search "main ↑1" (substring-no-properties (+my/treemacs--sticky-title))))))))))
+
 (defun +test-treemacs--select (label)
   "LABEL's node selected in the sidebar, point on it."
   (+test-treemacs--goto label)
