@@ -103,7 +103,8 @@ installers valid there)."
   (dolist (os '("macos" "apt" "dnf"))
     (pcase-let ((`(,status . ,output)
                  (+test-tools-script--run os (expand-file-name "init.el" +test-root) "DRY_RUN=1")))
-      (should (equal (list os status) (list os 0)))
+      ;; Failed: its output in the log, what ended it with it.
+      (should (equal (list os status (unless (eql status 0) output)) (list os 0 nil)))
       (should (string-match-p "^==> init.el: [0-9]+ modules, every one known" output))
       (should (string-search "==> Checking" output)))))
 
