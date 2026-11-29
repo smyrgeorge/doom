@@ -32,6 +32,32 @@
       (apply fn args)
     (wrong-type-argument nil)))
 
+;; ANOTHER WORKSPACE'S TREE
+;; Each workspace has a tree of its own (treemacs-persp). A file changing in
+;; the project of one not shown (the doom tree while in another workspace: an
+;; agent's edit, bd's .beads.gate.lock) gets its git colour from a check that
+;; treemacs starts with that tree's workspace bound, but whose answer comes
+;; later, in that tree's buffer without it. There, the file's project was
+;; looked up in the workspace shown, which hasn't it: "error in process
+;; sentinel: treemacs-find-file-node: Wrong type argument: arrayp, nil", and
+;; its colour not updated. Now a tree looks its files up in its own workspace
+;; (one bound around it still wins).
+(defvar treemacs-override-workspace)
+
+(defun +my/treemacs--tree-workspace ()
+  "The workspace of the treemacs tree in the current buffer, if it is one."
+  (seq-some (lambda (scope)
+              (let ((shelf (cdr scope)))
+                (and (eq (treemacs-scope-shelf->buffer shelf) (current-buffer))
+                     (treemacs-scope-shelf->workspace shelf))))
+            (treemacs--scope-store)))
+
+(defadvice! +my/treemacs-find-in-own-workspace-a (fn &rest args)
+  :around #'treemacs-find-file-node
+  (let ((treemacs-override-workspace (or treemacs-override-workspace
+                                         (+my/treemacs--tree-workspace))))
+    (apply fn args)))
+
 (defun +my/treemacs-refresh-all ()
   "Refresh the trees on screen. Not the hidden ones (another workspace's):
 their git colours wait until they're shown, when the poll compares their
