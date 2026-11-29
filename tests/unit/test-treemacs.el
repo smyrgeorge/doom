@@ -412,6 +412,7 @@ file) on Linux only (config/emacs.el, KEYS)."
   (should (advice-member-p #'+my/treemacs-follow-project-only-soon-a #'treemacs--follow-project))
   (should (advice-member-p #'+my/treemacs-stale-annotations-a #'treemacs--apply-annotations-deferred))
   (should (advice-member-p #'+my/treemacs-follow-guard-a #'treemacs--follow))
+  (should (advice-member-p #'+my/treemacs-find-in-own-workspace-a #'treemacs-find-file-node))
   (should (advice-member-p #'+my/treemacs-menu-reveal-a #'treemacs-rightclick-menu)))
 
 (ert-deftest treemacs/git-poll-timer ()
@@ -1120,6 +1121,59 @@ errors still are."
     (should-error (treemacs--follow)))
   (+test-treemacs-with-original treemacs--follow () 'followed
     (should (eq (treemacs--follow) 'followed))))
+
+;; ANOTHER WORKSPACE'S TREE
+
+(defmacro +test-treemacs-hidden-tree (root &rest body)
+  "BODY with ROOT shown in a tree (`tree' its buffer, `own' its workspace),
+then that tree another workspace's, not shown (as treemacs-persp's of a
+workspace not selected): the shown one is `shown', with another project."
+  (declare (indent 1))
+  `(let* ((treemacs--scope-storage nil)
+          (tree (+test-treemacs--show-project ,root))
+          (own (treemacs-current-workspace))
+          (shown (treemacs-workspace->create!
+                  :name "Shown"
+                  :projects (list (treemacs-project->create!
+                                   :name "other" :path (directory-file-name (+test-treemacs--dir "other"))
+                                   :path-status 'local-readable)))))
+     (setq treemacs--scope-storage
+           (list (cons (treemacs-current-scope) (treemacs-scope-shelf->create! :workspace shown))
+                 (cons 'hidden (treemacs-scope-shelf->create! :buffer tree :workspace own))))
+     ,@body))
+
+(ert-deftest treemacs/a-tree-looks-files-up-in-its-own-workspace ()
+  "In a tree's buffer, a file is looked up in that tree's workspace, not the
+one shown; one bound around it still wins; outside a tree, the one shown."
+  (+test-treemacs
+    (+test-treemacs-hidden-tree (+test-treemacs--project "own" "README.md")
+      (+test-treemacs-with-original treemacs-find-file-node (&rest _) (treemacs-current-workspace)
+          (progn
+            (with-current-buffer tree
+              (should (eq (treemacs-current-workspace) shown))
+              (should (eq (treemacs-find-file-node "/x") own))
+              (should (eq (treemacs-with-workspace shown (treemacs-find-file-node "/x")) shown)))
+            (with-temp-buffer
+              (should (eq (treemacs-find-file-node "/x") shown))))))))
+
+(ert-deftest treemacs/git-colours-in-another-workspace-s-tree ()
+  "A file's git colour coming in for the tree of a workspace not shown, as
+treemacs's git check answers (later, no workspace bound): the file found and
+coloured there, not \"Wrong type argument: arrayp, nil\"."
+  (+test-treemacs
+    (let* ((root (+test-treemacs--project "own" "README.md" "a.txt"))
+           (file (expand-file-name "a.txt" root)))
+      (+test-treemacs-hidden-tree root
+        (with-current-buffer tree
+          (should (treemacs-find-in-dom file))
+          (should-not (treemacs-dom-node->position (treemacs-find-in-dom file)))
+          (treemacs-with-writable-buffer
+           (save-excursion
+             (treemacs--git-face-quick-change file 'treemacs-git-modified-face)))
+          (let ((button (treemacs-dom-node->position (treemacs-find-in-dom file))))
+            (should (markerp button))
+            (should (equal (treemacs-button-get button :path) file))
+            (should (eq (get-text-property button 'face) 'treemacs-git-modified-face))))))))
 
 ;; ====== GIT STATUS ON SAVE / REVERT ======
 
