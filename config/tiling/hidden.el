@@ -245,20 +245,16 @@ other tabs (a file opened there), as Emacs quits it: the tab before shown."
 
 (advice-add 'quit-restore-window :around #'+my/tiling-quit-shown-a)
 
-(defun +my/tiling-close-last-tab-a (fn tab)
-  "`+my/tabs-close' (config/editor/tabs.el) on the last tab of the frame's
-only pane while others are hidden: the pane closed, the next one shown; its
-file closed if nothing holds it any more."
-  (let ((buffer (if (bufferp tab) tab (cdr (assq 'buffer tab))))
-        (window (selected-window)))
-    (if (and (+my/tiling--shown-alone-p window)
-             (fboundp '+my/tabs-window-buffers)
-             (equal (+my/tabs-window-buffers) (list buffer)))
-        (progn
-          (delete-window window)
-          (when (and (buffer-live-p buffer) (buffer-file-name buffer)
-                     (fboundp '+my/tabs-held-p) (not (+my/tabs-held-p buffer)))
-            (kill-buffer buffer)))
-      (funcall fn tab))))
+(defun +my/tiling-close-last-tab-a (buffer)
+  "`+my/tabs-remove' (config/editor/tabs.el) of the last tab, BUFFER, of the
+frame's only pane while others are hidden: the pane closed, the next one
+shown (its buffer then killed by `+my/tabs-close' if nothing holds it any
+more).  Non-nil if so."
+  (let ((window (selected-window)))
+    (when (and (+my/tiling--shown-alone-p window)
+               (fboundp '+my/tabs-window-buffers)
+               (equal (+my/tabs-window-buffers) (list buffer)))
+      (delete-window window)
+      t)))
 
-(advice-add '+my/tabs-close :around #'+my/tiling-close-last-tab-a)
+(advice-add '+my/tabs-remove :before-until #'+my/tiling-close-last-tab-a)
