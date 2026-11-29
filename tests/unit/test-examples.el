@@ -545,9 +545,10 @@ actions); q closes it, its script and timer stopped, its folder gone."
       (should (+test-wait-for #'+my/example-agent-workflow-ready 20))
       (let ((header (agent-ui-get "run" :canvas pane)))
         (should (equal (plist-get header :title) "Lexer: strings with escapes")))
-      (should (string-prefix-p "⎇ feat/demo-1-lexer-escapes" (plist-get (agent-ui-get "git" :canvas pane) :text)))
+      ;; Its branch a box titled with it, its jobs' too (how many done).
+      (should (equal (plist-get (agent-ui-get "branch" :canvas pane) :title) "⎇ feat/demo-1-lexer-escapes"))
       (should (equal (plist-get (agent-ui-get "commits" :canvas pane) :caption) "2 commits"))
-      (should (equal (plist-get (agent-ui-get "jobs" :canvas pane :section "run") :caption) "5 jobs · 1 done"))
+      (should (equal (plist-get (agent-ui-get "jobs-box" :canvas pane :section "run") :title) "Jobs · 1 of 5 done"))
       (should (member "↻ test unit failed · its agent fixes it"
                       (mapcar #'+test-examples--log-line
                               (plist-get (agent-ui-get "log" :canvas pane :section "log") :lines))))
