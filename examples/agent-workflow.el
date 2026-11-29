@@ -240,16 +240,14 @@ examples/agent-workflow.el."
       ;; the Log under its fold), as wide: a canvas is drawn at its first
       ;; window's width (a narrower one cut its lines). Split first, drawn
       ;; at the width it has then (drawn again after, its text moved under
-      ;; the window's start).
+      ;; the window's start). The live boxes are children of the jobs' box
+      ;; (a panel): where e2e's is drawn, its line.
       (let ((right (split-window-right)))
         (set-window-buffer right pane)
         (with-current-buffer pane (agent-ui--flush))
-        (when-let* ((entry (gethash "run/now-test" (buffer-local-value 'agent-ui--entries pane)))
+        (when-let* ((at (agent-ui--component-start pane "run/now-test"))
                     (start (with-current-buffer pane
-                             (save-excursion (goto-char (agent-ui--entry-start entry))
-                                             ;; Its start is at the line before's end.
-                                             (skip-chars-forward "\n")
-                                             (line-beginning-position)))))
+                             (save-excursion (goto-char at) (line-beginning-position)))))
           (set-window-start right start)
           (set-window-point right start)))
       (with-current-buffer pane
