@@ -13,11 +13,14 @@ issue list and its issues (`SPC o i`). The tabs are the current workspace's buff
 | `gt` / `gT` | `gt` / `gT` | Next / previous tab |
 | `Cmd+1`..`Cmd+8` | `Ctrl+1`..`Ctrl+8` | Tab 1 to 8 |
 | `Cmd+9` | `Ctrl+9` | The last tab |
-| `Cmd+W`, middle click | `Ctrl+Shift+W`, middle click | Close the tab, and the window with its last tab |
+| `Cmd+W`, middle click, `✕` | `Ctrl+Shift+W`, middle click, `✕` | Close the tab and its buffer, and the window with its last tab |
 | Right click | Right click | A menu: close the others, split vertically or horizontally |
 
-- A file, the buffer list or the issues close once no window has them as a tab. The buffer list and the issues also
-  close with their `q`.
+- Closing a tab kills its buffer, as `SPC b k` does: a file, an agent's session, a terminal, Magit. A buffer another
+  window still has as a tab stays open there.
+- A session or terminal still running asks first, and so does a buffer with unsaved changes. Answer no and nothing
+  closes.
+- The buffer list and the issues also close with their `q`.
 - The buffer list (`SPC b i`) is grouped by workspace. Each buffer is under the workspace it's in, and so are the
   issues and an agent's session. Buffers in no workspace are under Default.
 

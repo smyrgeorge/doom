@@ -61,9 +61,11 @@ three times this.")
 ;; Closing a tab (its ✕, a middle click) takes it off that window, which goes
 ;; back to the tab it showed before; closing its last tab closes the window
 ;; (the frame's only one, beside side panels, shows Doom's dashboard instead).
-;; A file is closed too once no window has it as a tab any more (asking first
-;; if it has unsaved changes); so is the buffer list (SPC b i), q too. An
-;; agent's session only leaves the tab line: close it with its own commands.
+;; Its buffer is killed too, as SPC b k does, once no other window has it as a
+;; tab: a file, an agent's session, a terminal, magit, dired, help. Asked
+;; first when it runs (a session, a terminal) or is a file with unsaved
+;; changes: no, and nothing closes. The buffer list (SPC b i) is killed with
+;; its q too.
 ;; Tabs look as they did: an icon, a bar on the current one, • when unsaved.
 ;; Right-clicking a tab: Emacs's Close and Close other tabs, and
 ;; Split Vertically (a pane on the right) and Split Horizontally (below): the

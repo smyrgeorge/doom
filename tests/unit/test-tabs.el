@@ -19,8 +19,29 @@
   (+test-tabs--on (find-file-noselect (+test-file name (or content (concat name "\n"))))))
 
 (defun +test-tabs--plain (name)
-  "A buffer NAME visiting no file, its tab line on."
-  (+test-tabs--on (+test-buffer name "text\n")))
+  "A buffer NAME visiting no file, its tab line on, nothing unsaved (as
+*Help*'s, dired's, a session's)."
+  (let ((buffer (+test-buffer name "text\n")))
+    (with-current-buffer buffer (set-buffer-modified-p nil))
+    (+test-tabs--on buffer)))
+
+(defmacro +test-tabs--answering (answers &rest body)
+  "BODY with `y-or-n-p' answering ANSWERS in turn (t, nil), the questions
+asked pushed on `asked'; `yes-or-no-p' an error (asked twice)."
+  (declare (indent 1))
+  `(let ((answers ,answers))
+     (cl-letf (((symbol-function 'y-or-n-p)
+                (lambda (prompt) (push prompt asked) (pop answers)))
+               ((symbol-function 'yes-or-no-p)
+                (lambda (prompt) (error "Asked again: %s" prompt))))
+       ,@body)))
+
+(defun +test-tabs--running (name)
+  "A buffer NAME with a process running (an agent's session, a terminal),
+its tab line on; Emacs asks before killing it (its query-on-exit flag)."
+  (let ((buffer (+test-tabs--plain name)))
+    (make-pipe-process :name name :buffer buffer :noquery nil)
+    buffer))
 
 (defun +test-tabs--show (&rest buffers)
   "Show BUFFERS in the selected window, one after the other."
@@ -256,7 +277,7 @@ shown. Modes of `+my/tabs-real-modes': real, their tab kept; q closes them
 (ert-deftest tabs/the-buffer-list-closes-with-its-tab ()
   "The buffer list (a mode of `+my/tabs-real-modes') is closed as a file is:
 killed once no window has it as a tab, by its ✕, a middle click or q; kept
-while another window still has it. Other buffers aren't."
+while another window still has it. Other buffers aren't by q."
   (+test-tabs
     (require 'ibuffer)
     (let ((a (+test-tabs--file "a.txt"))
@@ -284,13 +305,14 @@ while another window still has it. Other buffers aren't."
         (with-selected-window other (+my/tabs-close list))
         (should-not (window-live-p other))
         (should-not (buffer-live-p list)))
-      ;; Any other buffer: q and its tab closed only take it off the tabs.
+      ;; Any other buffer: q only takes it off the tabs; its tab closed kills
+      ;; it, as any (tabs/close-kills-any-buffer).
       (+test-tabs--show help)
       (quit-window)
       (should (buffer-live-p help))
       (+test-tabs--show help a)
       (+my/tabs-close help)
-      (should (buffer-live-p help)))))
+      (should-not (buffer-live-p help)))))
 
 (ert-deftest tabs/magit-s-q-keeps-a-window-with-other-tabs ()
   "Magit's q (Doom's: `magit-mode-quit-window') in a window magit made: a file
@@ -1095,42 +1117,146 @@ with no tabs from before."
       (should (eq (window-buffer) (doom-fallback-buffer)))
       (should (= (length (window-list)) 2)))))
 
-(ert-deftest tabs/close-other-buffers-only-leave-the-tab-line ()
-  "Only files close: dired, a Claude session, *Help* stay alive."
+(ert-deftest tabs/close-kills-any-buffer ()
+  "Not only files: dired, *Help*, a session not running are killed with
+their tab, asking nothing, as SPC b k does."
   (+test-tabs
     (let ((a (+test-tabs--file "a.txt"))
           (dir (+test-tabs--on (dired-noselect +test-tmp)))
           (session (+test-tabs--plain "*claude*"))
-          (help (+test-tabs--plain "*Help*")))
+          (help (+test-tabs--plain "*Help*"))
+          (asked nil))
       (with-current-buffer session (setq major-mode 'agent-shell-mode))
       (+test-tabs--show a dir session help)
       (should (equal (+test-tabs--tabs) (list a dir session help)))
-      (+my/tabs-close help)
-      (should (eq (window-buffer) session))
-      (+my/tabs-close session)
-      (should (eq (window-buffer) dir))
-      (+my/tabs-close dir)
+      (+test-tabs--answering nil
+        (+my/tabs-close help)
+        (should (eq (window-buffer) session))
+        (+my/tabs-close session)
+        (should (eq (window-buffer) dir))
+        (+my/tabs-close dir))
+      (should-not asked)
       (should (equal (+test-tabs--tabs) (list a)))
-      (should (buffer-live-p help))
-      (should (buffer-live-p session))
-      (should (buffer-live-p dir)))))
+      (should-not (buffer-live-p help))
+      (should-not (buffer-live-p session))
+      (should-not (buffer-live-p dir)))))
+
+(ert-deftest tabs/close-a-buffer-another-window-has-keeps-it ()
+  "A buffer another window shows or has as a tab: only this window's tab
+closes, asking nothing (a session running too)."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (dir (+test-tabs--on (dired-noselect +test-tmp)))
+          (session (+test-tabs--running "*claude*"))
+          (asked nil))
+      (+test-tabs--show a dir session)
+      (let ((other (split-window nil nil 'right)))
+        (with-selected-window other
+          (+test-tabs--show dir a))        ; dir a tab there, not shown
+        (set-window-buffer (split-window nil nil 'below) session)
+        (+test-tabs--answering nil
+          (+my/tabs-close session)
+          (+my/tabs-close dir))
+        (should-not asked)
+        (should (equal (+test-tabs--tabs) (list a)))
+        (should (buffer-live-p dir))
+        (should (memq dir (+test-tabs--tabs other)))
+        (should (buffer-live-p session))
+        (should (process-live-p (get-buffer-process session)))))))
+
+(ert-deftest tabs/close-a-running-session-asks-first ()
+  "A buffer whose process runs (an agent's session, a terminal) asks before
+it's ended, once (not again as `kill-buffer' would): no, and nothing
+closes; yes, it's killed, its process with it."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (session (+test-tabs--running "*claude*"))
+          (asked nil))
+      (+test-tabs--show a session)
+      (+test-tabs--answering '(nil)
+        (+my/tabs-close session))
+      (should (equal asked '("*claude* is running; end it? ")))
+      (should (eq (window-buffer) session))
+      (should (equal (+test-tabs--tabs) (list a session)))
+      (should (process-live-p (get-buffer-process session)))
+      (should (process-query-on-exit-flag (get-buffer-process session)))
+      (setq asked nil)
+      (let ((process (get-buffer-process session)))
+        (+test-tabs--answering '(t)
+          (call-interactively #'+my/tabs-close-current))
+        (should (equal asked '("*claude* is running; end it? ")))
+        (should-not (buffer-live-p session))
+        (should-not (process-live-p process))
+        (should (eq (window-buffer) a))))))
 
 (ert-deftest tabs/close-unsaved-file-asks-first ()
-  "The file is killed the usual way (`kill-buffer-query-functions'), so it
-asks: answering no keeps it, unsaved."
+  "A file with unsaved changes asks first: no, and nothing closes (its tab
+still shown, unsaved); yes, it's killed, asked once."
   (+test-tabs
     (let ((a (+test-tabs--file "a.txt"))
           (b (+test-tabs--file "b.txt"))
           (asked nil))
       (+test-tabs--show a b)
       (with-current-buffer b (insert "unsaved"))
+      (+test-tabs--answering '(nil)
+        (+my/tabs-close b))
+      (should (equal asked '("Buffer b.txt is modified; kill anyway? ")))
+      (should (buffer-live-p b))
+      (should (buffer-modified-p b))
+      (should (eq (window-buffer) b))
+      (should (equal (+test-tabs--tabs) (list a b)))
+      (+test-tabs--answering '(t)
+        (+my/tabs-close b))
+      (should-not (buffer-live-p b))
+      (should (eq (window-buffer) a)))))
+
+(ert-deftest tabs/close-unsaved-text-asks-first ()
+  "Text typed where it's saved nowhere (a new buffer, *scratch*) asks first
+too; a read-only buffer changed (as *Help* is, drawn) doesn't."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (new (+test-tabs--plain "*new*"))
+          (help (+test-tabs--plain "*Help*"))
+          (asked nil))
+      (with-current-buffer new
+        (setq +my/tabs--new-buffer t)      ; SPC b N's
+        (insert "typed"))
+      (with-current-buffer help
+        (let ((inhibit-read-only t)) (insert "drawn"))
+        (setq buffer-read-only t))
+      (+test-tabs--show a help new)
+      (+test-tabs--answering '(nil)
+        (+my/tabs-close help)
+        (+my/tabs-close new))
+      (should (equal asked '("Buffer *new* is modified; kill anyway? ")))
+      (should-not (buffer-live-p help))
+      (should (buffer-live-p new))
+      (should (eq (window-buffer) new)))))
+
+(ert-deftest tabs/close-a-refusing-buffer-closes-nothing ()
+  "A buffer that won't be killed (`kill-buffer-query-functions' say no):
+nothing closes, its tab still shown."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (b (+test-tabs--file "b.txt"))
+          (asked nil))
+      (+test-tabs--show a b)
       (let ((kill-buffer-query-functions
              (list (lambda () (setq asked (buffer-name)) nil))))
         (+my/tabs-close b))
       (should (equal asked "b.txt"))
       (should (buffer-live-p b))
-      (should (buffer-modified-p b))
-      (should (eq (window-buffer) a)))))
+      (should (eq (window-buffer) b))
+      (should (equal (+test-tabs--tabs) (list a b))))))
+
+(ert-deftest tabs/close-never-kills-the-dashboard ()
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (dashboard (doom-fallback-buffer)))
+      (+test-tabs--show a)
+      (switch-to-buffer dashboard)
+      (+my/tabs-close dashboard)
+      (should (buffer-live-p dashboard)))))
 
 (ert-deftest tabs/close-alist-tabs ()
   "Tabs given as alists (tab-line's other form) close too."

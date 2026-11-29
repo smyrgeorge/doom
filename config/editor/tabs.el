@@ -387,25 +387,73 @@ afresh."
 (defvar +my/tabs-held-functions nil
   "Functions given a buffer: non-nil if something besides the windows holds
 it as a tab (a pane kept hidden: the tiling's fullscreen), so closing its
-last tab in a window doesn't close its file.")
+last tab in a window doesn't kill it.")
 
-(defun +my/tabs-held-p (buffer)
-  "Non-nil if a window shows BUFFER or has it as a tab, or something else holds
-it so (`+my/tabs-held-functions')."
+(defun +my/tabs-held-p (buffer &optional except)
+  "Non-nil if a window (but EXCEPT) shows BUFFER or has it as a tab, or
+something else holds it so (`+my/tabs-held-functions')."
   (or (seq-some (lambda (window)
-                  (or (eq (window-buffer window) buffer)
-                      (assq buffer (window-prev-buffers window))))
+                  (and (not (eq window except))
+                       (or (eq (window-buffer window) buffer)
+                           (and (or (assq buffer (window-prev-buffers window))
+                                    (memq buffer (window-next-buffers window)))
+                                (+my/tabs-p buffer)))))
                 (window-list-1 nil 'nomini t))
       (run-hook-with-args-until-success '+my/tabs-held-functions buffer)))
 
+(defun +my/tabs--running-p (buffer)
+  "Non-nil if BUFFER's process runs (an agent's session, a terminal)."
+  (when-let* ((process (get-buffer-process buffer)))
+    (process-live-p process)))
+
+(defun +my/tabs--unsaved-p (buffer)
+  "Non-nil if BUFFER has unsaved changes: a file's, or text typed where it's
+saved nowhere (a new buffer, *scratch*, a merge's Result: not read-only)."
+  (and (buffer-modified-p buffer)
+       (or (buffer-file-name buffer)
+           (not (buffer-local-value 'buffer-read-only buffer)))))
+
+(defun +my/tabs--may-kill-p (buffer)
+  "Non-nil if BUFFER may be killed, asked first (see above): running, end
+it?  Else with unsaved changes, kill it anyway?  Then as `kill-buffer'
+asks (`kill-buffer-query-functions'), but about its process again."
+  (and (if (+my/tabs--running-p buffer)
+           (y-or-n-p (format "%s is running; end it? " (buffer-name buffer)))
+         (or (not (+my/tabs--unsaved-p buffer))
+             (y-or-n-p (format "Buffer %s is modified; kill anyway? " (buffer-name buffer)))))
+       (with-current-buffer buffer
+         (let* ((process (get-buffer-process buffer))
+                (query (and process (process-query-on-exit-flag process))))
+           (when process (set-process-query-on-exit-flag process nil))
+           (unwind-protect
+               (run-hook-with-args-until-failure 'kill-buffer-query-functions)
+             (when (and process (process-live-p process))
+               (set-process-query-on-exit-flag process query)))))))
+
 (defun +my/tabs-close (tab)
-  "Take TAB off the selected window's tabs, and close its file (or kill its
-buffer of `+my/tabs-real-modes') if no window has it any more (see above).
-Its last tab closes the window, unless it's the frame's only one (beside side
-panels), which shows Doom's dashboard instead."
+  "Close TAB in the selected window: off its tabs, its buffer killed as
+SPC b k does, unless another window has it as a tab (see above).  Asked
+first (`+my/tabs--may-kill-p'): no, and nothing closes.  Doom's dashboard
+is never killed."
   (let* ((buffer (if (bufferp tab) tab (cdr (assq 'buffer tab))))
-         (window (selected-window))
-         (last (equal (+my/tabs-window-buffers) (list buffer))))
+         (kill (and (buffer-live-p buffer)
+                    (not (eq buffer (doom-fallback-buffer)))
+                    (not (+my/tabs-held-p buffer (selected-window))))))
+    (when (or (not kill) (+my/tabs--may-kill-p buffer))
+      (+my/tabs-remove buffer)
+      (when (and kill (buffer-live-p buffer) (not (+my/tabs-held-p buffer)))
+        (with-current-buffer buffer
+          (when buffer-file-name
+            (restore-buffer-modified-p nil))    ; asked already
+          (let ((kill-buffer-query-functions nil))
+            (kill-buffer buffer)))))))
+
+(defun +my/tabs-remove (buffer)
+  "Take BUFFER off the selected window's tabs: back to the tab shown before.
+Its last tab closes the window, unless it's the frame's only one (beside
+side panels), which shows Doom's dashboard instead."
+  (let ((window (selected-window))
+        (last (equal (+my/tabs-window-buffers) (list buffer))))
     (cond ((and last (eq (window-deletable-p window) t))
            (delete-window window))
           (last
@@ -419,11 +467,7 @@ panels), which shows Doom's dashboard instead."
              (set-window-prev-buffers nil (assq-delete-all buffer (window-prev-buffers)))
              (set-window-next-buffers nil (delq buffer (window-next-buffers))))
            (set-window-parameter nil 'tab-line-buffers
-                                 (delq buffer (window-parameter nil 'tab-line-buffers)))))
-    (when (and (buffer-live-p buffer)
-               (or (buffer-file-name buffer) (+my/tabs-real-mode-p buffer))
-               (not (+my/tabs-held-p buffer)))
-      (kill-buffer buffer))))
+                                 (delq buffer (window-parameter nil 'tab-line-buffers)))))))
 
 (defun +my/tabs-select (n)
   "Show the selected window's Nth tab, its last for 9 (see above); without
