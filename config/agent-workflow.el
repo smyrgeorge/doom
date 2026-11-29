@@ -25,6 +25,11 @@
 ;; twice (config/agent-workflow/context.el).
 (setq agent-workflow-system-prompt nil)
 
+;; A RUN STARTED FROM EMACS: its pane hidden, the run listed under treemacs
+;; (WORKFLOWS), its pane a click away there; it never opens by itself, not
+;; even when the run needs you (◆ there says so).
+(setq agent-workflow-pane-on-start 'hidden)
+
 ;; Who the engine's writes are in Beads' history (BEADS_ACTOR); an agent of a
 ;; run writes as ISSUE/JOB (config/agent-workflow/beads.el).
 (defvar +my/agent-workflow-bd-actor "agent-workflow"
@@ -39,6 +44,12 @@
       :n "RET" #'agent-workflow-list-open
       :n "gr"  #'revert-buffer
       :n "q"   #'quit-window)
+
+;; THE RUNS UNDER TREEMACS (while runs go): RET on a run shows its pane, in
+;; evil's states too.
+(map! :after agent-workflow-sidebar
+      :map agent-workflow-sidebar-mode-map
+      :nm "RET" #'agent-workflow-sidebar-open)
 
 ;; ====== CODE ======
 
