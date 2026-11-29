@@ -30,6 +30,19 @@
 ;; the left fringe (and margin), so the title starts after a space as wide;
 ;; and it has the sidebar's background (solaire's, darker than the header
 ;; line's), no box or lines.
+;;
+;; A tree's projects are its own workspace's (each workspace has its tree),
+;; not the one shown's: the first line of another workspace's tree changes
+;; too (its branch, written in every tree: branch.el), and looked up in the
+;; workspace shown, its project wasn't found, the line shown again: once its
+;; workspace was back, twice, in the title and under it (doom-djc.43).
+
+(defun +my/treemacs--own-projects ()
+  "The projects of the treemacs tree in the current buffer: its own
+workspace's (`+my/treemacs--tree-workspace'), else the one shown's."
+  (ignore-errors
+    (treemacs-workspace->projects (or (+my/treemacs--tree-workspace)
+                                      (treemacs-current-workspace)))))
 
 (defun +my/treemacs--project-at (start)
   "Where the root line is of the project whose nodes are at START's line (that
@@ -37,8 +50,7 @@ root line, or above it), in the current treemacs buffer; nil above every
 project."
   (let ((top (save-excursion (goto-char start) (line-beginning-position)))
         (best nil))
-    (dolist (project (ignore-errors
-                       (treemacs-workspace->projects (treemacs-current-workspace))))
+    (dolist (project (+my/treemacs--own-projects))
       (when-let* ((pos (ignore-errors (treemacs-project->position project)))
                   ((or (integerp pos)
                        (and (markerp pos) (eq (marker-buffer pos) (current-buffer)))))
@@ -124,7 +136,7 @@ as the tree shows it (see above)."
               (cons (propertize (string-replace "%" "%%" title) 'mouse-face 'highlight)
                     (unless (string= title line) (string-trim (substring-no-properties line)))))))
      ;; No projects (the last one removed): no title.
-     ((null (ignore-errors (treemacs-workspace->projects (treemacs-current-workspace))))
+     ((null (+my/treemacs--own-projects))
       (setq +my/treemacs--sticky-last nil)))
     (propertize (concat (+my/treemacs--sticky-indent window) (or (car +my/treemacs--sticky-last) ""))
                 'local-map +my/treemacs-sticky-map
