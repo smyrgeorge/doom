@@ -8,17 +8,25 @@
 ;; Live preview inside Emacs (GUI, xwidget WebKit): re-renders as you type and
 ;; scrolls to the cursor line. pandoc's `sourcepos' tags each element with its
 ;; source line (data-pos="L:C-L:C"), which the scroll script uses.
-;; Its pane is a WebKit page (config/webkit.el): split, each pane shows the
-;; preview, following the cursor; it opens without a white flash; links to
-;; files open them in Emacs, in the file's pane, other links in the browser, links to a
-;; heading (#install) scroll there. In it, j / k, C-d / C-u, C-f / C-b, gg / G
-;; scroll, y or Cmd+C (Linux: Ctrl+Shift+C) copies the selected text, q
-;; closes it (as SPC m p).
+;; IN THE FILE'S PANE (config/emacs/attached.el)
+;; The preview is part of the file's pane, not a pane of its own: on the
+;; file's right when the pane is wide enough for both
+;; (`+my/markdown-preview-min-width' columns each), else below it, each half
+;; the pane. It follows the file: another tab in the pane hides it, the
+;; file's tab back shows it again; the pane resized (a pane closed beside it,
+;; the sidebar, the frame), it goes beside or below again; it closes with the
+;; file's window. Closing its own window (SPC w d in it) hides it: SPC m p
+;; shows it again. No tab line: q or SPC m p closes it.
+;; It's a WebKit page (config/webkit.el), following the cursor; it opens
+;; without a white flash; links to files open them in Emacs, in the file's
+;; pane, other links in the browser, links to a heading (#install) scroll
+;; there. In it, j / k, C-d / C-u, C-f / C-b, gg / G scroll, y or Cmd+C
+;; (Linux: Ctrl+Shift+C) copies the selected text, q closes it (as SPC m p).
 ;; Terminal, or an Emacs without xwidgets (most Linux distributions'): falls
 ;; back to markdown-mode's eww preview (updates on save).
 ;; PREVIEW NOTICE
 ;; A Markdown file opens with a notice at the top (config/banner.el) offering
-;; the live preview: its button opens it, or shows it again if its pane was
+;; the live preview: its button opens it, or shows it again if its window was
 ;; closed, and does nothing more while it's on screen. The notice stays until
 ;; its ✕, and doesn't come back for that buffer. Only where the live preview
 ;; works (GUI, xwidgets, pandoc), and for files.
@@ -30,6 +38,10 @@
 ;; a file of its own for each Markdown buffer, deleted as Emacs exits.
 (defvar +my/markdown-preview-notice t
   "Offer the live preview in a notice when a Markdown file opens.")
+
+(defvar +my/markdown-preview-min-width 60
+  "The fewest columns the Markdown file and its live preview get side by
+side: in a pane narrower than twice this, the preview is below the file.")
 
 ;; MERMAID DIAGRAMS
 ;; ```mermaid blocks show as diagrams in the live preview, drawn by mermaid.js
@@ -73,6 +85,9 @@
   "Keys of a Markdown preview's pane (see `+md-preview-page-mode').")
 
 (map! :map +md-preview-page-mode-map
+      ;; SPC b k: closed, as q (Doom's only closes a window only its buffer
+      ;; goes in, as the preview's: it would be hidden, still on).
+      [remap kill-current-buffer] #'+my/markdown-preview-quit
       "s-c"         #'+my/webkit-copy
       :nm "j"       #'+my/webkit-scroll-down
       :nm "k"       #'+my/webkit-scroll-up

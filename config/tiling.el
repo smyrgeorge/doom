@@ -48,9 +48,9 @@
 ;; but one resized with SPC w } / {; Emacs gave the closed one's rows to its
 ;; neighbour).
 ;; TILING FIRST (config/tiling/apps.el)
-;; - Applications (`+my/tiling-known-apps': your agent's sessions, the terminal, the
-;;   Markdown and Mermaid previews, magit, drawings, Agent UI's canvas, a page in
-;;   WebKit; those chosen in config.el, `+my/tiling-apps') open in a new pane where the strategy
+;; - Applications (`+my/tiling-known-apps': your agent's sessions, the terminal,
+;;   magit, drawings, Agent UI's canvas, a page in WebKit; those chosen in
+;;   config.el, `+my/tiling-apps') open in a new pane where the strategy
 ;;   puts it, whatever their own setting or Doom's popup rules say; one shown
 ;;   already, or a tab of a pane (a file over it): that pane. But from a
 ;;   command opening one in the window you're in (`+my/tiling-here-commands':
@@ -73,8 +73,8 @@
 ;;   or its buffer killed (SPC b k, a terminal's shell ending), but the
 ;;   frame's last pane.
 ;; Without this file (config.el not loading it), each opens as it did: a
-;; session in the current window, the terminal as Doom's popup, the preview and
-;; the diff on the right, a drawing for the agent on its shell's left.
+;; session in the current window, the terminal as Doom's popup, the diff on
+;; the right, a drawing for the agent on its shell's left.
 ;; Strategies:
 ;; - tall: the first pane is the main one, on the left (`+my/tiling-tall-ratio'
 ;;   of the width), the others stacked on the right at equal heights. The
@@ -138,18 +138,20 @@ ALONE above).")
 
 ;; WINDOWS ATTACHED TO A PANE
 ;; Another module's windows inside a pane, part of it: Agent UI's views in the
-;; bottom half of their session's pane (config/agent-ui.el). They aren't
-;; panes: tiling skips them, and lays the panes out with them out of the way.
+;; bottom half of their session's pane (config/agent-ui.el), the Markdown and
+;; Mermaid previews beside or below their file (config/emacs/attached.el).
+;; They aren't panes: tiling skips them, and lays the panes out with them out
+;; of the way.
 ;; Each function of `+my/tiling-around-layout-functions' is called with the
 ;; layout to do (SPC w SPC, a, RET, resizing, a strategy chosen, a new pane, a
 ;; pane closed), a function of no argument, and calls it: its module takes its
 ;; windows out before and puts them back after. Tiling knows nothing more of
 ;; them; one not defined (its module not loaded) is skipped.
-(defvar +my/tiling-attached-functions '(agent-ui-pane-window-p)
+(defvar +my/tiling-attached-functions '(agent-ui-pane-window-p +my/attached-window-p)
   "Functions of a window: non-nil, it's attached to a pane, not a pane (see
 WINDOWS ATTACHED TO A PANE above).")
 
-(defvar +my/tiling-around-layout-functions '(agent-ui-pane-around-layout)
+(defvar +my/tiling-around-layout-functions '(agent-ui-pane-around-layout +my/attached-around-layout)
   "Functions each called with a layout to do, a function of no argument,
 which they call, returning its value (see WINDOWS ATTACHED TO A PANE above).")
 
@@ -163,9 +165,6 @@ which they call, returning its value (see WINDOWS ATTACHED TO A PANE above).")
 (defvar +my/tiling-known-apps
   '((agent-shell agent-shell-mode)                  ; your agent's sessions (SPC o c, SPC o C)
     (terminal ghostel-mode)                         ; the terminal (SPC o t)
-    (preview +md-preview-page-mode                  ; the Markdown preview (SPC m p)
-             +my/mermaid-preview-page-mode          ; a Mermaid file's (SPC m p)
-             +my/mermaid-preview-image-mode)
     (drawings +my/excalidraw-mode)                  ; drawings (Option+Enter, C-c C-d)
     (magit (magit-mode . +my/tiling-magit-new-pane-p)) ; magit (SPC g g, SPC g d...)
     (agent-ui agent-ui-canvas-mode                  ; Agent UI's canvas (config/agent-ui.el)

@@ -763,8 +763,11 @@ window on *scratch*, and again after."
   (seq-filter (lambda (script) (string-match-p regexp (cadr script))) +test-mermaid--scripts))
 
 (ert-deftest mermaid/preview-opens-beside-the-file ()
+  "In a pane wide enough for both (80 columns, 40 a side): on the file's
+right, half its pane, in it (config/emacs/attached.el)."
   (+test-mermaid--with-webkit
-    (let* ((mmd (+test-mermaid--file "flow.mmd" "flowchart TD\n    A --> B\n"))
+    (let* ((+my/mermaid-preview-min-width 40)
+           (mmd (+test-mermaid--file "flow.mmd" "flowchart TD\n    A --> B\n"))
            (window (selected-window))
            (width (window-total-width window)))
       (call-interactively #'+my/mermaid-preview-toggle)
@@ -775,9 +778,11 @@ window on *scratch*, and again after."
         ;; Right of the file, half its width; the cursor stays in the file.
         (should (> (window-left-column pane) (window-left-column window)))
         (should (<= (abs (- (window-total-width pane) (/ width 2))) 1))
+        (should (+my/attached-window-p pane))
         (should (eq (selected-window) window))
         (with-current-buffer preview
           (should (eq major-mode '+my/mermaid-preview-page-mode))
+          (should (eq (command-remapping 'kill-current-buffer) #'+my/mermaid-preview-quit))
           (should (eq +my/mermaid-preview--source mmd)))
         ;; Its page: written as the view starts, the diagram as it is.
         (with-current-buffer mmd (insert "%% typed\n"))
@@ -897,9 +902,11 @@ its page deleted."
         (should-not (buffer-local-value '+my/mermaid-preview-mode mmd))
         (should-not (file-exists-p file))))))
 
-(ert-deftest mermaid/preview-closed-gives-back-the-pane-it-took ()
-  "From a pane too narrow to split, the preview takes its neighbour's: closed
-\(SPC m p, q), that pane shows what it showed before, not deleted."
+(ert-deftest mermaid/preview-below-a-narrow-pane ()
+  "In a pane narrower than twice `+my/mermaid-preview-min-width' (60 by
+default; a pane of 18 beside another): below the file, as wide; the other
+pane as it was. Closed (SPC m p, q): the file's pane whole again."
+  (should (= (default-value '+my/mermaid-preview-min-width) 60))
   (dolist (close '(toggle quit))
     (+test-mermaid--with-webkit
       (let* ((other (+test-buffer "other.txt" "other"))
@@ -908,13 +915,17 @@ its page deleted."
         (set-window-buffer right other)
         (let ((mmd (+test-mermaid--file "narrow.mmd" "flowchart TD\n")))
           (+my/mermaid-preview-show)
-          (let ((preview (buffer-local-value '+my/mermaid-preview--buffer mmd)))
-            (should (eq (window-buffer right) preview))
+          (let* ((preview (buffer-local-value '+my/mermaid-preview--buffer mmd))
+                 (pane (get-buffer-window preview)))
+            (should (eq (window-next-sibling left) pane))
+            (should (window-combined-p pane))
+            (should (= (window-total-width pane) 18))
+            (should (eq (window-buffer right) other))
             (if (eq close 'toggle)
                 (with-current-buffer mmd (+my/mermaid-preview-toggle))
-              (with-selected-window right (+my/mermaid-preview-quit)))
+              (with-selected-window pane (+my/mermaid-preview-quit)))
             (should-not (buffer-live-p preview))
-            (should (window-live-p right))
+            (should (equal (window-list nil nil left) (list left right)))
             (should (eq (window-buffer right) other))
             (should (eq (window-buffer left) mmd))))))))
 

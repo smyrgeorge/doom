@@ -1,7 +1,8 @@
 ;;; tests/unit/test-mermaid-tiling.el -*- lexical-binding: t; -*-
 ;; config/mermaid with config/tiling: the preview (mmdc's image: no WebKit)
-;; in a pane of its own; closed, by SPC m p or q, its pane closes with it,
-;; but for the tabs under it. mmdc is a stand-in (tests/helper-mermaid.el).
+;; attached to its file's pane (config/emacs/attached.el), not a pane of its
+;; own; closed, by SPC m p or q, the file's pane whole again. mmdc is a
+;; stand-in (tests/helper-mermaid.el).
 
 (+test-load "config/emacs" "config/tiling" "config/webkit" "config/mermaid")
 (require 'mermaid-mode)
@@ -42,36 +43,26 @@ stand-in mmdc drawing, panes shown by `display-buffer' itself (not as
     (switch-to-buffer buffer)
     buffer))
 
-(ert-deftest mermaid-tiling/preview-closed-with-its-pane ()
-  "SPC m p opens the preview in a pane of its own; SPC m p or q closes it
-with its pane."
+(ert-deftest mermaid-tiling/preview-in-its-file-s-pane ()
+  "SPC m p: the preview in its file's pane, not a pane of its own; SPC m p or
+q closes it, the file's pane whole again; a new pane (SPC w SPC) leaves it
+with its file."
   (dolist (close '(toggle quit))
     (+test-mermaid-tiling
-      (let ((mmd (+test-mermaid-tiling--file "flow.mmd")))
+      (let* ((+my/mermaid-preview-min-width 30)
+             (mmd (+test-mermaid-tiling--file "flow.mmd"))
+             (window (selected-window)))
         (+my/mermaid-preview-toggle)
         (let ((preview (buffer-local-value '+my/mermaid-preview--buffer mmd)))
-          (should (equal (mapcar #'window-buffer (+my/tiling--panes)) (list mmd preview)))
+          (should (eq (window-next-sibling window) (get-buffer-window preview)))
+          (should (window-combined-p (get-buffer-window preview) t))
+          (should (equal (+my/tiling--panes) (list window)))
+          (let ((new (+my/tiling-split)))
+            (should (equal (+my/tiling--panes) (list window new)))
+            (should (eq (window-next-sibling window) (get-buffer-window preview)))
+            (delete-window new))
           (if (eq close 'toggle)
               (with-current-buffer mmd (+my/mermaid-preview-toggle))
             (with-selected-window (get-buffer-window preview) (+my/mermaid-preview-quit)))
           (should-not (buffer-live-p preview))
-          (should (equal (mapcar #'window-buffer (+my/tiling--panes)) (list mmd))))))))
-
-(ert-deftest mermaid-tiling/preview-closed-keeps-the-tabs-under-it ()
-  "A file shown in the preview's pane, the preview a tab behind it; SPC m p
-shows the preview there again, SPC m p again closes it: the pane stays,
-showing the file."
-  (+test-mermaid-tiling
-    (let* ((mmd (+test-mermaid-tiling--file "tabs.mmd"))
-           (other (find-file-noselect (+test-file "mermaid/tiling/other.txt" "other\n"))))
-      (+my/mermaid-preview-toggle)
-      (let* ((preview (buffer-local-value '+my/mermaid-preview--buffer mmd))
-             (pane (get-buffer-window preview)))
-        (set-window-buffer pane other)
-        (with-current-buffer mmd (+my/mermaid-preview-toggle))
-        (should (eq (window-buffer pane) preview))
-        (with-current-buffer mmd (+my/mermaid-preview-toggle))
-        (should-not (buffer-live-p preview))
-        (should (window-live-p pane))
-        (should (eq (window-buffer pane) other))
-        (should (equal (mapcar #'window-buffer (+my/tiling--panes)) (list mmd other)))))))
+          (should (equal (window-list) (list window))))))))

@@ -220,7 +220,7 @@ in, a split made instead): in the pane used last, as a file."
 ;; is a tab there, the application one too, shown again when the file's tab
 ;; closes. Doom's frames only go back to real buffers (`buffer-predicate':
 ;; `doom-buffer-frame-predicate'), and tabs (config/editor/tabs.el) keep only
-;; those besides files: the Markdown preview wasn't, so its tab went once a
+;; those besides files: an application wasn't one, so its tab went once a
 ;; file covered it, and closing the file's showed another buffer (a file of
 ;; another pane) in its place. SPC b b lists them.
 (add-hook 'doom-real-buffer-functions #'+my/tiling-app-p)
