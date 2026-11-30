@@ -202,6 +202,7 @@ and following the cursor ([more](docs/markdown.md)).
 |---|---|
 | `SPC m p` | Open or close the live preview |
 | `SPC m P` | Open the page in the browser |
+| `SPC m e` | Export it to PDF |
 | `M-x +my/example-markdown` | Try it |
 
 ![Markdown live preview](examples/markdown.png)

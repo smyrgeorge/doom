@@ -19,7 +19,7 @@ What each file and folder of this config is for.
 | `config/excalidraw.el`, `excalidraw/` | [Drawings](drawings.md) |
 | `config/git.el`, `git/` | [Magit](git.md#magit), [a file's diff](git.md#file-diff) |
 | `config/lsp.el`, `lsp/` | [Language servers](editor.md#language-servers) (each language's settings: `lsp/LANGUAGE.el`), the usages peek |
-| `config/markdown.el`, `markdown/` | [Live preview](markdown.md) |
+| `config/markdown.el`, `markdown/` | [Live preview](markdown.md), its toolbar, export to PDF |
 | `config/mermaid.el`, `mermaid/` | [Mermaid](mermaid.md): mermaid-mode, diagrams in the theme's colours |
 | `config/html.el` | HTML files: a [notice](editor.md#notices) to open them in the browser; a page in WebKit (`+my/html-open-in-emacs`) |
 | `config/image.el`, `image/` | [Images](images.md): the viewer, its toolbar, an image beside its version in Git's HEAD |

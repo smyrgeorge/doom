@@ -111,9 +111,10 @@
     (let ((this-command '+my/markdown-preview-show))
       (funcall (cdr (assoc "Open preview" (nth 2 (assq 'markdown-preview +my/banner--list))))))))
 
-(ert-deftest e2e-markdown/the-notice-s-button-opens-it-once-and-stays ()
-  "Open preview: the preview, loaded; the notice still there. Clicked again:
-still one preview, one pane."
+(ert-deftest e2e-markdown/the-notice-s-button-opens-it-the-notice-hides ()
+  "Open preview: the preview, loaded; the notice hidden meanwhile. Shown
+again (SPC m p's show): still one preview, one pane. Closed (q): the notice
+back."
   (+test-md
     (find-file +test-md--doc)
     (markdown-mode)
@@ -121,15 +122,19 @@ still one preview, one pane."
     (+test-md--click-open-preview)
     (should (= (length (+test-md--windows)) 1))
     (should (+test-md--ready (car (+test-md--windows))))
-    (should (assq 'markdown-preview +my/banner--list))
+    (should-not (assq 'markdown-preview +my/banner--list))
     (let ((preview (+test-md--preview))
           (windows (window-list)))
-      (+test-md--click-open-preview)
+      (with-current-buffer (+test-md--source) (+my/markdown-preview-show))
       (+test-sleep 0.2)
       (should (eq (+test-md--preview) preview))
       (should (equal (window-list) windows))
       (should (= (length (+test-md--windows)) 1))
-      (should (assq 'markdown-preview +my/banner--list)))))
+      (with-selected-window (car (+test-md--windows))
+        (+my/markdown-preview-quit))
+      (should-not (buffer-live-p preview))
+      (with-current-buffer (+test-md--source)
+        (should (assq 'markdown-preview +my/banner--list))))))
 
 (ert-deftest e2e-markdown/the-notice-s-button-after-the-pane-closed ()
   "The preview's pane closed (the preview still on): Open preview shows it
@@ -322,6 +327,33 @@ item five levels deep still 40 px. At the usual width, the padding as ever."
                      (funcall js "String(Math.min.apply(null, [...document.querySelectorAll('li')].map(l => l.getBoundingClientRect().width)))"))
                     40))
         (should (equal (funcall js "String(document.querySelectorAll('ul ul ul ul ul li').length)") "1"))))))
+
+;; ====== LIGHT OR DARK ======
+
+(ert-deftest e2e-markdown/light-or-dark-from-the-toolbar ()
+  "The toolbar's Dark (beside a light theme: this Emacs's): the page dark at
+once, its place kept; again: light, the theme's again."
+  (+test-md
+    (let ((+my/markdown-preview-look nil))
+      (+test-md--open)
+      (let* ((window (car (+test-md--windows)))
+             (background (lambda () (+test-md--js window "getComputedStyle(document.body).backgroundColor")))
+             (click (lambda (help)
+                      (let* ((toolbar (with-selected-window window
+                                        (eval (cadr (buffer-local-value 'header-line-format (+test-md--preview))) t)))
+                             (pos (seq-find (lambda (i) (string-prefix-p help (or (get-text-property i 'help-echo toolbar) "")))
+                                            (number-sequence 0 (1- (length toolbar))))))
+                        (funcall (lookup-key (get-text-property pos 'local-map toolbar) [header-line mouse-1])
+                                 (list 'mouse-1 (list window 'header-line '(0 . 0) 0)))))))
+        (should (eq (+md-preview--theme-mode) 'light))
+        (should (+test-wait-for (lambda () (equal (funcall background) "rgb(255, 255, 255)")) 10))
+        (funcall click "Dark page")
+        (should (eq +my/markdown-preview-look 'dark))
+        (should (+test-wait-for (lambda () (equal (funcall background) "rgb(13, 17, 23)")) 10))
+        (should (+test-md--has window "Paragraph 40 of the second part"))
+        (funcall click "Dark page")
+        (should-not +my/markdown-preview-look)
+        (should (+test-wait-for (lambda () (equal (funcall background) "rgb(255, 255, 255)")) 10))))))
 
 ;; ====== SPLITS ======
 

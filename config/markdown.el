@@ -27,17 +27,55 @@
 ;; PREVIEW NOTICE
 ;; A Markdown file opens with a notice at the top (config/banner.el) offering
 ;; the live preview: its button opens it, or shows it again if its window was
-;; closed, and does nothing more while it's on screen. The notice stays until
-;; its ✕, and doesn't come back for that buffer. Only where the live preview
-;; works (GUI, xwidgets, pandoc), and for files.
+;; closed, and does nothing more while it's on screen. Closed by its ✕, it
+;; doesn't come back for that buffer. Only where the live preview works (GUI,
+;; xwidgets, pandoc), and for files.
 ;; SPC m p closes the preview when it's on screen, else shows it (as the
-;; notice's button).
+;; notice's button). While the preview is on screen the notice is hidden;
+;; closed (SPC m p, q, its window closed), the notice is back, unless it was
+;; dismissed with its ✕.
+;; TOOLBAR (markdown/toolbar.el)
+;; The preview's header line: Dark (the PDF viewer's button: a crescent, lit
+;; while the page is dark; again, light), Browser (SPC m P), Export PDF
+;; (below; "Exporting…" meanwhile) and ✕ (closes it, as q). In a narrow pane
+;; its buttons show their icons only. `+my/markdown-preview-toolbar' nil:
+;; none.
+;; LIGHT OR DARK
+;; The page's look follows the theme's (dark beside a dark theme). Dark (the
+;; toolbar, d in the preview) turns every preview dark or light, for the
+;; session; the theme's look again follows the theme. Mermaid diagrams take
+;; the theme's colours on a page of the theme's look, Mermaid's own light or
+;; dark theme on the other.
+;; EXPORT TO PDF (markdown/pdf.el)
+;; SPC m e (e in the preview, the toolbar's Export PDF) writes the file as a
+;; PDF, as the preview shows it, beside it (FILE.pdf; asked before replacing
+;; one; C-u asks where), in the background, then opens it. GitHub's light look
+;; (`+my/markdown-pdf-look'), Mermaid diagrams drawn, code highlighted,
+;; alerts, math, images; nothing cut in two at a page's end, a heading kept
+;; with what follows; page numbers; an outline from the headings; links kept;
+;; A4 (`+my/markdown-pdf-paper'). Printed by mermaid-cli's headless Chrome
+;; (what draws Mermaid files), with pandoc: no WebKit needed (a terminal too).
 ;; IN THE BROWSER
 ;; SPC m P opens the live preview's page in the browser: the same look,
 ;; diagrams, alerts, math and code; needs pandoc only (not WebKit). Written to
 ;; a file of its own for each Markdown buffer, deleted as Emacs exits.
 (defvar +my/markdown-preview-notice t
   "Offer the live preview in a notice when a Markdown file opens.")
+
+(defvar +my/markdown-preview-toolbar t
+  "Show the toolbar in the live preview's header line (see above).")
+
+(defvar +my/markdown-preview-look nil
+  "The live preview's look: nil (the theme's), `light' or `dark' (see above).")
+
+(defvar +my/markdown-pdf-look 'light
+  "The exported PDF's look: `light', `dark' or `preview' (as the preview's).")
+
+(defvar +my/markdown-pdf-paper "A4"
+  "The exported PDF's paper: \"A4\", \"Letter\"... (Chrome's names).")
+
+(defvar +my/markdown-pdf-timeout 60
+  "Seconds an export to PDF may take before it's stopped.")
 
 (defvar +my/markdown-preview-min-width 60
   "The fewest columns the Markdown file and its live preview get side by
@@ -65,6 +103,15 @@ side: in a pane narrower than twice this, the preview is below the file.")
 (after! lsp-mode
   (setq lsp-diagnostic-filter #'+md--drop-false-link-warnings))
 
+(defface +md-preview-toolbar-button '((t :inherit header-line))
+  "A button of the live preview's toolbar.")
+
+(defface +md-preview-toolbar-on '((t :inherit (font-lock-keyword-face header-line)))
+  "The toolbar's Dark while the page is dark.")
+
+(defface +md-preview-toolbar-off '((t :inherit (shadow header-line)))
+  "A toolbar button that can't be used now (Exporting…).")
+
 ;; ====== KEY BINDINGS ======
 
 ;; Both maps: with +tree-sitter, .md files open in markdown-ts-mode.
@@ -72,13 +119,15 @@ side: in a pane narrower than twice this, the preview is below the file.")
       :map markdown-mode-map
       :localleader
       :desc "Live preview (in Emacs)" "p" #'+my/markdown-preview-toggle
-      :desc "Preview in browser"      "P" #'+my/markdown-preview-browser)
+      :desc "Preview in browser"      "P" #'+my/markdown-preview-browser
+      :desc "Export to PDF"           "e" #'+my/markdown-export-pdf)
 
 (map! :after markdown-ts-mode
       :map markdown-ts-mode-map
       :localleader
       :desc "Live preview (in Emacs)" "p" #'+my/markdown-preview-toggle
-      :desc "Preview in browser"      "P" #'+my/markdown-preview-browser)
+      :desc "Preview in browser"      "P" #'+my/markdown-preview-browser
+      :desc "Export to PDF"           "e" #'+my/markdown-export-pdf)
 
 ;; The preview's pane (see above): keys of a WebKit page (config/webkit.el).
 (defvar +md-preview-page-mode-map (make-sparse-keymap)
@@ -104,6 +153,8 @@ side: in a pane narrower than twice this, the preview is below the file.")
       :nm "<home>"  #'+my/webkit-top
       :nm "<end>"   #'+my/webkit-bottom
       :nm "y"       #'+my/webkit-copy
+      :nm "d"       #'+my/markdown-preview-toggle-look
+      :nm "e"       #'+my/markdown-export-pdf
       :gnm "q"      #'+my/markdown-preview-quit)
 
 ;; On Linux Ctrl+Shift+C copies (config/emacs.el, KEYS).
@@ -126,6 +177,8 @@ side: in a pane narrower than twice this, the preview is below the file.")
 (load! "markdown/mermaid")
 (load! "markdown/preview")
 (load! "markdown/browser")
+(load! "markdown/pdf")
+(load! "markdown/toolbar")
 (load! "markdown/notice")
 (load! "markdown/marksman")
 (load! "markdown/reflow")

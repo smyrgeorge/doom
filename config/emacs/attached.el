@@ -22,8 +22,9 @@
 ;;   beside the pair, the preview kept with its file.
 ;; - The file's window closed (SPC w d, its last tab): it goes with it. SPC w
 ;;   o in the file keeps it: the pane maximized.
-;; - Its own window closed (SPC w d in it): hidden, still on; its command
-;;   (SPC m p) shows it again. Left alone in its frame (SPC w o in it): that
+;; - Its own window closed (SPC w d in it): hidden, still on
+;;   (`+my/attached-hidden-hook' runs in it); its command (SPC m p) shows it
+;;   again. Left alone in its frame (SPC w o in it): that
 ;;   window shows the file, the preview beside it again.
 ;; Not while the minibuffer is open (its previews show other buffers in panes
 ;; for a moment: synced once it closes), nor in child frames, side panels (a
@@ -32,6 +33,10 @@
 (defvar +my/attached-resize-delay 0.2
   "Seconds after its pane was resized that an attached buffer goes beside
 or below again (see ATTACHED).")
+
+(defvar +my/attached-hidden-hook nil
+  "Run in an attached buffer whose window was closed by the user (SPC w d in
+it): hidden, still attached (see ATTACHED). Buffer-local: the buffer's own.")
 
 (defvar +my/attached--buffers nil
   "The attached buffers (the dead ones forgotten as they're seen).")
@@ -220,7 +225,10 @@ frame's last: Emacs's error)."
       (error
        (when (and hide (buffer-live-p buffer))
          (with-current-buffer buffer (setq +my/attached--hidden nil)))
-       (signal (car err) (cdr err))))))
+       (signal (car err) (cdr err))))
+    (when (and hide (buffer-live-p buffer))
+      (with-current-buffer buffer
+        (run-hooks '+my/attached-hidden-hook)))))
 
 (defun +my/attached--delete-host (host)
   "`delete-window' on HOST, a window with a buffer attached beside it (its

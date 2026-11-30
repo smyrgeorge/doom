@@ -88,7 +88,9 @@ the system's chromium.")
 ;; PREVIEW NOTICE
 ;; A Mermaid file opens with a notice at the top (config/banner.el) offering
 ;; the preview: its button opens it, or shows it again if its window was closed.
-;; It stays until its ✕. Only where the preview works (the GUI), for files.
+;; Hidden while the preview is shown, back once it's closed (SPC m p, q, its
+;; window closed), gone for good once closed by its ✕. Only where the preview
+;; works (the GUI), for files.
 (defvar +my/mermaid-preview-notice t
   "Offer the preview in a notice when a Mermaid file opens.")
 

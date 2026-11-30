@@ -97,8 +97,22 @@
   (fboundp '+my/mermaid-config-json))
 
 (defun +md-preview--mermaid-config ()
-  "Mermaid's config for the page: the theme's, on the page's background."
-  (+my/mermaid-page-json (+my/mermaid-config-json (+md-preview--page-color))))
+  "Mermaid's config for the page: the theme's colours, on the page's
+background; a page whose look isn't the theme's (light beside a dark theme,
+a PDF), Mermaid's own light or dark theme (the theme's text would be lost
+on it), in the editor's font."
+  (+my/mermaid-page-json
+   (if (eq (+md-preview--mode) (+md-preview--theme-mode))
+       (+my/mermaid-config-json (+md-preview--page-color))
+     (decode-coding-string
+      (json-serialize
+       `((theme . ,(if (eq (+md-preview--mode) 'light) "default" "dark"))
+         (look . "classic")
+         (themeVariables (background . ,(+md-preview--page-color))
+                         ,@(+my/mermaid--font (+my/mermaid--frame)))
+         (htmlLabels . :false)
+         (flowchart (htmlLabels . :false))))
+      'utf-8))))
 
 (defun +md-preview--mermaid-head (&optional browser)
   "The page's head for diagrams: their script, set up (mermaid.js loaded

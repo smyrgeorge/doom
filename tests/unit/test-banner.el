@@ -254,6 +254,19 @@ under it; in a terminal's header line, no ^J."
       (should (equal (mapcar #'car +my/banner--list) '(a c)))
       (should (equal header-line-format (list +my/banner--header "hdr"))))))
 
+(ert-deftest banner/shown-p ()
+  "Whether a notice is shown in the buffer: shown, then closed (by code or its
+✕), in this buffer only."
+  (+test-banner
+    (with-current-buffer (+test-buffer "B")
+      (should-not (+my/banner-shown-p 'a))
+      (+my/banner-show 'a "A")
+      (should (eq (+my/banner-shown-p 'a) t))
+      (with-current-buffer (+test-buffer "C")
+        (should-not (+my/banner-shown-p 'a)))
+      (+my/banner-close 'a)
+      (should-not (+my/banner-shown-p 'a)))))
+
 (ert-deftest banner/close-the-first-by-default ()
   (+test-banner
     (with-current-buffer (+test-buffer "B")

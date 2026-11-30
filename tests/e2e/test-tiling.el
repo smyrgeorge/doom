@@ -377,8 +377,8 @@ as big as its window, not as it was (the rest of it blank)."
 
 (ert-deftest e2e-tiling/markdown-preview-closed-by-its-window-opens-again ()
   "The preview's window closed (SPC w d in it: hidden, still on): the
-notice's Open preview shows it again in its file's pane, the notice still
-there; again, still one."
+notice, hidden while it was shown, back; its Open preview shows it again in
+its file's pane, the notice hidden again; again, still one."
   (+test-needs-webkit)
   (+test-tiling
     (let* ((left (selected-window))
@@ -394,17 +394,21 @@ there; again, still one."
         (should (= (length (window-list)) 2))
         (should (= (length (+my/tiling--panes)) 1))
         ;; SPC w d in it.
+        (should-not (assq 'markdown-preview +my/banner--list))
         (delete-window (get-buffer-window preview))
         (redisplay t)
         (should (equal (window-list) (list left)))
         (should (buffer-live-p preview))
         (should (buffer-local-value '+md-preview-mode readme))
+        ;; The notice back, to show it again.
+        (should (assq 'markdown-preview +my/banner--list))
         (funcall open)
         (should (eq (window-next-sibling left) (get-buffer-window preview)))
         (should (eq (selected-window) left))
-        (should (assq 'markdown-preview +my/banner--list))
-        ;; Again: still one.
-        (funcall open)
+        ;; Hidden again while it's shown.
+        (should-not (assq 'markdown-preview +my/banner--list))
+        ;; Again (SPC m p's show): still one.
+        (with-current-buffer readme (+my/markdown-preview-show))
         (should (= (length (window-list)) 2))
         (with-current-buffer readme (+md-preview-mode -1))))))
 
