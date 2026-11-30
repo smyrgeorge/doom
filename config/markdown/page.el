@@ -65,6 +65,36 @@
    })(%d);
    window.emacsKeepPlace();")
 
+;; PRINTED (a PDF, markdown/pdf.el): the page's margins the paper's; nothing
+;; cut in two at a page's end (a code block, a table, a diagram, an image, an
+;; alert, a quote), a heading kept with what follows it; what's too wide (code,
+;; a table, a diagram) wrapped or shrunk to the page, not cut off; the
+;; backgrounds printed (code blocks, alerts, a dark page).
+(defconst +md-preview--print-css
+  "@media print{
+html,body{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body.markdown-body{padding:0}
+pre,table,img,svg,blockquote,.markdown-alert,.mermaid-diagram,figure,tr,li{break-inside:avoid}
+h1,h2,h3,h4,h5,h6{break-after:avoid;break-inside:avoid}
+h1::after,h2::after,h3::after,h4::after,h5::after,h6::after{content:'';display:block;height:6em;margin-bottom:-6em}
+.markdown-body pre,.markdown-body pre code{white-space:pre-wrap;word-break:break-word;overflow:visible}
+.markdown-body table{display:table;width:auto;max-width:100%;overflow:visible}
+.markdown-body td,.markdown-body th{word-break:break-word}
+.mermaid-diagram{overflow:visible}
+.mermaid-diagram svg{min-width:0 !important;max-width:100% !important;height:auto}
+img{max-width:100% !important}}"
+  "The printed page's CSS (see above).")
+
+;; Printed once ready: its diagrams drawn (no <pre class=mermaid> left: each
+;; replaced by its drawing, or its error), its fonts and images loaded.
+(defconst +md-preview--pdf-ready-js
+  "window.mdPdfReady=function(){
+     if(document.querySelector('pre.mermaid')) return false;
+     if(document.fonts && document.fonts.status!=='loaded') return false;
+     return Array.prototype.every.call(document.images,function(i){return i.complete;});
+   };"
+  "The printed page's readiness, asked by markdown/pdf.mjs (see above).")
+
 (defconst +md-preview--alerts-filter
   (expand-file-name "alerts.lua" (file-name-directory (or load-file-name buffer-file-name)))
   "The pandoc filter that gives GitHub's alerts (> [!NOTE]...) GitHub's look.")
@@ -109,7 +139,9 @@ GitHub's alerts get GitHub's markup (`+md-preview--alerts-filter')."
 (defun +md-preview--page (fragment &optional browser)
   "Wrap FRAGMENT in a page styled like Doom's markdown preview (GitHub look).
 BROWSER non-nil: for the browser (SPC m P, markdown/browser.el), its diagrams
-drawn as it loads (in Emacs, the update script draws them)."
+drawn as it loads (in Emacs, the update script draws them); `pdf': to print
+\(markdown/pdf.el), its print CSS, saying once it's ready, titled as the
+file."
   (concat
    "<!doctype html><html><head><meta charset='utf-8'>"
    ;; Dark or light as the theme is (not the OS: `+md-preview--mode'). The
@@ -121,7 +153,10 @@ drawn as it loads (in Emacs, the update script draws them)."
    ;; Encoded: a folder named C# would otherwise end at its #.
    (format "<base href=\"%s\">"
            (+my/webkit-file-url (file-name-directory (or buffer-file-name default-directory))))
-   (format "<title>Preview: %s</title>" (buffer-name))
+   (if (eq browser 'pdf)
+       (format "<title>%s</title>"
+               (xml-escape-string (file-name-base (or buffer-file-name (buffer-name)))))
+     (format "<title>Preview: %s</title>" (buffer-name)))
    "<meta name='viewport' content='width=device-width, initial-scale=1'>"
    ;; GitHub's stylesheets, their dark or light variant (the theme's).
    (let ((n 0))
@@ -141,6 +176,10 @@ drawn as it loads (in Emacs, the update script draws them)."
            "span:has(> math[display=block]),p:has(> math[display=block]){display:block;overflow-x:auto;}"
            "@media (max-width:480px){body.markdown-body{padding:12px 10px;}"
            ".markdown-body ul,.markdown-body ol{padding-left:1.2em;}}</style>")
+   (if (eq browser 'pdf)
+       (concat "<style>" +md-preview--print-css "</style>"
+               "<script>" +md-preview--pdf-ready-js "</script>")
+     "")
    "<script src='https://cdn.jsdelivr.net/gh/highlightjs/cdn-release/build/highlight.min.js'></script>"
    "<script>" +md-preview--anchors-js
    ;; Not in the browser: it shows its hand itself (and the title is its tab's).
@@ -190,10 +229,15 @@ page as it was (swapping its content, not reloading it)."
       (setq +md-preview--line line)
       (+md-preview--scroll))))
 
-(defun +md-preview--mode ()
-  "The preview's look, `dark' or `light': the theme's (its background), not
-the OS's: beside a light theme, a light page."
+(defun +md-preview--theme-mode ()
+  "The theme's look, `dark' or `light' (its background), not the OS's."
   (if (eq (frame-parameter nil 'background-mode) 'light) 'light 'dark))
+
+(defun +md-preview--mode ()
+  "The preview's look, `dark' or `light': the one chosen
+\(`+my/markdown-preview-look', the toolbar's Dark), else the
+theme's: beside a light theme, a light page."
+  (or +my/markdown-preview-look (+md-preview--theme-mode)))
 
 (defun +md-preview--page-color (&optional mode)
   "The preview page's background: GitHub's dark or light one, the theme's
@@ -219,7 +263,8 @@ otherwise follow the OS (one) or are light only (the other)."
 ;; THE THEME, CHANGED
 ;; An open preview takes the theme's look at once (SPC h t, its previews too):
 ;; its stylesheets, background and colour scheme swapped, not reloaded (its
-;; place kept).
+;; place kept). So does each one when it's turned dark or light (LIGHT OR DARK
+;; below).
 (defun +md-preview--theme-script ()
   "JavaScript giving a page the theme's look now (see above)."
   (let ((n 0))
@@ -252,3 +297,19 @@ otherwise follow the OS (one) or are light only (the other)."
         (+my/webkit-execute (+md-preview--theme-script) t)))))
 
 (add-hook 'doom-load-theme-hook #'+md-preview-theme-h)
+
+;; LIGHT OR DARK (see config/markdown.el)
+;; Chosen for every preview, for the session: the theme's look again is
+;; following the theme (another theme, its look).
+(defun +my/markdown-preview-set-look (look)
+  "The previews' look: LOOK, `light' or `dark' (the theme's: following it).
+Each open preview takes it at once (see THE THEME, CHANGED)."
+  (setq +my/markdown-preview-look (unless (eq look (+md-preview--theme-mode)) look))
+  (+md-preview-theme-h)
+  (force-mode-line-update t))
+
+(defun +my/markdown-preview-toggle-look ()
+  "d in the preview (its toolbar's Dark): the previews light if dark, else
+dark."
+  (interactive)
+  (+my/markdown-preview-set-look (if (eq (+md-preview--mode) 'light) 'dark 'light)))

@@ -3,8 +3,8 @@
 ;; features: the terminal (Doom's SPC o t, a real shell, its popup rule
 ;; standing in: the pane as wide as the strategy makes it, not the rule's 40
 ;; columns), Claude Code's sessions (agent-shell's own display, a stand-in
-;; session: no agent) and the files its links open, the Markdown preview
-;; (pandoc, WebKit), drawings (Excalidraw) and the drawing for Claude, a
+;; session: no agent) and the files its links open, the Markdown preview in
+;; its file's pane (pandoc, WebKit), drawings (Excalidraw) and the drawing for Claude, a
 ;; file's diff (magit) and RET in it, files opened from an application's
 ;; pane, a popup's links, tabs closing their pane, popups left alone.
 ;; run.sh: slow (~20 s beside the others: started first).
@@ -305,9 +305,10 @@ new pane."
 
 ;; ====== THE MARKDOWN PREVIEW ======
 
-(ert-deftest e2e-tiling/markdown-preview-in-a-new-pane ()
-  "SPC m p: the preview in a new pane (the stack's bottom with one there
-already), the cursor staying in the file; off, its pane closes."
+(ert-deftest e2e-tiling/markdown-preview-in-its-file-s-pane ()
+  "SPC m p: the preview in its file's pane (config/emacs/attached.el), not a
+pane of its own, the cursor staying in the file; off, the file's pane
+whole again."
   (+test-tiling
     (let* ((left (selected-window))
            (readme (+test-tiling--file "README.md" "# Title\n\nText.\n")))
@@ -319,60 +320,65 @@ already), the cursor staying in the file; off, its pane closes."
       (should (eq (selected-window) left))
       (let ((preview (get-buffer-window +md-preview--buffer)))
         (should (window-live-p preview))
-        (should-not (window-parameter preview 'window-side))
-        (should (= (length (+my/tiling--panes)) 3))
-        ;; The stack's bottom.
-        (should (eq (car (last (+my/tiling--panes))) preview))
+        (should (+my/attached-window-p preview))
+        (should (eq (window-next-sibling left) preview))
+        (should (= (length (+my/tiling--panes)) 2))
+        (should-not (memq preview (+my/tiling--panes)))
         (+md-preview-mode -1)
         (should-not (window-live-p preview))
-        (should (= (length (+my/tiling--panes)) 2))))))
+        (should (= (length (+my/tiling--panes)) 2))
+        (should (= (length (window-list)) 2))))))
 
 (ert-deftest e2e-tiling/a-closed-pane-s-rows-reach-the-preview-s-page ()
-  "The preview at the stack's bottom, two sessions above it; one closed: the
-stack laid out again from Emacs's window change functions (which record the
-sizes after), the preview's page as big as its pane, not as it was (the rest
-of its pane blank)."
+  "The preview's file in the stack, a session below it; the session closed:
+the stack laid out again from Emacs's window change functions (which record
+the sizes after), the preview put back in its file's taller pane, its page
+as big as its window, not as it was (the rest of it blank)."
   (+test-needs-webkit)
   (+test-tiling
     (let* ((left (selected-window))
            (readme (+test-tiling--file "README.md" "# Title\n\nText.\n"))
            (sessions (mapcar #'+test-tiling--session '("*one*" "*two*")))
+           (preview-window (lambda () (get-buffer-window (buffer-local-value '+md-preview--buffer readme))))
            (fits (lambda (window)
                    (with-current-buffer (window-buffer window)
                      (when-let* ((xwidget (+my/webkit-xwidget window)))
                        (equal (xwidget-size-request xwidget)
                               (list (xwidget-window-inside-pixel-width window)
                                     (xwidget-window-inside-pixel-height window))))))))
+      (switch-to-buffer (+test-tiling--file "a.txt" "a\n"))
+      (agent-shell--display-buffer (car sessions))
+      ;; README in the stack, over the first session.
+      (select-window (get-buffer-window (car sessions)))
       (switch-to-buffer readme)
       (markdown-mode)
-      (dolist (session sessions)
+      (let ((pane (selected-window)))
         (select-window left)
-        (agent-shell--display-buffer session))
-      (select-window left)
-      (+md-preview-mode 1)
-      (let ((preview (get-buffer-window (buffer-local-value '+md-preview--buffer readme))))
-        (should (eq (car (last (+my/tiling--panes))) preview))
-        (should (= (length (+my/tiling--panes)) 4))
-        (should (+test-wait-for (lambda () (redisplay t) (funcall fits preview)) 10))
-        (let ((height (window-pixel-height preview)))
-          (kill-buffer (car sessions))
-          (should (= (length (+my/tiling--panes)) 3))
+        (agent-shell--display-buffer (cadr sessions))
+        (select-window pane)
+        (+md-preview-mode 1)
+        (should (= (length (+my/tiling--panes)) 3))
+        (should (eq (window-next-sibling pane) (funcall preview-window)))
+        (should (+test-wait-for (lambda () (redisplay t) (funcall fits (funcall preview-window))) 10))
+        (let ((height (window-pixel-height (window-parent (funcall preview-window)))))
+          (kill-buffer (cadr sessions))
+          (should (= (length (+my/tiling--panes)) 2))
           (should (+test-wait-for
                    (lambda ()
                      (redisplay t)
-                     (/= (window-pixel-height preview) height))
+                     (let ((window (funcall preview-window)))
+                       (and window (/= (window-pixel-height (window-parent window)) height))))
                    3))
           (+test-sleep 0.3)
           (redisplay t)
-          (should (funcall fits preview)))
+          (should (funcall fits (funcall preview-window))))
         (with-current-buffer readme (+md-preview-mode -1))
-        (kill-buffer (cadr sessions))))))
+        (kill-buffer (car sessions))))))
 
-(ert-deftest e2e-tiling/markdown-preview-closed-by-its-tab-opens-again ()
-  "The preview's pane closed by its tab's ✕ (the pane goes with its last tab,
-the preview killed with it, its Markdown buffer's preview off): the
-notice's Open preview opens it again, in a new pane, the notice still
-there."
+(ert-deftest e2e-tiling/markdown-preview-closed-by-its-window-opens-again ()
+  "The preview's window closed (SPC w d in it: hidden, still on): the
+notice, hidden while it was shown, back; its Open preview shows it again in
+its file's pane, the notice hidden again; again, still one."
   (+test-needs-webkit)
   (+test-tiling
     (let* ((left (selected-window))
@@ -385,23 +391,25 @@ there."
       (should (assq 'markdown-preview +my/banner--list))
       (funcall open)
       (let ((preview (buffer-local-value '+md-preview--buffer readme)))
-        (should (= (length (+my/tiling--panes)) 2))
-        ;; Its tab's ✕.
-        (with-selected-window (get-buffer-window preview)
-          (+my/tabs-close-current))
+        (should (= (length (window-list)) 2))
         (should (= (length (+my/tiling--panes)) 1))
-        (should-not (buffer-live-p preview))
-        (should-not (buffer-local-value '+md-preview-mode readme))
-        (funcall open)
-        (setq preview (buffer-local-value '+md-preview--buffer readme))
+        ;; SPC w d in it.
+        (should-not (assq 'markdown-preview +my/banner--list))
+        (delete-window (get-buffer-window preview))
+        (redisplay t)
+        (should (equal (window-list) (list left)))
         (should (buffer-live-p preview))
-        (should (get-buffer-window preview))
-        (should (= (length (+my/tiling--panes)) 2))
-        (should (eq (selected-window) left))
+        (should (buffer-local-value '+md-preview-mode readme))
+        ;; The notice back, to show it again.
         (should (assq 'markdown-preview +my/banner--list))
-        ;; Again: still one.
         (funcall open)
-        (should (= (length (+my/tiling--panes)) 2))
+        (should (eq (window-next-sibling left) (get-buffer-window preview)))
+        (should (eq (selected-window) left))
+        ;; Hidden again while it's shown.
+        (should-not (assq 'markdown-preview +my/banner--list))
+        ;; Again (SPC m p's show): still one.
+        (with-current-buffer readme (+my/markdown-preview-show))
+        (should (= (length (window-list)) 2))
         (with-current-buffer readme (+md-preview-mode -1))))))
 
 ;; ====== DRAWINGS ======

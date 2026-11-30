@@ -72,7 +72,13 @@
                 (lambda (id text &rest args)
                   (push (list 'show id text (plist-get args :actions) (current-buffer)) +test-md--notices)))
                ((symbol-function '+my/banner-close)
-                (lambda (&optional id) (push (list 'close id (current-buffer)) +test-md--notices))))
+                (lambda (&optional id) (push (list 'close id (current-buffer)) +test-md--notices)))
+               ;; Shown: shown last, not closed since (in this buffer).
+               ((symbol-function '+my/banner-shown-p)
+                (lambda (id)
+                  (let ((buffer (current-buffer)))
+                    (eq 'show (car (seq-find (lambda (n) (and (eq (nth 1 n) id) (eq (car (last n)) buffer)))
+                                             +test-md--notices)))))))
        ,@body)))
 
 ;; ====== TIMERS ======
@@ -432,8 +438,12 @@ look (scheme, background, stylesheets), not reloaded; the pane too."
 ;; ====== THE PREVIEW ======
 
 (ert-deftest markdown/preview-opens-beside-the-file ()
+  "In a pane wide enough for both (80 columns, 40 a side): on the file's
+right, half its pane, in it (config/emacs/attached.el): not a pane of its own,
+no tab line."
   (+test-md
-    (let* ((md (+test-md--file "README.md" "# Read me\n"))
+    (let* ((+my/markdown-preview-min-width 40)
+           (md (+test-md--file "README.md" "# Read me\n"))
            (window (selected-window))
            (width (window-total-width window))
            (preview (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))
@@ -444,6 +454,9 @@ look (scheme, background, stylesheets), not reloaded; the pane too."
       (should (> (window-left-column pane) (window-left-column window)))
       (should (= (window-top-line pane) (window-top-line window)))
       (should (<= (abs (- (window-total-width pane) (/ width 2))) 1))
+      (should (+my/attached-window-p pane))
+      (should (eq (window-parameter pane 'tab-line-format) 'none))
+      (should (eq (buffer-local-value '+my/attached--source preview) md))
       (run-hooks 'post-command-hook)
       (should (eq (selected-window) window))
       (should (eq (current-buffer) md))
@@ -460,38 +473,44 @@ look (scheme, background, stylesheets), not reloaded; the pane too."
         (should (memq #'+md-preview--off-h kill-buffer-hook))
         (should (memq #'+md-preview--off-h change-major-mode-hook))))))
 
-(ert-deftest markdown/preview-from-a-narrow-pane-on-the-frame-s-right ()
-  "Without tiling, from a pane too narrow to halve (18 columns, a pane on its
-right or its left): the preview in a new pane on the frame's right, as wide
-as the file's; no other pane's buffer changed."
-  (dolist (side '(left right))
-    (+test-md
-      (let* ((wide (selected-window))
-             (narrow (split-window wide (if (eq side 'left) 18 -18) 'right))
-             (other (+test-buffer "other.txt" "other")))
-        (when (eq side 'left) (cl-rotatef wide narrow))
-        (set-window-buffer wide other)
-        (select-window narrow)
-        (should (= (window-total-width narrow) 18))
-        (let* ((md (+test-md--file "narrow.md" "# Narrow\n"))
-               (preview (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))
-               (pane (get-buffer-window preview)))
-          (should pane)
-          (should-not (memq pane (list wide narrow)))
-          (should (eq (window-buffer narrow) md))
-          (should (eq (window-buffer wide) other))
-          (should (window-at-side-p pane 'right))
-          (should (= (window-total-width pane) 18))
-          (should (eq (selected-window) narrow))
-          ;; Off: its pane closes, the others as they were.
-          (with-current-buffer md (+md-preview-mode -1))
-          (should (equal (window-list nil nil narrow) (list narrow wide)))
-          (should (eq (window-buffer wide) other)))))))
+(ert-deftest markdown/preview-below-a-narrow-pane ()
+  "In a pane narrower than twice `+my/markdown-preview-min-width' (80
+columns, 60 a side by default; a pane of 18 beside another): below the
+file, as wide, half its height; no other pane's buffer changed. Off: the
+file's pane whole again."
+  (should (= (default-value '+my/markdown-preview-min-width) 60))
+  (+test-md
+    (let* ((md (+test-md--file "narrow.md" "# Narrow\n"))
+           (window (selected-window))
+           (height (window-total-height window))
+           (pane (get-buffer-window (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))))
+      (should (eq (window-next-sibling window) pane))
+      (should (window-combined-p pane))
+      (should (= (window-total-width pane) 80))
+      (should (<= (abs (- (window-total-height pane) (/ height 2))) 1))
+      (should (eq (selected-window) window))
+      (with-current-buffer md (+md-preview-mode -1))
+      (should (equal (window-list) (list window)))))
+  (+test-md
+    (let* ((wide (selected-window))
+           (narrow (split-window wide -18 'right))
+           (other (+test-buffer "other.txt" "other")))
+      (set-window-buffer wide other)
+      (select-window narrow)
+      (let* ((md (+test-md--file "narrow.md" "# Narrow\n"))
+             (pane (get-buffer-window (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))))
+        (should (eq (window-next-sibling narrow) pane))
+        (should (window-combined-p pane))
+        (should (= (window-total-width pane) 18))
+        (should (eq (window-buffer wide) other))
+        (should (eq (selected-window) narrow))
+        (with-current-buffer md (+md-preview-mode -1))
+        (should (equal (window-list nil nil wide) (list wide narrow)))
+        (should (eq (window-buffer wide) other))))))
 
 (ert-deftest markdown/preview-without-room-not-shown ()
-  "From a pane too narrow to halve, in a frame that can't take another pane
-\(split, it fails): not shown (no pane taken over), said so; the preview
-stays on."
+  "The file's pane can't be split: not shown (no pane taken over), said so;
+the preview stays on."
   (+test-md
     (let* ((wide (selected-window))
            (narrow (split-window wide -18 'right))
@@ -499,23 +518,25 @@ stays on."
            (md (progn (select-window narrow) (+test-md--file "room.md" "# Room\n"))))
       (set-window-buffer wide other)
       (+test-clear-messages)
-      (cl-letf (((symbol-function 'split-window-no-error) #'ignore))
+      (cl-letf (((symbol-function 'split-window) (lambda (&rest _) (error "Window too small"))))
         (with-current-buffer md (+md-preview-mode 1)))
       (should (equal (mapcar #'window-buffer (window-list nil nil wide)) (list other md)))
       (should (buffer-local-value '+md-preview-mode md))
       (should (= (+test-messages "No room for the preview") 1)))))
 
 (ert-deftest markdown/preview-halves-a-pane-wide-enough ()
-  "From 80 and 40 columns (the frame's, half of it): the file's pane halved,
-the preview on its right; another pane as it was."
+  "From 80 and 40 columns (the frame's, half of it; 20 a side at least): the
+file's pane halved, the preview on its right; another pane as it was."
   (+test-md
-    (let ((md (+test-md--file "eighty.md" "# Eighty\n")))
+    (let ((+my/markdown-preview-min-width 20)
+          (md (+test-md--file "eighty.md" "# Eighty\n")))
       (should (= (window-total-width) 80))
       (with-current-buffer md (+md-preview-mode 1))
       (should (equal (mapcar #'window-total-width (window-list nil nil (get-buffer-window md))) '(40 40)))
       (with-current-buffer md (+md-preview-mode -1))))
   (+test-md
-    (let* ((left (selected-window))
+    (let* ((+my/markdown-preview-min-width 20)
+           (left (selected-window))
            (right (split-window left 40 'right))
            (other (+test-buffer "other.txt" "other")))
       (set-window-buffer right other)
@@ -525,6 +546,27 @@ the preview on its right; another pane as it was."
           (should (equal (window-list nil nil left) (list left pane right)))
           (should (equal (mapcar #'window-total-width (list left pane right)) '(20 20 40)))
           (should (eq (window-buffer right) other)))))))
+
+(ert-deftest markdown/preview-follows-its-file ()
+  "Another tab in the file's pane: the preview goes, still on, its page's
+view kept; the file's tab back: the preview back, the same view (no
+reload)."
+  (+test-md
+    (let* ((md (+test-md--file "follows.md" "# Follows\n"))
+           (window (selected-window))
+           (preview (+test-md--open-preview md)))
+      (should (= (length +test-md--made) 1))
+      (set-window-buffer window (+test-buffer "other.txt" "other"))
+      (+my/attached--sync-h (selected-frame))
+      (should-not (get-buffer-window preview))
+      (should (buffer-local-value '+md-preview-mode md))
+      (should (buffer-live-p preview))
+      (set-window-buffer window md)
+      (+my/attached--sync-h (selected-frame))
+      (should (eq (window-prev-sibling (get-buffer-window preview)) window))
+      (+test-md--redisplay)
+      (should (= (length +test-md--made) 1))
+      (should-not (+test-md--xw-killed (car +test-md--made))))))
 
 (ert-deftest markdown/new-windows-would-take-focus ()
   "Control for the test above: here, a command's new window is selected (once
@@ -715,9 +757,9 @@ Markdown as it is now, at the cursor's line, in that view."
       (should (= (length (window-list)) 1)))))
 
 (ert-deftest markdown/closing-the-preview-turns-it-off ()
-  "q (or its tab's ✕, killing it) in the preview: the Markdown buffer's
-preview is off, its temp file gone; SPC m p opens it again. q closes its
-pane, as SPC m p does."
+  "q (SPC b k) in the preview, or it killed: the Markdown buffer's preview
+is off, its temp file gone; SPC m p opens it again. q closes its window, as
+SPC m p does."
   (dolist (close '(quit kill))
     (+test-md
       (let* ((md (+test-md--file "q.md" "# Q\n"))
@@ -725,8 +767,10 @@ pane, as SPC m p does."
              (file (buffer-local-value '+md-preview--file md)))
         (with-selected-window (get-buffer-window preview)
           (if (eq close 'kill)
-              (kill-current-buffer)
+              (kill-buffer preview)
             (should (eq (key-binding "q") #'+my/markdown-preview-quit))
+            ;; SPC b k too (Doom's would only hide it).
+            (should (eq (command-remapping 'kill-current-buffer) #'+my/markdown-preview-quit))
             (call-interactively #'+my/markdown-preview-quit)))
         (should-not (buffer-live-p preview))
         (when (eq close 'quit)
@@ -894,15 +938,58 @@ opens in Emacs, WebKit stays on the page."
       (with-current-buffer md (+my/markdown-preview-notice-h))
       (should-not (seq-find (lambda (n) (eq (car n) 'show)) +test-md--notices)))))
 
-(ert-deftest markdown/notice-stays-when-the-preview-opens ()
-  "Opened (its button, SPC m p) or closed, the preview leaves the notice."
+(defun +test-md--notice-events (md)
+  "The notice's shows and closes in MD, oldest first: (show close...)."
+  (mapcar #'car (reverse (seq-filter (lambda (n) (and (eq (nth 1 n) 'markdown-preview) (eq (car (last n)) md)))
+                                     +test-md--notices))))
+
+(ert-deftest markdown/notice-hidden-while-the-preview-is-shown ()
+  "Opened (its button, SPC m p): the notice hidden; closed (SPC m p, q): back."
+  (dolist (close '(toggle quit))
+    (+test-md
+      (let ((md (+test-md--file "hidden.md" "# Hidden\n")))
+        (should (equal (+test-md--notice-events md) '(show)))
+        (with-current-buffer md (+my/markdown-preview-show))
+        (should (equal (+test-md--notice-events md) '(show close)))
+        (if (eq close 'toggle)
+            (with-current-buffer md (+my/markdown-preview-toggle))
+          (with-selected-window (get-buffer-window (buffer-local-value '+md-preview--buffer md))
+            (+my/markdown-preview-quit)))
+        (should (equal (+test-md--notice-events md) '(show close show)))
+        (should (equal (nth 3 (car +test-md--notices)) '(("Open preview" . +my/markdown-preview-show))))))))
+
+(ert-deftest markdown/notice-back-when-the-preview-s-window-closes ()
+  "The preview's window closed (SPC w d in it: hidden, still on): the notice
+back, its Open preview showing it again (the notice hidden again)."
   (+test-md
-    (let ((md (+test-md--file "stays.md" "# Stays\n")))
-      (setq +test-md--notices nil)
+    (let* ((md (+test-md--file "window.md" "# Window\n"))
+           (preview (+test-md--open-preview md)))
+      (delete-window (get-buffer-window preview))
+      (should (buffer-local-value '+md-preview-mode md))
+      (should (equal (+test-md--notice-events md) '(show close show)))
+      (with-current-buffer md
+        (funcall (cdr (assoc "Open preview" (nth 3 (car +test-md--notices))))))
+      (should (get-buffer-window preview))
+      (should (equal (+test-md--notice-events md) '(show close show close))))))
+
+(ert-deftest markdown/notice-dismissed-stays-gone ()
+  "The notice closed by its ✕: the preview opened and closed, it isn't back."
+  (+test-md
+    (let ((md (+test-md--file "dismissed.md" "# Dismissed\n")))
+      (with-current-buffer md (+my/banner-close 'markdown-preview))
       (with-current-buffer md (+my/markdown-preview-show))
-      (+test-md--redisplay)
       (with-current-buffer md (+md-preview-mode -1))
-      (should-not +test-md--notices))))
+      (should (equal (+test-md--notice-events md) '(show close))))))
+
+(ert-deftest markdown/notice-not-back-for-a-file-closing ()
+  "The Markdown buffer killed with its preview shown: its notice not shown
+again on its way out."
+  (+test-md
+    (let ((md (+test-md--file "closing-notice.md" "# Closing\n")))
+      (with-current-buffer md (+my/markdown-preview-show))
+      (setq +test-md--notices nil)
+      (kill-buffer md)
+      (should-not (seq-find (lambda (n) (eq (car n) 'show)) +test-md--notices)))))
 
 (defun +test-md--preview-windows (md)
   (get-buffer-window-list (buffer-local-value '+md-preview--buffer md) nil t))
@@ -927,12 +1014,15 @@ opens in Emacs, WebKit stays on the page."
                      1)))))))
 
 (ert-deftest markdown/open-preview-after-its-pane-closed ()
-  "Its pane closed (its tab's ✕, the window deleted), the preview stays on:
-Open preview (and SPC m p) shows it again, not off."
+  "Its window closed (SPC w d in it), the preview stays on, hidden (not back
+at the next window change): Open preview (and SPC m p) shows it again, not
+off."
   (+test-md
     (let* ((md (+test-md--file "closed.md" "# Closed\n"))
            (preview (+test-md--open-preview md)))
       (delete-window (get-buffer-window preview))
+      (+my/attached--sync-h (selected-frame))
+      (should-not (get-buffer-window preview))
       (with-current-buffer md
         (should +md-preview-mode)
         (should-not (+md-preview--shown-p))
@@ -1072,9 +1162,16 @@ toggled off by a second click."
 (ert-deftest markdown/keys ()
   (should (eq (+test-md--key markdown-mode-map 'normal "SPC m p") #'+my/markdown-preview-toggle))
   (should (eq (+test-md--key markdown-mode-map 'normal "SPC m P") #'+my/markdown-preview-browser))
+  (should (eq (+test-md--key markdown-mode-map 'normal "SPC m e") #'+my/markdown-export-pdf))
   (when (require 'markdown-ts-mode nil t)
     (should (eq (+test-md--key markdown-ts-mode-map 'normal "SPC m p") #'+my/markdown-preview-toggle))
-    (should (eq (+test-md--key markdown-ts-mode-map 'normal "SPC m P") #'+my/markdown-preview-browser)))
+    (should (eq (+test-md--key markdown-ts-mode-map 'normal "SPC m P") #'+my/markdown-preview-browser))
+    (should (eq (+test-md--key markdown-ts-mode-map 'normal "SPC m e") #'+my/markdown-export-pdf)))
+  ;; In the preview: export, light or dark; SPC b k closes it, as q.
+  (dolist (state '(normal motion))
+    (should (eq (+test-md--key +md-preview-page-mode-map state "e") #'+my/markdown-export-pdf))
+    (should (eq (+test-md--key +md-preview-page-mode-map state "d") #'+my/markdown-preview-toggle-look)))
+  (should (eq (lookup-key +md-preview-page-mode-map [remap kill-current-buffer]) #'+my/markdown-preview-quit))
   ;; The preview's pane: a WebKit page's keys.
   (pcase-dolist (`(,key . ,command)
                  '(("j" . +my/webkit-scroll-down) ("k" . +my/webkit-scroll-up)
@@ -1091,6 +1188,172 @@ toggled off by a second click."
   (should (eq (lookup-key +md-preview-page-mode-map "q") #'+my/markdown-preview-quit))
   (should (eq (lookup-key +md-preview-page-mode-map [down-mouse-1]) #'+my/webkit-mouse-select))
   (should (eq (+test-md--key +md-preview-page-mode-map 'visual "<drag-mouse-1>") #'ignore)))
+
+;; ====== LIGHT OR DARK ======
+
+(ert-deftest markdown/look-chosen-for-every-preview ()
+  "Dark toggled off beside a dark theme (d, the toolbar's Dark): every open
+preview light at once (its look swapped in place, not reloaded: its
+stylesheets, background, colour scheme, its pane's background), new ones
+too; toggled again: dark, following the theme (nil)."
+  (+test-md
+    (let ((+my/markdown-preview-look nil))
+      (cl-letf (((symbol-function '+md-preview--theme-mode) (lambda () 'dark)))
+        (let* ((a (+test-md--open-preview (+test-md--file "look-a.md" "# A\n")))
+               (b (progn (select-window (get-buffer-window (buffer-local-value '+md-preview--source a)))
+                         (+test-md--open-preview (+test-md--file "look-b.md" "# B\n")))))
+          (should (eq (+md-preview--mode) 'dark))
+          (setq +test-md--scripts nil)
+          (call-interactively #'+my/markdown-preview-toggle-look)
+          (should (eq +my/markdown-preview-look 'light))
+          (should (eq (+md-preview--mode) 'light))
+          (dolist (preview (list a b))
+            (should (seq-find (lambda (script)
+                                (and (eq (+test-md--xw-buffer (car script)) preview)
+                                     (string-search "document.getElementById('md-scheme').content=\"light\"" (cadr script))))
+                              +test-md--scripts))
+            (with-current-buffer preview
+              (should (member (list :background "#ffffff") (alist-get 'default face-remapping-alist)))))
+          (should (= (length +test-md--made) 2))
+          (with-current-buffer (buffer-local-value '+md-preview--source a)
+            (should (string-search "content='light'" (+md-preview--page "<p>x</p>"))))
+          ;; Dark again: the theme's, followed again.
+          (call-interactively #'+my/markdown-preview-toggle-look)
+          (should-not +my/markdown-preview-look)
+          (should (eq (+md-preview--mode) 'dark))
+          ;; Chosen outright.
+          (+my/markdown-preview-set-look 'light)
+          (should (eq +my/markdown-preview-look 'light))
+          (+my/markdown-preview-set-look 'dark)
+          (should-not +my/markdown-preview-look))))))
+
+;; ====== THE TOOLBAR ======
+
+(defun +test-md--toolbar (preview)
+  "PREVIEW's toolbar as its window shows it (its header line's :eval; a
+batch Emacs formats no header line)."
+  (with-selected-window (get-buffer-window preview)
+    (eval (cadr (buffer-local-value 'header-line-format preview)) t)))
+
+(defun +test-md--button (toolbar help)
+  "The position in TOOLBAR of the button whose tooltip starts with HELP."
+  (let ((pos 0) found)
+    (while (and (not found) (< pos (length toolbar)))
+      (let ((echo (get-text-property pos 'help-echo toolbar)))
+        (if (and (stringp echo) (string-prefix-p help echo))
+            (setq found pos)
+          (setq pos (or (next-single-property-change pos 'help-echo toolbar) (length toolbar))))))
+    found))
+
+(defun +test-md--click (toolbar help window)
+  "Click TOOLBAR's button whose tooltip starts with HELP, in WINDOW."
+  (let* ((map (get-text-property (+test-md--button toolbar help) 'local-map toolbar))
+         (command (lookup-key map [header-line mouse-1])))
+    (funcall command (list 'mouse-1 (list window 'header-line '(0 . 0) 0)))))
+
+(ert-deftest markdown/toolbar-in-the-preview-s-header-line ()
+  "The preview's header line: Dark (the PDF viewer's button: its icon alone,
+on while the page is dark), Browser, Export PDF, ✕ at its right; the hand
+and a tooltip over each. Off (`+my/markdown-preview-toolbar' nil): none."
+  (+test-md
+    (let* ((+my/markdown-preview-look nil)
+           (md (+test-md--file "toolbar.md" "# Toolbar\n"))
+           (preview (+test-md--open-preview md))
+           (toolbar (+test-md--toolbar preview)))
+      (with-current-buffer preview
+        (should (equal header-line-format '(:eval (+md-preview--toolbar)))))
+      (dolist (label '("Browser" "Export PDF"))
+        (should (string-search label toolbar)))
+      (should-not (string-search "Dark" toolbar))
+      (let ((dark (+test-md--button toolbar "Dark page")))
+        (should (eq (and (memq '+md-preview-toolbar-on (ensure-list (get-text-property dark 'face toolbar))) t)
+                    (eq (+md-preview--mode) 'dark))))
+      (dolist (help '("Dark page" "Open the page in the browser" "Export to PDF" "Close the preview"))
+        (let ((pos (+test-md--button toolbar help)))
+          (should pos)
+          (should (eq (get-text-property pos 'pointer toolbar) 'hand))))
+      ;; ✕ last, at the right.
+      (should (> (+test-md--button toolbar "Close the preview") (+test-md--button toolbar "Export to PDF")))))
+  (+test-md
+    (let ((+my/markdown-preview-toolbar nil))
+      (with-current-buffer (+test-md--open-preview (+test-md--file "no-toolbar.md" "# No\n"))
+        (should-not header-line-format)))))
+
+(ert-deftest markdown/toolbar-clicked ()
+  "A button clicked: its command run for the preview, the window selected
+before staying so; ✕ closes it."
+  (+test-md
+    (let* ((+my/markdown-preview-look nil)
+           (md (+test-md--file "clicked.md" "# Clicked\n"))
+           (window (selected-window))
+           (preview (+test-md--open-preview md))
+           (pane (get-buffer-window preview))
+           (exported nil)
+           (browsed nil))
+      (cl-letf (((symbol-function '+md-preview--theme-mode) (lambda () 'dark))
+                ((symbol-function '+my/markdown-export-pdf)
+                 (lambda (&rest _) (interactive) (push (list (current-buffer) (selected-window)) exported)))
+                ((symbol-function '+my/markdown-preview-browser)
+                 (lambda () (interactive) (push (current-buffer) browsed))))
+        (let ((toolbar (+test-md--toolbar preview)))
+          (should (memq '+md-preview-toolbar-on
+                        (ensure-list (get-text-property (+test-md--button toolbar "Dark page") 'face toolbar)))))
+        (+test-md--click (+test-md--toolbar preview) "Dark page" pane)
+        (should (eq +my/markdown-preview-look 'light))
+        (should (eq (selected-window) window))
+        ;; Made again: Dark off now.
+        (let ((toolbar (+test-md--toolbar preview)))
+          (should-not (memq '+md-preview-toolbar-on
+                            (ensure-list (get-text-property (+test-md--button toolbar "Dark page") 'face toolbar)))))
+        (+test-md--click (+test-md--toolbar preview) "Export to PDF" pane)
+        (should (equal exported (list (list preview pane))))
+        (+test-md--click (+test-md--toolbar preview) "Open the page in the browser" pane)
+        (should (equal browsed (list md)))
+        (should (eq (selected-window) window))
+        (+test-md--click (+test-md--toolbar preview) "Close the preview" pane)
+        (should-not (buffer-live-p preview))
+        (should-not (buffer-local-value '+md-preview-mode md))
+        (should (equal (window-list) (list window)))))))
+
+(ert-deftest markdown/toolbar-while-exporting-and-narrow ()
+  "Exporting: Export PDF says so, not to be clicked; a pane too narrow for
+its labels: its icons only."
+  (+test-md
+    (let* ((md (+test-md--file "busy-toolbar.md" "# Busy\n"))
+           (preview (+test-md--open-preview md)))
+      (cl-letf (((symbol-function '+md-pdf--exporting-p) (lambda (&rest _) t)))
+        (let* ((toolbar (+test-md--toolbar preview))
+               (pos (+test-md--button toolbar "Exporting to PDF")))
+          (should (string-search "Exporting…" toolbar))
+          (should-not (string-search "Export PDF" toolbar))
+          (should-not (get-text-property pos 'local-map toolbar))))
+      (cl-letf (((symbol-function 'window-body-width) (lambda (&rest _) 10)))
+        (let ((toolbar (+test-md--toolbar preview)))
+          (should (+test-md--button toolbar "Dark page"))
+          (dolist (label '("Browser" "Export PDF"))
+            (should-not (string-search label toolbar))))))))
+
+(ert-deftest markdown/toolbar-s-dark-the-pdf-viewer-s ()
+  "Dark's icon: the PDF viewer's crescent (config/pdf/pdf.js), drawn in the
+accent colour while the page is dark, the text's else; Nerd's moon where SVG
+can't be drawn."
+  (let ((pdf-js (with-temp-buffer
+                  (insert-file-contents (expand-file-name "config/pdf/pdf.js" +test-root))
+                  (buffer-string))))
+    (should (string-match "dark: svg('<path d=\"\\([^\"]+\\)\"" pdf-js))
+    (should (string-search (format "<path d=\"%s\"/>" (match-string 1 pdf-js)) +md-preview--dark-svg)))
+  (cl-letf (((symbol-function 'display-images-p) (lambda (&rest _) t))
+            ((symbol-function 'image-type-available-p) (lambda (&rest _) t))
+            ((symbol-function 'face-foreground)
+             (lambda (face &rest _) (if (eq face '+md-preview-toolbar-on) "#51afef" "#bbc2cf"))))
+    (let ((on (get-text-property 0 'display (+md-preview--dark-icon t)))
+          (off (get-text-property 0 'display (+md-preview--dark-icon nil))))
+      (should (eq (image-property on :type) 'svg))
+      (should (string-search "stroke=\"#51afef\"" (image-property on :data)))
+      (should (string-search "stroke=\"#bbc2cf\"" (image-property off :data)))))
+  (cl-letf (((symbol-function 'display-images-p) #'ignore))
+    (should (equal (substring-no-properties (+md-preview--dark-icon t))
+                   (substring-no-properties (+md-preview--toolbar-icon 'dark))))))
 
 ;; ====== REFLOWED ON SCREEN ======
 ;; config/markdown/reflow.el: a paragraph's lines shown as one, wrapped at the

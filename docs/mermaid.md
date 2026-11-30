@@ -28,8 +28,9 @@ indents. Its commands draw the diagram as an SVG with `mmdc` (mermaid-cli), in t
 
 ## Preview
 
-`SPC m p`, or the **Open preview** button of the notice at the top of a Mermaid file, shows the diagram in a pane beside
-the file. It's redrawn as you type, in the theme's colours. An error shows Mermaid's message under the last drawing.
+`SPC m p`, or the **Open preview** button of the notice at the top of a Mermaid file, shows the diagram in the file's
+pane: on its right when the pane is wide enough for both, else below it. The notice hides while the preview is shown. It's redrawn as you type, in the theme's
+colours. An error shows Mermaid's message under the last drawing.
 
 | Key | Action |
 |---|---|
@@ -37,11 +38,14 @@ the file. It's redrawn as you type, in the theme's colours. An error shows Merma
 | `0` | As wide as it is, at most the pane |
 | `j` / `k`, `C-d` / `C-u`, `gg` / `G` | Scroll |
 | `h` / `l` | Scroll sideways |
-| `q` | Close |
+| `q`, `SPC b k` | Close |
 
 - mermaid.js draws it in WebKit, downloaded once.
 - In an Emacs without xwidgets, `mmdc` draws it, a second or so after you pause. The keys are the same.
 - In a terminal, `SPC m p` opens the Live Editor instead.
+- It follows the file, as [Markdown's preview](markdown.md) does: another tab hides it, the file's brings it back, and
+  it moves beside or below the file as the pane is resized. `+my/mermaid-preview-min-width` (60) is the fewest columns
+  each gets side by side.
 
 ## The theme's colours
 
