@@ -124,3 +124,24 @@ source as it is (the script draws it, the scroll finds its line)."
         (should (string-match-p "<pre[^>]*class=\"mermaid\"" html))
         (should (string-match-p "<pre[^>]*data-pos=\"3:1" html))
         (should (string-search "<code>flowchart TD\n    A --&gt; B</code>" html))))))
+
+(ert-deftest markdown-mermaid/the-other-look-mermaid-s-own-theme ()
+  "A page of the theme's look: diagrams in the theme's colours (Mermaid's
+base theme); a light page beside a dark theme (Light chosen, a PDF):
+Mermaid's own light theme on it (the theme's light text would be lost), a
+dark page beside a light theme its dark one."
+  (+test-md-mermaid
+    (let ((+my/markdown-preview-look nil))
+      (should (string-search "\"theme\":\"base\"" (+md-preview--mermaid-config))))
+    (let* ((+my/markdown-preview-look 'light)
+           (config (json-parse-string (+md-preview--mermaid-config) :object-type 'alist)))
+      (should (equal (alist-get 'theme config) "default"))
+      (should (equal (alist-get 'background (alist-get 'themeVariables config)) "#ffffff"))
+      (should (eq (alist-get 'htmlLabels config) :false))
+      (with-temp-buffer
+        (insert +test-md-mermaid--doc)
+        (should (string-search "\"theme\":\"default\"" (+md-preview--page "<p>x</p>")))))
+    (cl-letf (((symbol-function '+md-preview--theme-mode) (lambda () 'light)))
+      (let ((+my/markdown-preview-look 'dark))
+        (should (equal (alist-get 'theme (json-parse-string (+md-preview--mermaid-config) :object-type 'alist))
+                       "dark"))))))

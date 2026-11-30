@@ -41,6 +41,7 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `SPC g d` | `SPC g d` | The file's git diff in a pane |
 | `e` (Magit, on a conflicted file) | the same | Resolve its conflicts |
 | `SPC m p` / `SPC m P` (Markdown) | the same | Live preview / in the browser |
+| `SPC m e` (Markdown), `e` (its preview) | the same | Export to PDF |
 | `Cmd+C` (Markdown preview) | `Ctrl+Shift+C` | Copy the selection |
 | `SPC m p` (Mermaid) | the same | The diagram beside the file, redrawn as you type |
 | `SPC m c` / `SPC m b` / `SPC m r` (Mermaid) | the same | Draw the file / buffer / region as an SVG |
