@@ -1288,6 +1288,44 @@ bottom; sideways never past its widest line."
         (+test-mermaid--file "terminal-notice.mmd" "flowchart TD\n")))
     (should-not +test-mermaid--notices)))
 
+(ert-deftest mermaid/notice-hidden-while-the-preview-is-shown ()
+  "The preview shown: the notice hidden; its window closed (SPC w d in it),
+the notice back; shown again, hidden; closed (SPC m p), back. One closed by
+its ✕ stays closed; the file killed, not shown on its way out."
+  (+test-mermaid--with-webkit
+    (let ((shown (make-hash-table :test #'eq))
+          (events nil))
+      (cl-letf (((symbol-function '+my/banner-show)
+                 (lambda (id &rest _) (push (cons id (current-buffer)) (gethash 'show shown)) (push 'show events)))
+                ((symbol-function '+my/banner-close)
+                 (lambda (&optional _id) (pop (gethash 'show shown)) (push 'close events)))
+                ((symbol-function '+my/banner-shown-p)
+                 (lambda (id) (and (assq id (gethash 'show shown)) t))))
+        (let ((mmd (+test-mermaid--file "hide.mmd" "flowchart TD\n")))
+          (should (equal events '(show)))
+          (+my/mermaid-preview-show)
+          (should (equal events '(close show)))
+          (delete-window (get-buffer-window (buffer-local-value '+my/mermaid-preview--buffer mmd)))
+          (should (equal events '(show close show)))
+          (with-current-buffer mmd (+my/mermaid-preview-show))
+          (should (equal events '(close show close show)))
+          (with-current-buffer mmd (+my/mermaid-preview-toggle))
+          (should (equal events '(show close show close show)))
+          ;; Its ✕: stays closed.
+          (setq events nil)
+          (with-current-buffer mmd
+            (+my/banner-close 'mermaid-preview)
+            (+my/mermaid-preview-show)
+            (+my/mermaid-preview-toggle))
+          (should (equal events '(close)))
+          ;; Killed: not shown again.
+          (setq events nil)
+          (let ((other (+test-mermaid--file "kill.mmd" "flowchart TD\n")))
+            (with-current-buffer other (+my/mermaid-preview-show))
+            (setq events nil)
+            (kill-buffer other))
+          (should-not (memq 'show events)))))))
+
 ;; ====== NO COLOUR IN THE CODE ======
 
 (defun +test-mermaid--code-files ()

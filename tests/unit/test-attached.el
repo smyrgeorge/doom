@@ -248,12 +248,17 @@ beside it."
       (should (+test-attached--beside-p host (+test-attached--cell view))))))
 
 (ert-deftest attached/its-own-window-closed-hides-it ()
-  "Its window closed (SPC w d in it): hidden, not back at the next change;
-shown again (its command), back."
+  "Its window closed (SPC w d in it): hidden (its `+my/attached-hidden-hook'
+run in it), not back at the next change; shown again (its command), back.
+Taken out by a layout or its source's window closing: not hidden."
   (+test-attached
     (pcase-let* ((host (selected-window))
-                 (`(,source ,view ,cell) (+test-attached--show nil)))
+                 (`(,source ,view ,cell) (+test-attached--show nil))
+                 (hidden nil))
+      (with-current-buffer view
+        (add-hook '+my/attached-hidden-hook (lambda () (push (current-buffer) hidden)) nil t))
       (delete-window cell)
+      (should (equal hidden (list view)))
       (should (buffer-local-value '+my/attached--hidden view))
       (should (equal (window-list) (list host)))
       (should-not (window-parameter host 'delete-window))
@@ -261,7 +266,11 @@ shown again (its command), back."
       (should-not (+test-attached--cell view))
       (should (+my/attached-show view source nil))
       (should-not (buffer-local-value '+my/attached--hidden view))
-      (should (+test-attached--beside-p host (+test-attached--cell view))))))
+      (should (+test-attached--beside-p host (+test-attached--cell view)))
+      (setq hidden nil)
+      (+my/attached-around-layout #'ignore)
+      (+my/attached-close view)
+      (should-not hidden))))
 
 (ert-deftest attached/delete-other-windows-keeps-it ()
   "SPC w o in its source's window: the pane maximized, it beside again."

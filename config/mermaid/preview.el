@@ -74,6 +74,21 @@ is now."
           (setq +my/mermaid-preview--buffer nil) ; it's going already
           (+my/mermaid-preview-mode -1))))))
 
+(declare-function +my/mermaid-preview--notice-hide "notice")
+(declare-function +my/mermaid-preview--notice-restore "notice")
+
+(defvar +my/mermaid-preview--quiet nil
+  "Non-nil while the preview goes with its Mermaid buffer (killed, its mode
+set again): its notice not shown again.")
+
+(defun +my/mermaid-preview--hidden-h ()
+  "The preview's window closed (SPC w d in it): hidden, still on; its file's
+notice back (config/emacs/attached.el's `+my/attached-hidden-hook')."
+  (let ((src +my/mermaid-preview--source))
+    (when (buffer-live-p src)
+      (with-current-buffer src
+        (+my/mermaid-preview--notice-restore)))))
+
 (define-derived-mode +my/mermaid-preview-page-mode +my/webkit-mode "Diagram"
   "A Mermaid buffer's preview, drawn by mermaid.js in WebKit (see
 `+my/mermaid-preview-mode').
@@ -82,6 +97,7 @@ is now."
   (setq-local +my/webkit-url-function #'+my/mermaid-preview--url
               +my/webkit-background #'+my/mermaid-preview--background)
   (add-hook '+my/webkit-load-functions #'+my/mermaid-preview--loaded nil t)
+  (add-hook '+my/attached-hidden-hook #'+my/mermaid-preview--hidden-h nil t)
   (+my/mermaid-preview--paint)
   (add-hook 'kill-buffer-hook #'+my/mermaid-preview--closed-h nil t))
 
@@ -366,6 +382,7 @@ one was asked is dropped."
               scroll-margin 0)
   (add-hook 'window-size-change-functions #'+my/mermaid-preview--image-fit-h nil t)
   (add-hook 'kill-buffer-hook #'+my/mermaid-preview--take-back nil t)
+  (add-hook '+my/attached-hidden-hook #'+my/mermaid-preview--hidden-h nil t)
   (add-hook 'kill-buffer-hook #'+my/mermaid-preview--closed-h nil t))
 
 ;; ====== THE MODE ======
@@ -405,8 +422,13 @@ one was asked is dropped."
 its right when the pane is wide enough for both
 \(`+my/mermaid-preview-min-width' columns each), else below it. The cursor
 stays in the Mermaid buffer: the preview follows it."
-  (+my/attached-show preview (buffer-local-value '+my/mermaid-preview--source preview)
-                     '+my/mermaid-preview-min-width))
+  (let* ((source (buffer-local-value '+my/mermaid-preview--source preview))
+         (window (+my/attached-show preview source '+my/mermaid-preview-min-width)))
+    ;; On screen: its notice hidden until it's closed.
+    (when window
+      (with-current-buffer source
+        (+my/mermaid-preview--notice-hide)))
+    window))
 
 (defun +my/mermaid-preview--kill (preview)
   "PREVIEW killed: its window in its file's pane closes, its room back to
@@ -423,8 +445,10 @@ before, or closes if made for it. SPC m p and q close it so, the same."
   (+my/mermaid-preview--kill (current-buffer)))
 
 (defun +my/mermaid-preview--off-h ()
-  "The Mermaid buffer killed, or its mode set again: its preview goes too."
-  (+my/mermaid-preview-mode -1))
+  "The Mermaid buffer killed, or its mode set again: its preview goes too, its
+notice not shown again."
+  (let ((+my/mermaid-preview--quiet t))
+    (+my/mermaid-preview-mode -1)))
 
 (define-minor-mode +my/mermaid-preview-mode
   "A Mermaid buffer's diagram drawn in its pane, redrawn as you type (see
@@ -456,7 +480,10 @@ THE PREVIEW in config/mermaid.el)."
       (let ((preview +my/mermaid-preview--buffer))
         (setq +my/mermaid-preview--buffer nil)
         (+my/mermaid-preview--kill preview)))
-    (+my/mermaid-preview--delete-page)))
+    (+my/mermaid-preview--delete-page)
+    ;; Closed: its notice back, if it was hidden for it.
+    (unless +my/mermaid-preview--quiet
+      (+my/mermaid-preview--notice-restore))))
 
 ;; The WebKit preview's page is a temporary file, deleted when the preview
 ;; goes, or Emacs does (no buffer is killed then).

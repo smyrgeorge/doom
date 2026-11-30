@@ -29,7 +29,7 @@ indents. Its commands draw the diagram as an SVG with `mmdc` (mermaid-cli), in t
 ## Preview
 
 `SPC m p`, or the **Open preview** button of the notice at the top of a Mermaid file, shows the diagram in the file's
-pane: on its right when the pane is wide enough for both, else below it. It's redrawn as you type, in the theme's
+pane: on its right when the pane is wide enough for both, else below it. The notice hides while the preview is shown. It's redrawn as you type, in the theme's
 colours. An error shows Mermaid's message under the last drawing.
 
 | Key | Action |

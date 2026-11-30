@@ -45,6 +45,20 @@ wants (see `+md-preview--pointer-js'), the hand over a link."
     (+my/webkit-pointer window (if (equal (plist-get state :cursor) "hand") 'hand 'text))))
 
 (defvar +md-preview-mode)               ; below
+(declare-function +md-preview--notice-hide "notice")
+(declare-function +md-preview--notice-restore "notice")
+
+(defvar +md-preview--quiet nil
+  "Non-nil while the preview goes with its Markdown buffer (killed, its mode
+set again): its notice not shown again.")
+
+(defun +md-preview--hidden-h ()
+  "The preview's window closed (SPC w d in it): hidden, still on; its file's
+notice back (config/emacs/attached.el's `+my/attached-hidden-hook')."
+  (let ((src +md-preview--source))
+    (when (buffer-live-p src)
+      (with-current-buffer src
+        (+md-preview--notice-restore)))))
 
 (defun +md-preview--closed-h ()
   "The preview's pane closed (q, its tab's ✕...): its Markdown buffer's
@@ -66,6 +80,10 @@ preview off."
               +my/webkit-link-function #'+md-preview--follow
               +my/webkit-watch-function #'+md-preview--watch)
   (add-hook '+my/webkit-load-functions #'+md-preview--loaded nil t)
+  (add-hook '+my/attached-hidden-hook #'+md-preview--hidden-h nil t)
+  ;; Its toolbar (markdown/toolbar.el).
+  (when +my/markdown-preview-toolbar
+    (setq-local header-line-format '(:eval (+md-preview--toolbar))))
   ;; What the views don't cover, in the page's colour.
   (+md-preview--paint-background)
   (add-hook 'kill-buffer-hook #'+md-preview--closed-h nil t))
@@ -75,8 +93,13 @@ preview off."
 its right when the pane is wide enough for both
 \(`+my/markdown-preview-min-width' columns each), else below it. The cursor
 stays in the Markdown buffer: the preview follows it."
-  (+my/attached-show preview (buffer-local-value '+md-preview--source preview)
-                     '+my/markdown-preview-min-width))
+  (let* ((source (buffer-local-value '+md-preview--source preview))
+         (window (+my/attached-show preview source '+my/markdown-preview-min-width)))
+    ;; On screen: its notice hidden until it's closed.
+    (when window
+      (with-current-buffer source
+        (+md-preview--notice-hide)))
+    window))
 
 (defun +md-preview--kill (preview)
   "PREVIEW killed: its window in its file's pane closes, its room back to
@@ -94,8 +117,9 @@ before, or closes if made for it. SPC m p and q close it so, the same."
 
 (defun +md-preview--off-h ()
   "The Markdown buffer killed, or its mode set again (its variables, this mode's
-too, gone): its preview goes too."
-  (+md-preview-mode -1))
+too, gone): its preview goes too, its notice not shown again."
+  (let ((+md-preview--quiet t))
+    (+md-preview-mode -1)))
 
 (define-minor-mode +md-preview-mode
   "Live, cursor-following markdown preview in WebKit, in the file's pane."
@@ -124,7 +148,10 @@ too, gone): its preview goes too."
         (+md-preview--kill preview)))
     (when (and +md-preview--file (file-exists-p +md-preview--file))
       (delete-file +md-preview--file))
-    (setq +md-preview--file nil +md-preview--line nil)))
+    (setq +md-preview--file nil +md-preview--line nil)
+    ;; Closed: its notice back, if it was hidden for it.
+    (unless +md-preview--quiet
+      (+md-preview--notice-restore))))
 
 (defun +my/markdown-preview-live-p ()
   "Non-nil if the live preview works here (GUI, xwidgets, pandoc)."
