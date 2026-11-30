@@ -63,7 +63,7 @@
 ;; with these commits; the tests on GitHub build the same.
 (package! shell-maker :pin "6745635b4f5e62c3fe07a0f09b8dd4d92b79839d")
 (package! acp :pin "041470ecff003630e03f061584d41071c36f0124")
-(package! agent-shell :pin "3f86a162dbb21037bbc2b5d93bd89b1b2b7cf757")
+(package! agent-shell :pin "8b7b4325a4d4f076cb0b6c7fb75aca2a922a70b0")
 
 ;; Nyan Cat in a session's mode line, where you are in the conversation
 ;; (config/agent-shell/nyan.el); not in other buffers.
