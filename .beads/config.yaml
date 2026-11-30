@@ -73,6 +73,5 @@
 
 sync:
     remote: "https://doltremoteapi.dolthub.com/smyrgeorge/doom"
-# remote: "https://doltremoteapi.dolthub.com/smyrgeorge/doom"
 export:
     auto: false
