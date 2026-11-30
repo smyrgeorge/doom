@@ -326,34 +326,57 @@ item five levels deep still 40 px. At the usual width, the padding as ever."
 ;; ====== SPLITS ======
 
 (ert-deftest e2e-markdown/split-both-panes-show-it ()
+  "The preview's window split: the new pane shows the page too (a view of
+its own, at the cursor's line), the preview still in its file's pane;
+typing reaches both; the new pane closed, its view goes, the preview
+stays, beside its file again."
   (+test-md
     (+test-md--open)
     (with-current-buffer (+test-md--source)
       (goto-char (point-min))
       (forward-line 60)
       (+md-preview--post-command-h))
-    (let* ((top (car (+test-md--windows)))
-           (below (with-selected-window top (split-window-below))))
-      (should (+test-md--ready below))
+    (with-selected-window (car (+test-md--windows))
+      (split-window-below))
+    ;; The window change: the preview beside its file again.
+    (should (+test-wait-for (lambda ()
+                              (redisplay t)
+                              (and (= (length (+test-md--windows)) 2)
+                                   (seq-find #'+my/attached-window-p (+test-md--windows))))
+                            3))
+    (let* ((attached (seq-find #'+my/attached-window-p (+test-md--windows)))
+           (other (seq-find (lambda (window) (not (+my/attached-window-p window))) (+test-md--windows))))
+      (should (eq (window-buffer (window-prev-sibling attached)) (+test-md--source)))
+      (should (+test-md--ready attached))
+      (should (+test-md--ready other))
       (should (= (+test-messages "share an xwidget") 0))
       ;; The new view at the cursor's line too.
-      (should (+test-wait-for (lambda () (> (+test-md--scroll-y below) 500)) 3))
+      (should (+test-wait-for (lambda () (> (+test-md--scroll-y other) 500)) 3))
       ;; Typing reaches both.
       (with-current-buffer (+test-md--source)
         (goto-char (point-max))
         (insert "\nBOTH panes\n")
         (+md-preview--update (current-buffer)))
-      (should (+test-wait-for (lambda () (and (+test-md--has top "BOTH panes")
-                                              (+test-md--has below "BOTH panes")))
+      (should (+test-wait-for (lambda () (and (+test-md--has attached "BOTH panes")
+                                              (+test-md--has other "BOTH panes")))
                               5))
       ;; One closed: its view goes (a second after, later on a busy runner),
       ;; the preview stays.
-      (delete-window below)
+      (delete-window other)
       (let ((views (lambda () (buffer-local-value '+my/webkit--views (+test-md--preview)))))
         (unless (+test-wait-for (lambda () (= (length (funcall views)) 1)) 5)
           (ert-fail (list "the closed pane's view stayed" :views (funcall views)
                           :windows (+test-md--windows) :tidy +my/webkit--tidy-timer))))
-      (should +md-preview-mode))))
+      (should +md-preview-mode)
+      ;; Below its file in the half the split left it, beside it again in
+      ;; the whole pane, once the resizing stops, showing the page.
+      (should (+test-wait-for (lambda ()
+                                (redisplay t)
+                                (let ((window (car (+test-md--windows))))
+                                  (and window (window-combined-p window t))))
+                              3))
+      (should (+test-md--ready (car (+test-md--windows))))
+      (should (+test-md--has (car (+test-md--windows)) "BOTH panes")))))
 
 ;; ====== LINKS ======
 
@@ -371,6 +394,9 @@ item five levels deep still 40 px. At the usual width, the padding as ever."
       (should (string-suffix-p ".html" (+test-md--js preview-window "location.href"))))))
 
 (ert-deftest e2e-markdown/a-file-link-opens-in-the-file-s-pane ()
+  "A link to a file: opened in the Markdown file's pane, a tab over it, the
+preview hidden with its file (still on); the Markdown file's tab back, the
+preview back, its page doc.md's."
   (+test-md
     (let ((source-window (selected-window)))
       (+test-md--open)
@@ -379,10 +405,17 @@ item five levels deep still 40 px. At the usual width, the padding as ever."
         (should (+test-wait-for (lambda () (get-file-buffer +test-md--other)) 5))
         (should (eq (window-buffer source-window) (get-file-buffer +test-md--other)))
         (should (eq (selected-window) source-window))
-        ;; The preview stays on its page, still showing doc.md.
-        (should (+test-wait-for (lambda () (string-suffix-p ".html" (+test-md--js preview-window "location.href"))) 5))
+        (should (+test-wait-for (lambda () (redisplay t) (null (+test-md--windows))) 3))
+        (should (buffer-local-value '+md-preview-mode (+test-md--source)))
+        (should-not +test-browsed)
+        ;; Back to doc.md: the preview back, on its page, showing doc.md.
+        (switch-to-buffer (+test-md--source))
+        (should (+test-wait-for (lambda () (redisplay t) (+test-md--windows)) 3))
+        (setq preview-window (car (+test-md--windows)))
+        (should (eq (window-prev-sibling preview-window) source-window))
         (should (+test-md--ready preview-window))
-        (should-not +test-browsed)))))
+        (should (string-suffix-p ".html" (+test-md--js preview-window "location.href")))
+        (should (+test-md--has preview-window "Paragraph 40 of the second part"))))))
 
 (ert-deftest e2e-markdown/a-web-link-opens-in-the-browser ()
   (+test-md
