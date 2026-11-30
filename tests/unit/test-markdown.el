@@ -432,8 +432,12 @@ look (scheme, background, stylesheets), not reloaded; the pane too."
 ;; ====== THE PREVIEW ======
 
 (ert-deftest markdown/preview-opens-beside-the-file ()
+  "In a pane wide enough for both (80 columns, 40 a side): on the file's
+right, half its pane, in it (config/emacs/attached.el): not a pane of its own,
+no tab line."
   (+test-md
-    (let* ((md (+test-md--file "README.md" "# Read me\n"))
+    (let* ((+my/markdown-preview-min-width 40)
+           (md (+test-md--file "README.md" "# Read me\n"))
            (window (selected-window))
            (width (window-total-width window))
            (preview (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))
@@ -444,6 +448,9 @@ look (scheme, background, stylesheets), not reloaded; the pane too."
       (should (> (window-left-column pane) (window-left-column window)))
       (should (= (window-top-line pane) (window-top-line window)))
       (should (<= (abs (- (window-total-width pane) (/ width 2))) 1))
+      (should (+my/attached-window-p pane))
+      (should (eq (window-parameter pane 'tab-line-format) 'none))
+      (should (eq (buffer-local-value '+my/attached--source preview) md))
       (run-hooks 'post-command-hook)
       (should (eq (selected-window) window))
       (should (eq (current-buffer) md))
@@ -460,38 +467,44 @@ look (scheme, background, stylesheets), not reloaded; the pane too."
         (should (memq #'+md-preview--off-h kill-buffer-hook))
         (should (memq #'+md-preview--off-h change-major-mode-hook))))))
 
-(ert-deftest markdown/preview-from-a-narrow-pane-on-the-frame-s-right ()
-  "Without tiling, from a pane too narrow to halve (18 columns, a pane on its
-right or its left): the preview in a new pane on the frame's right, as wide
-as the file's; no other pane's buffer changed."
-  (dolist (side '(left right))
-    (+test-md
-      (let* ((wide (selected-window))
-             (narrow (split-window wide (if (eq side 'left) 18 -18) 'right))
-             (other (+test-buffer "other.txt" "other")))
-        (when (eq side 'left) (cl-rotatef wide narrow))
-        (set-window-buffer wide other)
-        (select-window narrow)
-        (should (= (window-total-width narrow) 18))
-        (let* ((md (+test-md--file "narrow.md" "# Narrow\n"))
-               (preview (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))
-               (pane (get-buffer-window preview)))
-          (should pane)
-          (should-not (memq pane (list wide narrow)))
-          (should (eq (window-buffer narrow) md))
-          (should (eq (window-buffer wide) other))
-          (should (window-at-side-p pane 'right))
-          (should (= (window-total-width pane) 18))
-          (should (eq (selected-window) narrow))
-          ;; Off: its pane closes, the others as they were.
-          (with-current-buffer md (+md-preview-mode -1))
-          (should (equal (window-list nil nil narrow) (list narrow wide)))
-          (should (eq (window-buffer wide) other)))))))
+(ert-deftest markdown/preview-below-a-narrow-pane ()
+  "In a pane narrower than twice `+my/markdown-preview-min-width' (80
+columns, 60 a side by default; a pane of 18 beside another): below the
+file, as wide, half its height; no other pane's buffer changed. Off: the
+file's pane whole again."
+  (should (= (default-value '+my/markdown-preview-min-width) 60))
+  (+test-md
+    (let* ((md (+test-md--file "narrow.md" "# Narrow\n"))
+           (window (selected-window))
+           (height (window-total-height window))
+           (pane (get-buffer-window (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))))
+      (should (eq (window-next-sibling window) pane))
+      (should (window-combined-p pane))
+      (should (= (window-total-width pane) 80))
+      (should (<= (abs (- (window-total-height pane) (/ height 2))) 1))
+      (should (eq (selected-window) window))
+      (with-current-buffer md (+md-preview-mode -1))
+      (should (equal (window-list) (list window)))))
+  (+test-md
+    (let* ((wide (selected-window))
+           (narrow (split-window wide -18 'right))
+           (other (+test-buffer "other.txt" "other")))
+      (set-window-buffer wide other)
+      (select-window narrow)
+      (let* ((md (+test-md--file "narrow.md" "# Narrow\n"))
+             (pane (get-buffer-window (with-current-buffer md (+md-preview-mode 1) +md-preview--buffer))))
+        (should (eq (window-next-sibling narrow) pane))
+        (should (window-combined-p pane))
+        (should (= (window-total-width pane) 18))
+        (should (eq (window-buffer wide) other))
+        (should (eq (selected-window) narrow))
+        (with-current-buffer md (+md-preview-mode -1))
+        (should (equal (window-list nil nil wide) (list wide narrow)))
+        (should (eq (window-buffer wide) other))))))
 
 (ert-deftest markdown/preview-without-room-not-shown ()
-  "From a pane too narrow to halve, in a frame that can't take another pane
-\(split, it fails): not shown (no pane taken over), said so; the preview
-stays on."
+  "The file's pane can't be split: not shown (no pane taken over), said so;
+the preview stays on."
   (+test-md
     (let* ((wide (selected-window))
            (narrow (split-window wide -18 'right))
@@ -499,23 +512,25 @@ stays on."
            (md (progn (select-window narrow) (+test-md--file "room.md" "# Room\n"))))
       (set-window-buffer wide other)
       (+test-clear-messages)
-      (cl-letf (((symbol-function 'split-window-no-error) #'ignore))
+      (cl-letf (((symbol-function 'split-window) (lambda (&rest _) (error "Window too small"))))
         (with-current-buffer md (+md-preview-mode 1)))
       (should (equal (mapcar #'window-buffer (window-list nil nil wide)) (list other md)))
       (should (buffer-local-value '+md-preview-mode md))
       (should (= (+test-messages "No room for the preview") 1)))))
 
 (ert-deftest markdown/preview-halves-a-pane-wide-enough ()
-  "From 80 and 40 columns (the frame's, half of it): the file's pane halved,
-the preview on its right; another pane as it was."
+  "From 80 and 40 columns (the frame's, half of it; 20 a side at least): the
+file's pane halved, the preview on its right; another pane as it was."
   (+test-md
-    (let ((md (+test-md--file "eighty.md" "# Eighty\n")))
+    (let ((+my/markdown-preview-min-width 20)
+          (md (+test-md--file "eighty.md" "# Eighty\n")))
       (should (= (window-total-width) 80))
       (with-current-buffer md (+md-preview-mode 1))
       (should (equal (mapcar #'window-total-width (window-list nil nil (get-buffer-window md))) '(40 40)))
       (with-current-buffer md (+md-preview-mode -1))))
   (+test-md
-    (let* ((left (selected-window))
+    (let* ((+my/markdown-preview-min-width 20)
+           (left (selected-window))
            (right (split-window left 40 'right))
            (other (+test-buffer "other.txt" "other")))
       (set-window-buffer right other)
@@ -525,6 +540,27 @@ the preview on its right; another pane as it was."
           (should (equal (window-list nil nil left) (list left pane right)))
           (should (equal (mapcar #'window-total-width (list left pane right)) '(20 20 40)))
           (should (eq (window-buffer right) other)))))))
+
+(ert-deftest markdown/preview-follows-its-file ()
+  "Another tab in the file's pane: the preview goes, still on, its page's
+view kept; the file's tab back: the preview back, the same view (no
+reload)."
+  (+test-md
+    (let* ((md (+test-md--file "follows.md" "# Follows\n"))
+           (window (selected-window))
+           (preview (+test-md--open-preview md)))
+      (should (= (length +test-md--made) 1))
+      (set-window-buffer window (+test-buffer "other.txt" "other"))
+      (+my/attached--sync-h (selected-frame))
+      (should-not (get-buffer-window preview))
+      (should (buffer-local-value '+md-preview-mode md))
+      (should (buffer-live-p preview))
+      (set-window-buffer window md)
+      (+my/attached--sync-h (selected-frame))
+      (should (eq (window-prev-sibling (get-buffer-window preview)) window))
+      (+test-md--redisplay)
+      (should (= (length +test-md--made) 1))
+      (should-not (+test-md--xw-killed (car +test-md--made))))))
 
 (ert-deftest markdown/new-windows-would-take-focus ()
   "Control for the test above: here, a command's new window is selected (once
@@ -715,9 +751,9 @@ Markdown as it is now, at the cursor's line, in that view."
       (should (= (length (window-list)) 1)))))
 
 (ert-deftest markdown/closing-the-preview-turns-it-off ()
-  "q (or its tab's ✕, killing it) in the preview: the Markdown buffer's
-preview is off, its temp file gone; SPC m p opens it again. q closes its
-pane, as SPC m p does."
+  "q (SPC b k) in the preview, or it killed: the Markdown buffer's preview
+is off, its temp file gone; SPC m p opens it again. q closes its window, as
+SPC m p does."
   (dolist (close '(quit kill))
     (+test-md
       (let* ((md (+test-md--file "q.md" "# Q\n"))
@@ -725,8 +761,10 @@ pane, as SPC m p does."
              (file (buffer-local-value '+md-preview--file md)))
         (with-selected-window (get-buffer-window preview)
           (if (eq close 'kill)
-              (kill-current-buffer)
+              (kill-buffer preview)
             (should (eq (key-binding "q") #'+my/markdown-preview-quit))
+            ;; SPC b k too (Doom's would only hide it).
+            (should (eq (command-remapping 'kill-current-buffer) #'+my/markdown-preview-quit))
             (call-interactively #'+my/markdown-preview-quit)))
         (should-not (buffer-live-p preview))
         (when (eq close 'quit)
@@ -927,12 +965,15 @@ opens in Emacs, WebKit stays on the page."
                      1)))))))
 
 (ert-deftest markdown/open-preview-after-its-pane-closed ()
-  "Its pane closed (its tab's ✕, the window deleted), the preview stays on:
-Open preview (and SPC m p) shows it again, not off."
+  "Its window closed (SPC w d in it), the preview stays on, hidden (not back
+at the next window change): Open preview (and SPC m p) shows it again, not
+off."
   (+test-md
     (let* ((md (+test-md--file "closed.md" "# Closed\n"))
            (preview (+test-md--open-preview md)))
       (delete-window (get-buffer-window preview))
+      (+my/attached--sync-h (selected-frame))
+      (should-not (get-buffer-window preview))
       (with-current-buffer md
         (should +md-preview-mode)
         (should-not (+md-preview--shown-p))

@@ -400,21 +400,19 @@ one was asked is dropped."
        (with-current-buffer +my/mermaid-preview--buffer
          (derived-mode-p '+my/mermaid-preview-page-mode))))
 
-(defvar +my/focus-new-windows)          ; config/emacs.el
-
 (defun +my/mermaid-preview--display (preview)
-  "Show PREVIEW beside the Mermaid buffer, half its window's width. The cursor
+  "Show PREVIEW in its Mermaid file's pane (config/emacs/attached.el): on
+its right when the pane is wide enough for both
+\(`+my/mermaid-preview-min-width' columns each), else below it. The cursor
 stays in the Mermaid buffer: the preview follows it."
-  (let ((+my/focus-new-windows nil))
-    (display-buffer preview
-                    `(display-buffer-in-direction
-                      (direction . right)
-                      (window-width . ,(/ (window-total-width) 2))))))
+  (+my/attached-show preview (buffer-local-value '+my/mermaid-preview--source preview)
+                     '+my/mermaid-preview-min-width))
 
 (defun +my/mermaid-preview--kill (preview)
-  "PREVIEW killed, its panes quit as `quit-window' does: a pane made for it
-closes, unless other tabs are under it (they show instead); one it took
-over shows what it showed before. SPC m p and q close it so, the same."
+  "PREVIEW killed: its window in its file's pane closes, its room back to
+the file; a pane it was switched to (not its file's) shows what it showed
+before, or closes if made for it. SPC m p and q close it so, the same."
+  (+my/attached-close preview)
   (let ((kill-buffer-quit-windows t)
         (kill-buffer-query-functions nil))
     (kill-buffer preview)))
@@ -429,8 +427,8 @@ over shows what it showed before. SPC m p and q close it so, the same."
   (+my/mermaid-preview-mode -1))
 
 (define-minor-mode +my/mermaid-preview-mode
-  "A Mermaid buffer's diagram drawn beside it, redrawn as you type (see THE
-PREVIEW in config/mermaid.el)."
+  "A Mermaid buffer's diagram drawn in its pane, redrawn as you type (see
+THE PREVIEW in config/mermaid.el)."
   :lighter " Preview"
   (if +my/mermaid-preview-mode
       (let* ((src (current-buffer))
@@ -482,8 +480,9 @@ PREVIEW in config/mermaid.el)."
   (and (+my/mermaid-preview--live-p) (get-buffer-window +my/mermaid-preview--buffer t)))
 
 (defun +my/mermaid-preview-show ()
-  "The preview, on screen: opened if off, shown again if its pane was closed
-\(it stays on), else nothing. In a terminal: Mermaid's Live Editor instead."
+  "The preview, on screen: opened if off, shown again if its window was
+closed (it stays on), else nothing. In a terminal: Mermaid's Live Editor
+instead."
   (interactive)
   (cond ((not (+my/mermaid-preview-live-p))
          (if (display-graphic-p)

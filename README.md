@@ -134,8 +134,8 @@ one file. Slow queries load on their own without freezing Emacs. Your agent can 
 
 ### Tiling window management
 
-Applications (your agent, the terminal, Magit, previews, drawings) open in a new pane: the main one on the left, the
-others stacked on the right. Files open as tabs in the current pane, and a pane closes with its last tab
+Applications (your agent, the terminal, Magit, drawings) open in a new pane: the main one on the left, the others
+stacked on the right. Files open as tabs in the current pane, and a pane closes with its last tab
 ([more](docs/editor.md#tiling)).
 
 | Key | Action |
@@ -195,8 +195,8 @@ blocks are drawn too: in the Markdown preview, in your agent's replies and on it
 
 ### Markdown preview
 
-The rendered file beside it, in GitHub's style, updated as you type and following the cursor
-([more](docs/markdown.md)).
+The rendered file in its pane, beside it or below it as the pane's width allows, in GitHub's style, updated as you type
+and following the cursor ([more](docs/markdown.md)).
 
 | Key | Action |
 |---|---|

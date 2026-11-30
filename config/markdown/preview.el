@@ -70,31 +70,19 @@ preview off."
   (+md-preview--paint-background)
   (add-hook 'kill-buffer-hook #'+md-preview--closed-h nil t))
 
-(defvar +my/focus-new-windows)          ; config/emacs.el
-
 (defun +md-preview--display (preview)
-  "Show PREVIEW beside the Markdown file, half its window's width (a float
-would be half the frame's: in a narrow window the file was left a few
-columns). A window too narrow to halve: on the frame's right, as wide as it
-\(not in the pane beside it, taken over); a frame too narrow for that, not
-shown. The cursor stays in the Markdown buffer: the preview follows it."
-  (let ((+my/focus-new-windows nil)
-        (width (window-total-width)))
-    (or (display-buffer preview
-                        (if (>= width (* 2 (window-min-size nil t)))
-                            `(display-buffer-in-direction
-                              (direction . right)
-                              (window-width . ,(/ width 2)))
-                          `((display-buffer-in-direction display-buffer-no-window)
-                            (direction . rightmost)
-                            (window-width . ,width)
-                            (allow-no-window . t))))
-        (message "No room for the preview: widen the frame"))))
+  "Show PREVIEW in its Markdown file's pane (config/emacs/attached.el): on
+its right when the pane is wide enough for both
+\(`+my/markdown-preview-min-width' columns each), else below it. The cursor
+stays in the Markdown buffer: the preview follows it."
+  (+my/attached-show preview (buffer-local-value '+md-preview--source preview)
+                     '+my/markdown-preview-min-width))
 
 (defun +md-preview--kill (preview)
-  "PREVIEW killed, its panes quit as `quit-window' does: a pane made for it
-closes, unless other tabs are under it (they show instead); one it took
-over shows what it showed before. SPC m p and q close it so, the same."
+  "PREVIEW killed: its window in its file's pane closes, its room back to
+the file; a pane it was switched to (not its file's) shows what it showed
+before, or closes if made for it. SPC m p and q close it so, the same."
+  (+my/attached-close preview)
   (let ((kill-buffer-quit-windows t)
         (kill-buffer-query-functions nil))
     (kill-buffer preview)))
@@ -110,7 +98,7 @@ too, gone): its preview goes too."
   (+md-preview-mode -1))
 
 (define-minor-mode +md-preview-mode
-  "Live, cursor-following markdown preview in a WebKit pane beside the file."
+  "Live, cursor-following markdown preview in WebKit, in the file's pane."
   :lighter " MdPrev"
   (if +md-preview-mode
       (let ((src (current-buffer))
@@ -147,7 +135,7 @@ too, gone): its preview goes too."
   (and (+md-preview--live-p) (get-buffer-window +md-preview--buffer t)))
 
 (defun +my/markdown-preview-show ()
-  "The live preview, on screen: opened if off, shown again if its pane was
+  "The live preview, on screen: opened if off, shown again if its window was
 closed (it stays on), else nothing (eww in a terminal)."
   (interactive)
   (cond ((not (+my/markdown-preview-live-p))

@@ -69,9 +69,13 @@ the system's chromium.")
         mermaid-flags (format "-c %s -b transparent" +my/mermaid-config-file)))
 
 ;; THE PREVIEW
-;; SPC m p shows the diagram beside its file, in a pane of its own, redrawn
-;; as you type (once you pause), in the theme's colours (a theme switch
-;; re-themes it); SPC m p again closes it, as q in it does. In the GUI with
+;; SPC m p shows the diagram in its file's pane (config/emacs/attached.el):
+;; on the file's right when the pane is wide enough for both
+;; (`+my/mermaid-preview-min-width' columns each), else below it; another tab
+;; in the pane hides it, the file's tab back shows it again; the pane
+;; resized, it goes beside or below again; it closes with the file's window.
+;; It's redrawn as you type (once you pause), in the theme's colours (a theme
+;; switch re-themes it); SPC m p again closes it, as q in it does. In the GUI with
 ;; WebKit (xwidgets): a page drawing it with mermaid.js, at once; without
 ;; WebKit: mmdc's SVG (the renderer), a second or so after you pause. Either
 ;; way +, - and 0 zoom it (0: as wide as it is, at most the pane), j / k,
@@ -83,10 +87,14 @@ the system's chromium.")
 ;; again); without it (offline), the preview is mmdc's SVG.
 ;; PREVIEW NOTICE
 ;; A Mermaid file opens with a notice at the top (config/banner.el) offering
-;; the preview: its button opens it, or shows it again if its pane was closed.
+;; the preview: its button opens it, or shows it again if its window was closed.
 ;; It stays until its ✕. Only where the preview works (the GUI), for files.
 (defvar +my/mermaid-preview-notice t
   "Offer the preview in a notice when a Mermaid file opens.")
+
+(defvar +my/mermaid-preview-min-width 60
+  "The fewest columns the Mermaid file and its preview get side by side: in
+a pane narrower than twice this, the preview is below the file.")
 
 (defvar +my/mermaid-js-version "12.3.0"
   "The mermaid.js version the preview draws with (see above).")
@@ -116,6 +124,9 @@ the system's chromium.")
   "Keys of a Mermaid preview's page (see `+my/mermaid-preview-page-mode').")
 
 (map! :map +my/mermaid-preview-page-mode-map
+      ;; SPC b k: closed, as q (Doom's only closes a window only its buffer
+      ;; goes in, as the preview's: it would be hidden, still on).
+      [remap kill-current-buffer] #'+my/mermaid-preview-quit
       :nm "j"       #'+my/webkit-scroll-down
       :nm "k"       #'+my/webkit-scroll-up
       :nm "<down>"  #'+my/webkit-scroll-down
@@ -142,6 +153,7 @@ the system's chromium.")
 
 ;; The same keys on mmdc's image (without WebKit): zoomed, scrolled in pixels.
 (map! :map +my/mermaid-preview-image-mode-map
+      [remap kill-current-buffer] #'+my/mermaid-preview-quit
       :nm "j"       #'+my/mermaid-preview-image-down
       :nm "k"       #'+my/mermaid-preview-image-up
       :nm "<down>"  #'+my/mermaid-preview-image-down
