@@ -43,6 +43,11 @@ again replaces it in place."
   (force-mode-line-update t)
   (+my/banner--sync))
 
+(defun +my/banner-shown-p (id)
+  "Non-nil if notice ID is shown in the current buffer (not closed: by code,
+or by its ✕)."
+  (and (assq id +my/banner--list) t))
+
 (defun +my/banner-close (&optional id)
   "Close notice ID, by default the first one."
   (interactive)

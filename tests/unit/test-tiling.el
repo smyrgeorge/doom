@@ -2069,12 +2069,11 @@ selected; to fullscreen, the pane used last in front."
   (should (memq #'+my/tiling-close-pane-h (default-value 'kill-buffer-hook)))
   ;; The applications, by name; all of them chosen.
   (should (equal (mapcar #'car +my/tiling-known-apps)
-                 '(agent-shell terminal preview drawings magit agent-ui html)))
+                 '(agent-shell terminal drawings magit agent-ui html)))
   (should (eq (default-value '+my/tiling-apps) 'all))
   (let ((+my/tiling-apps 'all))
     (should (equal (mapcar (lambda (app) (if (consp app) (car app) app)) (+my/tiling--apps))
-                   '(agent-shell-mode ghostel-mode +md-preview-page-mode +my/mermaid-preview-page-mode
-                     +my/mermaid-preview-image-mode +my/excalidraw-mode magit-mode agent-ui-canvas-mode
+                   '(agent-shell-mode ghostel-mode +my/excalidraw-mode magit-mode agent-ui-canvas-mode
                      agent-ui-form-mode +my/html-page-mode)))))
 
 (ert-deftest tiling/apps-chosen-by-name ()
@@ -2085,17 +2084,16 @@ predicate kept); all: every one."
   ;; Its old name (claude): still agent-shell.
   (let ((+my/tiling-apps '(claude magit)))
     (should (equal (+my/tiling--apps) '(agent-shell-mode (magit-mode . +my/tiling-magit-new-pane-p)))))
-  (let ((+my/tiling-apps '(preview)))
-    (should (equal (+my/tiling--apps)
-                   '(+md-preview-page-mode +my/mermaid-preview-page-mode +my/mermaid-preview-image-mode))))
+  (let ((+my/tiling-apps '(agent-ui)))
+    (should (equal (+my/tiling--apps) '(agent-ui-canvas-mode agent-ui-form-mode))))
   (let ((+my/tiling-apps nil))
     (should-not (+my/tiling--apps)))
   (let ((+my/tiling-apps 'all))
-    (should (= (length (+my/tiling--apps)) 10)))
+    (should (= (length (+my/tiling--apps)) 7)))
   ;; Not mended by them: the list known stays whole.
-  (let ((+my/tiling-apps '(preview)))
+  (let ((+my/tiling-apps '(agent-ui)))
     (setcar (+my/tiling--apps) 'changed)
-    (should (eq (nth 1 (assq 'preview +my/tiling-known-apps)) '+md-preview-page-mode))))
+    (should (eq (nth 1 (assq 'agent-ui +my/tiling-known-apps)) 'agent-ui-canvas-mode))))
 
 (ert-deftest tiling/an-app-left-out-opens-as-without-tiling ()
   "An application not chosen opens as it asks (Doom's popup, the current
@@ -2121,7 +2119,7 @@ ones it knows; all, or known names: none."
       (let ((+my/tiling-apps '(agent-shell termnal)))
         (+my/tiling--check-apps))
       (should (equal (car warned)
-                     '(tiling "+my/tiling-apps: no application termnal; it's all, or a list of: agent-shell, terminal, preview, drawings, magit, agent-ui, html")))
+                     '(tiling "+my/tiling-apps: no application termnal; it's all, or a list of: agent-shell, terminal, drawings, magit, agent-ui, html")))
       (let ((+my/tiling-apps 'default))
         (+my/tiling--check-apps))
       (should (string-match-p "no application default;" (cadr (car warned))))
@@ -2135,7 +2133,7 @@ ones it knows; all, or known names: none."
   "M-x customize-variable +my/tiling-apps: all, or the names ticked."
   (should (equal (get '+my/tiling-apps 'custom-type)
                  '(choice (const :tag "All of them" all)
-                          (set :tag "These" (const agent-shell) (const terminal) (const preview) (const drawings)
+                          (set :tag "These" (const agent-shell) (const terminal) (const drawings)
                                (const magit) (const agent-ui) (const html)))))
   (should (custom-variable-p '+my/tiling-apps)))
 
@@ -2737,7 +2735,10 @@ a layout inside another isn't wrapped again), its value theirs."
       (should (= calls 7)))))
 
 (ert-deftest tiling/attached-functions-name-agent-ui ()
-  "Agent UI's views attached to their session's pane, by name (as frames
-left alone name the agent workspace's): config/tiling.el."
+  "Agent UI's views attached to their session's pane, the previews to their
+file's (config/emacs/attached.el), by name (as frames left alone name the
+agent workspace's): config/tiling.el."
   (should (memq 'agent-ui-pane-window-p (default-value '+my/tiling-attached-functions)))
-  (should (memq 'agent-ui-pane-around-layout (default-value '+my/tiling-around-layout-functions))))
+  (should (memq 'agent-ui-pane-around-layout (default-value '+my/tiling-around-layout-functions)))
+  (should (memq '+my/attached-window-p (default-value '+my/tiling-attached-functions)))
+  (should (memq '+my/attached-around-layout (default-value '+my/tiling-around-layout-functions))))

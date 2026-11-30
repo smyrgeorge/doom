@@ -49,8 +49,10 @@ current pane, and a pane closes with its last tab.
 
 ![Tiled panes: the main one on the left, the others stacked on the right](../examples/tiling.png)
 
-- Applications are your agent's sessions, the terminal, Magit, the Markdown and Mermaid previews, drawings, Agent UI
-  and HTML pages. One already open, shown or as a tab under a file, opens in its pane.
+- Applications are your agent's sessions, the terminal, Magit, drawings, Agent UI and HTML pages. One already open,
+  shown or as a tab under a file, opens in its pane.
+- The Markdown and Mermaid previews are part of their file's pane, not panes of their own: laying the panes out leaves
+  them with their file.
 - Inside Magit, a log or a diff stays in its pane. A commit opens in a new one.
 - `SPC o T` from a popup or the sidebar opens in the last pane used.
 - Once open, applications behave as any buffer. A file opened in their pane is a tab there, and they keep their own.
@@ -120,7 +122,7 @@ Set these in `config.el`:
 | Setting | Default | What |
 |---|---|---|
 | `+my/tiling-strategy` | `'tall` | The strategy: `tall`, `tall-right`, `wide`, `fullscreen` or `bsp` |
-| `+my/tiling-apps` | `'all` | The applications that open in a new pane: `all`, or a list of `agent-shell`, `terminal`, `preview` (the Markdown and Mermaid previews), `drawings`, `magit`, `agent-ui`, `html` |
+| `+my/tiling-apps` | `'all` | The applications that open in a new pane: `all`, or a list of `agent-shell`, `terminal`, `drawings`, `magit`, `agent-ui`, `html` |
 
 - `M-x customize-variable +my/tiling-apps` lets you tick them.
 - An application left out opens as it would without tiling. The terminal, for one, opens as a popup.

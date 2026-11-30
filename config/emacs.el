@@ -78,10 +78,19 @@
 ;; transient menus live there), child frames, windows opened from timers or
 ;; process output (no command running), windows a command typed in the
 ;; minibuffer shows (TAB's *Completions*: the focus stays with what you're
-;; typing), and code that binds `+my/focus-new-windows' to nil (e.g. the live
-;; Markdown preview).
+;; typing), and code that binds `+my/focus-new-windows' to nil. A preview
+;; attached to its file's pane (below) is split from its window, not shown by
+;; `display-buffer': the cursor stays in the file.
 (defvar +my/focus-new-windows t
   "When non-nil, select windows that `display-buffer' creates for a command.")
+
+;; ATTACHED TO A PANE (config/emacs/attached.el)
+;; A preview (the Markdown and Mermaid ones) is part of its file's pane: on
+;; its right when the pane is wide enough for both, else below it. It follows
+;; the file: another tab in the pane hides it, the file's tab back shows it
+;; again; the pane resized, it goes beside or below again; it closes with the
+;; file's window. A window manager (config/tiling.el) doesn't take it for a
+;; pane.
 
 ;; CHILD FRAMES (config/emacs/childframe.el)
 ;; Frames laid over a window, without borders, never focused: the notices
@@ -160,6 +169,7 @@
 (load! "emacs/libraries")
 (load! "emacs/os")
 (load! "emacs/window")
+(load! "emacs/attached")
 (load! "emacs/childframe")
 (load! "emacs/terminal")
 (load! "emacs/profiling")
