@@ -104,7 +104,14 @@ in config/database.el)."
           (setq-local sql-connection (plist-get connection :name)
                       sql-buffer (buffer-name)
                       +my/database--session connection
-                      +my/database--session-tag tag))
+                      +my/database--session-tag tag)
+          ;; Its end said in the .sql files' notices too.
+          (add-function :after (process-sentinel (get-buffer-process buffer))
+                        (lambda (&rest _)
+                          (when (fboundp '+my/database-notices-update)
+                            (+my/database-notices-update)))))
+        (when (fboundp '+my/database-notices-update)
+          (+my/database-notices-update))
         buffer)))
 
 ;; ====== OPENING ONE ======

@@ -146,6 +146,25 @@ on the mode line after the mode's name, and the file's SQL is coloured as its da
 - Sent to the session, it shows there as if you typed it, and goes into its history. The session starts if it isn't
   running, and shows in its pane.
 
+## Notices
+
+A `.sql` file shows a notice at its top, which changes as things do:
+
+| When | It says | Its buttons |
+|---|---|---|
+| The file has a connection | Its name, its database and where it is, its session running or not | **Open session** / **Show session**, **Choose another** (with several) |
+| Several connections, none chosen for the file | Which there are | **Choose connection** |
+| No `.databases.eld` | The project has no connections | **Create .databases.eld** |
+| A `.databases.eld` without connections | It has none yet | **New connection…**, **Open .databases.eld** |
+| No usql | Nothing here reaches a database: `scripts/tools.sh` installs usql | |
+
+- **Create .databases.eld** makes the file at the repository's root and opens it. Its comments show sample
+  connections, what each key does, and how to set a password. Uncomment a sample, change it and save, or run `M-x
+  +my/database-new-connection`.
+- The notice follows: a connection chosen or added, a session started or ended, `.databases.eld` saved. When the
+  project has just one connection, the file takes it.
+- Its `✕` closes it for good in that buffer. `(setq +my/database-notices nil)` turns them off.
+
 ## Results
 
 `C-c C-c` runs the statement on its own connection, apart from your session: a transaction across statements belongs to

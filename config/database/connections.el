@@ -221,6 +221,8 @@ its session the one sql.el's commands send to (if it runs), sqls on it too
       (setq-local sql-buffer (buffer-name session)))
     (when (and (bound-and-true-p lsp-mode) (fboundp 'lsp-workspace-command-execute))
       (ignore-errors (lsp-workspace-command-execute "switchConnections" (vector name))))
+    (when (fboundp '+my/database-notice-update)
+      (+my/database-notice-update))
     (force-mode-line-update)))
 
 (defun +my/database-choose-connection ()
@@ -241,10 +243,14 @@ in config/database.el)."
   "A .sql buffer: its connection on its mode line; the project's only one
 used at once (its SQL coloured as its backend's)."
   (setq-local mode-line-process '(:eval (+my/database-mode-line)))
-  (unless +my/database-buffer-connection
-    (when-let* ((connections (ignore-errors (+my/database-list)))
-                ((null (cdr connections))))
-      (+my/database-use (car connections)))))
+  ;; Its notice: its connection, or what it lacks (config/database/
+  ;; notices.el); the project's only connection taken first.
+  (if (fboundp '+my/database-notice-update)
+      (+my/database-notice-update)
+    (unless +my/database-buffer-connection
+      (when-let* ((connections (ignore-errors (+my/database-list)))
+                  ((null (cdr connections))))
+        (+my/database-use (car connections))))))
 
 (add-hook 'sql-mode-hook #'+my/database-sql-mode-h)
 
@@ -308,4 +314,6 @@ file; its password (if any) saved in the keyring, never in the file."
                 ((not (string-empty-p password))))
       (+my/keyring-save :host (plist-get connection :host) :user user
                         :port (plist-get connection :port) :secret password))
+    (when (fboundp '+my/database-notices-update)
+      (+my/database-notices-update root))
     (message "%s added to %s" name (abbreviate-file-name file))))
