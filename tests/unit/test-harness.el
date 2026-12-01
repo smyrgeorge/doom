@@ -171,15 +171,27 @@ own (TMPDIR); its helper.el loads this one. Its tests/.durations
                  (with-temp-buffer (call-process "mount" nil t) (buffer-string))))
 
 (defun +test-harness--ram-disk (dir)
-  "A RAM disk of 16 MB mounted at DIR/ram, as run.sh mounts its own."
-  (let ((dev (car (split-string (with-temp-buffer
-                                  (call-process "hdiutil" nil t nil "attach" "-nomount" "ram://32768")
-                                  (buffer-string))))))
-    (make-directory (expand-file-name "ram" dir) t)
-    (should (eql 0 (call-process "newfs_hfs" nil nil nil "-v" "doom-tests" dev)))
-    (should (eql 0 (call-process "diskutil" nil nil nil "mount" "nobrowse" "-mountPoint"
-                                 (expand-file-name "ram" dir) dev)))
-    (should (+test-harness--mounted-p (expand-file-name "ram" dir)))))
+  "A RAM disk of 16 MB mounted at DIR/ram, as run.sh mounts its own: its
+device read from hdiutil's stdout alone (macOS 27 warns on its stderr that
+attach is deprecated: read with it, the warning's first word was taken for
+the device and every disk made was left attached); one not made ready,
+detached."
+  (let ((dev (with-temp-buffer
+               (call-process "hdiutil" nil '(t nil) nil "attach" "-nomount" "ram://32768")
+               (goto-char (point-min))
+               (and (re-search-forward "^/dev/disk[0-9]+" nil t) (match-string 0))))
+        (ready nil))
+    (should dev)
+    (unwind-protect
+        (progn
+          (make-directory (expand-file-name "ram" dir) t)
+          (should (eql 0 (call-process "newfs_hfs" nil nil nil "-v" "doom-tests" dev)))
+          (should (eql 0 (call-process "diskutil" nil nil nil "mount" "nobrowse" "-mountPoint"
+                                       (expand-file-name "ram" dir) dev)))
+          (should (+test-harness--mounted-p (expand-file-name "ram" dir)))
+          (setq ready t))
+      (unless ready
+        (call-process "hdiutil" nil nil nil "detach" dev "-force" "-quiet")))))
 
 (defun +test-harness--detach (dir)
   "DIR/ram detached, if it's mounted."
