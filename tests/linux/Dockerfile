@@ -33,11 +33,14 @@ RUN DOOM_INIT=/setup/init.el /setup/scripts/tools.sh && rm -rf /var/lib/apt/list
 # The tests' own: an X server and D-Bus for the GUI Emacs of the end-to-end
 # tests, fonts for what the config's leave out, and Nerd Fonts' symbols (on
 # Linux tools.sh leaves them to M-x nerd-icons-install-fonts; the merge's rows
-# line up in the config's fonts).
+# line up in the config's fonts). GitHub's release downloads fail now and then
+# (an HTTP 618 once, the other image's same download fine): tried again, on
+# any error (curl's --retry alone skips most HTTP errors), before failing.
 RUN apt-get update && apt-get install -y --no-install-recommends \
       xvfb xauth dbus dbus-x11 procps unzip fonts-dejavu fonts-noto-color-emoji \
     && mkdir -p /usr/local/share/fonts/nerd \
-    && curl -fsSL https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.zip -o /tmp/n.zip \
+    && curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors \
+         https://github.com/ryanoasis/nerd-fonts/releases/latest/download/NerdFontsSymbolsOnly.zip -o /tmp/n.zip \
     && unzip -o /tmp/n.zip -d /usr/local/share/fonts/nerd && rm /tmp/n.zip && fc-cache -f \
     && rm -rf /var/lib/apt/lists/*
 
