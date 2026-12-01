@@ -8,7 +8,7 @@
 ;; arguments and input recorded), and the real one on a SQLite file when
 ;; it's installed.
 
-(+test-load "config/emacs" "config/lsp/sql" "config/database")
+(+test-load "config/emacs" "config/lsp/sql" "config/agent-shell" "config/database")
 
 ;; ====== HELPERS ======
 
@@ -759,6 +759,156 @@ the cursor staying in the .sql buffer."
           (should (get-buffer-window grid))
           (should (+my/attached-window-p (get-buffer-window grid)))
           (should (eq (window-buffer (selected-window)) (current-buffer))))))))
+
+;; ====== THE AGENT ======
+
+(ert-deftest database/agent-urls-read-only ()
+  "The agent's URLs: read only by the database, time limited; the
+connection's own parameters kept; SQLite's a file: URI (escaped), opened
+read only, query_only; never a password."
+  (let* ((root (+test-database--project
+                (concat "((:name \"pg\" :backend postgres :host \"db\" :port 5432 :database \"app\" :user \"me\""
+                        " :params (:sslmode \"disable\"))"
+                        " (:name \"my\" :backend mysql :host \"db\" :database \"shop\" :user \"me\")"
+                        " (:name \"lite\" :backend sqlite :file \"a b?#%.db\"))")))
+         (urls (mapcar #'+my/database-agent-url (+my/database-list root))))
+    (should (equal urls
+                   (list "postgres://me@db:5432/app?sslmode=disable&default_transaction_read_only=on&statement_timeout=30000"
+                         "mysql://me@db/shop?transaction_read_only=1&max_execution_time=30000"
+                         (concat "sqlite:file:" root "a%20b%3F%23%25.db?mode=ro&_pragma=query_only(1)"))))))
+
+(ert-deftest database/agent-one-statement-no-backslash ()
+  "The agent's SQL: one statement, a ; only at its end (whatever its
+quotes: two could turn the read only default off and write); no \\ (usql's
+commands, \\! a shell's); its ; added."
+  (should (equal (+my/database-agent-check-sql "  select 1  ") "select 1;"))
+  (should (equal (+my/database-agent-check-sql "select 1;\n") "select 1;"))
+  ;; After a -- comment: its ; on a line of its own, not in the comment.
+  (should (equal (+my/database-agent-check-sql "select 1 -- ;") "select 1 --\n;"))
+  (dolist (sql '("" "  " "select 1; select 2" "set default_transaction_read_only = off; insert into t values (1)"
+                 "select 'a;b'" "select 1 \\! touch x" "\\dt" "select E'\\'' \\! id '"
+                 "select 1;;"))
+    (ert-info (sql) (should-error (+my/database-agent-check-sql sql) :type 'user-error)))
+  (should (equal (+my/database-agent-check-table "users") "users"))
+  (should (equal (+my/database-agent-check-table "public.users") "public.users"))
+  (should (equal (+my/database-agent-check-table "\"My Table\"") "\"My Table\""))
+  (dolist (table '("users; drop table x" "a b" "x\\y" "" "\"a\"b\""))
+    (ert-info (table) (should-error (+my/database-agent-check-table table) :type 'user-error))))
+
+(ert-deftest database/agent-connections-and-context ()
+  ":agent nil connections aren't the agent's; a session is told the others'
+names and cmd/database, never a credential; none: nothing told."
+  (let ((root (+test-database--project
+               "((:name \"prod\" :backend postgres :host \"db\" :user \"me\" :agent nil)
+                 (:name \"dev\" :backend postgres :host \"db\" :user \"me\" :password \"plain\")
+                 (:name \"lite\" :backend sqlite :file \"a.db\" :agent-write t))")))
+    (cl-letf (((symbol-function 'display-warning) #'ignore))
+      (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-agent-connections root)) '("dev" "lite")))
+      (let* ((default-directory root)
+             (text (+my/database-agent-context)))
+        (should (string-search "dev (postgres)" text))
+        (should (string-search "lite (sqlite, changes after the user confirms each)" text))
+        (should (string-search "cmd/database" text))
+        (should-not (string-search "prod" text))
+        (should-not (string-search "plain" text)))
+      (let ((default-directory (+test-database--project nil)))
+        (cl-letf (((symbol-function 'doom-project-root) #'ignore))
+          (should-not (+my/database-agent-context))))
+      (should (memq #'+my/database-agent-context +my/agent-shell-context-functions)))))
+
+(defun +test-database--request (root op &rest more)
+  "cmd/database's request OP in ROOT (MORE: :connection :max :show :sql),
+answered by `+my/database-agent-request': (STATUS OUT ERR SHOW)."
+  (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "database/request-") t))))
+    (with-temp-file (expand-file-name "request" dir)
+      (insert (string-join (list op (or (plist-get more :connection) "")
+                                 (format "%s" (or (plist-get more :max) ""))
+                                 (if (plist-get more :show) "show" "") root "")
+                           "\n")))
+    (with-temp-file (expand-file-name "sql" dir) (insert (or (plist-get more :sql) "")))
+    (should (eq (+my/database-agent-request dir) t))
+    (should (+test-database--wait (lambda () (file-exists-p (expand-file-name "status" dir))) 15))
+    (mapcar (lambda (name) (let ((file (expand-file-name name dir)))
+                             (and (file-exists-p file) (with-temp-buffer (insert-file-contents file) (buffer-string)))))
+            '("status" "out" "err" "show.json"))))
+
+(ert-deftest database/agent-request-on-sqlite ()
+  "Requests answered on a SQLite file (the real usql): connections, tables,
+describe, a query as CSV (quoted where it must, NULL empty), capped
+\(said), --show's table; a write refused by the database; refused SQL and
+an unknown connection said, exit status 1."
+  (skip-unless (executable-find "usql"))
+  (let* ((root (+test-database--sqlite-project)))
+    (should (equal (+test-database--request root "connections")
+                   '("0" "name,backend,access\nlocal,sqlite,read only\n" "" nil)))
+    (should (string-search "main,users,table" (nth 1 (+test-database--request root "tables"))))
+    (should (string-search "name,TEXT" (nth 1 (+test-database--request root "describe" :sql "users"))))
+    (pcase-let ((`(,status ,out ,err ,show) (+test-database--request root "query" :sql "select id, note from users order by id" :max 3 :show t)))
+      (should (equal status "0"))
+      (should (equal out "id,note\n1,\n2,\"a, \"\"b\"\"\"\n3,\"line one\nline two\"\n"))
+      (should (equal err "3 of 4 rows shown: --max N for more"))
+      (let ((table (json-parse-string show :object-type 'plist :null-object nil)))
+        (should (equal (plist-get table :type) "table"))
+        (should (equal (plist-get table :columns) ["id" "note"]))
+        (should (= (length (plist-get table :rows)) 3))
+        (should (string-prefix-p "local: select id" (plist-get table :title)))))
+    (pcase-let ((`(,status ,_ ,err) (+test-database--request root "query" :sql "delete from users")))
+      (should (equal status "1"))
+      (should (string-search "readonly database" err)))
+    (should (equal (with-temp-buffer
+                     (call-process "sqlite3" nil t nil (expand-file-name "app.db" root) "select count(*) from users")
+                     (string-trim (buffer-string)))
+                   "4"))
+    (pcase-let ((`(,status ,_ ,err) (+test-database--request root "query" :sql "select 1; delete from users")))
+      (should (equal status "1"))
+      (should (string-search "one statement at a time" err)))
+    (pcase-let ((`(,status ,_ ,err) (+test-database--request root "query" :connection "nope" :sql "select 1")))
+      (should (equal status "1"))
+      (should (string-search "No connection nope here for you: local" err)))))
+
+(ert-deftest database/agent-errors-scrubbed ()
+  "What could be a password taken out of what the agent is told."
+  (should (equal (+my/database--scrub "failed: postgres://me:s3cret@db/app password=hunter2 pwd: x1")
+                 "failed: postgres://me:***@db/app password=*** pwd: ***")))
+
+(ert-deftest database/cmd-database-through-emacsclient ()
+  "cmd/database, the script: its request through emacsclient to an Emacs
+server (this test's), CSV on stdout, what to say on stderr, the exit
+status; a wrong use, 2; no Emacs, 3."
+  (skip-unless (and (executable-find "usql") (executable-find "emacsclient")))
+  (require 'server)
+  (let* ((root (+test-database--sqlite-project))
+         (server-name (format "doom-test-db-%d" (emacs-pid)))
+         (socket (expand-file-name server-name (or server-socket-dir (temporary-file-directory))))
+         (script (expand-file-name "cmd/database" +test-root))
+         (use-socket socket))
+    (server-start)
+    (unwind-protect
+        (cl-flet ((run (&rest args)
+                    (let* ((out (generate-new-buffer " *cmd out*"))
+                           (err (generate-new-buffer " *cmd err*"))
+                           (default-directory root)
+                           (process-environment (cons (concat "EMACS_SOCKET_NAME=" use-socket) process-environment))
+                           (errors (make-pipe-process :name "cmd-database-errors" :buffer err :noquery t
+                                                      :sentinel #'ignore))
+                           (process (make-process :name "cmd-database" :buffer out :command (cons script args)
+                                                  :stderr errors :connection-type 'pipe :noquery t
+                                                  :sentinel #'ignore)))
+                      (+test-database--wait (lambda () (not (process-live-p process))) 30)
+                      (while (accept-process-output errors 0.05))
+                      (prog1 (list (process-exit-status process)
+                                   (with-current-buffer out (buffer-string))
+                                   (with-current-buffer err (buffer-string)))
+                        (kill-buffer out) (kill-buffer err)))))
+          (should (equal (run "query" "select name from users where id = 1") '(0 "name\nada\n" "")))
+          (pcase-let ((`(,status ,_ ,err) (run "query" "update users set name = 'x'")))
+            (should (= status 1))
+            (should (string-search "readonly" err)))
+          (should (= (car (run "query" "--max" "lots" "select 1")) 2))
+          (should (= (car (run "frob")) 2))
+          (setq use-socket "/nonexistent/socket")
+          (should (= (car (run "connections")) 3)))
+      (server-force-delete))))
 
 ;; ====== THE CONSOLE ======
 

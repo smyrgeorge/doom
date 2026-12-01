@@ -340,7 +340,7 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 - [AI agents](docs/ai-agents.md): the `emacs-profiling` skill
 - [Terminal](docs/terminal.md): what differs in `emacs -nw`
 - [Examples](docs/examples.md): each feature on files of its own, with screenshots
-- [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workflow`
+- [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workflow`, `cmd/database`
 - [Tests](docs/tests.md): unit and end-to-end tests, on macOS and Linux, on each push (GitHub Actions)
 - [Repository layout](docs/layout.md): what each file is for
 
