@@ -110,6 +110,53 @@ closed): asked, a deny rule matching it whole refusing it (doom-djc.26)."
     (should (eq (funcall verdict '(:tools ("Bash")) "echo $(id)") 'allow))
     (should (eq (funcall verdict '(:tools ("Read") :deny ("Bash")) "ls") 'reject))))
 
+(ert-deftest agent-shell-permissions/the-keyrings-secrets-always-asked ()
+  "Reading the keyring (security find-*-password, dump-keychain,
+secret-tool lookup) or an emacsclient eval naming auth-source, secrets,
+the keyring or a password: asked, whatever the rules allow (Bash alone
+too); a deny rule still refuses; other commands as the rules say."
+  (let ((verdict (lambda (rules command)
+                   (+my/agent-shell-permission-by-rules
+                    rules (+test-asp--call "execute" :raw-input `((command . ,command)))))))
+    (dolist (command '("security find-internet-password -s db -a me -w"
+                       "/usr/bin/security find-generic-password -s slack -w"
+                       "security dump-keychain -d" "secret-tool lookup host db user me"
+                       "ls && security find-internet-password -s db -w"
+                       "emacsclient --eval '(auth-source-search :host \"db\")'"
+                       "emacsclient --eval '(+my/keyring-get :host \"db\" :user \"me\")'"
+                       "emacsclient --eval '(secrets-get-secret \"default\" \"x\")'"
+                       "emacsclient --eval '(read-passwd \"Password: \")'"))
+      (ert-info (command)
+        (should-not (funcall verdict '(:tools ("Bash")) command))
+        (should-not (funcall verdict '(:tools ("Bash(security:*)" "Bash(secret-tool:*)" "Bash(emacsclient:*)" "Bash(ls:*)"))
+                             command))))
+    (should (eq (funcall verdict '(:tools ("Bash") :deny ("Bash(security:*)")) "security dump-keychain") 'reject))
+    (should (eq (funcall verdict '(:tools ("Bash")) "security list-keychains") 'allow))
+    (should (eq (funcall verdict '(:tools ("Bash")) "emacsclient --eval '(buffer-list)'") 'allow))))
+
+(ert-deftest agent-shell-permissions/claude-code-asks-them-too ()
+  "Claude Code's sessions (agent-shell's config for it): their settings ask
+before the same commands (permissions.ask, in the session meta's options),
+its other options kept, the original config untouched, each rule once."
+  (require 'agent-shell-anthropic)
+  (let* ((config (agent-shell-anthropic-make-claude-code-config))
+         (options (map-nested-elt (alist-get :session-meta config) '(claudeCode options))))
+    (should (equal (map-nested-elt options '(settings permissions ask)) (vconcat +my/agent-shell-ask-rules)))
+    (should (map-nested-elt options '(thinking display)))
+    (should (equal (+my/agent-shell-ask-rules-a config) config))
+    (should-not (map-nested-elt (alist-get :session-meta (+my/agent-shell-ask-rules-a '((:identifier . x))))
+                                '(claudeCode options settings permissions nope)))
+    ;; Serialized for ACP as an array of strings.
+    (should (string-search "\"ask\":[\"Bash(security find-internet-password:*)\""
+                           (json-serialize (alist-get :session-meta config))))
+    ;; Its constant isn't changed: a new config, as it was.
+    (should (equal (map-nested-elt (alist-get :session-meta (agent-shell-anthropic-make-claude-code-config))
+                                   '(claudeCode options settings permissions ask))
+                   (vconcat +my/agent-shell-ask-rules)))
+    ;; A settings file given instead: left as it is.
+    (let ((file-config '((:session-meta . ((claudeCode . ((options . ((settings . "/x.json"))))))))))
+      (should (equal (+my/agent-shell-ask-rules-a file-config) file-config)))))
+
 (ert-deftest agent-shell-permissions/what-a-request-acts-on-read-whole ()
   "Its paths from every key agents use (filepath, fileName), its diffs, its
 locations; its command from command_line too, an argv quoted, a shell's -c

@@ -47,8 +47,9 @@ global one's without its project."
                     doom-cache-dir))
 
 (defun +my/database--session-args (connection)
-  "usql's arguments for CONNECTION's session."
-  (list "-P" "pager=off" (+my/database-url connection)))
+  "usql's arguments for CONNECTION's session: its password from the
+keyring (`+my/database-usql-options'), no pager, its URL."
+  (append (+my/database-usql-options) (list "-P" "pager=off" (+my/database-url connection))))
 
 (defun +my/database-session (connection)
   "CONNECTION's session buffer, started if it doesn't run (see SESSIONS

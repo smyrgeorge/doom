@@ -102,6 +102,7 @@ TOOLS=(
   # hasn't; added 2026-11-29), which the database's passwords need. Once one
   # has it: Homebrew's (xo/xo/usql) on macOS, the release binary on Linux.
   # Upgraded on purpose, its changelog read.
+  "config            | secret-tool      | -                     | apt:libsecret-tools   | dnf:libsecret          | database passwords from the keyring (config/database/password-command)"
   "config            | usql             | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | databases: sessions and queries (config/database.el)"
 
   # Your coding agent (config/agent-shell.el): its ACP adapter, or its CLI

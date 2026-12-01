@@ -26,6 +26,23 @@
 ;; Read, Grep, Glob, WebFetch, WebSearch by kind alone.
 ;; Weaker than Claude Code's: a tool can't be hidden, and an agent in a mode
 ;; that asks nothing (its own auto) is refused nothing.
+;; ALWAYS ASKED
+;; Reading the keyring's secrets (a database's password, Slack's token):
+;; the system's tools read it for anything running as you, the agent's
+;; shell too (macOS's Keychain trusts /usr/bin/security), and an agent free
+;; to run emacsclient --eval reaches whatever Emacs can. These commands are
+;; asked, whatever a session's rules allow: by the rules below (an agent
+;; without rules of its own), and by Claude Code itself, its sessions'
+;; settings given them (permissions.ask, through agent-shell's session
+;; meta: `+my/agent-shell-ask-rules-a'). A program run by a tool (usql
+;; running the database's password command) isn't the agent's shell.
+(defconst +my/agent-shell-ask-rules
+  '("Bash(security find-internet-password:*)" "Bash(security find-generic-password:*)"
+    "Bash(security dump-keychain:*)" "Bash(secret-tool lookup:*)" "Bash(secret-tool search:*)"
+    "Bash(emacsclient *auth-source*)" "Bash(emacsclient *secrets*)"
+    "Bash(emacsclient *keyring*)" "Bash(emacsclient *password*)")
+  "Commands always asked (see ALWAYS ASKED above), in Claude Code's syntax.")
+
 (defvar-local +my/agent-shell-permission-rules nil
   "In a session whose agent takes no rules of its own: (:tools RULES :deny
 RULES), its permission requests answered by them (see above).")
@@ -188,6 +205,12 @@ it whole), allow if each of them matches a tools rule, else nil (asked)."
                             (or (seq-mapcat #'+my/agent-shell--command-forms parts) (list command))))
                 (plist-get rules :deny))
       'reject)
+     ;; Always asked (see ALWAYS ASKED above).
+     ((seq-some (lambda (rule)
+                  (seq-some (lambda (text) (funcall applies rule text))
+                            (or (seq-mapcat #'+my/agent-shell--command-forms parts) (list command))))
+                +my/agent-shell-ask-rules)
+      nil)
      ;; Its command not known, a deny rule naming commands: asked, not
      ;; allowed by a rule for every command.
      ((and (null command)
@@ -252,6 +275,30 @@ simple commands (`+my/agent-shell--bash-verdict')."
            nil)
           ((seq-some (lambda (rule) (+my/agent-shell-rule-matches-p rule tool-call dir)) (plist-get rules :tools))
            'allow))))
+
+(defun +my/agent-shell-ask-rules-a (config)
+  "CONFIG, Claude Code's (agent-shell's), its sessions' settings asking
+before `+my/agent-shell-ask-rules' (see ALWAYS ASKED above): its session
+meta's claudeCode options' settings, permissions.ask (a settings file
+given there instead: left as it is)."
+  (let* ((config (copy-tree config))
+         (meta (alist-get :session-meta config))
+         (claude (alist-get 'claudeCode meta))
+         (options (alist-get 'options claude))
+         (settings (alist-get 'settings options)))
+    (if (stringp settings)
+        config
+      (let* ((permissions (alist-get 'permissions settings))
+             (ask (append (alist-get 'ask permissions) nil)))
+        (setf (alist-get 'ask permissions) (vconcat (seq-uniq (append ask +my/agent-shell-ask-rules)))
+              (alist-get 'permissions settings) permissions
+              (alist-get 'settings options) settings
+              (alist-get 'options claude) options
+              (alist-get 'claudeCode meta) claude
+              (alist-get :session-meta config) meta)
+        config))))
+
+(advice-add 'agent-shell-anthropic-make-claude-code-config :filter-return #'+my/agent-shell-ask-rules-a)
 
 (defvar +my/agent-shell--requesting nil
   "agent-shell's state while a request of its agent is handled: whose it is.")

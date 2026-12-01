@@ -88,6 +88,13 @@ A change the agent asks permission for opens as a diff. The keys its header line
 | `y` (in the diff) | Accept the change |
 | `RET` (in the diff) | Open the file at the change |
 
+## Secrets always asked
+
+Your agent always asks you before it reads the system's keyring: `security find-internet-password`,
+`find-generic-password` and `dump-keychain`, `secret-tool lookup`, or an `emacsclient` call naming `auth-source`,
+`secrets`, the keyring or a password. Even where a session allows every command. Claude Code's sessions get these as
+their settings' `permissions.ask` ([Databases](database.md#your-agent-and-the-keyring)).
+
 ## Drawing for the agent
 
 In a session's buffer, `C-c C-d` opens a new [drawing](drawings.md) in a new pane. It's saved in the project's

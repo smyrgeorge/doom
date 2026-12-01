@@ -38,6 +38,47 @@ A project's connections are in `.databases.eld` at its root. It's safe to commit
   `:file`, a name used twice. A `:password` is left out too: passwords go in the keyring.
 - The same file gives `.sql` files their [language server](editor.md#sql).
 
+## Passwords
+
+Passwords are never in a file, a URL, a command line or the environment. They're in the system's keyring: macOS's
+Keychain, or Linux's Secret Service (GNOME Keyring, KWallet), by the connection's host, user and port.
+
+| Command | What |
+|---|---|
+| `M-x +my/database-set-password` | Save a connection's password. It asks twice, unseen |
+| `M-x +my/database-forget-password` | Delete it from the keyring |
+
+- usql asks a small command of this config for the password (`config/database/password-command`). It reads the
+  keyring with the system's own tool (`security`, `secret-tool`), so it needs no Emacs. On Linux, install
+  `libsecret-tools` (`secret-tool`).
+- With no password in the keyring, usql connects without one.
+- What you paste at the prompt leaves no copy: not in the kill ring, its saved history, or the clipboard.
+- The language server gets the same password.
+
+### Your agent and the keyring
+
+The system's tools read the keyring for any program running as you, your agent's shell included. An agent free to run
+`emacsclient --eval` also reaches whatever Emacs can. So these always ask you first, whatever a session allows: `security
+find-internet-password`, `find-generic-password` and `dump-keychain`, `secret-tool lookup`, and an `emacsclient` call
+naming `auth-source`, `secrets`, the keyring or a password. Claude Code's sessions get the same rules (their settings'
+`permissions.ask`).
+
+For the connections your agent uses, make a database user that can only read. A password that leaks then changes
+nothing:
+
+```sql
+-- PostgreSQL
+CREATE ROLE agent LOGIN PASSWORD '...';
+GRANT CONNECT ON DATABASE app TO agent;
+GRANT USAGE ON SCHEMA public TO agent;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO agent;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO agent;
+
+-- MySQL
+CREATE USER 'agent'@'%' IDENTIFIED BY '...';
+GRANT SELECT ON app.* TO 'agent'@'%';
+```
+
 ## Sessions
 
 `SPC o q` opens a session on one of the project's connections, in a new pane. It asks which one, unless the project has

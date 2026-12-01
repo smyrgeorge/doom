@@ -302,7 +302,7 @@ file; its password (if any) saved in the keyring, never in the file."
                       (and (not (string-empty-p user)) (list :user user)))))))
     (+my/database--append file connection)
     (when-let* ((user (plist-get connection :user))
-                (password (+my/keyring-read-secret (format "%s's password (none: RET): " user)))
+                (password (+my/keyring-read-secret (format "%s's password (none: RET): " user) t))
                 ((not (string-empty-p password))))
       (+my/keyring-save :host (plist-get connection :host) :user user
                         :port (plist-get connection :port) :secret password))

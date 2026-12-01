@@ -323,7 +323,12 @@ PostgreSQL, MySQL and SQLite drivers (build tags); checked."
                output))
       (should (string-match-p "^  ✔ github\\.com/xo/usql +at [0-9a-f]\\{12\\}$" output))
       (should (string-match-p "^  [✔✖] usql +databases" output))
-      (should (string-match-p "^  [✔✖] go +building" output)))))
+      (should (string-match-p "^  [✔✖] go +building" output))
+      ;; Linux: secret-tool, which reads the keyring's passwords.
+      (should (eq (and (string-match-p "^  [✔✖] secret-tool +database passwords" output) t)
+                  (not (equal os "macos"))))
+      (when (equal os "apt")
+        (should (string-match-p "apt-get install .*libsecret-tools" output))))))
 
 (ert-deftest tools-script/go-build-tags ()
   "go_install (scripts/os.sh): the build tags after # (comma-separated)
