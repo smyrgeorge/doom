@@ -1,10 +1,10 @@
 ;;; $DOOMDIR/config/emacs.el -*- lexical-binding: t; -*-
 ;; Emacs itself: what differs between macOS and Linux, the frame and its
 ;; windows, child frames, Emacs in a terminal, garbage collection, profiling,
-;; Emacs's libraries loaded when first used, and this config's functions
-;; compiled. Loaded from config.el, first: the other files use what differs
-;; between macOS and Linux, the libraries' autoloads, child frames and the
-;; focus of new windows. Its code is in config/emacs/.
+;; Emacs's libraries loaded when first used, secrets in the keychain, and this
+;; config's functions compiled. Loaded from config.el, first: the other files
+;; use what differs between macOS and Linux, the libraries' autoloads, child
+;; frames and the focus of new windows. Its code is in config/emacs/.
 
 ;; ====== VARIABLES ======
 
@@ -143,6 +143,15 @@
 ;; small (a native-compiled .eln opened), and config.el loaded 33 of them,
 ;; a quarter of a second. Their functions are autoloaded.
 
+;; KEYCHAIN (config/emacs/keychain.el)
+;; Secrets this config keeps for you (Slack's token, a database's password)
+;; go in the system's keychain, never in a file: macOS's Keychain, Linux's
+;; Secret Service (GNOME Keyring, KWallet). `+my/keychain-save',
+;; `+my/keychain-read', `+my/keychain-forget'; reading never looks in
+;; ~/.authinfo or ~/.netrc (plain text). `+my/keychain-read-secret' asks for
+;; one: what you paste there leaves no copy (the kill ring, its saved
+;; history, the clipboard).
+
 ;; COMPILE (config/emacs/compile.el)
 ;; Doom loads config.el and config/*.el as source, so their functions ran
 ;; interpreted, several times slower than compiled: e.g. the stripe's redraw on
@@ -173,4 +182,5 @@
 (load! "emacs/childframe")
 (load! "emacs/terminal")
 (load! "emacs/profiling")
+(load! "emacs/keychain")
 (load! "emacs/compile")
