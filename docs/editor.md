@@ -222,6 +222,20 @@ don't fit the pane together.
 
 Other languages get their server's own.
 
+### SQL
+
+`.sql` files get sqls: completion of the database's tables and columns, and hover, for PostgreSQL, MySQL and SQLite. It
+connects to the project's databases, listed in `.databases.eld` at its root (safe to commit):
+
+```elisp
+((:name "dev" :backend postgres :host "localhost" :port 5432
+  :database "app" :user "app" :params (:sslmode "disable"))
+ (:name "local" :backend sqlite :file "db/app.sqlite"))
+```
+
+`:backend` is `postgres`, `mysql` or `sqlite`; sqls uses the first. Passwords come from the system's keyring, saved there
+by host, user and port (`+my/keyring-save`), never from the file. After changing the file: `M-x lsp-workspace-restart`.
+
 `Cmd+B` (Linux: `Ctrl+Shift+B`) on a declaration lists its usages in a peek under it. Each usage shows its line, the
 function it's in and its code, beside a preview of the selected one. In a pane under 70 columns, the list shows alone.
 

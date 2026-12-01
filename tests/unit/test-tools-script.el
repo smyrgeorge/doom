@@ -272,6 +272,43 @@ pipx, upgraded; packages-less servers named, to install by hand."
     (should (equal (string-trim (buffer-string))
                    "$ npm install -g --no-fund --no-audit a@latest @scope/b@latest c@1.2 @scope/d@3"))))
 
+(ert-deftest tools-script/go-installs-into-local-bin ()
+  "go_install (scripts/os.sh): each package at the version given, into
+~/.local/bin (made), the Go it asks for fetched (GOTOOLCHAIN=auto)."
+  (let* ((home (make-temp-file (+test-tmp-file "tools-script/home-") t))
+         (bin (make-temp-file (+test-tmp-file "tools-script/go-bin-") t))
+         (go (expand-file-name "go" bin)))
+    (with-temp-file go
+      (insert "#!/bin/sh\necho \"go $* GOBIN=$GOBIN GOTOOLCHAIN=$GOTOOLCHAIN\" >> \"$(dirname \"$0\")/calls.log\"\n"))
+    (set-file-modes go #o755)
+    (with-temp-buffer
+      (should (eql 0 (call-process "bash" nil t nil "-c"
+                                   (format "HOME=%s PATH=%s:$PATH OS=apt; . %s; go_install example.com/a@v1.2.3 example.com/b@v4"
+                                           (shell-quote-argument home) (shell-quote-argument bin)
+                                           (shell-quote-argument (expand-file-name "scripts/os.sh" +test-root)))))))
+    (should (file-directory-p (expand-file-name ".local/bin" home)))
+    (should (equal (+test-tools-script--calls bin)
+                   (list (format "go install example.com/a@v1.2.3 GOBIN=%s/.local/bin GOTOOLCHAIN=auto" home)
+                         (format "go install example.com/b@v4 GOBIN=%s/.local/bin GOTOOLCHAIN=auto" home))))))
+
+(ert-deftest tools-script/sqls-with-lsp ()
+  "With :tools lsp: Go from the system, then sqls by go install at its
+newest release (on Linux with gcc too: its SQLite driver is C); checked."
+  (dolist (os '("macos" "apt"))
+    (pcase-let ((`(,status . ,output)
+                 (+test-tools-script--run os (+test-tools-script--init ":tools lsp :lang emacs-lisp") "DRY_RUN=1")))
+      (should (equal (list os status (unless (eql status 0) output)) (list os 0 nil)))
+      (should (string-match-p "GOTOOLCHAIN=auto go install github\\.com/sqls-server/sqls@latest$"
+                              (car (seq-filter (lambda (line) (string-search "$ env GOBIN=" line))
+                                               (split-string output "\n")))))
+      (should (string-match-p "^  [✔✖] sqls +SQL's server" output))
+      (when (equal os "apt")
+        (should (string-match-p "apt-get install .*golang-go" output))
+        (should (string-match-p "apt-get install .*gcc" output)))))
+  (pcase-let ((`(,_ . ,output)
+               (+test-tools-script--run "macos" (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1")))
+    (should-not (string-search "sqls" output))))
+
 ;; ====== CHECK ======
 
 (ert-deftest tools-script/check-only-checks ()

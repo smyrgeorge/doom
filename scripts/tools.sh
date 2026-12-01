@@ -67,6 +67,7 @@ esac
 #   brew:NAME cask:NAME apt:NAME dnf:NAME   the system's packages
 #   npm:NAME uv:NAME pipx:NAME              npm -g, uv tool, pipx
 #   rustup:COMPONENT                        rustup's components
+#   go:PACKAGE@VERSION                      go install (~/.local/bin); @latest: its newest release
 #   builtin                                 the system has it (Xcode's tools)
 #   manual:WHERE                            no package: install it by hand
 #   -                                       not needed on this system
@@ -112,6 +113,9 @@ TOOLS=(
   ":tools docker     | docker           | manual:docker.com     | manual:docker.com     | manual:docker.com      | docker.el"
   ":tools docker +lsp | docker-langserver | npm:dockerfile-language-server-nodejs | npm:dockerfile-language-server-nodejs | npm:dockerfile-language-server-nodejs | Dockerfile's server (it formats too)"
   ":tools lsp        | npm              | brew:node             | apt:nodejs apt:npm    | dnf:nodejs dnf:nodejs-npm | lsp-mode installs some servers with npm"
+  ":tools lsp        | go               | brew:go               | apt:golang-go         | dnf:golang             | building sqls (go install)"
+  # sqls at its newest release (a tag, not its main branch), as the tools here are.
+  ":tools lsp        | sqls             | go:github.com/sqls-server/sqls@latest | apt:gcc go:github.com/sqls-server/sqls@latest | dnf:gcc go:github.com/sqls-server/sqls@latest | SQL's server: PostgreSQL, MySQL, SQLite (config/lsp/sql.el)"
   ":tools make       | make             | builtin               | apt:make              | dnf:make               | make tasks"
   ":tools tree-sitter | cc              | builtin               | apt:build-essential   | dnf:gcc dnf:gcc-c++    | building grammars (config/editor/tree-sitter.el)"
 
@@ -319,7 +323,7 @@ case "$OS" in
 esac
 
 # Per installer, what to install; the rows that apply here.
-BREW=() CASK=() SYSTEM=() PIPX=() RUSTUP=() NPM=() UV=() APPLIES=()
+BREW=() CASK=() SYSTEM=() PIPX=() RUSTUP=() NPM=() UV=() GO=() APPLIES=()
 
 for row in "${TOOLS[@]}"; do
   IFS='|' read -r when program macos apt dnf why <<<"$row"
@@ -340,6 +344,7 @@ for row in "${TOOLS[@]}"; do
       rustup:*) RUSTUP+=("${spec#*:}") ;;
       npm:*) NPM+=("${spec#*:}") ;;
       uv:*) UV+=("${spec#*:}") ;;
+      go:*) GO+=("${spec#*:}") ;;
       builtin|manual:*) ;;
       *) ui_error "tools.sh: bad installer \"$spec\" in TOOLS ($program)"; exit 2 ;;
     esac
@@ -363,12 +368,13 @@ dedupe() { # dedupe ARRAY: its values, each once (word list)
     RUSTUP) once ${RUSTUP[@]+"${RUSTUP[@]}"} ;;
     NPM) once ${NPM[@]+"${NPM[@]}"} ;;
     UV) once ${UV[@]+"${UV[@]}"} ;;
+    GO) once ${GO[@]+"${GO[@]}"} ;;
   esac
 }
 # shellcheck disable=SC2207  # package names: no spaces
 {
   BREW=($(dedupe BREW)) CASK=($(dedupe CASK)) SYSTEM=($(dedupe SYSTEM)) PIPX=($(dedupe PIPX))
-  RUSTUP=($(dedupe RUSTUP)) NPM=($(dedupe NPM)) UV=($(dedupe UV))
+  RUSTUP=($(dedupe RUSTUP)) NPM=($(dedupe NPM)) UV=($(dedupe UV)) GO=($(dedupe GO))
 }
 
 # ====== INSTALL OR UPDATE ======
@@ -512,6 +518,21 @@ if [ -z "$CHECK_ONLY" ]; then
       else
         ui_fail "$tool: uv tool install failed"
         OS_SKIPPED+=("$tool (uv)")
+      fi
+    done
+  fi
+
+  # Last: Go itself comes with the system's packages above.
+  if [ ${#GO[@]} -gt 0 ]; then
+    echo; ui_step "go install $(ui_dim "(${#GO[@]} tools, into ~/.local/bin)")"
+    for tool in "${GO[@]}"; do
+      if go_install "$tool"; then
+        version=${tool##*@}
+        [ "$version" = latest ] && version='at its latest'
+        ui_ok "$(printf '%-30s' "${tool%@*}") $(ui_dim "$version")"
+      else
+        ui_fail "$tool: go install failed"
+        OS_SKIPPED+=("$tool (go)")
       fi
     done
   fi
