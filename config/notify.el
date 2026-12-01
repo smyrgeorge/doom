@@ -53,6 +53,10 @@
 ;; And agent workflows' (config/notify/agent-workflow.el):
 ;; - agent-workflow-needs-you: a run waits for you (an approval, the loop
 ;;   guard, retries used up, its budget...), a click opening its pane.
+;; And the database client's (config/notify/database.el):
+;; - database-query-done: a query of a .sql file (C-c C-c) that took 10 s or
+;;   more (`+my/notify-database-seconds') is done: its rows, or its error;
+;;   a click showing its file.
 (defvar +my/notify-enabled t
   "Desktop notifications on (see above); SPC t n toggles it.")
 
@@ -78,3 +82,4 @@ part that fires it (`+my/notify-define').")
 (load! "notify/agent-ui")
 (load! "notify/agent-workspace")
 (load! "notify/agent-workflow")
+(load! "notify/database")

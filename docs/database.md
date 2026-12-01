@@ -195,6 +195,20 @@ The cursor stays in the file.
   usql. Stopping usql alone leaves a PostgreSQL query running on the server.
 - No row editing.
 
+## While a query runs
+
+A query can take a while. Emacs doesn't wait, and shows it running:
+
+- Its statement in the `.sql` file has a soft background until its rows come.
+- The file's notice says **Running on sample: 12 s**, the seconds counting, with a **Cancel** button (`C-c C-k`).
+- The grid's mode line shows a spinner and the seconds (`● running 12 s · sample`). The previous rows stay,
+  dimmed, until the new ones replace them.
+- The file's mode line has a spinner after the connection's name, so you see it with the grid hidden too.
+- A query that took 10 seconds or more says it's done in a [desktop notification](notifications.md), while Emacs isn't
+  in front: its rows, or its error. A click brings its file up. `SPC t N` turns this kind off.
+- In a session, the mode line says **waiting 12 s** from a statement you send (its `;` typed) until its output comes:
+  usql prints a result only once it's done. `C-c C-c` cancels it.
+
 ## Into your agent's prompt
 
 `C-c C-a` (or `SPC m a`) puts what you're looking at into the prompt of the project's [agent](agent-shell.md) session,
