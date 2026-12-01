@@ -128,6 +128,19 @@ uv_tool() {
   done
 }
 
+# go_install PACKAGE@VERSION...: go install, each at the version given
+# (@latest: its newest release), into ~/.local/bin: on PATH (uv's tools are
+# there too), where Go's own ~/go/bin often isn't. GOTOOLCHAIN=auto: the Go a
+# package asks for, fetched when this one is older (Debian's and Ubuntu's
+# golang-go pin theirs).
+go_install() {
+  local package
+  [ -n "${DRY_RUN:-}" ] || mkdir -p "$HOME/.local/bin"
+  for package in "$@"; do
+    quiet env GOBIN="$HOME/.local/bin" GOTOOLCHAIN=auto go install "$package"
+  done
+}
+
 # os_summary: what's left to install by hand, if anything.
 os_summary() {
   if [ ${#OS_SKIPPED[@]} -gt 0 ]; then

@@ -19,6 +19,7 @@
 ;;   Python                 basedpyright                       lsp/python.el
 ;;   Rust                   rust-analyzer                      lsp/rust.el
 ;;   Shell                  bash-language-server (shellcheck)
+;;   SQL                    sqls (PostgreSQL, MySQL, SQLite)   lsp/sql.el
 ;;   TypeScript/JavaScript  TypeScript 7 (and ESLint)          lsp/typescript.el
 ;;   YAML                   yaml-language-server
 
@@ -85,4 +86,5 @@
 (load! "lsp/kotlin")
 (load! "lsp/python")
 (load! "lsp/rust")
+(load! "lsp/sql")
 (load! "lsp/typescript")
