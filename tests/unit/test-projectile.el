@@ -735,3 +735,27 @@ away and back (it went to ~)."
       (persp-frame-switch name)
       (should (equal (+my/workspace-project) p))
       (should (equal (+test-projectile--dashboard-dir) p)))))
+
+;; ====== WORKSPACES SAVED: THEIR WINDOW HISTORY ======
+
+(ert-deftest projectile/workspace-saved-without-winner-ring-message ()
+  "A workspace saved to its file: its window history (Doom's `winner-ring':
+frames, window configurations) left out without persp-mode's message with
+its whole value, then put back; its other parameters saved; another that
+can't be, still said. The nil workspace's the same."
+  (let* ((ring (list (list (selected-frame) (current-window-configuration))))
+         (persp (make-persp :name "one" :parameters `((winner-ring . ,ring)
+                                                       (last-project-root . "/p/")
+                                                       (shown . ,(current-buffer)))))
+         (persp-nil-parameters `((winner-ring . ,ring)))
+         (said (+test-messages "Info: The parameter (winner-ring"))
+         (other (+test-messages "Info: The parameter (shown")))
+    (let ((inhibit-message t))
+      (should (equal (persp-parameters-to-savelist persp)
+                     '(def-params ((last-project-root . "/p/")))))
+      (should (equal (persp-parameters-to-savelist nil) '(def-params nil))))
+    (should (= (+test-messages "Info: The parameter (winner-ring") said))
+    (should (= (+test-messages "Info: The parameter (shown") (1+ other)))
+    (should (eq (persp-parameter 'winner-ring persp) ring))
+    (should (equal (persp-parameter 'last-project-root persp) "/p/"))
+    (should (eq (persp-parameter 'winner-ring nil) ring))))
