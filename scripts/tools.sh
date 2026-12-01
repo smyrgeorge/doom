@@ -27,6 +27,14 @@
 set -euo pipefail
 # shellcheck source=scripts/os.sh
 . "$(dirname "$0")/os.sh"
+# A command failing ends the script (set -e): said, with its line (its
+# first, for one spanning several) and status, never silently (a run that
+# stopped printing nothing, its exit status 1, was a mystery: doom-djc.55).
+failed() {  # failed LINE STATUS (BASH_COMMAND: the command, in a trap)
+  local command=${BASH_COMMAND%%$'\n'*}
+  ui_error "tools.sh: line $1: \"$command\" failed (status $2)"
+}
+trap 'failed $LINENO $?' ERR
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 DOOM_INIT=${DOOM_INIT:-$ROOT/init.el}
@@ -172,11 +180,16 @@ if ! command -v "$EMACS" >/dev/null 2>&1; then
   ui_error "tools.sh: Emacs isn't installed: run scripts/emacs.sh first (it installs Emacs and Doom)"
   exit 1
 fi
-EMACS_MAJOR=$("$EMACS" --batch -Q --eval '(princ emacs-major-version)' 2>/dev/null || true)
+# Its version; none: what Emacs said instead (its stderr), shown.
+emacs_err=$(mktemp)
+EMACS_MAJOR=$("$EMACS" --batch -Q --eval '(princ emacs-major-version)' 2>"$emacs_err" || true)
 if [ -z "$EMACS_MAJOR" ]; then
   ui_error "tools.sh: Emacs ($EMACS) doesn't run: run scripts/emacs.sh first"
+  tail -5 "$emacs_err" | sed 's/^/  /' >&2
+  rm -f "$emacs_err"
   exit 1
 fi
+rm -f "$emacs_err"
 if [ "$EMACS_MAJOR" -lt 31 ]; then
   ui_error "tools.sh: Emacs ${EMACS_MAJOR:-?} is older than this config needs (31): run scripts/emacs.sh first"
   exit 1
@@ -198,6 +211,13 @@ MODULES=$("$EMACS" --batch -Q --eval '
            (princ (format "%s %s %s\n" category (car item)
                           (mapconcat (function symbol-name) (cdr item) " ")))))))' \
   "$DOOM_INIT")
+# None (no doom! block, an empty one, or Emacs couldn't read it: what it said
+# is above): said. Unchecked, `grep -c' below counted no line and set -e
+# ended the script there, printing nothing.
+if [ -z "$MODULES" ]; then
+  ui_error "tools.sh: no modules read from $DOOM_INIT: no doom! block in it, an empty one, or Emacs couldn't read it"
+  exit 1
+fi
 
 # The matching below is bash alone, no subshell or program per row: a
 # dry run took 13-20 s when it ran one per row and module.

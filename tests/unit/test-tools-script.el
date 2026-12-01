@@ -115,6 +115,49 @@ installers valid there)."
     (should (= status 1))
     (should (string-search "✖ tools.sh: Emacs isn't installed: run scripts/emacs.sh first" output))))
 
+(defun +test-tools-script--fake-emacs (script)
+  "A stand-in Emacs, SCRIPT its sh body (its arguments in \"$*\"); its path."
+  (let ((file (make-temp-file (+test-tmp-file "tools-script/emacs-"))))
+    (with-temp-file file (insert "#!/bin/sh\n" script "\n"))
+    (set-file-modes file #o755)
+    file))
+
+(ert-deftest tools-script/an-emacs-that-doesnt-run-says-why ()
+  "Its version asked, Emacs failing: said, with what it said."
+  (pcase-let ((`(,status . ,output)
+               (+test-tools-script--run
+                "macos" (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1"
+                (concat "EMACS=" (+test-tools-script--fake-emacs
+                                  "echo 'dyld: Library not loaded: libgnutls.30.dylib' >&2; exit 6")))))
+    (should (= status 1))
+    (should (string-search "doesn't run: run scripts/emacs.sh first" output))
+    (should (string-search "dyld: Library not loaded: libgnutls.30.dylib" output))))
+
+(ert-deftest tools-script/an-init-el-with-no-modules ()
+  "No doom! block, or an empty one: said, exit 1, nothing installed (it
+ended at a `grep -c' finding no line, printing nothing)."
+  (dolist (init '(";;; init.el\n\n(setq x 1)\n" ";;; init.el\n\n(doom!)\n"))
+    (let ((file (make-temp-file (+test-tmp-file "tools-script/init-") nil ".el" init)))
+      (pcase-let ((`(,status . ,output) (+test-tools-script--run "macos" file "DRY_RUN=1")))
+        ;; Not said: its output in the log.
+        (should (equal (list status (unless (string-search "✖ tools.sh: no modules read from" output)
+                                      output))
+                       (list 1 nil)))
+        (should-not (string-search "$ " output))))))
+
+(ert-deftest tools-script/a-command-failing-says-so ()
+  "A command ending the script (set -e): its line and status said, the
+status kept. Emacs failing as it reads init.el, here."
+  (pcase-let ((`(,status . ,output)
+               (+test-tools-script--run
+                "macos" (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1"
+                (concat "EMACS=" (+test-tools-script--fake-emacs
+                                  "case \"$*\" in *emacs-major-version*) printf 31 ;; *) exit 3 ;; esac")))))
+    (should (= status 3))
+    (should (string-match-p "^✖ tools\\.sh: line [0-9]+: \"MODULES=\\$(\"\\$EMACS\" --batch -Q --eval '\" failed (status 3)$"
+                            output))
+    (should-not (string-search "$ " output))))
+
 ;; ====== WHAT IT INSTALLS ======
 
 (ert-deftest tools-script/only-what-init-el-enables ()
@@ -123,7 +166,8 @@ modules left out (yaml commented out, no markdown, no kotlin)."
   (pcase-let ((`(,status . ,output)
                (+test-tools-script--run "macos" (+test-tools-script--init +test-tools-script--small)
                                         "DRY_RUN=1")))
-    (should (= status 0))
+    ;; Failed: its output in the log, what ended it with it.
+    (should (equal (list status (unless (eql status 0) output)) (list 0 nil)))
     (dolist (expected '("$ brew install ripgrep" "$ brew install git-delta" "$ brew install aspell"
                         "$ brew install uv" "$ brew install shellcheck"
                         "$ brew install --cask font-jetbrains-mono"
