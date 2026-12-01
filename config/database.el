@@ -82,15 +82,64 @@ config.el.")
 ;; Each .sql buffer has a connection: the project's only one, else asked
 ;; for the first time it's needed; SPC m c changes it. It's on the mode
 ;; line after the mode's name, its SQL coloured as its backend's, and sqls
-;; (config/lsp/sql.el) uses it too. Sent to its session (started if it
-;; doesn't run, shown):
-;;   SPC m s, C-c C-c, C-c C-s   the statement at point (the region, if any)
-;;   SPC m b, C-c C-b            the whole buffer
-;;   C-c C-r                     the region
-;;   SPC m o, C-c C-z            its session, shown
+;; (config/lsp/sql.el) uses it too.
+;;   SPC m r, C-c C-c            run the statement at point (the region, if
+;;                               any): its rows in the results grid (below)
+;;   C-c C-k                     cancel that run
+;;   SPC m s, C-c C-s            send it to the connection's session instead
+;;                               (started if it doesn't run, shown)
+;;   SPC m b, C-c C-b            send the whole buffer to the session
+;;   C-c C-r                     send the region to the session
+;;   SPC m o, C-c C-z            the session, shown
 ;; The statement at point: from its first word to its ; (a ; in a string, a
 ;; comment or a $$ body doesn't count), a line starting with \ one of its
 ;; own (config/database/statement.el). One without a ; gets one.
+
+;; RESULTS
+;; A run is usql's of its own (-J: JSON), the statement given on its
+;; stdin, its connection's own: no state between runs (a transaction across
+;; statements is a session's). Emacs doesn't wait. Its rows go in a table
+;; of our own (config/database/results.el), attached to the .sql buffer's
+;; pane as the previews are (config/emacs/attached.el): beside it when the
+;; pane is wide enough for both (`+my/database-results-min-width' columns
+;; each), else below; hidden with its tab, back with it; closed with its
+;; window. The cursor stays in the .sql buffer.
+;; In the table: columns as wide as their widest cell (at most
+;; `+my/database-results-cell-width', a longer value cut: RET shows it
+;; whole, JSON indented), numbers on the right, NULL dimmed; S sorts by
+;; the column at point (numbers as numbers), again the other way; M-p /
+;; M-n the previous / next results (`+my/database-results-history' kept);
+;; g r runs it again; SPC m c / SPC m m copy its rows as CSV / a Markdown
+;; table; q closes it. Its mode line: the row count, the time it took, the
+;; connection. Rows past `+my/database-results-max-rows' are left out
+;; (said); output past `+my/database-results-max-bytes' stops the run
+;; (said: add a LIMIT). Several statements run (a region): the last rows
+;; shown; none (an UPDATE): what the database said (UPDATE 2). No row
+;; editing.
+;; An error shows in the table, its line in the .sql buffer underlined
+;; (the error on hover) and marked on the error stripe, until the next run
+;; or an edit there: MySQL's "at line N", else the line of the word it
+;; quotes (near "x"), else the statement's first.
+;; C-c C-k cancels a run: the database cancels its query (PostgreSQL's
+;; pg_cancel_backend, MySQL's KILL QUERY, by the run's connection id, read
+;; first), then usql is interrupted. Interrupting usql alone only stops it
+;; waiting: PostgreSQL's query ran on.
+(defvar +my/database-results-max-rows 1000
+  "The most rows the results grid shows of a run's.")
+
+(defvar +my/database-results-max-bytes (* 50 1024 1024)
+  "A run producing more output than this is stopped (see RESULTS above).")
+
+(defvar +my/database-results-cell-width 40
+  "The widest a results grid's column is; a longer value is cut (RET
+shows it whole).")
+
+(defvar +my/database-results-min-width 60
+  "The fewest columns a .sql buffer and its results grid each get side by
+side: in a pane narrower than twice this, the grid is below.")
+
+(defvar +my/database-results-history 20
+  "How many results a grid keeps (M-p / M-n).")
 
 ;; ====== KEY BINDINGS ======
 
@@ -99,16 +148,41 @@ config.el.")
 
 (map! :after sql
       :map sql-mode-map
-      [remap sql-send-paragraph]   #'+my/database-send-statement
+      [remap sql-send-paragraph]   #'+my/database-run
       [remap sql-send-region]      #'+my/database-send-region
       [remap sql-send-buffer]      #'+my/database-send-buffer
       [remap sql-show-sqli-buffer] #'+my/database-session-show
       "C-c C-s"                    #'+my/database-send-statement
+      "C-c C-k"                    #'+my/database-cancel
       :localleader
       :desc "Connection…"          "c" #'+my/database-choose-connection
+      :desc "Run (results)"        "r" #'+my/database-run
       :desc "Send the statement"   "s" #'+my/database-send-statement
       :desc "Send the buffer"      "b" #'+my/database-send-buffer
       :desc "Session"              "o" #'+my/database-session-show)
+
+;; The results grid's (config/database/results.el defines its mode).
+(defvar +my/database-results-mode-map (make-sparse-keymap)
+  "Keys of a results grid (see RESULTS above).")
+
+(map! :map +my/database-results-mode-map
+      "RET"     #'+my/database-results-value
+      "M-p"     #'+my/database-results-previous
+      "M-n"     #'+my/database-results-next
+      "C-c C-k" #'+my/database-cancel
+      :n "RET"  #'+my/database-results-value
+      :n "M-p"  #'+my/database-results-previous
+      :n "M-n"  #'+my/database-results-next
+      :n "S"    #'tabulated-list-sort
+      :n "gr"   #'+my/database-results-rerun
+      :n "q"    #'+my/database-results-quit
+      :localleader
+      :desc "Copy as CSV"          "c" #'+my/database-results-copy-csv
+      :desc "Copy as Markdown"     "m" #'+my/database-results-copy-markdown
+      :desc "Run again"            "r" #'+my/database-results-rerun)
+
+(after! evil
+  (evil-set-initial-state '+my/database-results-mode 'normal))
 
 ;; ====== CODE ======
 
@@ -118,3 +192,4 @@ config.el.")
 (load! "database/connections")
 (load! "database/passwords")
 (load! "database/sessions")
+(load! "database/results")

@@ -560,6 +560,206 @@ SQLite file has none; nor a connection without a :user."
       (should-error (+my/database-set-password (+my/database-find "local" root)) :type 'user-error)
       (should-error (+my/database-set-password '(:name "x" :backend postgres :host "h")) :type 'user-error))))
 
+;; ====== RESULTS ======
+
+(defun +test-database--sqlite-project ()
+  "A project with one SQLite connection, its file made with a few rows;
+its root."
+  (let* ((root (+test-database--project "((:name \"local\" :backend sqlite :file \"app.db\"))")))
+    (with-temp-buffer
+      (call-process "sqlite3" nil t nil (expand-file-name "app.db" root)
+                    (concat "create table users (id integer primary key, name text, score real, note text);"
+                            "insert into users values (1, 'ada', 9.5, null), (2, 'linus', 10, 'a, \"b\"'),"
+                            " (3, 'grace', 2, 'line one\nline two'), (10, 'bjarne', 7, 'x|y');")))
+    root))
+
+(defun +test-database--run (text &optional root whole)
+  "TEXT in a .sql buffer of ROOT's (a SQLite project's), run with C-c C-c
+from its start (WHOLE: all of it, as a region); its results grid once
+it's done."
+  (let ((root (or root (+test-database--sqlite-project))))
+    (with-current-buffer (find-file-noselect (expand-file-name "q.sql" root))
+      (erase-buffer)
+      (insert text)
+      (goto-char (point-min))
+      (if whole (+my/database-run (point-min) (point-max)) (+my/database-run))
+      (should (+test-database--wait (lambda () (not (process-live-p +my/database--run))) 15))
+      (+my/database-results-buffer (current-buffer)))))
+
+(defun +test-database--grid-rows (grid)
+  "GRID's rows as shown: lists of cells (strings)."
+  (with-current-buffer grid
+    (mapcar (lambda (entry) (mapcar #'substring-no-properties (append (cadr entry) nil)))
+            tabulated-list-entries)))
+
+(defmacro +test-database--grids (&rest body)
+  "BODY, then every .sql buffer and grid killed."
+  (declare (indent 0))
+  `(unwind-protect (progn ,@body)
+     (dolist (buffer (buffer-list))
+       (when (or (string-prefix-p "*Results: " (buffer-name buffer))
+                 (and (buffer-file-name buffer) (string-suffix-p ".sql" (buffer-file-name buffer))))
+         (with-current-buffer buffer (set-buffer-modified-p nil))
+         (let ((kill-buffer-query-functions nil)) (kill-buffer buffer))))))
+
+(ert-deftest database/run-rows-in-the-grid ()
+  "C-c C-c: the statement at point run with usql -J, its rows in the grid
+in their columns' order; NULL dimmed, numbers on the right (sorted as
+numbers), a value on one line; its mode line: rows, time, connection."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let ((grid (+test-database--run "select id, name, score, note from users order by id;\nselect 1;")))
+      (should grid)
+      (with-current-buffer grid
+        (should (derived-mode-p '+my/database-results-mode))
+        (should (equal (mapcar #'car tabulated-list-format) '("id" "name" "score" "note")))
+        (should (plist-get (nthcdr 3 (aref tabulated-list-format 0)) :right-align))
+        (should-not (plist-get (nthcdr 3 (aref tabulated-list-format 1)) :right-align))
+        (should (equal (+test-database--grid-rows grid)
+                       '(("1" "ada" "9.5" "NULL") ("2" "linus" "10" "a, \"b\"")
+                         ("3" "grace" "2" "line one↵line two") ("10" "bjarne" "7" "x|y"))))
+        (should (eq (get-text-property 0 'face (aref (cadr (car tabulated-list-entries)) 3)) 'shadow))
+        (should (string-match-p "\\` 4 rows · [0-9.]+ s · local\\'" (substring-no-properties (+my/database-results--summary))))
+        ;; Sorted by id as numbers: 10 last, not after 1.
+        (setq tabulated-list-sort-key (cons "id" t))
+        (tabulated-list-print)
+        (should (equal (mapcar #'car (+test-database--grid-rows grid)) '("10" "3" "2" "1")))))))
+
+(ert-deftest database/run-error-marked ()
+  "An error: shown in the grid, its line in the .sql buffer underlined
+\(the word it quotes), on the error stripe; cleared by an edit there."
+  (skip-unless (executable-find "usql"))
+  (+test-load "config/stripe")
+  (+test-database--grids
+    (let* ((root (+test-database--sqlite-project))
+           (grid (+test-database--run "select id,\n  name frm users;" root)))
+      (should (equal (with-current-buffer grid (mapcar #'car tabulated-list-format)) '("Error")))
+      (should (string-search "syntax error" (caar (+test-database--grid-rows grid))))
+      (with-current-buffer (get-file-buffer (expand-file-name "q.sql" root))
+        (should (overlayp +my/database--error-overlay))
+        (should (= (line-number-at-pos (overlay-start +my/database--error-overlay)) 2))
+        (should (string-search "syntax error" (overlay-get +my/database--error-overlay 'help-echo)))
+        (should (equal +my/stripe-other-marks '((2 2 error))))
+        (erase-buffer)
+        (insert "select 1 as one;")
+        (should-not +my/database--error-overlay)
+        (should-not +my/stripe-other-marks)))))
+
+(ert-deftest database/error-line-found ()
+  "MySQL's at line N, else the word quoted, else the statement's first."
+  (with-temp-buffer
+    (insert "-- x\nselect a,\n  b frm t;")
+    (let ((begin (copy-marker 6)) (text "select a,\n  b frm t;"))
+      (should (= (line-number-at-pos (+my/database--error-line "near 'frm t' at line 2" begin text)) 3))
+      (should (= (line-number-at-pos (+my/database--error-line "near \"frm\": syntax error" begin text)) 3))
+      (should (= (line-number-at-pos (+my/database--error-line "syntax error at or near \"FRM\"" begin text)) 3))
+      (should (= (line-number-at-pos (+my/database--error-line "relation does not exist" begin text)) 2)))))
+
+(ert-deftest database/run-messages-and-several ()
+  "Several statements: the last rows shown; none with rows (an UPDATE):
+what the database said."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let ((root (+test-database--sqlite-project)))
+      (should (equal (+test-database--grid-rows
+                      (+test-database--run "update users set score = 0 where id > 2;\nselect count(*) as n from users where score = 0;" root t))
+                     '(("2"))))
+      ;; Stopped at the first error: the next statements not run.
+      (should (string-search "no such column: nope"
+                             (caar (+test-database--grid-rows
+                                    (+test-database--run "update users set score = 5;\nselect nope;\nupdate users set score = 6;" root t)))))
+      (should (equal (+test-database--grid-rows (+test-database--run "select distinct score from users;" root))
+                     '(("5"))))
+      (should (equal (+test-database--grid-rows (+test-database--run "update users set score = 1 where id = 1" root))
+                     '(("UPDATE 1"))))
+      (should (equal (+test-database--grid-rows (+test-database--run "select * from users where id < 0;" root))
+                     '(("No rows")))))))
+
+(ert-deftest database/results-history-copy ()
+  "M-p / M-n: the previous / next results; copied as CSV (quoted where it
+must) and as a Markdown table (| escaped)."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let* ((root (+test-database--sqlite-project))
+           (_ (+test-database--run "select name from users where id = 1;" root))
+           (grid (+test-database--run "select id, note from users where id in (1, 2, 10) order by id;" root)))
+      (with-current-buffer grid
+        (should (equal (+my/database-results-csv)
+                       "id,note\n1,\n2,\"a, \"\"b\"\"\"\n10,x|y"))
+        (should (equal (+my/database-results-markdown)
+                       "| id | note |\n|---|---|\n| 1 | NULL |\n| 2 | a, \"b\" |\n| 10 | x\\|y |"))
+        (+my/database-results-previous)
+        (should (equal (+test-database--grid-rows grid) '(("ada"))))
+        (should (string-search "2/2" (+my/database-results--summary)))
+        (+my/database-results-next)
+        (should (equal (length (+test-database--grid-rows grid)) 3))))))
+
+(ert-deftest database/rows-capped-said ()
+  "Rows past the most shown: left out, said on its mode line."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let* ((+my/database-results-max-rows 2)
+           (grid (+test-database--run "select id from users;")))
+      (should (= (length (+test-database--grid-rows grid)) 2))
+      (should (string-search "2 of 4 rows" (with-current-buffer grid (+my/database-results--summary)))))))
+
+(ert-deftest database/run-cancelled ()
+  "C-c C-k: the run stopped, said in the grid; nothing marked."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let ((root (+test-database--sqlite-project)))
+      (with-current-buffer (find-file-noselect (expand-file-name "q.sql" root))
+        (insert "with recursive c(x) as (select 1 union all select x + 1 from c where x < 1000000000) select count(*) from c;")
+        (goto-char (point-min))
+        (+my/database-run)
+        (sleep-for 0.5)
+        (+my/database-cancel)
+        (should (+test-database--wait (lambda () (not (process-live-p +my/database--run))) 10))
+        (should (equal (+test-database--grid-rows (+my/database-results-buffer (current-buffer))) '(("Cancelled"))))
+        (should-not +my/database--error-overlay)))))
+
+(ert-deftest database/run-cancels-on-the-server ()
+  "PostgreSQL and MySQL: the run's connection id read first (not shown),
+the database asked to cancel its query by it, then usql interrupted."
+  (let* ((+my/database-usql (+test-database--fake-usql))
+         (process (+my/database--start (current-buffer) '(:name "dev" :backend postgres :host "h" :user "u") "select 1;" nil))
+         cancelled)
+    (unwind-protect
+        (progn
+          (should (+test-database--wait (lambda () (+test-database--file +my/database-usql "input.txt"))))
+          (should (equal (car (+test-database--file +my/database-usql "input.txt")) "select pg_backend_pid() as backend;"))
+          ;; A run going on (the stand-in has ended: one that waits).
+          (delete-process process)
+          (setq process (make-process :name "waits" :command '("sleep" "30") :noquery t))
+          (process-put process 'connection '(:name "dev" :backend postgres :host "h" :user "u"))
+          (should (equal (+my/database--parse "[{\"backend\":42}]\n[{\"a\":1}]\nUPDATE 2\n")
+                         '((:rows (((backend . 42)))) (:rows (((a . 1)))) (:message "UPDATE 2"))))
+          (process-put process 'backend-id 42)
+          (setq-local +my/database--run process)
+          (cl-letf (((symbol-function '+my/database--cancel-on-server)
+                     (lambda (connection query) (setq cancelled (list (plist-get connection :name) query)))))
+            (+my/database-cancel))
+          (should (equal cancelled '("dev" "select pg_cancel_backend(42);"))))
+      (when (process-live-p process) (delete-process process))
+      (setq-local +my/database--run nil))))
+
+(ert-deftest database/grid-attached-beside-or-below ()
+  "The grid attached to the .sql buffer's pane (config/emacs/attached.el),
+the cursor staying in the .sql buffer."
+  (skip-unless (executable-find "usql"))
+  (+test-load "config/emacs")
+  (+test-with-reset
+    (+test-database--grids
+      (let ((root (+test-database--sqlite-project)))
+        (switch-to-buffer (find-file-noselect (expand-file-name "q.sql" root)))
+        (insert "select 1 as one;")
+        (+my/database-run)
+        (should (+test-database--wait (lambda () (not (process-live-p +my/database--run))) 15))
+        (let ((grid (+my/database-results-buffer (current-buffer))))
+          (should (get-buffer-window grid))
+          (should (+my/attached-window-p (get-buffer-window grid)))
+          (should (eq (window-buffer (selected-window)) (current-buffer))))))))
+
 ;; ====== THE CONSOLE ======
 
 (ert-deftest database/console-key-and-pane ()
@@ -576,7 +776,8 @@ SPC m c / s / b / o."
   (cl-flet ((command (keys)
               (let ((command (lookup-key sql-mode-map (kbd keys))))
                 (or (command-remapping command nil (list sql-mode-map)) command))))
-    (should (eq (command "C-c C-c") #'+my/database-send-statement))
+    (should (eq (command "C-c C-c") #'+my/database-run))
+    (should (eq (command "C-c C-k") #'+my/database-cancel))
     (should (eq (command "C-c C-s") #'+my/database-send-statement))
     (should (eq (command "C-c C-b") #'+my/database-send-buffer))
     (should (eq (command "C-c C-r") #'+my/database-send-region))

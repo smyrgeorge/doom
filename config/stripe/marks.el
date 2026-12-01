@@ -186,21 +186,39 @@ the first line)."
   (when-let* ((file (flycheck-error-filename err)))
     (not (and buffer-file-name (flycheck-same-files-p buffer-file-name file)))))
 
+(defvar-local +my/stripe-other-marks nil
+  "Marks of other modules for the buffer's stripe (a database query's error:
+config/database/results.el): (FIRST-LINE LAST-LINE KIND) each, KIND
+`error', `warning' or `info'. Set anew, never changed in place: the stripe
+sees a new list (see `+my/stripe-other-marks-set').")
+
+(defun +my/stripe-other-marks-set (marks &optional buffer)
+  "BUFFER's (the current one's) `+my/stripe-other-marks' set to MARKS, its
+windows' stripes redrawn."
+  (with-current-buffer (or buffer (current-buffer))
+    (setq +my/stripe-other-marks (copy-sequence marks))
+    (when (bound-and-true-p +my/stripe-mode)
+      (dolist (window (get-buffer-window-list nil nil t))
+        (+my/stripe--render window)))))
+
 (defun +my/stripe--marks ()
   "Return (LINES . MARKS): the buffer's line count and its marks.
 Each mark is (FIRST-LINE LAST-LINE KIND). Cached until the text, the flycheck
-errors or the diff-hl highlights change."
+errors, the diff-hl highlights or the other marks change."
   (let ((key (list (buffer-chars-modified-tick)
                    (bound-and-true-p flycheck-current-errors)
-                   +my/stripe--diff-hl-tick))
+                   +my/stripe--diff-hl-tick
+                   +my/stripe-other-marks))
         (old (car +my/stripe--cache)))
     (unless (and old
                  (eql (nth 0 key) (nth 0 old))
                  (eq (nth 1 key) (nth 1 old))
-                 (eql (nth 2 key) (nth 2 old)))
+                 (eql (nth 2 key) (nth 2 old))
+                 (eq (nth 3 key) (nth 3 old)))
       (save-restriction
         (widen)
-        (let (marks)
+        (let ((marks (seq-filter (lambda (mark) (memq (nth 2 mark) +my/stripe-diagnostic-levels))
+                                 +my/stripe-other-marks)))
           (when (bound-and-true-p flycheck-mode)
             (dolist (err flycheck-current-errors)
               (let ((line (flycheck-error-line err))
@@ -269,6 +287,7 @@ examples/stripe.el reads them there."
                (bound-and-true-p flycheck-current-errors)
                +my/stripe--diff-hl-tick
                +my/stripe--line-edits
+               +my/stripe-other-marks
                ;; Where the strip goes: the window moved, its header line grew
                ;; (a notice)...
                (window-header-line-height window)

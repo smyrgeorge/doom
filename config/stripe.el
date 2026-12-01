@@ -13,6 +13,8 @@
 ;; - TODO comments: TODO, FIXME, HACK in blue (see `+my/stripe-todo-keywords');
 ;; - git changes (diff-hl), in the gutter's colours: red deleted, orange
 ;;   changed, green added;
+;; - other modules' marks, as errors, warnings or suggestions (a database
+;;   query's error: `+my/stripe-other-marks');
 ;; - where several overlap, the most important wins, in that order
 ;;   (error > warning > TODO > deleted > changed > added > suggestion);
 ;; - a light band marks the part of the file on screen: the scrollbar's thumb.

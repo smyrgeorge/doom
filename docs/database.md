@@ -97,14 +97,44 @@ on the mode line after the mode's name, and the file's SQL is coloured as its da
 
 | Key | Action |
 |---|---|
-| `SPC m s`, `C-c C-c`, `C-c C-s` | Send the statement at point (or the region) to the connection's session |
-| `SPC m b`, `C-c C-b` | Send the whole file |
-| `C-c C-r` | Send the region |
+| `SPC m r`, `C-c C-c` | Run the statement at point (or the region): its rows in the results grid |
+| `C-c C-k` | Cancel that run |
+| `SPC m s`, `C-c C-s` | Send the statement at point (or the region) to the connection's session instead |
+| `SPC m b`, `C-c C-b` | Send the whole file to the session |
+| `C-c C-r` | Send the region to the session |
 | `SPC m o`, `C-c C-z` | Show the connection's session |
 | `SPC m c` | Choose the file's connection |
 
-- The session starts if it isn't running, and shows in its pane.
 - The statement at point runs from its first word to its `;`. A `;` in a string, a comment or a `$$` body doesn't end it.
   A line starting with `\` is a statement of its own.
 - A statement without a `;` gets one.
-- What you send shows in the session as if you typed it, and goes into its history.
+- Sent to the session, it shows there as if you typed it, and goes into its history. The session starts if it isn't
+  running, and shows in its pane.
+
+## Results
+
+`C-c C-c` runs the statement on its own connection, apart from your session: a transaction across statements belongs to
+the session. Emacs doesn't wait. The rows show in a table beside the file, or below it in a narrow pane. It follows the
+file's tab and closes with its window, as the [Markdown preview](markdown.md) does. The cursor stays in the file.
+
+| Key | Action |
+|---|---|
+| `RET` | The whole value at point, in a buffer of its own (JSON indented) |
+| `S` | Sort by the column at point, again the other way |
+| `M-p` / `M-n` | The previous / next results |
+| `g r` | Run it again |
+| `SPC m c` / `SPC m m` | Copy the rows as CSV / as a Markdown table |
+| `C-c C-k` | Cancel the run |
+| `q` | Close it |
+
+- Numbers sit on the right and sort as numbers. NULL is dimmed. A long value is cut at 40 columns.
+- The mode line says how many rows, how long the query took and on which connection.
+- It shows at most 1000 rows (`+my/database-results-max-rows`), and says when it cut some. A run printing more than 50
+  MB is stopped: add a `LIMIT`.
+- With several statements (a region), it shows the last one's rows, and stops at the first error. A statement without
+  rows (an `UPDATE`) shows what the database said: `UPDATE 2`.
+- An error shows in the table. Its line in the file is underlined, with the error on hover, and marked on the
+  [error stripe](editor.md#error-stripe), until you run again or edit it.
+- `C-c C-k` asks the database to cancel the query (PostgreSQL's `pg_cancel_backend`, MySQL's `KILL QUERY`), then stops
+  usql. Stopping usql alone leaves a PostgreSQL query running on the server.
+- No row editing.
