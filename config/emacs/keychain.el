@@ -9,9 +9,13 @@
 ;; calls `debug'), so `security' does, its command written to its stdin: a
 ;; command line's arguments are visible to every program (ps). Nor does
 ;; `security' say when a save went wrong (a keychain it can't use: the login
-;; one instead, silently): the secret is read back.
+;; one instead, silently): the secret is read back. `security -i' reads a
+;; command a line: a line break in a secret (a pasted token's), its host or
+;; user would end the command there, the rest run as commands of its own; a
+;; save refuses one, on Linux too (the same secrets on both).
 ;; Linux: the Secret Service (GNOME Keyring, KWallet's), its Login collection,
-;; through Emacs's secrets.el; items with host, user and port.
+;; through Emacs's secrets.el; items with host, user and port, deleted by
+;; their object paths (their labels, USER@HOST, are the same for every port).
 ;; Reading looks in the keychain alone: never ~/.authinfo or ~/.netrc, which
 ;; `auth-sources' lists first (plain text).
 ;; Asking for one (`+my/keychain-read-secret'): what's pasted at the prompt
@@ -59,6 +63,10 @@ A user error if it didn't take (read back to check)."
   (unless (and (stringp secret) (> (length secret) 0))
     (user-error "Nothing to save"))
   (let ((port (+my/keychain--port port)))
+    (pcase-dolist (`(,name . ,value) `(("host" . ,host) ("user" . ,user)
+                                       ("port" . ,port) ("secret" . ,secret)))
+      (when (and value (string-match-p "[[:cntrl:]]" value))
+        (user-error "Not saved: a line break or control character in the %s" name)))
     (if (+my/macos-p)
         (+my/keychain--security
          (concat (mapconcat #'identity
@@ -103,13 +111,14 @@ a user error if it failed, never saying the command (the secret's in it)."
         (user-error "The keychain refused it (security: %s)" status)))))
 
 (defun +my/keychain--secrets-delete (host user port)
-  "Linux: delete the Secret Service's items for USER at HOST (PORT); non-nil
-if there were some."
-  (let ((items (apply #'secrets-search-items +my/keychain-collection
+  "Linux: delete the Secret Service's items for USER at HOST (PORT), by their
+object paths (a label is the same for every port); non-nil if there were
+some."
+  (let ((paths (apply #'secrets-search-item-paths +my/keychain-collection
                       :host host :user user (and port (list :port port)))))
-    (dolist (item items)
-      (secrets-delete-item +my/keychain-collection item))
-    items))
+    (dolist (path paths)
+      (secrets-delete-item +my/keychain-collection path))
+    paths))
 
 ;; ====== ASKING FOR ONE ======
 
