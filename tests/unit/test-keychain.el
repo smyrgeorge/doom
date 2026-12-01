@@ -228,70 +228,97 @@ stdin, not in its arguments."
 
 (defmacro +test-keychain-linux (&rest body)
   "BODY as on Linux, the Secret Service's functions recorded in `calls';
-`items' its items, (PATH LABEL PASSWORD ATTRIBUTES), each with a path of its
-own (labels needn't be unique: deleting by one deletes any item with it)."
+`items' its items, (PATH LABEL PASSWORD ATTRIBUTES), the latest first, each
+with a path of its own. Labels needn't be unique: by one, the oldest item
+with it, as GNOME Keyring answers. `collections': the aliases there are
+collections for (default: \"default\"). auth-source is never used."
   (declare (indent 0))
   `(+test-on-linux
      (require 'secrets)
      (let ((calls nil)
            (items nil)
-           (paths 0))
-       (cl-letf (((symbol-value 'secrets-enabled) t)
-                 ((symbol-function 'secrets-create-item)
-                  (lambda (collection item password &rest attributes)
-                    (push (list 'create collection item attributes) calls)
-                    (push (list (format "/item/%d" (cl-incf paths)) item password attributes) items)))
-                 ((symbol-function 'secrets-search-item-paths)
-                  (lambda (collection &rest attributes)
-                    (push (list 'search collection attributes) calls)
-                    (cl-loop for (path _ _ found) in items
-                             when (cl-loop for (key value) on attributes by #'cddr
-                                           always (equal (plist-get found key) value))
-                             collect path)))
-                 ((symbol-function 'secrets-delete-item)
-                  (lambda (collection item)
-                    (push (list 'delete collection item) calls)
-                    (let ((it (or (assoc item items)
-                                  (seq-find (lambda (it) (equal (nth 1 it) item)) items))))
-                      (setq items (delq it items)))))
-                 ((symbol-function 'auth-source-search)
-                  (lambda (&rest spec)
-                    (push (list 'read auth-sources spec) calls)
-                    (cl-loop for (_ _ password found) in items
-                             when (and (equal (plist-get found :host) (plist-get spec :host))
-                                       (equal (plist-get found :user) (plist-get spec :user))
-                                       (or (null (plist-get spec :port))
-                                           (equal (plist-get found :port) (plist-get spec :port))))
-                             collect (let ((password password)) ; its own, not the loop's
-                                       (list :secret (lambda () password)))))))
+           (paths 0)
+           (collections '("default")))
+       (cl-letf* ((by-path-or-label
+                   (lambda (item)
+                     (or (assoc item items)
+                         (car (last (seq-filter (lambda (it) (equal (nth 1 it) item)) items))))))
+                  ((symbol-value 'secrets-enabled) t)
+                  ((symbol-function 'secrets-collection-path)
+                   (lambda (collection)
+                     (and (member collection collections) "/collection/login")))
+                  ((symbol-function 'secrets-create-item)
+                   (lambda (collection item password &rest attributes)
+                     (push (list 'create collection item attributes) calls)
+                     (push (list (format "/item/%d" (cl-incf paths)) item password attributes) items)))
+                  ((symbol-function 'secrets-search-item-paths)
+                   (lambda (collection &rest attributes)
+                     (push (list 'search collection attributes) calls)
+                     (cl-loop for (path _ _ found) in items
+                              when (cl-loop for (key value) on attributes by #'cddr
+                                            always (equal (plist-get found key) value))
+                              collect path)))
+                  ((symbol-function 'secrets-get-secret)
+                   (lambda (collection item)
+                     (push (list 'read collection item) calls)
+                     (nth 2 (funcall by-path-or-label item))))
+                  ((symbol-function 'secrets-delete-item)
+                   (lambda (collection item)
+                     (push (list 'delete collection item) calls)
+                     (setq items (delq (funcall by-path-or-label item) items))))
+                  ((symbol-function 'auth-source-search)
+                   (lambda (&rest _) (error "auth-source used on Linux"))))
          ,@body))))
 
 (ert-deftest keychain/linux-secret-service ()
-  "Saved in the Login collection with host, user and port; read from it
-alone; the old one replaced."
+  "Saved in the default collection (its alias: GNOME's Login, KWallet's
+kdewallet) with host, user and port; read from it, by path; the old one
+replaced."
   (+test-keychain-linux
     (should (+my/keychain-save "db.example.com" "alice" "pw" 5432))
-    (should (member '(create "Login" "alice@db.example.com" (:host "db.example.com" :user "alice" :port "5432"))
+    (should (member '(create "default" "alice@db.example.com" (:host "db.example.com" :user "alice" :port "5432"))
                     calls))
     (should (equal (+my/keychain-read "db.example.com" "alice" 5432) "pw"))
-    (should (equal (cadr (assq 'read calls)) '("secrets:Login")))
+    (should (equal (assq 'read calls) '(read "default" "/item/1")))
     (+my/keychain-save "db.example.com" "alice" "pw2" 5432)
     (should (= (length items) 1))
     (should (+my/keychain-forget "db.example.com" "alice" 5432))
-    (should-not items)))
+    (should-not items)
+    (should-not (seq-find (lambda (call) (not (equal (cadr call) "default"))) calls))))
 
 (ert-deftest keychain/linux-another-port-kept ()
-  "Two ports for the same user and host, the same label: forgetting or
-replacing one keeps the other (deleted by path, not label)."
+  "Two ports for the same user and host, the same label: each saved, read,
+replaced and forgotten alone (by path, not label)."
   (+test-keychain-linux
-    (+my/keychain-save "db.example.com" "alice" "pw-5432" 5432)
-    (+my/keychain-save "db.example.com" "alice" "pw-5433" 5433)
-    (+my/keychain-save "db.example.com" "alice" "pw-5433b" 5433)
+    (should (+my/keychain-save "db.example.com" "alice" "pw-5432" 5432))
+    (should (+my/keychain-save "db.example.com" "alice" "pw-5433" 5433))
+    (should (equal (+my/keychain-read "db.example.com" "alice" 5433) "pw-5433"))
+    (should (+my/keychain-save "db.example.com" "alice" "pw-5433b" 5433))
     (should (equal (+my/keychain-read "db.example.com" "alice" 5432) "pw-5432"))
+    (should (equal (+my/keychain-read "db.example.com" "alice" 5433) "pw-5433b"))
     (should (= (length items) 2))
     (should (+my/keychain-forget "db.example.com" "alice" 5433))
     (should (equal (+my/keychain-read "db.example.com" "alice" 5432) "pw-5432"))
     (should-not (+my/keychain-read "db.example.com" "alice" 5433))))
+
+(ert-deftest keychain/linux-another-apps-item-same-label ()
+  "Another app's item with the same label, made first: ours read, theirs
+kept (a real GNOME Keyring returned theirs when read by label)."
+  (+test-keychain-linux
+    (push (list "/item/theirs" "me@other.com" "their-secret" '(:service "another-app")) items)
+    (should (+my/keychain-save "other.com" "me" "mine"))
+    (should (equal (+my/keychain-read "other.com" "me") "mine"))
+    (should (assoc "/item/theirs" items))))
+
+(ert-deftest keychain/linux-no-default-collection ()
+  "No default collection (KWallet before its first wallet): a user error
+saying so, nothing created."
+  (+test-keychain-linux
+    (setq collections nil)
+    (should (string-search "no default collection"
+                           (cadr (should-error (+my/keychain-save "slack.com" "me" "x")
+                                               :type 'user-error))))
+    (should-not items)))
 
 (ert-deftest keychain/linux-no-line-break ()
   "A line break in the secret: refused on Linux too (the same secrets on
@@ -301,10 +328,13 @@ both), nothing created."
     (should-not items)))
 
 (ert-deftest keychain/linux-no-secret-service ()
+  "No Secret Service (over SSH, a bare window manager): saving a user error,
+reading nil."
   (+test-on-linux
     (require 'secrets)
     (cl-letf (((symbol-value 'secrets-enabled) nil))
-      (should-error (+my/keychain-save "slack.com" "me" "x") :type 'user-error))))
+      (should-error (+my/keychain-save "slack.com" "me" "x") :type 'user-error)
+      (should-not (+my/keychain-read "slack.com" "me")))))
 
 ;; ====== ASKING FOR ONE ======
 

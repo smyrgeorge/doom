@@ -13,9 +13,13 @@
 ;; command a line: a line break in a secret (a pasted token's), its host or
 ;; user would end the command there, the rest run as commands of its own; a
 ;; save refuses one, on Linux too (the same secrets on both).
-;; Linux: the Secret Service (GNOME Keyring, KWallet's), its Login collection,
-;; through Emacs's secrets.el; items with host, user and port, deleted by
-;; their object paths (their labels, USER@HOST, are the same for every port).
+;; Linux: the Secret Service (GNOME Keyring, KWallet's), its default
+;; collection (the spec's "default" alias: GNOME's login keyring, labeled
+;; Login; KWallet's default wallet, kdewallet, no Login there), through
+;; Emacs's secrets.el; items with host, user and port, found by those and
+;; read or deleted by their object paths. Never by label (USER@HOST): the same
+;; for every port, and another app's item can have it (auth-source's Secret
+;; Service backend reads by label: it returned theirs).
 ;; Reading looks in the keychain alone: never ~/.authinfo or ~/.netrc, which
 ;; `auth-sources' lists first (plain text).
 ;; Asking for one (`+my/keychain-read-secret'): what's pasted at the prompt
@@ -27,18 +31,13 @@
 (defvar +my/keychain-security-program "/usr/bin/security"
   "macOS's keychain tool (the tests use a stand-in).")
 
-(defconst +my/keychain-collection "Login"
-  "Linux: the Secret Service collection secrets go in.")
+(defconst +my/keychain-collection "default"
+  "Linux: the Secret Service collection secrets go in, by its alias (see
+above).")
 
 (defun +my/keychain--port (port)
   "PORT as a string, or nil."
   (and port (format "%s" port)))
-
-(defun +my/keychain--sources ()
-  "`auth-sources' for the keychain alone."
-  (if (+my/macos-p)
-      '(macos-keychain-internet)
-    (list (concat "secrets:" +my/keychain-collection))))
 
 (defun +my/keychain--quote (string)
   "STRING quoted for a `security -i' command: in double quotes, its
@@ -48,14 +47,20 @@ backslashes and double quotes escaped."
 (defun +my/keychain-read (host user &optional port)
   "The secret saved for USER at HOST (PORT, a number or string), or nil.
 From the keychain alone (see above), never a file."
-  (require 'auth-source)
-  (dlet ((auth-sources (+my/keychain--sources))
-         (auth-source-do-cache nil))
-    (let* ((port (+my/keychain--port port))
-           (found (car (apply #'auth-source-search :host host :user user :max 1
-                              (and port (list :port port)))))
-           (secret (plist-get found :secret)))
-      (if (functionp secret) (funcall secret) secret))))
+  (let ((port (+my/keychain--port port)))
+    (if (+my/macos-p)
+        (progn
+          (require 'auth-source)
+          (dlet ((auth-sources '(macos-keychain-internet))
+                 (auth-source-do-cache nil))
+            (let* ((found (car (apply #'auth-source-search :host host :user user :max 1
+                                      (and port (list :port port)))))
+                   (secret (plist-get found :secret)))
+              (if (functionp secret) (funcall secret) secret))))
+      (require 'secrets)
+      (when-let* (((bound-and-true-p secrets-enabled))
+                  (path (car (+my/keychain--secrets-paths host user port))))
+        (secrets-get-secret +my/keychain-collection path)))))
 
 (defun +my/keychain-save (host user secret &optional port)
   "Save SECRET for USER at HOST (PORT) in the keychain, replacing one there.
@@ -81,6 +86,8 @@ A user error if it didn't take (read back to check)."
       (require 'secrets)
       (unless (bound-and-true-p secrets-enabled)
         (user-error "No Secret Service (GNOME Keyring, KWallet) to save in"))
+      (unless (secrets-collection-path +my/keychain-collection)
+        (user-error "The Secret Service has no default collection (your keyring app makes it)"))
       (+my/keychain--secrets-delete host user port)
       (apply #'secrets-create-item +my/keychain-collection (format "%s@%s" user host) secret
              :host host :user user (and port (list :port port))))
@@ -110,12 +117,16 @@ a user error if it failed, never saying the command (the secret's in it)."
       (unless (eql status 0)
         (user-error "The keychain refused it (security: %s)" status)))))
 
+(defun +my/keychain--secrets-paths (host user port)
+  "Linux: the object paths of the Secret Service's items for USER at HOST
+(PORT), found by those attributes (never by label: see above)."
+  (apply #'secrets-search-item-paths +my/keychain-collection
+         :host host :user user (and port (list :port port))))
+
 (defun +my/keychain--secrets-delete (host user port)
   "Linux: delete the Secret Service's items for USER at HOST (PORT), by their
-object paths (a label is the same for every port); non-nil if there were
-some."
-  (let ((paths (apply #'secrets-search-item-paths +my/keychain-collection
-                      :host host :user user (and port (list :port port)))))
+object paths; non-nil if there were some."
+  (let ((paths (+my/keychain--secrets-paths host user port)))
     (dolist (path paths)
       (secrets-delete-item +my/keychain-collection path))
     paths))
