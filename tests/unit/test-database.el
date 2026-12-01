@@ -8,7 +8,7 @@
 ;; arguments and input recorded), and the real one on a SQLite file when
 ;; it's installed.
 
-(+test-load "config/emacs" "config/lsp/sql" "config/agent-shell" "config/database")
+(+test-load "config/emacs" "config/banner" "config/lsp/sql" "config/agent-shell" "config/database")
 
 ;; ====== HELPERS ======
 
@@ -1189,6 +1189,141 @@ into the project's session's prompt, not sent; no session: said."
         (with-current-buffer grid
           (should-error (+my/database-to-agent) :type 'user-error)))
       (kill-buffer shell))))
+
+;; ====== NOTICES ======
+
+(defun +test-database--notice (&optional buffer)
+  "BUFFER's (the current one's) database notice: (TEXT TYPE ACTION-LABELS),
+or nil."
+  (with-current-buffer (or buffer (current-buffer))
+    (when-let* ((notice (assq 'database +my/banner--list)))
+      (list (nth 1 notice) (nth 3 notice) (mapcar #'car (nth 2 notice))))))
+
+(ert-deftest database/notice-no-connections-file-create ()
+  "No .databases.eld: a notice offering to create it; created at the
+project's root, help and samples in comments (passwords: the keyring), no
+connection, opened; the .sql file's notice then offers a new connection."
+  (+test-with-reset
+    (let* ((root (+test-database--project nil))
+           (default-directory root))
+      (cl-letf (((symbol-function 'doom-project-root) (lambda (&rest _) root)))
+        (+test-database--in root
+          (pcase-let ((`(,text ,type ,actions) (+test-database--notice)))
+            (should (eq type 'info))
+            (should (string-prefix-p "No database connections in this project" text))
+            (should (equal actions '("Create .databases.eld"))))
+          (let ((sql (current-buffer)))
+            (+my/database-create-connections-file)
+            (let ((file (expand-file-name ".databases.eld" root)))
+              (should (equal (buffer-file-name) file))
+              (let ((text (with-temp-buffer (insert-file-contents file) (buffer-string))))
+                (should (string-search ";; ((:name \"dev\" :backend postgres" text))
+                (should (string-search "M-x +my/database-set-password" text))
+                (should (string-search ":agent-write t" text)))
+              (cl-letf (((symbol-function 'display-warning) (lambda (&rest _) (error "Warned"))))
+                (should-not (+my/database-list root)))
+              (kill-buffer (current-buffer)))
+            (pcase-let ((`(,text ,_ ,actions) (+test-database--notice sql)))
+              (should (string-prefix-p "No connections in .databases.eld yet" text))
+              (should (equal actions '("New connection…" "Open .databases.eld"))))))))))
+
+(ert-deftest database/notice-a-new-connection-into-the-made-file ()
+  "M-x +my/database-new-connection on the file made empty: its () becomes
+the connection, the comments kept; the .sql file's notice says it."
+  (+test-with-reset
+    (let* ((root (+test-database--project nil))
+           (default-directory root)
+           (+my/database-usql (+test-database--fake-usql)))
+      (cl-letf (((symbol-function 'doom-project-root) (lambda (&rest _) root)))
+        (write-region +my/database-connections-template nil (expand-file-name ".databases.eld" root))
+        (+test-database--in root
+          (+test-database--asked (list "local" "sqlite" (expand-file-name "app.db" root))
+            (+my/database-new-connection))
+          (should (string-search ";; Passwords: never in this file"
+                                 (with-temp-buffer (insert-file-contents (expand-file-name ".databases.eld" root))
+                                                   (buffer-string))))
+          (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-list root)) '("local")))
+          (should (equal +my/database-buffer-connection "local"))
+          (should (string-prefix-p "Database local (SQLite, app.db)" (car (+test-database--notice)))))))))
+
+(ert-deftest database/notice-the-connection-and-its-session ()
+  "The project's only connection: its name, database and where; no
+session (Open session), then its session running (Show session), then
+gone again; no Choose another with one connection."
+  (let* ((+my/database-usql (+test-database--fake-usql))
+         (root (+test-database--project "((:name \"local\" :backend sqlite :file \"db/app.db\"))")))
+    (unwind-protect
+        (+test-database--in root
+          (pcase-let ((`(,text ,_ ,actions) (+test-database--notice)))
+            (should (equal text "Database local (SQLite, db/app.db): no session."))
+            (should (equal actions '("Open session"))))
+          (let ((session (+my/database-session (+my/database-connection))))
+            (should (string-search "session open" (car (+test-database--notice))))
+            (should (equal (nth 2 (+test-database--notice)) '("Show session")))
+            (set-process-query-on-exit-flag (get-buffer-process session) nil)
+            (kill-buffer session)
+            (should (+test-database--wait (lambda () (string-search "no session" (car (+test-database--notice))))))))
+      (+test-database--kill-sessions))))
+
+(ert-deftest database/notice-choose-among-several ()
+  "Several connections, none chosen: a notice listing them (Choose
+connection); chosen: its connection, with Choose another; a server's
+database and where it is said."
+  (let ((+my/database-usql (+test-database--fake-usql))
+        (root (+test-database--project +test-database--three)))
+    (+test-database--in root
+      (pcase-let ((`(,text ,_ ,actions) (+test-database--notice)))
+        (should (equal text "This file has no connection yet: choose one of 3 (dev, shop, local)."))
+        (should (equal actions '("Choose connection"))))
+      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "shop")))
+        (+my/database-choose-connection))
+      (pcase-let ((`(,text ,_ ,actions) (+test-database--notice)))
+        (should (equal text "Database shop (MySQL, shop on db.example.com:3307): no session."))
+        (should (equal actions '("Open session" "Choose another")))))))
+
+(ert-deftest database/notice-no-usql ()
+  "No usql: an error notice saying nothing reaches a database."
+  (let ((+my/database-usql "no-such-usql-here")
+        (root (+test-database--project +test-database--three)))
+    (+test-database--in root
+      (pcase-let ((`(,text ,type ,_) (+test-database--notice)))
+        (should (eq type 'error))
+        (should (string-search "usql isn't installed" text))))))
+
+(ert-deftest database/notice-follows-the-file-saved ()
+  "A .databases.eld saved: its project's .sql files' notices updated."
+  (let* ((+my/database-usql (+test-database--fake-usql))
+         (root (+test-database--project "()"))
+         (file (expand-file-name ".databases.eld" root)))
+    (+test-database--in root
+      (should (string-prefix-p "No connections in .databases.eld yet" (car (+test-database--notice))))
+      (let ((sql (current-buffer)))
+        (with-current-buffer (find-file-noselect file)
+          (erase-buffer)
+          (insert "((:name \"local\" :backend sqlite :file \"a.db\"))")
+          (save-buffer)
+          (kill-buffer))
+        (with-current-buffer sql
+          ;; The only connection: the file's at once, as at its opening.
+          (should (equal +my/database-buffer-connection "local"))
+          (should (string-prefix-p "Database local" (car (+test-database--notice)))))))))
+
+(ert-deftest database/notice-closed-stays-closed ()
+  "Its ✕ closes it for good in that buffer; nil `+my/database-notices':
+none."
+  (let ((+my/database-usql (+test-database--fake-usql))
+        (root (+test-database--project +test-database--three)))
+    (+test-database--in root
+      (should (+test-database--notice))
+      (+my/banner-close 'database)
+      (+my/database-notice-update)
+      (should-not (+test-database--notice))
+      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) "dev")))
+        (+my/database-choose-connection))
+      (should-not (+test-database--notice)))
+    (let ((+my/database-notices nil))
+      (+test-database--in root
+        (should-not (+test-database--notice))))))
 
 ;; ====== THE CONSOLE ======
 

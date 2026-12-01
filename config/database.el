@@ -98,6 +98,25 @@ config.el.")
 ;; comment or a $$ body doesn't count), a line starting with \ one of its
 ;; own (config/database/statement.el). One without a ; gets one.
 
+;; NOTICES
+;; A .sql file shows one notice at its top (config/banner.el), replaced as
+;; things change (config/database/notices.el):
+;; - its connection: its name, database and where it is; its session
+;;   running or not ("Open session" / "Show session"); "Choose another" when
+;;   the project has several;
+;; - several connections, none chosen for it yet: "Choose connection";
+;; - no .databases.eld (and no global connections): "Create .databases.eld"
+;;   makes it at the repository's root (the file's folder outside one),
+;;   samples and how to set a password in its comments, no connection yet,
+;;   and opens it;
+;; - a .databases.eld with no connection yet: "New connection…", "Open
+;;   .databases.eld";
+;; - no usql: nothing here reaches a database (scripts/tools.sh installs it).
+;; Updated as a connection is chosen or added, a session starts or ends, a
+;; .databases.eld is saved. Its ✕ closes it for good in that buffer.
+(defvar +my/database-notices t
+  "Show a .sql file's notice (see NOTICES above); nil: none.")
+
 ;; RESULTS
 ;; A run is usql's of its own (-J: JSON), the statement given on its
 ;; stdin, its connection's own: no state between runs (a transaction across
@@ -268,6 +287,7 @@ statement_timeout, MySQL's max_execution_time).")
 (load! "database/connections")
 (load! "database/passwords")
 (load! "database/sessions")
+(load! "database/notices")
 (load! "database/results")
 (load! "database/agent")
 (load! "database/exec")

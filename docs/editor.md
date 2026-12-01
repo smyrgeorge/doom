@@ -154,6 +154,7 @@ Notices show at the top of a window, with buttons for their actions. Some kinds 
 |---|---|
 | Markdown | Offers the [live preview](markdown.md) |
 | HTML | Offers to open it in your browser, or [in Emacs](#html-pages) |
+| SQL | Its [database connection](database.md#notices) and session, or what it lacks |
 | Lines over 5,000 characters | Opens plain, and offers to wrap the lines or open it normally |
 | Over 20,000 lines or 1 MB | Opens at once, without the language server, spelling, syntax checking, the sticky header and the error stripe. Offers to open it normally |
 
