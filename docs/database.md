@@ -224,7 +224,7 @@ A query can take a while. Emacs doesn't wait, and shows it running:
 
 - Its statement in the `.sql` file has a soft background until its rows come.
 - The file's notice says **Running on sample: 12 s**, the seconds counting, with a **Cancel** button (`C-c C-k`).
-- The grid's mode line shows a spinner and the seconds (`● running 12 s · sample`). The previous rows stay,
+- The grid's mode line shows a spinner and the seconds (`⠹ running 12 s · sample`). The previous rows stay,
   dimmed, until the new ones replace them.
 - The file's mode line has a spinner after the connection's name, so you see it with the grid hidden too.
 - A query that took 10 seconds or more says it's done in a [desktop notification](notifications.md), while Emacs isn't

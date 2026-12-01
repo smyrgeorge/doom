@@ -1223,7 +1223,7 @@ tab line only while there are pins."
         (+my/database-pin)
         (should (equal (mapcar (lambda (p) (plist-get p :name)) +my/database-results--pins) '("Who's first")))
         (should tab-line-format)
-        (should (string-search "📌 Who's first" (substring-no-properties (+my/database-results--tab-line)))))
+        (should (string-search (concat +my/database-pin-icon " Who's first") (substring-no-properties (+my/database-results--tab-line)))))
       (+test-database--run-at sql "select count")
       (with-current-buffer (+my/database-results-buffer sql)
         (should-not +my/database-results--tab)
@@ -1333,7 +1333,7 @@ file tabs' (tab-line excluded), kept in its attached pane; the keys."
     (should +my/attached-tab-line)
     (setq +my/database-results--pins (list (list :id 1 :name "one" :result nil)))
     (let ((line (+my/database-results--tab-line)))
-      (should (equal (substring-no-properties line) " Latest   📌 one ✕  "))
+      (should (equal (substring-no-properties line) (concat " Latest   " +my/database-pin-icon " one ✕  ")))
       ;; On the press: the release is the global `mouse-drag-tab-line''s
       ;; (it takes it), a click never reached a binding of mouse-1.
       (should (functionp (lookup-key (get-text-property 1 'keymap line) [tab-line down-mouse-1])))
@@ -1378,9 +1378,9 @@ undimmed."
         (pcase-let ((`(,text ,_ ,actions) (+test-database--notice)))
           (should (string-match-p "\\`Running on local: [0-9]+ s\\.\\'" text))
           (should (equal actions '("Cancel"))))
-        (should (string-match-p "local ●\\'" (substring-no-properties (+my/database-mode-line))))
+        (should (string-match-p "local [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] \\'" (substring-no-properties (+my/database-mode-line))))
         (with-current-buffer grid
-          (should (string-match-p "\\` ● running [0-9]+ s · local\\'"
+          (should (string-match-p "\\` [⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] running [0-9]+ s · local\\'"
                                   (substring-no-properties (+my/database-results--summary))))
           (should (overlayp +my/database-results--dim))
           (should (eq (overlay-get +my/database-results--dim 'face) 'shadow)))
@@ -1392,7 +1392,7 @@ undimmed."
           (should (+test-database--wait (lambda () (null +my/database--run)) 10))
           (should-not (overlay-buffer (process-get process 'overlay))))
         (should (string-prefix-p "Database local" (car (+test-database--notice))))
-        (should-not (string-search "●" (+my/database-mode-line)))
+        (should-not (string-match-p "[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]" (+my/database-mode-line)))
         (with-current-buffer grid
           (should-not +my/database-results--dim)
           (should-not (string-search "running" (+my/database-results--summary))))

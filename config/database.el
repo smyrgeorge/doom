@@ -104,7 +104,7 @@ config.el.")
 ;;   its rows come;
 ;; - the file's notice: "Running on NAME: 12 s", counting, with Cancel
 ;;   (C-c C-k);
-;; - the grid's mode line: a spinner and the seconds ("● running 12 s ·
+;; - the grid's mode line: a spinner and the seconds ("⠹ running 12 s ·
 ;;   sample"), the previous rows dimmed until the new ones replace
 ;;   them;
 ;; - the file's mode line: a spinner after its connection's name, seen with
@@ -181,8 +181,8 @@ buffer's pane (as tall as its rows, half the pane at most).")
 ;; A result pinned stays when the next run replaces the grid's rows
 ;; (config/database/pins.el). The grid then has tabs (its tab line, kept in
 ;; its attached pane): Latest, what a run replaces (its history M-p / M-n),
-;; then a tab per pin, named by the comment above its statement (else its
-;; first words). In the grid:
+;; then a tab per pin (󰐃 NAME ✕), named by the comment above its
+;; statement (else its first words). In the grid:
 ;;   p        pin Latest's result
 ;;   gt / gT  the next / previous tab (a click on one too)
 ;;   x        unpin the pin shown (its ✕ too)
