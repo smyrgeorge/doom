@@ -1,22 +1,10 @@
 ;;; tests/unit/test-lsp-rust.el -*- lexical-binding: t; -*-
-;; config/lsp/rust.el: rust-analyzer's inlay hints, code lenses (references,
-;; no Debug), clippy on save; what it's sent when it starts.
+;; config/lsp/rust.el: rust-analyzer's code lenses (references, no Debug),
+;; clippy on save; what it's sent when it starts.
 
 (load (expand-file-name "../helper-lsp" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (require 'lsp-rust)
-
-;; ====== INLAY HINTS ======
-
-(ert-deftest lsp-rust/inlay-hints-sent ()
-  "What rust-analyzer is sent when it starts: parameter, chaining, closure
-return type (closures with a block) and lifetime hints."
-  (require 'lsp-rust)
-  (let ((hints (plist-get (lsp-rust-analyzer--make-init-options) :inlayHints)))
-    (should (eq (plist-get (plist-get hints :parameterHints) :enable) t))
-    (should (eq (plist-get (plist-get hints :chainingHints) :enable) t))
-    (should (equal (plist-get (plist-get hints :closureReturnTypeHints) :enable) "with_block"))
-    (should (equal (plist-get (plist-get hints :lifetimeElisionHints) :enable) "skip_trivial"))))
 
 ;; ====== CODE LENSES ======
 
@@ -32,11 +20,9 @@ return type (closures with a block) and lifetime hints."
   "lsp-rust's defaults are the other way round; loading it keeps the config's."
   (should (eq (+test-lsp--default 'lsp-rust-analyzer-lens-references-method-enable) nil))
   (should (eq (+test-lsp--default 'lsp-rust-analyzer-lens-debug-enable) t))
-  (should (eq (+test-lsp--default 'lsp-rust-analyzer-display-parameter-hints) nil))
   (should (equal (+test-lsp--default 'lsp-rust-analyzer-cargo-watch-command) "check"))
   (should (eq lsp-rust-analyzer-lens-references-method-enable t))
   (should (eq lsp-rust-analyzer-lens-debug-enable nil))
-  (should (eq lsp-rust-analyzer-display-parameter-hints t))
   (should (equal lsp-rust-analyzer-cargo-watch-command "clippy")))
 
 (ert-deftest lsp-rust/lens-settings-sent ()
