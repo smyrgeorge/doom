@@ -1050,6 +1050,56 @@ a DELETE without WHERE in red, the connection's name to type."
         (should (string-search "UNIQUE constraint failed" err))
         (should (string-search "Nothing was committed." err))))))
 
+;; ====== INTO THE AGENT'S PROMPT ======
+
+(ert-deftest database/prompt-text ()
+  "The statement in a sql block, its connection, its rows a Markdown table
+\(capped, said), else what the database said, or its error."
+  (should (equal (+my/database-prompt-text "select 1;" "dev")
+                 "On the database connection `dev`:\n\n```sql\nselect 1;\n```"))
+  (let ((rows (list :items (list (list :rows (list '((id . 1) (name . "a|b")) '((id . 2) (name . :null))))))))
+    (should (equal (+my/database-prompt-text "select id, name from t;" "dev" rows)
+                   (concat "On the database connection `dev`:\n\n```sql\nselect id, name from t;\n```"
+                           "\n\nIts result (2 rows):\n\n| id | name |\n|---|---|\n| 1 | a\\|b |\n| 2 | NULL |")))
+    (let ((+my/database-prompt-max-rows 1))
+      (should (string-search "Its result (the first 1 of 2 rows):" (+my/database-prompt-text "x" "dev" rows)))
+      (should-not (string-search "| 2 |" (+my/database-prompt-text "x" "dev" rows)))))
+  (should (string-suffix-p "It failed:\n\n```\nno such table: t\n```"
+                           (+my/database-prompt-text "x" "dev" '(:error "no such table: t"))))
+  (should (string-suffix-p "Its result: UPDATE 2"
+                           (+my/database-prompt-text "x" "dev" '(:items ((:message "UPDATE 2"))))))
+  (should (string-suffix-p "Its result: No rows" (+my/database-prompt-text "x" "dev" '(:items ((:rows nil)))))))
+
+(ert-deftest database/to-the-agents-prompt ()
+  "C-c C-a: from the grid, its result; from the .sql buffer, the statement
+at point, its result only when the grid's latest is that statement's;
+into the project's session's prompt, not sent; no session: said."
+  (skip-unless (executable-find "usql"))
+  (require 'agent-shell)
+  (+test-database--grids
+    (let* ((root (+test-database--sqlite-project))
+           (grid (+test-database--run "select name from users where id = 1;\nselect 2 as two;" root))
+           (shell (get-buffer-create " *a session*"))
+           inserted)
+      (cl-letf (((symbol-function 'agent-shell--shell-buffer) (lambda (&rest _) shell))
+                ((symbol-function 'agent-shell-insert) (lambda (&rest args) (push args inserted))))
+        (with-current-buffer grid (+my/database-to-agent))
+        (should (equal (plist-get (car inserted) :shell-buffer) shell))
+        (should-not (plist-get (car inserted) :submit))
+        (should (string-search "| name |\n|---|\n| ada |" (plist-get (car inserted) :text)))
+        (with-current-buffer (get-file-buffer (expand-file-name "q.sql" root))
+          (goto-char (point-min))
+          (+my/database-to-agent)
+          (should (string-search "```sql\nselect name from users where id = 1;\n```\n\nIts result (1 row)"
+                                 (plist-get (car inserted) :text)))
+          (goto-char (point-max))
+          (+my/database-to-agent)
+          (should (string-suffix-p "```sql\nselect 2 as two;\n```" (plist-get (car inserted) :text)))))
+      (cl-letf (((symbol-function 'agent-shell--shell-buffer) #'ignore))
+        (with-current-buffer grid
+          (should-error (+my/database-to-agent) :type 'user-error)))
+      (kill-buffer shell))))
+
 ;; ====== THE CONSOLE ======
 
 (ert-deftest database/console-key-and-pane ()
@@ -1068,6 +1118,7 @@ SPC m c / s / b / o."
                 (or (command-remapping command nil (list sql-mode-map)) command))))
     (should (eq (command "C-c C-c") #'+my/database-run))
     (should (eq (command "C-c C-k") #'+my/database-cancel))
+    (should (eq (command "C-c C-a") #'+my/database-to-agent))
     (should (eq (command "C-c C-s") #'+my/database-send-statement))
     (should (eq (command "C-c C-b") #'+my/database-send-buffer))
     (should (eq (command "C-c C-r") #'+my/database-send-region))

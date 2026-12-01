@@ -138,6 +138,18 @@ shows it whole).")
   "The fewest columns a .sql buffer and its results grid each get side by
 side: in a pane narrower than twice this, the grid is below.")
 
+;; INTO THE AGENT'S PROMPT
+;; C-c C-a / SPC m a in a .sql buffer or the results grid (as an issue goes
+;; to the agent: config/agent-shell/beads.el): the statement, its
+;; connection's name and its result (the rows a Markdown table, at most
+;; `+my/database-prompt-max-rows', said when cut; else what the database
+;; said, or its error) put into the prompt of the project's agent session,
+;; not sent. From a .sql buffer, the statement at point (the region): its
+;; result too when the grid's latest is that statement's on that
+;; connection; else the statement and its connection alone.
+(defvar +my/database-prompt-max-rows 50
+  "The most rows of a result put into the agent's prompt.")
+
 (defvar +my/database-results-history 20
   "How many results a grid keeps (M-p / M-n).")
 
@@ -207,7 +219,9 @@ statement_timeout, MySQL's max_execution_time).")
       [remap sql-show-sqli-buffer] #'+my/database-session-show
       "C-c C-s"                    #'+my/database-send-statement
       "C-c C-k"                    #'+my/database-cancel
+      "C-c C-a"                    #'+my/database-to-agent
       :localleader
+      :desc "Into the agent's prompt" "a" #'+my/database-to-agent
       :desc "Connection…"          "c" #'+my/database-choose-connection
       :desc "Run (results)"        "r" #'+my/database-run
       :desc "Send the statement"   "s" #'+my/database-send-statement
@@ -223,6 +237,7 @@ statement_timeout, MySQL's max_execution_time).")
       "M-p"     #'+my/database-results-previous
       "M-n"     #'+my/database-results-next
       "C-c C-k" #'+my/database-cancel
+      "C-c C-a" #'+my/database-to-agent
       :n "RET"  #'+my/database-results-value
       :n "M-p"  #'+my/database-results-previous
       :n "M-n"  #'+my/database-results-next
@@ -230,6 +245,7 @@ statement_timeout, MySQL's max_execution_time).")
       :n "gr"   #'+my/database-results-rerun
       :n "q"    #'+my/database-results-quit
       :localleader
+      :desc "Into the agent's prompt" "a" #'+my/database-to-agent
       :desc "Copy as CSV"          "c" #'+my/database-results-copy-csv
       :desc "Copy as Markdown"     "m" #'+my/database-results-copy-markdown
       :desc "Run again"            "r" #'+my/database-results-rerun)
