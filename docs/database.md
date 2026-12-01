@@ -132,6 +132,7 @@ on the mode line after the mode's name, and the file's SQL is coloured as its da
 | `C-c C-r` | Send the region to the session |
 | `SPC m o`, `C-c C-z` | Show the connection's session |
 | `SPC m c` | Choose the file's connection |
+| `SPC m a`, `C-c C-a` | Put the statement at point into your agent's prompt, with its result when the grid has it |
 
 - The statement at point runs from its first word to its `;`. A `;` in a string, a comment or a `$$` body doesn't end it.
   A line starting with `\` is a statement of its own.
@@ -152,6 +153,7 @@ file's tab and closes with its window, as the [Markdown preview](markdown.md) do
 | `M-p` / `M-n` | The previous / next results |
 | `g r` | Run it again |
 | `SPC m c` / `SPC m m` | Copy the rows as CSV / as a Markdown table |
+| `SPC m a`, `C-c C-a` | Put the statement, its connection and its rows into your agent's prompt |
 | `C-c C-k` | Cancel the run |
 | `q` | Close it |
 
@@ -166,3 +168,14 @@ file's tab and closes with its window, as the [Markdown preview](markdown.md) do
 - `C-c C-k` asks the database to cancel the query (PostgreSQL's `pg_cancel_backend`, MySQL's `KILL QUERY`), then stops
   usql. Stopping usql alone leaves a PostgreSQL query running on the server.
 - No row editing.
+
+## Into your agent's prompt
+
+`C-c C-a` (or `SPC m a`) puts what you're looking at into the prompt of the project's [agent](agent-shell.md) session,
+for you to add to and send: the statement, its connection's name, and its result. The rows become a Markdown table, the
+first 50 at most (`+my/database-prompt-max-rows`), and it says when it cut some. A failed run gives its error, a
+statement without rows what the database said.
+
+- In the results grid: the result it shows.
+- In a `.sql` file: the statement at point, or the region. Its result comes too when the grid's latest run is that
+  statement on that connection.

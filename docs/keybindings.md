@@ -61,6 +61,7 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `SPC m s` / `SPC m b` (a `.sql` file) | the same | Send the statement at point / the file to its connection's session |
 | `SPC o w` / `SPC o W` | `SPC o w` / `SPC o W` | The project's [agent crew](agent-workspace.md), in its own workspace / in the window you're in |
 | `C-c C-i` (a session), `C-c C-a` (an issue) | the same | An issue into the agent's prompt |
+| `C-c C-a`, `SPC m a` (a `.sql` file, its results) | the same | A statement and its result into the agent's prompt |
 | `SPC h T` | `SPC h T` | Start / stop the profiler |
 | `SPC t n` / `SPC t N` | the same | All [notifications](notifications.md) on / off; one kind |
 
