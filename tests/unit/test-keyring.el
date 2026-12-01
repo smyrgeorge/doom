@@ -1,47 +1,47 @@
-;;; tests/unit/test-keychain.el -*- lexical-binding: t; -*-
-;; config/emacs/keychain.el: secrets saved, read and forgotten in the
-;; system's keychain, never a file. macOS: `security' is a stand-in (an
-;; in-memory keychain answering its commands, as the real one prints), both
-;; for the save (its -i command on stdin) and for auth-source's read; a real
-;; stand-in program shows the secret goes on stdin, never in the arguments.
-;; Linux: the Secret Service's functions recorded. ~/.authinfo is never read.
+;;; tests/unit/test-keyring.el -*- lexical-binding: t; -*-
+;; config/emacs/keyring.el: secrets saved, got and deleted in the system's
+;; keyring, never a file. macOS: `security' is a stand-in (an in-memory
+;; Keychain answering its commands, as the real one prints), both for the
+;; save (its -i command on stdin) and for auth-source's read; a real stand-in
+;; program shows the secret goes on stdin, never in the arguments. Linux: the
+;; Secret Service's functions recorded. ~/.authinfo is never read.
 
-(defvar +test-keychain--features-before features
+(defvar +test-keyring--features-before features
   "The features loaded before config/emacs.el (tests/helper.el's: auth-source
 among them).")
 
 (+test-load "config/emacs")
 
-(defvar +test-keychain--features features
+(defvar +test-keyring--features features
   "The features loaded once config/emacs.el has.")
 
 ;; ====== A STAND-IN KEYCHAIN (macOS) ======
 
-(defvar +test-keychain--items nil
+(defvar +test-keyring--items nil
   "The stand-in Keychain: ((SERVER ACCOUNT PORT) . SECRET).")
 
-(defvar +test-keychain--argv nil
+(defvar +test-keyring--argv nil
   "The `security' command lines run, the latest first (lists of strings).")
 
-(defvar +test-keychain--stdin nil
+(defvar +test-keyring--stdin nil
   "What `security -i' got on its stdin, the latest first.")
 
-(defun +test-keychain--option (args option)
+(defun +test-keyring--option (args option)
   "OPTION's value in ARGS (\"-s\" -> the server)."
   (cadr (member option args)))
 
-(defun +test-keychain--find (args)
+(defun +test-keyring--find (args)
   "The item ARGS (-s -a [-P]) find, or nil."
-  (let ((server (+test-keychain--option args "-s"))
-        (account (+test-keychain--option args "-a"))
-        (port (+test-keychain--option args "-P")))
+  (let ((server (+test-keyring--option args "-s"))
+        (account (+test-keyring--option args "-a"))
+        (port (+test-keyring--option args "-P")))
     (seq-find (lambda (item)
                 (pcase-let ((`(,s ,a ,p) (car item)))
                   (and (equal s server) (or (null account) (equal a account))
                        (or (null port) (equal p port)))))
-              +test-keychain--items)))
+              +test-keyring--items)))
 
-(defun +test-keychain--password-line (secret)
+(defun +test-keyring--password-line (secret)
   "SECRET's line as `security -g' prints it: in quotes; with a backslash or
 a byte not ASCII, those bytes octal-escaped, all of them in hex before it."
   (let* ((bytes (encode-coding-string secret 'utf-8))
@@ -56,17 +56,17 @@ a byte not ASCII, those bytes octal-escaped, all of them in hex before it."
               (mapconcat (lambda (byte) (format "%02X" byte)) bytes "")
               escaped))))
 
-(defun +test-keychain--run (args)
+(defun +test-keyring--run (args)
   "Run the stand-in `security' with ARGS in the current buffer: its exit status."
   (pcase (car args)
     ("add-internet-password"
-     (let ((key (list (+test-keychain--option args "-s") (+test-keychain--option args "-a")
-                      (+test-keychain--option args "-P"))))
-       (setq +test-keychain--items (cons (cons key (+test-keychain--option args "-w"))
-                                         (assoc-delete-all key +test-keychain--items)))
+     (let ((key (list (+test-keyring--option args "-s") (+test-keyring--option args "-a")
+                      (+test-keyring--option args "-P"))))
+       (setq +test-keyring--items (cons (cons key (+test-keyring--option args "-w"))
+                                         (assoc-delete-all key +test-keyring--items)))
        0))
     ("find-internet-password"
-     (let ((item (+test-keychain--find args)))
+     (let ((item (+test-keyring--find args)))
        (if (not item)
            (progn (insert "security: SecKeychainSearchCopyNext: The specified item could not be found in the keychain.\n")
                   44)
@@ -76,157 +76,178 @@ a byte not ASCII, those bytes octal-escaped, all of them in hex before it."
                    (format "    \"acct\"<blob>=\"%s\"\n" account)
                    (format "    \"port\"<uint32>=0x%08X \n" (if port (string-to-number port) 0))
                    (format "    \"srvr\"<blob>=\"%s\"\n" server)
-                   (+test-keychain--password-line secret)))
+                   (+test-keyring--password-line secret)))
          0)))
     ("delete-internet-password"
-     (let ((item (+test-keychain--find args)))
+     (let ((item (+test-keyring--find args)))
        (if item
-           (progn (setq +test-keychain--items (delq item +test-keychain--items)) 0)
+           (progn (setq +test-keyring--items (delq item +test-keyring--items)) 0)
          44)))
     (_ 1)))
 
-(defun +test-keychain--security-p (program)
-  (member program (list "/usr/bin/security" +my/keychain-security-program)))
+(defun +test-keyring--security-p (program)
+  (member program (list "/usr/bin/security" +my/keyring-security-program)))
 
-(defmacro +test-keychain-macos (&rest body)
+(defmacro +test-keyring-macos (&rest body)
   "BODY as on macOS, `security' the stand-in, the Keychain empty."
   (declare (indent 0))
   `(+test-on-macos
-     (let ((+test-keychain--items nil)
-           (+test-keychain--argv nil)
-           (+test-keychain--stdin nil))
+     (let ((+test-keyring--items nil)
+           (+test-keyring--argv nil)
+           (+test-keyring--stdin nil))
        (cl-letf* ((call-process (symbol-function 'call-process))
                   (call-process-region (symbol-function 'call-process-region))
                   ;; auth-source's read (its output into its buffer), the forget.
                   ((symbol-function 'call-process)
                    (lambda (program &optional infile destination display &rest args)
-                     (if (not (+test-keychain--security-p program))
+                     (if (not (+test-keyring--security-p program))
                          (apply call-process program infile destination display args)
-                       (push args +test-keychain--argv)
+                       (push args +test-keyring--argv)
                        (if (eq destination t)
-                           (+test-keychain--run args)
-                         (with-temp-buffer (+test-keychain--run args))))))
+                           (+test-keyring--run args)
+                         (with-temp-buffer (+test-keyring--run args))))))
                   ((symbol-function 'call-process-region)
                    (lambda (start end program &optional delete destination display &rest args)
-                     (if (not (+test-keychain--security-p program))
+                     (if (not (+test-keyring--security-p program))
                          (apply call-process-region start end program delete destination display args)
-                       (push args +test-keychain--argv)
+                       (push args +test-keyring--argv)
                        (let ((stdin (buffer-substring-no-properties start end)))
-                         (push stdin +test-keychain--stdin)
+                         (push stdin +test-keyring--stdin)
                          (when delete (delete-region start end))
                          ;; Each line a command, its words as security -i reads them.
                          (let ((status 0))
                            (dolist (line (split-string stdin "\n" t))
                              (with-temp-buffer
-                               (setq status (+test-keychain--run (split-string-and-unquote line)))))
+                               (setq status (+test-keyring--run (split-string-and-unquote line)))))
                            status))))))
          ,@body))))
 
 ;; ====== LOADING ======
 
-(ert-deftest keychain/nothing-loaded-with-the-config ()
+(ert-deftest keyring/nothing-loaded-with-the-config ()
   "auth-source and secrets.el load when a secret is first read or saved."
   (dolist (feature '(auth-source secrets))
-    (should-not (and (memq feature +test-keychain--features)
-                     (not (memq feature +test-keychain--features-before))))))
+    (should-not (and (memq feature +test-keyring--features)
+                     (not (memq feature +test-keyring--features-before))))))
 
 ;; ====== MACOS ======
 
-(ert-deftest keychain/macos-saved-and-read-back ()
-  (+test-keychain-macos
-    (should (+my/keychain-save "db.example.com" "alice" "s3cret" 5432))
-    (should (equal (+my/keychain-read "db.example.com" "alice" 5432) "s3cret"))
-    (should (equal (+my/keychain-read "db.example.com" "alice" "5432") "s3cret"))
-    (should-not (+my/keychain-read "db.example.com" "bob" 5432))))
+(ert-deftest keyring/macos-saved-and-read-back ()
+  (+test-keyring-macos
+    (should (+my/keyring-save :host "db.example.com" :user "alice" :port 5432 :secret "s3cret"))
+    (should (equal (+my/keyring-get :host "db.example.com" :user "alice" :port 5432) "s3cret"))
+    (should (equal (+my/keyring-get :host "db.example.com" :user "alice" :port "5432") "s3cret"))
+    (should-not (+my/keyring-get :host "db.example.com" :user "bob" :port 5432))))
 
-(ert-deftest keychain/macos-secret-only-on-stdin ()
+(ert-deftest keyring/macos-secret-only-on-stdin ()
   "The secret goes to `security -i' on its stdin, never in an argument."
-  (+test-keychain-macos
-    (+my/keychain-save "slack.com" "me@example.com" "xoxc-1234 \"quoted\" back\\slash")
-    (should (equal (car (last +test-keychain--argv)) '("-i")))
-    (dolist (args +test-keychain--argv)
+  (+test-keyring-macos
+    (+my/keyring-save :host "slack.com" :user "me@example.com" :secret "xoxc-1234 \"quoted\" back\\slash")
+    (should (equal (car (last +test-keyring--argv)) '("-i")))
+    (dolist (args +test-keyring--argv)
       (should-not (seq-find (lambda (arg) (string-search "xoxc-1234" arg)) args)))
-    (should (string-search "add-internet-password" (car +test-keychain--stdin)))
-    (should (equal (+my/keychain-read "slack.com" "me@example.com")
+    (should (string-search "add-internet-password" (car +test-keyring--stdin)))
+    (should (equal (+my/keyring-get :host "slack.com" :user "me@example.com")
                    "xoxc-1234 \"quoted\" back\\slash"))))
 
-(ert-deftest keychain/macos-any-character ()
+(ert-deftest keyring/macos-any-character ()
   "Backslashes, quotes and letters not ASCII come back as they went in
 (`security -g' octal-escapes some: auth-source decodes them)."
-  (+test-keychain-macos
+  (+test-keyring-macos
     (dolist (secret '("quo\"te" "back\\slash" "héllo wörld" "%2F+=/xoxd-a;b$c"))
-      (+my/keychain-save "example.com" "me" secret)
-      (should (equal (+my/keychain-read "example.com" "me") secret)))))
+      (+my/keyring-save :host "example.com" :user "me" :secret secret)
+      (should (equal (+my/keyring-get :host "example.com" :user "me") secret)))))
 
-(ert-deftest keychain/macos-replaces ()
-  (+test-keychain-macos
-    (+my/keychain-save "slack.com" "me" "old")
-    (+my/keychain-save "slack.com" "me" "new")
-    (should (equal (+my/keychain-read "slack.com" "me") "new"))
-    (should (= (length +test-keychain--items) 1))))
+(ert-deftest keyring/macos-replaces ()
+  (+test-keyring-macos
+    (+my/keyring-save :host "slack.com" :user "me" :secret "old")
+    (+my/keyring-save :host "slack.com" :user "me" :secret "new")
+    (should (equal (+my/keyring-get :host "slack.com" :user "me") "new"))
+    (should (= (length +test-keyring--items) 1))))
 
-(ert-deftest keychain/macos-save-checked ()
+(ert-deftest keyring/macos-save-checked ()
   "`security' says nothing when a save goes wrong: read back, a user error."
-  (+test-keychain-macos
-    (cl-letf (((symbol-function '+test-keychain--run)
-               (let ((run (symbol-function '+test-keychain--run)))
+  (+test-keyring-macos
+    (cl-letf (((symbol-function '+test-keyring--run)
+               (let ((run (symbol-function '+test-keyring--run)))
                  (lambda (args) (if (equal (car args) "add-internet-password") 0 (funcall run args))))))
-      (should-error (+my/keychain-save "slack.com" "me" "lost") :type 'user-error))))
+      (should-error (+my/keyring-save :host "slack.com" :user "me" :secret "lost") :type 'user-error))))
 
-(ert-deftest keychain/macos-forget ()
-  (+test-keychain-macos
-    (+my/keychain-save "slack.com" "me" "token")
-    (should (+my/keychain-forget "slack.com" "me"))
-    (should-not (+my/keychain-read "slack.com" "me"))
-    (should-not (+my/keychain-forget "slack.com" "me"))))
+(ert-deftest keyring/macos-forget ()
+  (+test-keyring-macos
+    (+my/keyring-save :host "slack.com" :user "me" :secret "token")
+    (should (+my/keyring-delete :host "slack.com" :user "me"))
+    (should-not (+my/keyring-get :host "slack.com" :user "me"))
+    (should-not (+my/keyring-delete :host "slack.com" :user "me"))))
 
-(ert-deftest keychain/macos-no-line-break ()
+(ert-deftest keyring/macos-no-line-break ()
   "A line break (or another control character) in the secret, the host or
 the user: refused, `security' never run (its -i reads a command a line: the
 rest would run as commands of its own), the secret not in the message."
-  (+test-keychain-macos
+  (+test-keyring-macos
     (dolist (args '(("slack.com" "me" "xoxc-1\n")
                     ("slack.com" "me" "x\"\ndelete-keychain login.keychain\n")
                     ("slack.com" "me" "tab\there")
                     ("slack.com\nlist-keychains" "me" "zz9")
                     ("slack.com" "me\r" "zz9")))
-      (let ((err (should-error (apply #'+my/keychain-save args) :type 'user-error)))
+      (let ((err (should-error (+my/keyring-save :host (nth 0 args) :user (nth 1 args)
+                                                 :secret (nth 2 args))
+                               :type 'user-error)))
         (should-not (string-search (nth 2 args) (cadr err)))))
-    (should-not +test-keychain--argv)
-    (should-not +test-keychain--items)))
+    (should-not +test-keyring--argv)
+    (should-not +test-keyring--items)))
 
-(ert-deftest keychain/nothing-to-save ()
-  (+test-keychain-macos
-    (should-error (+my/keychain-save "slack.com" "me" "") :type 'user-error)
-    (should-error (+my/keychain-save "slack.com" "me" nil) :type 'user-error)))
+(ert-deftest keyring/macos-label ()
+  "The item's label: USER@HOST, :PORT after it when there's one."
+  (+test-keyring-macos
+    (+my/keyring-save :host "db.example.com" :user "alice" :port 5432 :secret "pw")
+    (should (string-search "-l \"alice@db.example.com:5432\"" (car +test-keyring--stdin)))
+    (+my/keyring-save :host "acme.slack.com" :user "token" :secret "xoxc-1")
+    (should (string-search "-l \"token@acme.slack.com\"" (car +test-keyring--stdin)))))
 
-(ert-deftest keychain/never-reads-authinfo ()
+(ert-deftest keyring/needs-host-and-user ()
+  "Every secret has a host and a user: an error without either, nothing
+run."
+  (+test-keyring-macos
+    (should-error (+my/keyring-save :user "me" :secret "x"))
+    (should-error (+my/keyring-save :host "slack.com" :secret "x"))
+    (should-error (+my/keyring-get :host "slack.com"))
+    (should-error (+my/keyring-get :host "" :user "me"))
+    (should-error (+my/keyring-delete :user "me"))
+    (should-not +test-keyring--argv)))
+
+(ert-deftest keyring/nothing-to-save ()
+  (+test-keyring-macos
+    (should-error (+my/keyring-save :host "slack.com" :user "me" :secret "") :type 'user-error)
+    (should-error (+my/keyring-save :host "slack.com" :user "me" :secret nil) :type 'user-error)))
+
+(ert-deftest keyring/never-reads-authinfo ()
   "A plain ~/.authinfo listing the same host and user isn't read."
   (let* ((authinfo (+test-file "authinfo" "machine slack.com login me password plain-text\n"))
          (auth-sources (list authinfo)))
-    (+test-keychain-macos
-      (should-not (+my/keychain-read "slack.com" "me"))
-      (+my/keychain-save "slack.com" "me" "from-keychain")
-      (should (equal (+my/keychain-read "slack.com" "me") "from-keychain")))
+    (+test-keyring-macos
+      (should-not (+my/keyring-get :host "slack.com" :user "me"))
+      (+my/keyring-save :host "slack.com" :user "me" :secret "from-keychain")
+      (should (equal (+my/keyring-get :host "slack.com" :user "me") "from-keychain")))
     (should (equal auth-sources (list authinfo)))))
 
-(ert-deftest keychain/a-real-program-gets-it-on-stdin ()
+(ert-deftest keyring/a-real-program-gets-it-on-stdin ()
   "A real stand-in program for `security': the secret in what it read on
 stdin, not in its arguments."
-  (let* ((dir (make-temp-file (+test-tmp-file "keychain-") t))
+  (let* ((dir (make-temp-file (+test-tmp-file "keyring-") t))
          (argv (expand-file-name "argv" dir))
          (stdin (expand-file-name "stdin" dir))
-         (program (+test-file "keychain-security"
+         (program (+test-file "keyring-security"
                               (format "#!/bin/sh\nprintf '%%s\\n' \"$@\" > %s\ncat > %s\n" argv stdin))))
     (set-file-modes program #o755)
-    (let ((+my/keychain-security-program program))
-      (+my/keychain--security "add-internet-password -s \"h\" -a \"u\" -w \"top-secret\"\n"))
+    (let ((+my/keyring-security-program program))
+      (+my/keyring--security "add-internet-password -s \"h\" -a \"u\" -w \"top-secret\"\n"))
     (should (equal (with-temp-buffer (insert-file-contents argv) (buffer-string)) "-i\n"))
     (should (string-search "top-secret" (with-temp-buffer (insert-file-contents stdin) (buffer-string))))))
 
 ;; ====== LINUX ======
 
-(defmacro +test-keychain-linux (&rest body)
+(defmacro +test-keyring-linux (&rest body)
   "BODY as on Linux, the Secret Service's functions recorded in `calls';
 `items' its items, (PATH LABEL PASSWORD ATTRIBUTES), the latest first, each
 with a path of its own. Labels needn't be unique: by one, the oldest item
@@ -270,77 +291,91 @@ collections for (default: \"default\"). auth-source is never used."
                    (lambda (&rest _) (error "auth-source used on Linux"))))
          ,@body))))
 
-(ert-deftest keychain/linux-secret-service ()
+(ert-deftest keyring/linux-secret-service ()
   "Saved in the default collection (its alias: GNOME's Login, KWallet's
 kdewallet) with host, user and port; read from it, by path; the old one
 replaced."
-  (+test-keychain-linux
-    (should (+my/keychain-save "db.example.com" "alice" "pw" 5432))
-    (should (member '(create "default" "alice@db.example.com" (:host "db.example.com" :user "alice" :port "5432"))
+  (+test-keyring-linux
+    (should (+my/keyring-save :host "db.example.com" :user "alice" :port 5432 :secret "pw"))
+    (should (member '(create "default" "alice@db.example.com:5432" (:host "db.example.com" :user "alice" :port "5432"))
                     calls))
-    (should (equal (+my/keychain-read "db.example.com" "alice" 5432) "pw"))
+    (should (equal (+my/keyring-get :host "db.example.com" :user "alice" :port 5432) "pw"))
     (should (equal (assq 'read calls) '(read "default" "/item/1")))
-    (+my/keychain-save "db.example.com" "alice" "pw2" 5432)
+    (+my/keyring-save :host "db.example.com" :user "alice" :port 5432 :secret "pw2")
     (should (= (length items) 1))
-    (should (+my/keychain-forget "db.example.com" "alice" 5432))
+    (should (+my/keyring-delete :host "db.example.com" :user "alice" :port 5432))
     (should-not items)
     (should-not (seq-find (lambda (call) (not (equal (cadr call) "default"))) calls))))
 
-(ert-deftest keychain/linux-another-port-kept ()
+(ert-deftest keyring/linux-another-port-kept ()
   "Two ports for the same user and host, the same label: each saved, read,
 replaced and forgotten alone (by path, not label)."
-  (+test-keychain-linux
-    (should (+my/keychain-save "db.example.com" "alice" "pw-5432" 5432))
-    (should (+my/keychain-save "db.example.com" "alice" "pw-5433" 5433))
-    (should (equal (+my/keychain-read "db.example.com" "alice" 5433) "pw-5433"))
-    (should (+my/keychain-save "db.example.com" "alice" "pw-5433b" 5433))
-    (should (equal (+my/keychain-read "db.example.com" "alice" 5432) "pw-5432"))
-    (should (equal (+my/keychain-read "db.example.com" "alice" 5433) "pw-5433b"))
+  (+test-keyring-linux
+    (should (+my/keyring-save :host "db.example.com" :user "alice" :port 5432 :secret "pw-5432"))
+    (should (+my/keyring-save :host "db.example.com" :user "alice" :port 5433 :secret "pw-5433"))
+    (should (equal (+my/keyring-get :host "db.example.com" :user "alice" :port 5433) "pw-5433"))
+    (should (+my/keyring-save :host "db.example.com" :user "alice" :port 5433 :secret "pw-5433b"))
+    (should (equal (+my/keyring-get :host "db.example.com" :user "alice" :port 5432) "pw-5432"))
+    (should (equal (+my/keyring-get :host "db.example.com" :user "alice" :port 5433) "pw-5433b"))
     (should (= (length items) 2))
-    (should (+my/keychain-forget "db.example.com" "alice" 5433))
-    (should (equal (+my/keychain-read "db.example.com" "alice" 5432) "pw-5432"))
-    (should-not (+my/keychain-read "db.example.com" "alice" 5433))))
+    (should (+my/keyring-delete :host "db.example.com" :user "alice" :port 5433))
+    (should (equal (+my/keyring-get :host "db.example.com" :user "alice" :port 5432) "pw-5432"))
+    (should-not (+my/keyring-get :host "db.example.com" :user "alice" :port 5433))))
 
-(ert-deftest keychain/linux-another-apps-item-same-label ()
+(ert-deftest keyring/linux-another-apps-item-same-label ()
   "Another app's item with the same label, made first: ours read, theirs
 kept (a real GNOME Keyring returned theirs when read by label)."
-  (+test-keychain-linux
+  (+test-keyring-linux
     (push (list "/item/theirs" "me@other.com" "their-secret" '(:service "another-app")) items)
-    (should (+my/keychain-save "other.com" "me" "mine"))
-    (should (equal (+my/keychain-read "other.com" "me") "mine"))
+    (should (+my/keyring-save :host "other.com" :user "me" :secret "mine"))
+    (should (equal (+my/keyring-get :host "other.com" :user "me") "mine"))
     (should (assoc "/item/theirs" items))))
 
-(ert-deftest keychain/linux-no-default-collection ()
+(ert-deftest keyring/linux-no-default-collection ()
   "No default collection (KWallet before its first wallet): a user error
 saying so, nothing created."
-  (+test-keychain-linux
+  (+test-keyring-linux
     (setq collections nil)
     (should (string-search "no default collection"
-                           (cadr (should-error (+my/keychain-save "slack.com" "me" "x")
+                           (cadr (should-error (+my/keyring-save :host "slack.com" :user "me" :secret "x")
                                                :type 'user-error))))
     (should-not items)))
 
-(ert-deftest keychain/linux-no-line-break ()
+(ert-deftest keyring/linux-no-line-break ()
   "A line break in the secret: refused on Linux too (the same secrets on
 both), nothing created."
-  (+test-keychain-linux
-    (should-error (+my/keychain-save "slack.com" "me" "xoxc-1\n") :type 'user-error)
+  (+test-keyring-linux
+    (should-error (+my/keyring-save :host "slack.com" :user "me" :secret "xoxc-1\n") :type 'user-error)
     (should-not items)))
 
-(ert-deftest keychain/linux-no-secret-service ()
+(ert-deftest keyring/linux-no-secret-service ()
   "No Secret Service (over SSH, a bare window manager): saving a user error,
 reading nil."
   (+test-on-linux
     (require 'secrets)
     (cl-letf (((symbol-value 'secrets-enabled) nil))
-      (should-error (+my/keychain-save "slack.com" "me" "x") :type 'user-error)
-      (should-not (+my/keychain-read "slack.com" "me")))))
+      (should-error (+my/keyring-save :host "slack.com" :user "me" :secret "x") :type 'user-error)
+      (should-not (+my/keyring-get :host "slack.com" :user "me")))))
+
+;; ====== OTHER PACKAGES ======
+
+(ert-deftest keyring/linux-in-auth-sources ()
+  "Linux: the default collection in `auth-sources', after the files, once;
+macOS: as Doom's :os macos leaves it (the Keychain in it already)."
+  (let ((auth-sources (list "~/.authinfo" "~/.netrc")))
+    (+test-on-linux
+      (+my/keyring--add-to-auth-sources)
+      (+my/keyring--add-to-auth-sources))
+    (should (equal auth-sources '("~/.authinfo" "~/.netrc" "secrets:default"))))
+  (let ((auth-sources (list "~/.authinfo" 'macos-keychain-internet)))
+    (+test-on-macos (+my/keyring--add-to-auth-sources))
+    (should (equal auth-sources '("~/.authinfo" macos-keychain-internet)))))
 
 ;; ====== ASKING FOR ONE ======
 
 (defvar savehist-mode)
 
-(defmacro +test-keychain-asking (paste &rest body)
+(defmacro +test-keyring-asking (paste &rest body)
   "BODY with `read-passwd' answering what PASTE does (a function, as the
 prompt's input), the kill ring (\"old\"), the clipboard (CLIPBOARD, a
 variable) and savehist (SAVED: how many times its file was written) stand-ins."
@@ -358,41 +393,41 @@ variable) and savehist (SAVED: how many times its file was written) stand-ins."
                ((symbol-function 'savehist-save) (lambda (&rest _) (cl-incf saved))))
        ,@body)))
 
-(ert-deftest keychain/read-secret-leaves-no-copy ()
+(ert-deftest keyring/read-secret-leaves-no-copy ()
   "Pasted at the prompt (the clipboard's text into the kill ring): out of
 the kill ring, its saved history written again, the clipboard emptied."
-  (+test-keychain-asking (lambda () (kill-new clipboard) clipboard)
+  (+test-keyring-asking (lambda () (kill-new clipboard) clipboard)
     (setq clipboard "s3cret")
-    (should (equal (+my/keychain-read-secret "Token: ") "s3cret"))
+    (should (equal (+my/keyring-read-secret "Token: ") "s3cret"))
     (should (equal kill-ring '("old")))
     (should (eq kill-ring-yank-pointer kill-ring))
     (should (= saved 1))
     (should (equal clipboard ""))))
 
-(ert-deftest keychain/read-secret-quit-leaves-no-copy ()
+(ert-deftest keyring/read-secret-quit-leaves-no-copy ()
   "Asking quit after a paste: what was pasted is out all the same."
-  (+test-keychain-asking (lambda () (kill-new clipboard) (signal 'quit nil))
+  (+test-keyring-asking (lambda () (kill-new clipboard) (signal 'quit nil))
     (setq clipboard "half")
-    (should-error (+my/keychain-read-secret "Token: ") :type 'quit)
+    (should-error (+my/keyring-read-secret "Token: ") :type 'quit)
     (should (equal kill-ring '("old")))
     (should (= saved 1))
     (should (equal clipboard ""))))
 
-(ert-deftest keychain/read-secret-typed-leaves-the-rest ()
+(ert-deftest keyring/read-secret-typed-leaves-the-rest ()
   "Typed, nothing pasted: the kill ring, its file and the clipboard as they
 were."
-  (+test-keychain-asking (lambda () "typed")
+  (+test-keyring-asking (lambda () "typed")
     (setq clipboard "something else")
-    (should (equal (+my/keychain-read-secret "Token: ") "typed"))
+    (should (equal (+my/keyring-read-secret "Token: ") "typed"))
     (should (equal kill-ring '("old")))
     (should (= saved 0))
     (should (equal clipboard "something else"))))
 
-(ert-deftest keychain/read-secret-copied-in-emacs-before ()
+(ert-deftest keyring/read-secret-copied-in-emacs-before ()
   "The secret copied in Emacs before it was asked: out of the kill ring
 too."
-  (+test-keychain-asking (lambda () "s3cret")
+  (+test-keyring-asking (lambda () "s3cret")
     (push "s3cret" kill-ring)
-    (should (equal (+my/keychain-read-secret "Token: ") "s3cret"))
+    (should (equal (+my/keyring-read-secret "Token: ") "s3cret"))
     (should (equal kill-ring '("old")))
     (should (= saved 1))))
