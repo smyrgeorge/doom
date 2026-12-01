@@ -1334,11 +1334,26 @@ file tabs' (tab-line excluded), kept in its attached pane; the keys."
     (setq +my/database-results--pins (list (list :id 1 :name "one" :result nil)))
     (let ((line (+my/database-results--tab-line)))
       (should (equal (substring-no-properties line) (concat " Latest   " +my/database-pin-icon " one ✕  ")))
-      ;; On the press: the release is the global `mouse-drag-tab-line''s
-      ;; (it takes it), a click never reached a binding of mouse-1.
-      (should (functionp (lookup-key (get-text-property 1 'keymap line) [tab-line down-mouse-1])))
-      (should (functionp (lookup-key (get-text-property (string-search "✕" line) 'keymap line) [tab-line down-mouse-1])))
-      (should (eq (lookup-key (get-text-property 1 'keymap line) [tab-line mouse-1]) #'ignore))))
+      ;; On the press (not the global `mouse-drag-tab-line'), its release
+      ;; taken: the grid refits, and the release fell elsewhere (the
+      ;; .sql window's mode line: the previous buffer there).
+      (let ((press (lookup-key (get-text-property 1 'keymap line) [tab-line down-mouse-1]))
+            (shown nil))
+        (should (functionp press))
+        (should (eq (lookup-key (get-text-property 1 'keymap line) [tab-line mouse-1]) #'ignore))
+        (should (functionp (lookup-key (get-text-property (string-search "✕" line) 'keymap line)
+                                       [tab-line down-mouse-1])))
+        (cl-letf (((symbol-function '+my/database-results--select) (lambda (tab) (setq shown (list tab)))))
+          ;; Its release next: read, dropped; a key after it: left.
+          (let ((unread-command-events (list '(mouse-1 (nil)) ?a))
+                (event (list 'down-mouse-1 (list (selected-window)))))
+            (funcall press event)
+            (should (equal shown '(nil)))
+            (should (equal unread-command-events '(?a))))
+          ;; Anything else first: put back.
+          (let ((unread-command-events (list ?b)))
+            (funcall press (list 'down-mouse-1 (list (selected-window))))
+            (should (equal unread-command-events '(?b))))))))
   (require 'evil)
   (pcase-dolist (`(,key . ,command) '(("p" . +my/database-pin) ("x" . +my/database-unpin)
                                       ("gt" . +my/database-results-next-tab) ("gT" . +my/database-results-previous-tab)

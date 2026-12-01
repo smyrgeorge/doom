@@ -92,13 +92,30 @@ the next runs leave it."
 ;; ====== ITS TAB LINE ======
 
 (defun +my/database--tab-map (command)
-  "A tab's keymap: a click (its press: the release is the global
-`mouse-drag-tab-line''s, which takes it) runs COMMAND, a function of the
-click's event."
+  "A tab's keymap: a click runs COMMAND, a function of its event, on its
+press (as Emacs's own tab line: after a press bound to something, its
+release isn't a click any more), then takes its release itself. A tab
+shown refits the grid, its tab line moving under the mouse: the release,
+left alone, fell on the .sql window's mode line (its buffer name: the
+previous buffer there). Bound, the press isn't the global
+`mouse-drag-tab-line''s either."
   (let ((map (make-sparse-keymap)))
-    (define-key map [tab-line down-mouse-1] command)
+    (define-key map [tab-line down-mouse-1]
+                (lambda (event)
+                  (interactive "e")
+                  (funcall command event)
+                  (+my/database--take-release)))
     (define-key map [tab-line mouse-1] #'ignore)
     map))
+
+(defun +my/database--take-release ()
+  "After a press: its release (button 1's click or drag), read and
+dropped; anything else read meanwhile put back."
+  (let ((next (read-event nil nil 2)))
+    (when (and next
+               (not (and (eq (event-basic-type next) 'mouse-1)
+                         (seq-intersection (event-modifiers next) '(click drag)))))
+      (push next unread-command-events))))
 
 (defun +my/database-results--tab-label (label tab current)
   "A tab: LABEL, clicked: TAB shown; CURRENT: it's the one shown. A pin's
