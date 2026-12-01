@@ -239,8 +239,9 @@ a spinner after it while a run goes on."
   (when +my/database-buffer-connection
     (concat " " (propertize +my/database-buffer-connection 'face 'font-lock-constant-face
                             'help-echo "Its database connection (SPC m c changes it)")
+            ;; A space after it: never last (config/database/running.el).
             (and (process-live-p (bound-and-true-p +my/database--run))
-                 (concat " " (propertize (+my/database-spinner) 'help-echo "A query runs (C-c C-k cancels)"))))))
+                 (concat " " (propertize (+my/database-spinner) 'help-echo "A query runs (C-c C-k cancels)") " ")))))
 
 (defun +my/database-sql-mode-h ()
   "A .sql buffer: its connection on its mode line; the project's only one

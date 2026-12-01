@@ -4,10 +4,10 @@
 
 ;; ====== THE CLOCK ======
 
-(defconst +my/database--spinner-glow [1.0 0.8 0.55 0.35 0.2 0.35 0.55 0.8]
-  "The spinner's frames: how much of its colour shows over the background,
-as Agent UI's glows (a ● whose colour fades in and out: braille's frames
-came from a fallback font, wider than a column, cut at a mode line's end).")
+(defconst +my/database--spinner-frames ["⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏"]
+  "The spinner's frames: braille, a frame a tick. Drawn a pixel wider than
+a column (from a fallback font): a space follows it wherever it's shown,
+never last on a line (cut at a mode line's end, it was).")
 
 (defvar +my/database--busy nil
   "The buffers something runs for: .sql buffers with a run going on,
@@ -20,20 +20,9 @@ sessions waiting for output. The clock ticks while there's one.")
   "The timer ticking while something runs (`+my/database--busy').")
 
 (defun +my/database-spinner ()
-  "The spinner's frame now: a ●, `warning''s colour blended with the
-background by the tick's glow (as it is, where they can't be read)."
-  (let* ((glow (aref +my/database--spinner-glow (mod +my/database--ticks (length +my/database--spinner-glow))))
-         (fg (face-foreground 'warning nil t))
-         (bg (face-background 'default nil t))
-         (rgb-fg (and (stringp fg) (color-name-to-rgb fg)))
-         (rgb-bg (and (stringp bg) (color-name-to-rgb bg))))
-    (propertize "●" 'face
-                (if (and rgb-fg rgb-bg)
-                    (list :foreground (apply #'color-rgb-to-hex
-                                             (append (cl-mapcar (lambda (a b) (+ (* glow a) (* (- 1 glow) b)))
-                                                                rgb-fg rgb-bg)
-                                                     '(2))))
-                  'warning))))
+  "The spinner's frame now, in `warning''s colour."
+  (propertize (aref +my/database--spinner-frames (mod +my/database--ticks (length +my/database--spinner-frames)))
+              'face 'warning))
 
 (defun +my/database-duration (seconds)
   "SECONDS as said: 12 s, 1 min 3 s, 1 h 2 min."

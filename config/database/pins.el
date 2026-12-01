@@ -4,6 +4,16 @@
 
 ;; ====== PINNING ======
 
+(defconst +my/database-pin-icon "\U000F0403"
+  "A pin's icon, before its name: Material Design's pin (nerd-icons'
+nf-md-pin, the Symbols Nerd Font's).")
+
+(defun +my/database--pin-icon ()
+  "The pin's icon, its font named (nerd-icons'): shown where Emacs's
+fontset doesn't map the icons' characters (`+my/database-pin-icon' as it
+is, without nerd-icons)."
+  (if (fboundp 'nerd-icons-mdicon) (nerd-icons-mdicon "nf-md-pin") +my/database-pin-icon))
+
 (defvar-local +my/database-results--pin-count 0
   "In a results grid: pins made so far: each one's id from it.")
 
@@ -99,9 +109,14 @@ with its ✕ (unpins)."
                   (with-selected-window (posn-window (event-start event))
                     (+my/database-results--select tab)))))
     (concat
-     (propertize (concat " " label " ") 'face face 'mouse-face 'tab-line-highlight
-                 'help-echo "mouse-1: show it"
-                 'keymap (+my/database--tab-map select))
+     ;; The tab's face merged in, not over: the icon keeps its font.
+     (let ((text (concat " " label " ")))
+       (add-face-text-property 0 (length text) face t text)
+       (add-text-properties 0 (length text)
+                            (list 'mouse-face 'tab-line-highlight 'help-echo "mouse-1: show it"
+                                  'keymap (+my/database--tab-map select))
+                            text)
+       text)
      (when tab
        (propertize "✕ " 'face face 'mouse-face 'tab-line-close-highlight
                    'help-echo "mouse-1: unpin it"
@@ -114,10 +129,11 @@ with its ✕ (unpins)."
      (propertize " " 'face 'tab-line))))
 
 (defun +my/database-results--tab-line ()
-  "The grid's tab line: Latest, then its pins (📌 NAME ✕)."
+  "The grid's tab line: Latest, then its pins (their icon, NAME, ✕)."
   (concat (+my/database-results--tab-label "Latest" nil (null +my/database-results--tab))
           (mapconcat (lambda (pin)
-                       (+my/database-results--tab-label (concat "📌 " (plist-get pin :name)) (plist-get pin :id)
+                       (+my/database-results--tab-label (concat (+my/database--pin-icon) " " (plist-get pin :name))
+                                                        (plist-get pin :id)
                                                         (eql (plist-get pin :id) +my/database-results--tab)))
                      +my/database-results--pins "")))
 
@@ -190,7 +206,7 @@ grid), out of the tabs; q there puts it back."
   (let* ((pin (seq-find (lambda (pin) (eql (plist-get pin :id) +my/database-results--tab))
                         +my/database-results--pins))
          (source +my/database-results--source)
-         (pane (generate-new-buffer (format "*📌 %s*" (plist-get pin :name)))))
+         (pane (generate-new-buffer (format "*%s %s*" +my/database-pin-icon (plist-get pin :name)))))
     (setq +my/database-results--pins (delq pin +my/database-results--pins)
           +my/database-results--tab nil)
     (+my/database-results--display)
