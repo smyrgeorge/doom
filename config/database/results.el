@@ -158,6 +158,7 @@ name taken out."
           (pop items))
         (setq result
               (list :statement (process-get process 'text)
+                    :begin (process-get process 'begin)
                     :connection (plist-get (process-get process 'connection) :name)
                     :items items :seconds seconds :at (current-time)
                     :cancelled (process-get process 'cancelled)
@@ -180,7 +181,11 @@ name taken out."
                        (not (plist-get result :too-big)))
               (+my/database--error-mark (plist-get result :error) (process-get process 'begin)
                                         (process-get process 'text))))
-          (+my/database--results-show source result))
+          (cond ((process-get process 'pin-buffer)
+                 (+my/database--pin-buffer-update (process-get process 'pin-buffer) result))
+                ((process-get process 'pin)
+                 (+my/database--pin-update source (process-get process 'pin) result))
+                (t (+my/database--results-show source result))))
         (+my/database--running-stop process source result)))))
 
 ;; ====== ITS ERROR IN THE .SQL BUFFER ======
@@ -250,6 +255,13 @@ words underlined, MESSAGE on hover, a mark on the error stripe."
 (defvar-local +my/database-results--index 0
   "In a results grid: which of its results it shows (0: the latest).")
 
+(defvar-local +my/database-results--pins nil
+  "In a results grid: its pinned results, in their tabs' order: plists
+\(:id N :name NAME :result RESULT) (config/database/pins.el).")
+
+(defvar-local +my/database-results--tab nil
+  "In a results grid: the tab it shows: nil, Latest; else a pin's id.")
+
 (defvar-local +my/database-results--dim nil
   "In a results grid: its rows dimmed while a new run goes on, an overlay.")
 
@@ -264,7 +276,13 @@ lists of values as JSON gave them, at most `+my/database-results-max-rows'.")
               revert-buffer-function #'+my/database-results-rerun
               mode-line-process '(:eval (+my/database-results--summary))
               truncate-lines t)
-  (setq-local tabulated-list-sort-key nil))
+  (setq-local tabulated-list-sort-key nil)
+  ;; Its tab line its pins' (config/database/pins.el), not the file tabs'
+  ;; (config/editor/tabs.el); kept in its attached pane.
+  (setq-local tab-line-exclude t
+              +my/attached-tab-line t)
+  (when (bound-and-true-p tab-line-mode)
+    (tab-line-mode -1)))
 
 (defun +my/database-results-buffer (source &optional create)
   "SOURCE's results grid (a .sql buffer's); CREATE: made if there's none,
@@ -280,9 +298,15 @@ killed with SOURCE."
                  (add-hook 'kill-buffer-hook #'+my/database--results-kill-h nil t)))))))
 
 (defun +my/database--results-kill-h ()
-  "A .sql buffer killed: its grid with it (its run stopped)."
+  "A .sql buffer killed: its grid with it (its run stopped), its pins'
+panes too."
   (when (process-live-p +my/database--run)
     (delete-process +my/database--run))
+  (let ((source (current-buffer)))
+    (dolist (buffer (buffer-list))
+      (when (and (eq (buffer-local-value 'major-mode buffer) '+my/database-pin-mode)
+                 (eq (buffer-local-value '+my/database-results--source buffer) source))
+        (let ((kill-buffer-query-functions nil)) (kill-buffer buffer)))))
   (when-let* ((grid (+my/database-results-buffer (current-buffer))))
     (with-current-buffer grid (+my/database-results-quit))))
 
@@ -350,8 +374,9 @@ right and sorted as numbers."
     columns)))
 
 (defun +my/database-results--display ()
-  "Show the grid's current result (`+my/database-results--index')."
-  (let* ((result (nth +my/database-results--index +my/database-results--history))
+  "Show the grid's current result: its tab's (a pin's), else Latest's
+\(`+my/database-results--index' of its history)."
+  (let* ((result (+my/database-results--current))
          (table (+my/database--table result))
          (columns (plist-get table :columns))
          (rows (plist-get table :rows)))
@@ -371,18 +396,38 @@ right and sorted as numbers."
     (when (fboundp '+my/attached-fit)
       (+my/attached-fit (current-buffer) +my/database-results-min-lines))))
 
+(defun +my/database-results--current ()
+  "The result the grid shows: its tab's pin's, else Latest's."
+  (if +my/database-results--tab
+      (plist-get (seq-find (lambda (pin) (eql (plist-get pin :id) +my/database-results--tab))
+                           +my/database-results--pins)
+                 :result)
+    (nth +my/database-results--index +my/database-results--history)))
+
+(defun +my/database-results--running-here ()
+  "The run of the grid's .sql buffer if it's for what the grid shows (a
+pin run again, in its tab or its pane; else Latest), or nil."
+  (when-let* ((source +my/database-results--source)
+              ((buffer-live-p source))
+              (run (buffer-local-value '+my/database--run source))
+              ((process-live-p run)))
+    (cond ((process-get run 'pin-buffer) (and (eq (process-get run 'pin-buffer) (current-buffer)) run))
+          ((process-get run 'pin) (and (eql (process-get run 'pin) +my/database-results--tab) run))
+          ((and (null +my/database-results--tab) (= +my/database-results--index 0)
+                (not (derived-mode-p '+my/database-pin-mode)))
+           run))))
+
 (defun +my/database-results--summary ()
   "The grid's mode line: its rows (cut, said), the time it took, its
-connection; running, said."
-  (let ((result (nth +my/database-results--index +my/database-results--history))
-        (table +my/database-results--shown))
+connection (a pin's: when it ran); running, said."
+  (let ((result (+my/database-results--current))
+        (table +my/database-results--shown)
+        (pinned (or +my/database-results--tab (derived-mode-p '+my/database-pin-mode))))
     (cond
-     ((and +my/database-results--source (buffer-live-p +my/database-results--source)
-           (process-live-p (buffer-local-value '+my/database--run +my/database-results--source))
-           (= +my/database-results--index 0))
+     ((+my/database-results--running-here)
       ;; Short: a narrow pane's mode line drops what doesn't fit, whole
       ;; (Cancel is the file's notice's, C-c C-k).
-      (let ((run (buffer-local-value '+my/database--run +my/database-results--source)))
+      (let ((run (+my/database-results--running-here)))
         (concat " " (+my/database-running-text run)
                 " · " (plist-get (process-get run 'connection) :name))))
      ((null result) "")
@@ -396,8 +441,12 @@ connection; running, said."
                     (propertize (format "%d of %d rows" +my/database-results-max-rows total) 'face 'warning)
                   (format "%d row%s" total (if (= total 1) "" "s")))))
              (t "done"))
-       (format " · %.2f s · %s" (plist-get result :seconds) (plist-get result :connection))
-       (and (> (length +my/database-results--history) 1)
+       ;; A pin's short: when it ran (its pane's name is long, and a
+       ;; narrow mode line drops what doesn't fit, whole).
+       (if pinned
+           (and (plist-get result :at) (format-time-string " · ran %H:%M" (plist-get result :at)))
+         (format " · %.2f s · %s" (plist-get result :seconds) (plist-get result :connection)))
+       (and (not pinned) (> (length +my/database-results--history) 1)
             (format " · %d/%d" (1+ +my/database-results--index) (length +my/database-results--history))))))))
 
 (defun +my/database--results-running (source connection _text)
@@ -405,6 +454,11 @@ connection; running, said."
   (let ((grid (+my/database-results-buffer source t)))
     (with-current-buffer grid
       (setq +my/database-results--index 0)
+      ;; A new run's rows go to Latest: shown.
+      (when +my/database-results--tab
+        (setq +my/database-results--tab nil)
+        (+my/database-results--display)
+        (+my/database-results--tabs-update))
       ;; The rows there till the new ones come: dimmed.
       (when (and +my/database-results--history (not (overlayp +my/database-results--dim)))
         (setq +my/database-results--dim (make-overlay (point-min) (point-max) nil nil t))
@@ -472,24 +526,32 @@ screen; else left for its pane to show it."
       (pop-to-buffer buffer))))
 
 (defun +my/database-results-previous ()
-  "M-p: the grid's previous result."
+  "M-p: the grid's previous result (Latest's history)."
   (interactive)
+  (when (or +my/database-results--tab (derived-mode-p '+my/database-pin-mode))
+    (user-error "M-p / M-n go through Latest's history; gt / gT the tabs"))
   (if (>= (1+ +my/database-results--index) (length +my/database-results--history))
       (message "No older result")
     (cl-incf +my/database-results--index)
     (+my/database-results--display)))
 
 (defun +my/database-results-next ()
-  "M-n: the grid's next (newer) result."
+  "M-n: the grid's next (newer) result (Latest's history)."
   (interactive)
+  (when (or +my/database-results--tab (derived-mode-p '+my/database-pin-mode))
+    (user-error "M-p / M-n go through Latest's history; gt / gT the tabs"))
   (if (<= +my/database-results--index 0)
       (message "The latest result")
     (cl-decf +my/database-results--index)
     (+my/database-results--display)))
 
-(defun +my/database-results-rerun (&rest _)
-  "g r: the grid's statement run again, in its .sql buffer."
+(cl-defun +my/database-results-rerun (&rest _)
+  "g r: the grid's statement run again, in its .sql buffer; a pin's, in
+place (its tab, its pane)."
   (interactive)
+  (when (or +my/database-results--tab (derived-mode-p '+my/database-pin-mode))
+    (+my/database-pin-rerun)
+    (cl-return-from +my/database-results-rerun))
   (let ((result (nth +my/database-results--index +my/database-results--history))
         (source +my/database-results--source))
     (unless (and result (buffer-live-p source))
@@ -605,7 +667,7 @@ statement at point (the region) and its connection, its result too when
 the grid's latest is that statement's."
   (interactive)
   (if (derived-mode-p '+my/database-results-mode)
-      (let ((result (or (nth +my/database-results--index +my/database-results--history)
+      (let ((result (or (+my/database-results--current)
                         (user-error "No result here"))))
         (+my/database--prompt-insert
          (+my/database-prompt-text (plist-get result :statement) (plist-get result :connection) result)))
