@@ -394,7 +394,7 @@ right and sorted as numbers."
     (goto-char (point-min))
     ;; As tall as these rows, if it's shown.
     (when (fboundp '+my/attached-fit)
-      (+my/attached-fit (current-buffer) +my/database-results-min-lines))))
+      (+my/attached-fit (current-buffer) (+my/database-results--min-lines)))))
 
 (defun +my/database-results--current ()
   "The result the grid shows: its tab's pin's, else Latest's."
@@ -403,6 +403,20 @@ right and sorted as numbers."
                            +my/database-results--pins)
                  :result)
     (nth +my/database-results--index +my/database-results--history)))
+
+(defun +my/database-results--min-lines ()
+  "The fewest lines the grid's window gets: `+my/database-results-min-lines';
+with pins, as tall as the tallest of its tabs (Latest's, each pin's: its
+rows, its header, tab and mode lines), so a tab shown doesn't move it up
+or down."
+  (max +my/database-results-min-lines
+       (if (not +my/database-results--pins)
+           0
+         (+ 3 (apply #'max (mapcar (lambda (result)
+                                     (length (plist-get (+my/database--table result) :rows)))
+                                   (delq nil (cons (nth +my/database-results--index +my/database-results--history)
+                                                   (mapcar (lambda (pin) (plist-get pin :result))
+                                                           +my/database-results--pins)))))))))
 
 (defun +my/database-results--running-here ()
   "The run of the grid's .sql buffer if it's for what the grid shows (a
@@ -490,7 +504,7 @@ screen; else left for its pane to show it."
   (when (and (fboundp '+my/attached-show) (get-buffer-window source))
     (let ((window (selected-window)))
       (+my/attached-show grid source 'below)
-      (+my/attached-fit grid +my/database-results-min-lines)
+      (+my/attached-fit grid (with-current-buffer grid (+my/database-results--min-lines)))
       (when (window-live-p window) (select-window window)))))
 
 ;; ====== IN THE GRID ======

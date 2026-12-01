@@ -1247,6 +1247,35 @@ tab line only while there are pins."
         (should-not +my/database-results--pins)
         (should-not tab-line-format)))))
 
+(ert-deftest database/pins-the-tallest-tab ()
+  "With pins, the grid as tall as its tallest tab (Latest, each pin):
+switching tabs doesn't move it; half the pane at most; without pins, its
+rows'."
+  (skip-unless (executable-find "usql"))
+  (+test-load "config/emacs")
+  (+test-with-reset
+    (+test-database--grids
+      (let* ((root (+test-database--sqlite-project))
+             (sql (+test-database--sql root "select id from users;\nselect 1 as one;\n")))
+        (switch-to-buffer sql)
+        (+test-database--run-at sql "select id")
+        (let* ((grid (+my/database-results-buffer sql))
+               (cell (get-buffer-window grid)))
+          (with-current-buffer grid (+my/database-pin))
+          (let ((tall (window-total-height cell)))
+            (+test-database--run-at sql "select 1")
+            ;; Latest one row, the pin four: as tall as the pin's.
+            (should (= (window-total-height cell) tall))
+            (with-current-buffer grid
+              (should (= (+my/database-results--min-lines) (+ 3 4)))
+              (+my/database-results-next-tab)
+              (should (= (window-total-height cell) tall))
+              (+my/database-results-previous-tab)
+              (should (= (window-total-height cell) tall))
+              (+my/database-results-next-tab)
+              (+my/database-unpin)
+              (should (= (+my/database-results--min-lines) +my/database-results-min-lines)))))))))
+
 (ert-deftest database/pin-names ()
   "A pin's name: the comment just above its statement, else its first
 line; 40 columns at most; a name twice, numbered."
