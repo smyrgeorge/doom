@@ -1,6 +1,6 @@
 ;;; $DOOMDIR/config/projectile/workspaces.el -*- lexical-binding: t; -*-
-;; Each workspace remembers its project, and keeps the buffers shown in it.
-;; Loaded from config/projectile.el.
+;; Each workspace remembers its project, and keeps the buffers shown in it;
+;; saved without its window history's message. Loaded from config/projectile.el.
 
 ;; WORKSPACES REMEMBER THEIR PROJECT
 ;; What an empty workspace shows is Doom's dashboard, shared by the
@@ -141,3 +141,22 @@ and didn't as its prompt opened, added to the workspace (see above)."
                 ((frame-live-p (car before))))
       (+my/workspace--add-shown (car before)
                                 (lambda (window) (alist-get window (cdr before)))))))
+
+;; WORKSPACES SAVED WITHOUT THEIR WINDOW HISTORY'S MESSAGE
+;; Quitting Emacs saves the workspaces to a file (persp-mode), and leaves out
+;; a parameter of one that can't be written there, saying so with its whole
+;; value. Doom keeps each workspace's window history (winner-mode's) in one,
+;; `winner-ring': frames and window configurations, which never can be. Its
+;; message, once per workspace, was 5000 characters, mostly nil (its ring's
+;; empty slots), and filled the echo area before "Really quit Emacs?". It's
+;; left out without one now (put back after: a quit you say no to keeps it);
+;; another parameter that can't be saved is still said.
+(defadvice! +my/workspace-save-without-winner-ring-a (fn persp)
+  "PERSP's parameters for its file, without its window history (see above)."
+  :around #'persp-parameters-to-savelist
+  (let ((ring (assq 'winner-ring (safe-persp-parameters persp))))
+    (if (not ring)
+        (funcall fn persp)
+      (delete-persp-parameter 'winner-ring persp)
+      (unwind-protect (funcall fn persp)
+        (set-persp-parameter 'winner-ring (cdr ring) persp)))))
