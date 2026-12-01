@@ -49,10 +49,11 @@
 ;; neighbour).
 ;; TILING FIRST (config/tiling/apps.el)
 ;; - Applications (`+my/tiling-known-apps': your agent's sessions, the terminal,
-;;   magit, drawings, Agent UI's canvas, a page in WebKit; those chosen in
-;;   config.el, `+my/tiling-apps') open in a new pane where the strategy
-;;   puts it, whatever their own setting or Doom's popup rules say; one shown
-;;   already, or a tab of a pane (a file over it): that pane. But from a
+;;   magit, drawings, Agent UI's canvas, a page in WebKit, a database's
+;;   session; those chosen in config.el, `+my/tiling-apps') open in a new
+;;   pane where the strategy puts it, whatever their own setting or Doom's
+;;   popup rules say; one shown already, or a tab of a pane (a file over
+;;   it): that pane. But from a
 ;;   command opening one in the window you're in (`+my/tiling-here-commands':
 ;;   Doom's SPC o T, a new terminal there): where it asks, as without tiling;
 ;;   from a popup or a side panel, in the pane used last, as files are.
@@ -169,7 +170,8 @@ which they call, returning its value (see WINDOWS ATTACHED TO A PANE above).")
     (magit (magit-mode . +my/tiling-magit-new-pane-p)) ; magit (SPC g g, SPC g d...)
     (agent-ui agent-ui-canvas-mode                  ; Agent UI's canvas (config/agent-ui.el)
               agent-ui-form-mode)                   ; a form of it, filled in (Fill in)
-    (html +my/html-page-mode))                      ; a page in WebKit (config/html.el)
+    (html +my/html-page-mode)                       ; a page in WebKit (config/html.el)
+    (database sql-interactive-mode))                ; a database's session (SPC o q)
   "Every application tiling knows (see TILING FIRST above): (NAME MODE...),
 each MODE a major mode (and the modes derived from it), whose buffers open in
 a new pane; or (MODE . PREDICATE), MODE's buffers an application's, opening

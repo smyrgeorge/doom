@@ -67,7 +67,8 @@ esac
 #   brew:NAME cask:NAME apt:NAME dnf:NAME   the system's packages
 #   npm:NAME uv:NAME pipx:NAME              npm -g, uv tool, pipx
 #   rustup:COMPONENT                        rustup's components
-#   go:PACKAGE@VERSION                      go install (~/.local/bin); @latest: its newest release
+#   go:PACKAGE@VERSION[#TAG,TAG...]         go install (~/.local/bin); @latest: its newest release;
+#                                           the build tags after #
 #   builtin                                 the system has it (Xcode's tools)
 #   manual:WHERE                            no package: install it by hand
 #   -                                       not needed on this system
@@ -94,6 +95,14 @@ TOOLS=(
   "config            | wl-copy          | -                     | apt:wl-clipboard      | dnf:wl-clipboard       | copying images, Wayland (config/emacs/os.el)"
   "config            | xclip            | -                     | apt:xclip             | dnf:xclip              | copying images, X11 (config/emacs/os.el)"
   "config            | mutool           | -                     | apt:mupdf-tools       | dnf:mupdf              | PDFs without xwidgets: DocView"
+  "config            | go               | brew:go               | apt:golang-go         | dnf:golang             | building the Go tools here (go install)"
+  # usql (config/database.el): one client for PostgreSQL, MySQL and SQLite,
+  # built with only their drivers (SQLite's pure Go one, no cgo). Pinned to a
+  # commit of its main branch: no release has password_command yet (v0.21.6
+  # hasn't; added 2026-11-29), which the database's passwords need. Once one
+  # has it: Homebrew's (xo/xo/usql) on macOS, the release binary on Linux.
+  # Upgraded on purpose, its changelog read.
+  "config            | usql             | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | databases: sessions and queries (config/database.el)"
 
   # Your coding agent (config/agent-shell.el): its ACP adapter, or its CLI
   # speaking ACP (agent-shell's *-acp-command). Claude Code logs in with its
@@ -113,7 +122,6 @@ TOOLS=(
   ":tools docker     | docker           | manual:docker.com     | manual:docker.com     | manual:docker.com      | docker.el"
   ":tools docker +lsp | docker-langserver | npm:dockerfile-language-server-nodejs | npm:dockerfile-language-server-nodejs | npm:dockerfile-language-server-nodejs | Dockerfile's server (it formats too)"
   ":tools lsp        | npm              | brew:node             | apt:nodejs apt:npm    | dnf:nodejs dnf:nodejs-npm | lsp-mode installs some servers with npm"
-  ":tools lsp        | go               | brew:go               | apt:golang-go         | dnf:golang             | building sqls (go install)"
   # sqls at its newest release (a tag, not its main branch), as the tools here are.
   ":tools lsp        | sqls             | go:github.com/sqls-server/sqls@latest | apt:gcc go:github.com/sqls-server/sqls@latest | dnf:gcc go:github.com/sqls-server/sqls@latest | SQL's server: PostgreSQL, MySQL, SQLite (config/lsp/sql.el)"
   ":tools make       | make             | builtin               | apt:make              | dnf:make               | make tasks"
@@ -527,8 +535,10 @@ if [ -z "$CHECK_ONLY" ]; then
     echo; ui_step "go install $(ui_dim "(${#GO[@]} tools, into ~/.local/bin)")"
     for tool in "${GO[@]}"; do
       if go_install "$tool"; then
-        version=${tool##*@}
+        version=${tool%%#*}
+        version=${version##*@}
         [ "$version" = latest ] && version='at its latest'
+        [ ${#version} -eq 40 ] && version="at ${version:0:12}"   # a commit: pinned
         ui_ok "$(printf '%-30s' "${tool%@*}") $(ui_dim "$version")"
       else
         ui_fail "$tool: go install failed"
