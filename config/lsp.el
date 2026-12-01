@@ -72,6 +72,11 @@
 (defface +my/peek-separator '((t :inherit lsp-ui-peek-header))
   "The rows above and below the peek.")
 
+;; ====== KEY BINDINGS ======
+
+;; SPC c f in SQL: there's no formatter, said (config/lsp/sql.el, EDITING).
+(map! :after sql :map sql-mode-map [remap +format/region-or-buffer] #'+my/sql-no-formatter)
+
 ;; ====== CODE ======
 
 ;; In config/lsp/, in this order: each part can use what the ones before it

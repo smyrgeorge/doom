@@ -167,7 +167,9 @@ lsp-mode's JSON gives them to sqls; its execute commands on."
       (+test-lsp-sql--started root
         (should (= (length sent) 1))
         (should (eq (lsp--workspace-root (car (car sent))) root))
-        (should (eq (plist-get capabilities :executeCommandProvider) t))
+        (should (eq (plist-get (lsp--workspace-server-capabilities (car (car sent)))
+                               :executeCommandProvider)
+                    t))
         (let* ((json (json-parse-string (lsp--json-serialize (cadr (car sent))) :object-type 'alist))
                (connections (alist-get 'connections (alist-get 'sqls json))))
           (should (= (length connections) 3))
@@ -188,3 +190,56 @@ nor ~/.config/sqls; nothing sent without connections."
         (should-not (file-exists-p (expand-file-name "sqls" (or (getenv "XDG_CONFIG_HOME") "~/.config"))))))
     (+test-lsp-sql--started (+test-lsp-sql--project nil)
       (should-not sent))))
+
+;; ====== EDITING ======
+
+(ert-deftest lsp-sql/no-format-on-save ()
+  "A migration already run mustn't change on save (its checksum)."
+  (should (memq 'sql-mode +format-on-save-disabled-modes)))
+
+(ert-deftest lsp-sql/no-formatter-said ()
+  "SPC c f in SQL says there's none (sqls's breaks SQL)."
+  (require 'sql)
+  (should (eq (lookup-key sql-mode-map [remap +format/region-or-buffer]) #'+my/sql-no-formatter))
+  (should (string-search "No SQL formatter"
+                         (cadr (should-error (+my/sql-no-formatter) :type 'user-error)))))
+
+(ert-deftest lsp-sql/no-code-actions-no-formatting ()
+  "Once started, lsp-mode asks sqls for no code actions (Option+Enter, SPC c
+a) and no formatting (Doom's SPC c f, on save); completion and hover stay."
+  (+test-lsp-sql--with
+    (let ((sent nil)
+          (capabilities (list :codeActionProvider t :documentFormattingProvider t
+                              :documentRangeFormattingProvider t :hoverProvider t
+                              :completionProvider (list :triggerCharacters ["."]))))
+      (cl-letf (((symbol-function 'lsp--set-configuration) (lambda (settings) (push settings sent))))
+        (let ((workspace (make-lsp--workspace :root (+test-lsp-sql--project nil)
+                                              :server-capabilities capabilities)))
+          (+my/sqls-initialized workspace)
+          (let ((lsp--buffer-workspaces (list workspace)))
+            (should-not (lsp-feature? "textDocument/codeAction"))
+            (should-not (lsp-feature? "textDocument/formatting"))
+            (should-not (lsp-feature? "textDocument/rangeFormatting"))
+            (should (lsp-feature? "textDocument/completion"))
+            (should (lsp-feature? "textDocument/hover"))))))))
+
+(ert-deftest lsp-sql/capabilities-taken-out-not-nil ()
+  "Out of the plist, or of the hash table lsp-mode uses without plists:
+there with no value, lsp-mode counts one as there."
+  (should (equal (+my/sqls--without '(:hoverProvider t :codeActionProvider t :documentFormattingProvider t)
+                                    +my/sqls-capabilities-off)
+                 '(:hoverProvider t)))
+  (let ((table (make-hash-table :test #'equal)))
+    (puthash "hoverProvider" t table)
+    (puthash "codeActionProvider" t table)
+    (puthash "documentRangeFormattingProvider" t table)
+    (+my/sqls--without table +my/sqls-capabilities-off)
+    (should (equal (hash-table-keys table) '("hoverProvider"))))
+  (should (lsp--capability :codeActionProvider '(:codeActionProvider nil))))
+
+(ert-deftest lsp-sql/completion-is-sqls-alone ()
+  "sql-mode adds no completion of its own: sqls's alone."
+  (with-temp-buffer
+    (sql-mode)
+    (should-not (seq-find (lambda (fn) (and (symbolp fn) (string-prefix-p "sql" (symbol-name fn))))
+                          completion-at-point-functions))))
