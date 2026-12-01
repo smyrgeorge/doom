@@ -43,7 +43,8 @@ config/database.el). Emacs doesn't wait; C-c C-k cancels."
     (pulse-momentary-highlight-region (car bounds) (cdr bounds))
     (setq +my/database--run
           (+my/database--start (current-buffer) connection text (copy-marker (car bounds))))
-    (+my/database--results-running (current-buffer) connection text)))
+    (+my/database--results-running (current-buffer) connection text)
+    (+my/database--running-start +my/database--run (car bounds) (cdr bounds))))
 
 (defun +my/database--start (source connection text begin)
   "A usql process running TEXT on CONNECTION for SOURCE (a .sql buffer),
@@ -179,7 +180,8 @@ name taken out."
                        (not (plist-get result :too-big)))
               (+my/database--error-mark (plist-get result :error) (process-get process 'begin)
                                         (process-get process 'text))))
-          (+my/database--results-show source result))))))
+          (+my/database--results-show source result))
+        (+my/database--running-stop process source result)))))
 
 ;; ====== ITS ERROR IN THE .SQL BUFFER ======
 
@@ -247,6 +249,9 @@ words underlined, MESSAGE on hover, a mark on the error stripe."
 
 (defvar-local +my/database-results--index 0
   "In a results grid: which of its results it shows (0: the latest).")
+
+(defvar-local +my/database-results--dim nil
+  "In a results grid: its rows dimmed while a new run goes on, an overlay.")
 
 (defvar-local +my/database-results--shown nil
   "In a results grid: what it shows, (:columns NAMES :rows ROWS), ROWS
@@ -350,6 +355,9 @@ right and sorted as numbers."
          (table (+my/database--table result))
          (columns (plist-get table :columns))
          (rows (plist-get table :rows)))
+    (when (overlayp +my/database-results--dim)
+      (delete-overlay +my/database-results--dim)
+      (setq +my/database-results--dim nil))
     (setq +my/database-results--shown table
           tabulated-list-format (+my/database-results--format columns rows)
           tabulated-list-sort-key nil
@@ -372,7 +380,11 @@ connection; running, said."
      ((and +my/database-results--source (buffer-live-p +my/database-results--source)
            (process-live-p (buffer-local-value '+my/database--run +my/database-results--source))
            (= +my/database-results--index 0))
-      (propertize " running… (C-c C-k cancels)" 'face 'warning))
+      ;; Short: a narrow pane's mode line drops what doesn't fit, whole
+      ;; (Cancel is the file's notice's, C-c C-k).
+      (let ((run (buffer-local-value '+my/database--run +my/database-results--source)))
+        (concat " " (+my/database-running-text run)
+                " · " (plist-get (process-get run 'connection) :name))))
      ((null result) "")
      (t
       (concat
@@ -393,6 +405,10 @@ connection; running, said."
   (let ((grid (+my/database-results-buffer source t)))
     (with-current-buffer grid
       (setq +my/database-results--index 0)
+      ;; The rows there till the new ones come: dimmed.
+      (when (and +my/database-results--history (not (overlayp +my/database-results--dim)))
+        (setq +my/database-results--dim (make-overlay (point-min) (point-max) nil nil t))
+        (overlay-put +my/database-results--dim 'face 'shadow))
       (unless +my/database-results--history
         (setq +my/database-results--shown nil
               tabulated-list-format (vector (list (format "Running on %s…" (plist-get connection :name)) 30 nil))
@@ -483,7 +499,8 @@ screen; else left for its pane to show it."
                              (user-error "No connection %s here any more" (plist-get result :connection)))))
         (when (process-live-p +my/database--run) (+my/database-cancel))
         (setq +my/database--run (+my/database--start source connection (plist-get result :statement) nil))
-        (+my/database--results-running source connection (plist-get result :statement))))))
+        (+my/database--results-running source connection (plist-get result :statement))
+        (+my/database--running-start +my/database--run)))))
 
 (defun +my/database-results-quit ()
   "q: the grid closed (its results with it)."

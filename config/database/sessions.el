@@ -105,6 +105,11 @@ in config/database.el)."
                       sql-buffer (buffer-name)
                       +my/database--session connection
                       +my/database--session-tag tag)
+          ;; Waiting for a statement's output, said on its mode line
+          ;; (config/database/running.el), after the process's status.
+          (add-hook 'comint-input-filter-functions #'+my/database--session-sent nil t)
+          (add-hook 'comint-output-filter-functions #'+my/database--session-output nil t)
+          (setq-local mode-line-process '(":%s" (:eval (+my/database-session-mode-line))))
           ;; Its end said in the .sql files' notices too.
           (add-function :after (process-sentinel (get-buffer-process buffer))
                         (lambda (&rest _)
