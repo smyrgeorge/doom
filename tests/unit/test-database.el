@@ -389,7 +389,9 @@ project; its history in Doom's cache."
                    (lambda () (+test-database--file +my/database-usql "args.txt"))))
           (should (equal (+test-database--file +my/database-usql "args.txt")
                          (append (+my/database-usql-options)
-                                 '("-P" "pager=off" "postgres://app@localhost:5432/app?sslmode=disable"))))
+                                 (list "-P" "pager=off"
+                                       (concat "postgres://app@localhost:5432/app?sslmode=disable&application_name="
+                                               (buffer-local-value '+my/database--session-tag session))))))
           (should (equal (+test-database--file +my/database-usql "env.txt") '("TERM=dumb"))))
       (+test-database--kill-sessions))))
 
@@ -559,6 +561,81 @@ SQLite file has none; nor a connection without a :user."
       (should (equal deleted '((:host "localhost" :user "app" :port 5432))))
       (should-error (+my/database-set-password (+my/database-find "local" root)) :type 'user-error)
       (should-error (+my/database-set-password '(:name "x" :backend postgres :host "h")) :type 'user-error))))
+
+;; ====== CANCELLING A SESSION'S QUERY ======
+
+(ert-deftest database/session-named-on-the-server ()
+  "Each session's connection named on the server by a tag of its own:
+PostgreSQL's application_name, MySQL's program_name connection attribute;
+SQLite's not."
+  (let* ((root (+test-database--project +test-database--three))
+         (a (+my/database--session-tag))
+         (b (+my/database--session-tag)))
+    (should (string-match-p (format "\\`doom-usql-%d-[0-9]+\\'" (emacs-pid)) a))
+    (should-not (equal a b))
+    (should (equal (car (last (+my/database--session-args (+my/database-find "dev" root) "doom-usql-1-2")))
+                   "postgres://app@localhost:5432/app?sslmode=disable&application_name=doom-usql-1-2"))
+    (should (equal (car (last (+my/database--session-args (+my/database-find "shop" root) "doom-usql-1-2")))
+                   "mysql://me@db.example.com:3307/shop?connectionAttributes=program_name:doom-usql-1-2"))
+    (should (equal (car (last (+my/database--session-args (+my/database-find "local" root) "doom-usql-1-2")))
+                   (concat "sqlite:" root "db/app.sqlite")))
+    (should (string-search "application_name = 'doom-usql-1-2'"
+                           (+my/database--cancel-sql (+my/database-find "dev" root) "doom-usql-1-2")))
+    (should (string-search "attr_value = 'doom-usql-1-2'"
+                           (+my/database--cancel-sql (+my/database-find "shop" root) "doom-usql-1-2")))
+    (should-not (+my/database--cancel-sql (+my/database-find "local" root) "doom-usql-1-2"))))
+
+(defmacro +test-database--interrupting (answers &rest body)
+  "BODY with usql's runs stood in for: each answered by the next of
+ANSWERS (OUTPUT strings, status 0), `ran' their URL and SQL (the latest
+first); `interrupted' how many times usql was interrupted."
+  (declare (indent 1))
+  `(let ((answers ,answers) (ran nil) (interrupted 0) (inhibit-message t))
+     (cl-letf (((symbol-function '+my/database--usql)
+                (lambda (url sql done) (push (list url sql) ran) (funcall done 0 (pop answers) "")))
+               ((symbol-function 'comint-interrupt-subjob) (lambda () (interactive) (cl-incf interrupted))))
+       ,@body)))
+
+(ert-deftest database/session-interrupt-cancels-on-the-server ()
+  "C-c C-c in a session: what runs under its tag cancelled on the server
+\(PostgreSQL: pg_cancel_backend; MySQL: its ids, then KILL QUERY each),
+usql left alone; nothing there: usql interrupted; SQLite: interrupted."
+  (let ((root (+test-database--project +test-database--three)))
+    (with-temp-buffer
+      (setq-local +my/database--session (+my/database-find "dev" root)
+                  +my/database--session-tag "doom-usql-1-9")
+      (+test-database--interrupting '("[{\"cancelled\":1}]")
+        (+my/database-session-interrupt)
+        (should (= interrupted 0))
+        (should (string-search "pg_cancel_backend" (cadr (car ran))))
+        (should-not (string-search "application_name=" (car (car ran)))))
+      (+test-database--interrupting '("[{\"cancelled\":0}]")
+        (+my/database-session-interrupt)
+        (should (= interrupted 1))))
+    (with-temp-buffer
+      (setq-local +my/database--session (+my/database-find "shop" root)
+                  +my/database--session-tag "doom-usql-1-9")
+      (+test-database--interrupting '("[{\"id\":12},{\"id\":15}]" "")
+        (+my/database-session-interrupt)
+        (should (= interrupted 0))
+        (should (equal (cadr (car ran)) "kill query 12;\nkill query 15;")))
+      (+test-database--interrupting '("[]")
+        (+my/database-session-interrupt)
+        (should (= (length ran) 1))
+        (should (= interrupted 1))))
+    (with-temp-buffer
+      (setq-local +my/database--session (+my/database-find "local" root)
+                  +my/database--session-tag "doom-usql-1-9")
+      (+test-database--interrupting nil
+        (+my/database-session-interrupt)
+        (should-not ran)
+        (should (= interrupted 1))))))
+
+(ert-deftest database/session-c-c-c-is-ours ()
+  "In a session, C-c C-c (comint's interrupt) is ours."
+  (require 'sql)
+  (should (eq (command-remapping 'comint-interrupt-subjob nil (list sql-interactive-mode-map))
+              #'+my/database-session-interrupt)))
 
 ;; ====== RESULTS ======
 

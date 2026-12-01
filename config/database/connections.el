@@ -164,18 +164,20 @@ each change: :agent-write t (default: read only)."
 (defconst +my/database-schemes '((postgres . "postgres") (mysql . "mysql") (sqlite . "sqlite"))
   "usql's URL scheme for each :backend of .databases.eld.")
 
-(defun +my/database-url (connection)
-  "CONNECTION as usql's URL: never with a password (usql asks its password
-command for it). A SQLite :file absolute (as read)."
+(defun +my/database-url (connection &optional more)
+  "CONNECTION as usql's URL, MORE parameters (KEY=VALUE strings, escaped)
+after its own: never with a password (usql asks its password command for
+it). A SQLite :file absolute (as read)."
   (let ((backend (plist-get connection :backend)))
     (if (eq backend 'sqlite)
         (concat "sqlite:" (expand-file-name (plist-get connection :file)))
       (let ((user (plist-get connection :user))
             (port (plist-get connection :port))
             (database (plist-get connection :database))
-            (params (cl-loop for (key value) on (plist-get connection :params) by #'cddr
-                             collect (concat (url-hexify-string (substring (symbol-name key) 1))
-                                             "=" (url-hexify-string (format "%s" value))))))
+            (params (append (cl-loop for (key value) on (plist-get connection :params) by #'cddr
+                                     collect (concat (url-hexify-string (substring (symbol-name key) 1))
+                                                     "=" (url-hexify-string (format "%s" value))))
+                            more)))
         (concat (alist-get backend +my/database-schemes) "://"
                 (and user (concat (url-hexify-string user) "@"))
                 (or (plist-get connection :host) "localhost")

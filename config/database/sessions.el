@@ -27,6 +27,10 @@
 (defvar-local +my/database--session nil
   "In a session's buffer: its connection.")
 
+(defvar-local +my/database--session-tag nil
+  "In a session's buffer: the name of its connection on the server (see
+CANCELLING below).")
+
 (defun +my/database--session-name (connection)
   "The name of CONNECTION's session buffer: *usql: NAME (PROJECT)*, a
 global one's without its project."
@@ -46,10 +50,28 @@ global one's without its project."
                                          (plist-get connection :name))))
                     doom-cache-dir))
 
-(defun +my/database--session-args (connection)
+(defvar +my/database--session-count 0
+  "Sessions started: each one's tag from it.")
+
+(defun +my/database--session-tag ()
+  "A new session's tag, its connection named so on the server (see
+CANCELLING below): this Emacs's and the session's own."
+  (format "doom-usql-%d-%d" (emacs-pid) (cl-incf +my/database--session-count)))
+
+(defun +my/database--tag-params (connection tag)
+  "The URL parameters naming CONNECTION's connection TAG on the server:
+PostgreSQL's application_name, MySQL's program_name connection attribute;
+none for SQLite."
+  (pcase (plist-get connection :backend)
+    ('postgres (list (concat "application_name=" tag)))
+    ('mysql (list (concat "connectionAttributes=program_name:" tag)))))
+
+(defun +my/database--session-args (connection &optional tag)
   "usql's arguments for CONNECTION's session: its password from the
-keyring (`+my/database-usql-options'), no pager, its URL."
-  (append (+my/database-usql-options) (list "-P" "pager=off" (+my/database-url connection))))
+keyring (`+my/database-usql-options'), no pager, its URL (its connection
+named TAG on the server)."
+  (append (+my/database-usql-options)
+          (list "-P" "pager=off" (+my/database-url connection (and tag (+my/database--tag-params connection tag))))))
 
 (defun +my/database-session (connection)
   "CONNECTION's session buffer, started if it doesn't run (see SESSIONS
@@ -61,7 +83,8 @@ in config/database.el)."
       (let* ((name (+my/database--session-name connection))
              (root (plist-get connection :root))
              (buffer (get-buffer-create name))
-             (history (+my/database--history-file connection)))
+             (history (+my/database--history-file connection))
+             (tag (+my/database--session-tag)))
         (make-directory (file-name-directory history) t)
         (with-current-buffer buffer
           ;; A pipe, not a terminal: a terminal's line holds 1024 bytes at
@@ -70,7 +93,7 @@ in config/database.el)."
           (let ((process-connection-type nil)
                 (default-directory (or root default-directory)))
             (apply #'make-comint-in-buffer (substring name 1 -1) buffer +my/database-usql nil
-                   (+my/database--session-args connection)))
+                   (+my/database--session-args connection tag)))
           (let ((sql-interactive-product 'usql))
             (sql-interactive-mode))
           ;; Its history: kept per connection (sql.el writes it as the
@@ -80,7 +103,8 @@ in config/database.el)."
             (comint-read-input-ring t))
           (setq-local sql-connection (plist-get connection :name)
                       sql-buffer (buffer-name)
-                      +my/database--session connection))
+                      +my/database--session connection
+                      +my/database--session-tag tag))
         buffer)))
 
 ;; ====== OPENING ONE ======
@@ -153,3 +177,65 @@ connection's session."
   "Send the whole buffer to its connection's session."
   (interactive)
   (+my/database-send-region (point-min) (point-max)))
+
+;; ====== CANCELLING ======
+
+;; C-c C-c in a session: usql interrupted alone only stops waiting (pgx
+;; closes its side: PostgreSQL's query ran on), so the database cancels it.
+;; The session's connection is named on the server, its tag
+;; (`+my/database--session-tag': PostgreSQL's application_name, MySQL's
+;; program_name connection attribute), whatever connection usql has now (it
+;; takes a new one once one is lost): what runs under that name is
+;; cancelled, by a usql of its own (pg_cancel_backend, KILL QUERY). Only
+;; the query fails (PostgreSQL 57014, MySQL 1317): the session keeps its
+;; connection, its SET's, its transaction. Nothing running there (SQLite,
+;; a \c elsewhere, usql still connecting): usql interrupted, as before.
+
+(defun +my/database--cancel-sql (connection tag)
+  "The SQL finding what runs on CONNECTION's server under TAG: PostgreSQL's
+cancelling it (a count of those cancelled), MySQL's listing their ids (to
+KILL QUERY); nil for SQLite."
+  (pcase (plist-get connection :backend)
+    ('postgres
+     (format "select count(pg_cancel_backend(pid)) as cancelled from pg_stat_activity where application_name = '%s' and state <> 'idle' and pid <> pg_backend_pid();" tag))
+    ('mysql
+     (format "select p.id from information_schema.processlist p join performance_schema.session_account_connect_attrs a on a.processlist_id = p.id where a.attr_name = 'program_name' and a.attr_value = '%s' and p.command = 'Query' and p.id <> connection_id();" tag))))
+
+(defun +my/database--cancel-tagged (connection tag done)
+  "Cancel on CONNECTION's server what runs under TAG; then call DONE with
+how many queries were (0: none, or it couldn't)."
+  (let ((sql (+my/database--cancel-sql connection tag)))
+    (if (not sql)
+        (funcall done 0)
+      (+my/database--usql
+       (+my/database-url connection) sql
+       (lambda (status out _err)
+         (let ((rows (and (eql status 0) (plist-get (car (+my/database--parse out)) :rows))))
+           (pcase (plist-get connection :backend)
+             ('postgres (funcall done (or (cdr (assq 'cancelled (car rows))) 0)))
+             (_ (let ((ids (seq-keep (lambda (row) (cdr (assq 'id row))) rows)))
+                  (if (null ids)
+                      (funcall done 0)
+                    (+my/database--usql
+                     (+my/database-url connection)
+                     (mapconcat (lambda (id) (format "kill query %d;" id)) ids "\n")
+                     (lambda (status _out _err) (funcall done (if (eql status 0) (length ids) 0))))))))))))))
+
+(defun +my/database-session-interrupt ()
+  "C-c C-c in a session: its query cancelled on the server, the session
+going on; nothing running there: usql interrupted (see CANCELLING above)."
+  (interactive)
+  (let ((session (current-buffer))
+        (connection +my/database--session)
+        (tag +my/database--session-tag))
+    (if (not (and connection tag (memq (plist-get connection :backend) '(postgres mysql))))
+        (comint-interrupt-subjob)
+      (message "Cancelling on the server…")
+      (+my/database--cancel-tagged
+       connection tag
+       (lambda (cancelled)
+         (if (> cancelled 0)
+             (message "Cancelled on the server")
+           (when (buffer-live-p session)
+             (with-current-buffer session (comint-interrupt-subjob)))
+           (message "Nothing running on the server: usql interrupted")))))))

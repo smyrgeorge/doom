@@ -71,9 +71,12 @@ config.el.")
 ;; its only one: that), in a new pane (config/tiling.el); its pane if it's
 ;; shown. In it: RET sends what's typed (a statement runs once it ends
 ;; with ;), psql's \ commands work, M-p / M-n go through its history (kept
-;; per connection, in Doom's cache), C-c C-c cancels the query running
-;; (usql stays). A transaction (BEGIN... COMMIT) is the session's: it goes
-;; on over what's sent from .sql files too.
+;; per connection, in Doom's cache), C-c C-c cancels the query running:
+;; on the server, by the session's connection's name there (PostgreSQL's
+;; application_name, MySQL's program_name: config/database/sessions.el,
+;; CANCELLING), the session going on; else usql interrupted (it stays).
+;; A transaction (BEGIN... COMMIT) is the session's: it goes on over what's
+;; sent from .sql files too.
 ;; usql runs over a pipe: a terminal's line holds 1024 bytes at most
 ;; (macOS), and usql in Emacs (TERM=dumb, or a pipe) reads plain lines
 ;; anyway, printing no prompt: each statement's result after it.
@@ -210,6 +213,10 @@ statement_timeout, MySQL's max_execution_time).")
 
 (map! :leader
       :desc "Database session" "o q" #'+my/database-console)
+
+(map! :after sql
+      :map sql-interactive-mode-map
+      [remap comint-interrupt-subjob] #'+my/database-session-interrupt)
 
 (map! :after sql
       :map sql-mode-map

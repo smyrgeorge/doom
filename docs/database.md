@@ -118,7 +118,9 @@ only one.
 
 - Type a statement and press `RET`. It runs once it ends with `;`. Its result shows under it.
 - `M-p` / `M-n` go through the session's history, kept for each connection.
-- `C-c C-c` cancels the query that's running. The session stays.
+- `C-c C-c` cancels the query that's running, on the server: PostgreSQL's and MySQL's are cancelled there, so only
+  the query fails and the session keeps its connection (and its transaction, to roll back). Nothing running there
+  (SQLite): usql is interrupted. The session stays either way.
 - A transaction (`BEGIN` ... `COMMIT`) belongs to the session. Statements sent from `.sql` files run in it too.
 - usql shows no prompt in Emacs. Each statement's result follows it.
 
