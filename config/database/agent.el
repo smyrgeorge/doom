@@ -133,6 +133,9 @@ answer written there once done. Returns at once."
                                    connections)))
                "\n")
               (and (null connections) "No connections here for you (.databases.eld at the project's root, :agent nil keeps one out)")))
+            ("exec"
+             (+my/database--agent-exec dir (+my/database--agent-connection connections name)
+                                       (+my/database-agent-check-sql sql) (nth 5 lines) cwd))
             ((or "tables" "describe" "query")
              (let ((connection (+my/database--agent-connection connections name))
                    (statement (pcase op
@@ -165,42 +168,49 @@ only one. A user error saying which there are, else."
 (defun +my/database--agent-run (dir connection statement max show)
   "Run STATEMENT on CONNECTION, read only, for the request in DIR: its
 results as CSV (at most MAX rows each, said when cut), SHOW: a table for
-the agent's canvas too. Stopped after `+my/database-agent-timeout' seconds."
-  (let* ((stdout (generate-new-buffer " *usql agent*"))
-         (stderr (generate-new-buffer " *usql agent errors*"))
-         (errors (make-pipe-process :name "usql-agent-errors" :buffer stderr :noquery t :sentinel #'ignore))
+the agent's canvas too."
+  (+my/database--usql
+   (+my/database-agent-url connection) statement
+   (lambda (status out err)
+     (if (eql status 0)
+         (+my/database--agent-reply dir connection statement (+my/database--parse out) max show)
+       (+my/database--agent-done
+        dir 1 nil (+my/database--error-message (if (string-empty-p err) (format "usql failed (%s)" status) err)))))))
+
+(defun +my/database--usql (url sql done)
+  "Run SQL with usql on URL (JSON, stopping at an error), then call DONE
+with its exit status, its output and its errors. Stopped after
+`+my/database-agent-timeout' seconds."
+  (let* ((stdout (generate-new-buffer " *usql*"))
+         (stderr (generate-new-buffer " *usql errors*"))
+         (errors (make-pipe-process :name "usql-errors" :buffer stderr :noquery t :sentinel #'ignore))
          (process (make-process
-                   :name "usql-agent" :buffer stdout :noquery t :connection-type 'pipe :stderr errors
-                   :coding 'utf-8
+                   :name "usql" :buffer stdout :noquery t :connection-type 'pipe :stderr errors :coding 'utf-8
                    :command (append (list +my/database-usql) (+my/database-usql-options)
-                                    (list "-J" "-P" "pager=off" "-U" "on_error_stop=on" "-f" "-"
-                                          (+my/database-agent-url connection)))
+                                    (list "-J" "-P" "pager=off" "-U" "on_error_stop=on" "-f" "-" url))
                    :sentinel
                    (lambda (process _event)
                      (unless (process-live-p process)
                        (while (and (process-live-p errors) (accept-process-output errors 0.05)))
                        (let ((out (with-current-buffer stdout (buffer-string)))
-                             (err (with-current-buffer stderr (string-trim (buffer-string))))
-                             (status (process-exit-status process)))
+                             (err (with-current-buffer stderr (string-trim (buffer-string)))))
                          (kill-buffer stdout)
                          (kill-buffer stderr)
                          (delete-process errors)
                          (when (timerp (process-get process 'timer))
                            (cancel-timer (process-get process 'timer)))
-                         (if (or (process-get process 'timed-out) (not (eql status 0)))
-                             (+my/database--agent-done
-                              dir 1 nil
-                              (if (process-get process 'timed-out)
-                                  (format "Stopped after %d seconds" +my/database-agent-timeout)
-                                (+my/database--error-message (if (string-empty-p err) (format "usql failed (%s)" status) err))))
-                           (+my/database--agent-reply dir connection statement (+my/database--parse out) max show))))))))
+                         (funcall done (if (process-get process 'timed-out) 124 (process-exit-status process))
+                                  out
+                                  (if (process-get process 'timed-out)
+                                      (format "Stopped after %d seconds" +my/database-agent-timeout)
+                                    err))))))))
     (process-put process 'timer
                  (run-at-time +my/database-agent-timeout nil
                               (lambda ()
                                 (when (process-live-p process)
                                   (process-put process 'timed-out t)
                                   (interrupt-process process)))))
-    (process-send-string process (concat statement "\n"))
+    (process-send-string process (concat sql "\n"))
     (process-send-eof process)
     process))
 

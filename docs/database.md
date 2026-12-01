@@ -52,6 +52,20 @@ query's rows as CSV. Its sessions are told the connections' names, never a passw
   below).
 - Your Emacs never waits for its queries.
 
+### Its changes
+
+On a connection with `:agent-write t`, your agent can change data with `cmd/database exec` (seed a dev database, run a
+migration it wrote). Each change waits for you:
+
+- Emacs asks you, on a canvas of the agent's session of its own, "database". Its buttons answer Emacs, never the agent.
+- It shows the statement. For an `UPDATE` or `DELETE`, it shows how many rows it would change, counted first.
+- A schema change (`CREATE`, `ALTER`, `DROP`, `TRUNCATE`...) or an `UPDATE` / `DELETE` without `WHERE` is in red, and
+  you type the connection's name before it goes.
+- **Proceed** runs it in a transaction of its own, committed only if it succeeds. The agent is told what changed:
+  `UPDATE 3`. MySQL commits a schema change by itself.
+- **Cancel**, or no answer in 5 minutes (`+my/database-agent-confirm-timeout`): nothing runs, and the agent is told.
+- On any other connection, `exec` is refused.
+
 ## Passwords
 
 Passwords are never in a file, a URL, a command line or the environment. They're in the system's keyring: macOS's

@@ -9,13 +9,19 @@
 #   cmd/database query [--connection NAME] [--max N] [--show] [SQL]
 #                                                   one statement's rows (CSV);
 #                                                   SQL, or on stdin
+#   cmd/database exec [--connection NAME] [SQL]     a change (INSERT, UPDATE,
+#                                                   DDL): only where allowed
+#                                                   (:agent-write t), run once
+#                                                   the user confirms it in
+#                                                   Emacs; what it changed
 #
 # --connection NAME: one of `connections`; none: the project's only one.
 # --max N: the most rows (default 200), said on stderr when cut. --show: the
 # rows on your Agent UI canvas too, as a table.
 #
 # Read only, by the database: one statement a run (a ; only at its end, no
-# \), on a connection of its own. Passwords: the keyring's, through usql;
+# \), on a connection of its own. exec waits for the user's answer (5
+# minutes at most): unanswered or cancelled, nothing runs. Passwords: the keyring's, through usql;
 # you never get one. The project: this folder's (its .databases.eld).
 #
 # Exit status: 0 done (CSV on stdout), 1 not done (why on stderr), 2 a wrong
@@ -30,8 +36,8 @@ fail() { printf '%s\n' "$2" >&2; exit "$1"; }
 case "$1" in -h|--help|help) usage; exit 0 ;; esac
 op=$1; shift
 case "$op" in
-  connections|tables|describe|query) ;;
-  *) fail 2 "cmd/database: no command $op (connections, tables, describe, query)" ;;
+  connections|tables|describe|query|exec) ;;
+  *) fail 2 "cmd/database: no command $op (connections, tables, describe, query, exec)" ;;
 esac
 
 connection="" max="" show="" args=()
@@ -61,8 +67,8 @@ case "$op" in
   describe)
     [ ${#args[@]} -ne 1 ] && fail 2 "describe: which table? cmd/database describe TABLE"
     sql=${args[0]} ;;
-  query)
-    [ ${#args[@]} -gt 1 ] && fail 2 "query: the SQL as one argument (quoted), or on stdin"
+  query|exec)
+    [ ${#args[@]} -gt 1 ] && fail 2 "$op: the SQL as one argument (quoted), or on stdin"
     if [ ${#args[@]} -eq 1 ]; then sql=${args[0]}; else sql=$(cat); fi ;;
 esac
 
@@ -82,10 +88,12 @@ case "$out" in
 esac
 [ $status -ne 0 ] && fail 3 "no Emacs server answered (M-x server-start): ${out//$'\n'/ }"
 
-# Its answer: status, written last.
-waited=0 limit=$(( ${CMD_DATABASE_WAIT:-90} * 10 ))
+# Its answer: status, written last (exec: after the user's answer).
+wait=${CMD_DATABASE_WAIT:-90}
+[ "$op" = exec ] && wait=${CMD_DATABASE_WAIT:-420}
+waited=0 limit=$(( wait * 10 ))
 while [ ! -f "$dir/status" ]; do
-  [ $waited -ge $limit ] && fail 1 "Emacs didn't answer in ${CMD_DATABASE_WAIT:-90} s"
+  [ $waited -ge $limit ] && fail 1 "Emacs didn't answer in $wait s"
   sleep 0.1
   waited=$((waited + 1))
 done

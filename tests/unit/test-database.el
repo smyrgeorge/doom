@@ -910,6 +910,146 @@ status; a wrong use, 2; no Emacs, 3."
           (should (= (car (run "connections")) 3)))
       (server-force-delete))))
 
+;; ====== THE AGENT'S CHANGES ======
+
+(ert-deftest database/exec-what-it-is ()
+  "DDL and an UPDATE / DELETE without WHERE (outside parentheses, strings
+and comments) in red; the rows an UPDATE / DELETE would touch counted by
+its table and WHERE; none for what isn't simply written."
+  (should (equal (+my/database--kind "drop table users;") '(ddl . t)))
+  (should (equal (+my/database--kind "-- note\nCREATE INDEX i ON t (a);") '(ddl . t)))
+  (should (equal (+my/database--kind "update users set name = 'where';") '(update . t)))
+  (should (equal (+my/database--kind "delete from users /* where */;") '(delete . t)))
+  (should (equal (+my/database--kind "update users set a = (select max(x) from y where y.k = 1);") '(update . t)))
+  (should (equal (+my/database--kind "update users set a = 1 where id > 2;") '(update . nil)))
+  (should (equal (+my/database--kind "insert into users (name) values ('x');") '(other . nil)))
+  (should (equal (+my/database--count-sql "UPDATE users u SET name = 'x' WHERE id > 2;")
+                 "select count(*) from users u WHERE id > 2;"))
+  (should (equal (+my/database--count-sql "update t set a = (select max(x) from y where y.k = t.k) where t.id in (select id from z where q)")
+                 "select count(*) from t where t.id in (select id from z where q);"))
+  (should (equal (+my/database--count-sql "delete from users where id = 3;")
+                 "select count(*) from users where id = 3;"))
+  (should (equal (+my/database--count-sql "delete from users;") "select count(*) from users;"))
+  (should-not (+my/database--count-sql "update users set a = 1;"))
+  (should-not (+my/database--count-sql "delete t1 from t1 join t2 on t1.id = t2.id where 1;")))
+
+(defmacro +test-database--asking (&rest body)
+  "BODY with Agent UI stood in for: `shown' what it was asked (OP ID
+PAYLOAD), the latest first."
+  (declare (indent 0))
+  `(let ((shown nil) (+my/database--pending nil))
+     (cl-letf (((symbol-function 'agent-ui-request) #'ignore)
+               ((symbol-function '+my/database--agent-ui)
+                (lambda (op _session _cwd &optional id payload)
+                  (push (list op (or id (plist-get payload :id)) payload) shown)
+                  (list :ok t))))
+       ,@body)))
+
+(defun +test-database--exec (root sql &optional name)
+  "cmd/database exec SQL in ROOT (on NAME), started: its request folder."
+  (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "database/exec-") t))))
+    (with-temp-file (expand-file-name "request" dir)
+      (insert (string-join (list "exec" (or name "") "" "" root "session-1") "\n")))
+    (with-temp-file (expand-file-name "sql" dir) (insert sql))
+    (should (eq (+my/database-agent-request dir) t))
+    dir))
+
+(defun +test-database--answer (dir)
+  "The request in DIR's answer, once written: (STATUS OUT ERR)."
+  (should (+test-database--wait (lambda () (file-exists-p (expand-file-name "status" dir))) 15))
+  (mapcar (lambda (name) (with-temp-buffer (insert-file-contents (expand-file-name name dir)) (buffer-string)))
+          '("status" "out" "err")))
+
+(defun +test-database--writable-project ()
+  "A SQLite project whose connection lets the agent change it."
+  (let ((root (+test-database--sqlite-project)))
+    (with-temp-file (expand-file-name ".databases.eld" root)
+      (insert "((:name \"local\" :backend sqlite :file \"app.db\" :agent-write t))"))
+    root))
+
+(defun +test-database--sqlite (root sql)
+  "SQL's answer from ROOT's app.db (sqlite3)."
+  (with-temp-buffer
+    (call-process "sqlite3" nil t nil (expand-file-name "app.db" root) sql)
+    (string-trim (buffer-string))))
+
+(ert-deftest database/exec-refused-read-only ()
+  "exec on a connection without :agent-write: refused, nothing asked."
+  (skip-unless (executable-find "usql"))
+  (+test-database--asking
+    (let ((root (+test-database--sqlite-project)))
+      (pcase-let ((`(,status ,_ ,err) (+test-database--answer (+test-database--exec root "delete from users where id = 1"))))
+        (should (equal status "1"))
+        (should (string-search "local is read only for you" err)))
+      (should-not shown))))
+
+(ert-deftest database/exec-asked-then-committed ()
+  "exec: nothing runs until you confirm; an UPDATE's rows counted first, in
+the confirm; proceed: run in a transaction, committed, what it changed told."
+  (skip-unless (executable-find "usql"))
+  (+test-database--asking
+    (let* ((root (+test-database--writable-project))
+           (dir (+test-database--exec root "update users set score = 0 where id > 1")))
+      (should (+test-database--wait (lambda () shown) 15))
+      (pcase-let ((`(,op ,id ,payload) (car shown)))
+        (should (equal op "show"))
+        (should (equal (plist-get payload :type) "confirm"))
+        (should (equal (plist-get payload :question) "Run this on local (sqlite)?"))
+        (should (seq-contains-p (plist-get payload :details) "update users set score = 0 where id > 1;"))
+        (should (seq-contains-p (plist-get payload :details) "Rows it would change: 3"))
+        ;; As Agent UI takes them: lines of text, none blank.
+        (should (seq-every-p (lambda (line) (and (stringp line) (not (string-blank-p line))))
+                             (plist-get payload :details)))
+        (should-not (plist-get payload :danger))
+        (should-not (file-exists-p (expand-file-name "status" dir)))
+        (should (equal (+test-database--sqlite root "select count(*) from users where score = 0") "0"))
+        (+my/database--confirm-answered (format "Answer to confirm %s (Run this?): proceed" id) t id))
+      (pcase-let ((`(,status ,out ,_) (+test-database--answer dir)))
+        (should (equal status "0"))
+        (should (equal out "UPDATE 3\nCommitted.\n")))
+      (should (equal (+test-database--sqlite root "select count(*) from users where score = 0") "3"))
+      (should-not +my/database--pending))))
+
+(ert-deftest database/exec-cancelled-or-unanswered-runs-nothing ()
+  "Cancelled, or no answer in time: nothing runs, the agent told; DDL and
+a DELETE without WHERE in red, the connection's name to type."
+  (skip-unless (executable-find "usql"))
+  (+test-database--asking
+    (let* ((root (+test-database--writable-project))
+           (dir (+test-database--exec root "drop table users")))
+      (should (+test-database--wait (lambda () shown) 15))
+      (pcase-let ((`(,_ ,id ,payload) (car shown)))
+        (should (equal (plist-get payload :danger) "high"))
+        (should (equal (plist-get payload :word) "local"))
+        (+my/database--confirm-answered (format "Answer to confirm %s (Run this?): cancel" id) t id))
+      (pcase-let ((`(,status ,_ ,err) (+test-database--answer dir)))
+        (should (equal status "1"))
+        (should (string-search "didn't confirm it: nothing ran" err)))
+      (should (equal (+test-database--sqlite root "select count(*) from users") "4")))
+    (let* ((+my/database-agent-confirm-timeout 0.3)
+           (root (+test-database--writable-project))
+           (dir (+test-database--exec root "delete from users")))
+      (pcase-let ((`(,status ,_ ,err) (+test-database--answer dir)))
+        (should (equal status "1"))
+        (should (string-search "nothing ran" err)))
+      (should (equal (seq-take (car shown) 1) '("update")))
+      (should (equal (plist-get (nth 2 (car shown)) :answered) "cancel"))
+      (should (equal (+test-database--sqlite root "select count(*) from users") "4")))))
+
+(ert-deftest database/exec-failing-commits-nothing ()
+  "A change that fails: nothing committed, the error told."
+  (skip-unless (executable-find "usql"))
+  (+test-database--asking
+    (let* ((root (+test-database--writable-project))
+           (dir (+test-database--exec root "insert into users (id, name) values (1, 'again')")))
+      (should (+test-database--wait (lambda () shown) 15))
+      (let ((id (nth 1 (car shown))))
+        (+my/database--confirm-answered (format "Answer to confirm %s (Run this?): proceed" id) t id))
+      (pcase-let ((`(,status ,_ ,err) (+test-database--answer dir)))
+        (should (equal status "1"))
+        (should (string-search "UNIQUE constraint failed" err))
+        (should (string-search "Nothing was committed." err))))))
+
 ;; ====== THE CONSOLE ======
 
 (ert-deftest database/console-key-and-pane ()
