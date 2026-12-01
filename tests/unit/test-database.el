@@ -143,7 +143,7 @@ under it; none outside one."
          (sub (expand-file-name "src/" root)))
     (make-directory sub t)
     (should (equal (+my/database-root sub) root))
-    (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-connections root))
+    (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-list root))
                    '("dev" "shop" "local")))
     (should (equal (plist-get (+my/database-find "shop" root) :database) "shop"))
     (cl-letf (((symbol-function 'doom-project-root) #'ignore))
@@ -160,12 +160,12 @@ password, even one in the file (left out, said)."
                         " (:name \"s\" :backend sqlite :file \"db/app.sqlite\"))")))
          (connections (let ((inhibit-message t))
                         (cl-letf (((symbol-function 'display-warning) #'ignore))
-                          (+my/database-connections root)))))
-    (should (equal (mapcar (lambda (c) (+my/database-url c root)) connections)
+                          (+my/database-list root)))))
+    (should (equal (mapcar #'+my/database-url connections)
                    (list "postgres://a%40b@db:5432/my%20app?sslmode=verify-full&application_name=x%20y"
                          "mysql://me@localhost:3307/shop"
                          (concat "sqlite:" root "db/app.sqlite"))))
-    (should-not (seq-some (lambda (c) (string-search "secret" (+my/database-url c root))) connections))))
+    (should-not (seq-some (lambda (c) (string-search "secret" (+my/database-url c))) connections))))
 
 (ert-deftest database/read-connection-only-one-not-asked ()
   "The project's only connection: it, nothing asked; several: asked; none:
@@ -178,6 +178,160 @@ said."
                (lambda (_prompt names &rest _) (should (equal names '("dev" "shop" "local"))) "shop")))
       (should (equal (plist-get (+my/database-read-connection "? " three) :name) "shop")))
     (should-error (+my/database-read-connection "? " (+test-database--project nil)) :type 'user-error)))
+
+(defmacro +test-database--warned (&rest body)
+  "BODY with warnings noted in `warnings' (the latest first), not shown."
+  (declare (indent 0))
+  `(let ((warnings nil))
+     (cl-letf (((symbol-function 'display-warning)
+                (lambda (_type message &rest _) (push message warnings))))
+       ,@body)))
+
+(ert-deftest database/connections-as-read ()
+  "The project's .databases.eld, as written: its project in :root, a
+SQLite :file absolute under it; nothing said."
+  (+test-database--warned
+    (let* ((root (+test-database--project +test-database--three))
+           (connections (+my/database-list root)))
+      (should (equal (car connections)
+                     `(:name "dev" :backend postgres :host "localhost" :port 5432 :database "app"
+                       :user "app" :params (:sslmode "disable") :root ,root)))
+      (should (equal (plist-get (nth 2 connections) :file) (expand-file-name "db/app.sqlite" root)))
+      (should-not warnings))))
+
+(ert-deftest database/what-cant-be-used-said ()
+  "Not read, not a list, a connection without a name, another backend, a
+SQLite one without its file, a name twice: left out, said; a :password
+dropped, said (passwords go in the keyring)."
+  (+test-database--warned
+    (should-not (+my/database-list (+test-database--project "((:name \"x\"")))
+    (should (string-search "not read" (car warnings)))
+    (should-not (+my/database-list (+test-database--project "\"a string\"")))
+    (should (string-search "not a list of connections" (car warnings)))
+    (should-not (+my/database-list (+test-database--project ";; nothing yet\n")))
+    (setq warnings nil)
+    (let ((connections (+my/database-list
+                        (+test-database--project
+                         "((:backend postgres :host \"h\")
+                           (:name \"ms\" :backend mssql)
+                           (:name \"lite\" :backend sqlite)
+                           (:name \"ok\" :backend postgres :host \"h\" :user \"u\" :password \"plain\")
+                           (:name \"ok\" :backend sqlite :file \"a.db\"))"))))
+      (should (equal (mapcar (lambda (c) (plist-get c :name)) connections) '("ok")))
+      (should-not (plist-member (car connections) :password))
+      (should (= (length warnings) 5))
+      (dolist (said '("without a :name" ":backend mssql isn't postgres, mysql or sqlite"
+                      "lite: a SQLite connection without its :file"
+                      "ok: its :password is left out: passwords go in the keyring" "ok: named twice"))
+        (should (seq-find (lambda (w) (string-search said w)) warnings))))))
+
+(ert-deftest database/read-again-when-changed ()
+  "Read once (said once), then again only once the file changes."
+  (+test-database--warned
+    (let* ((root (+test-database--project "((:name \"a\" :backend sqlite :file \"a.db\" :password \"p\"))"))
+           (file (expand-file-name ".databases.eld" root)))
+      (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-list root)) '("a")))
+      (+my/database-list root)
+      (should (= (length warnings) 1))
+      (with-temp-file file
+        (insert "((:name \"a\" :backend sqlite :file \"a.db\") (:name \"b\" :backend sqlite :file \"b.db\"))"))
+      (set-file-times file (time-add (current-time) 5))
+      (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-list root)) '("a" "b")))
+      (delete-file file)
+      (should-not (+my/database-list root)))))
+
+(ert-deftest database/global-ones-after-the-projects ()
+  "config.el's connections every project has, after its own; one with a
+name of the project's left out; without :root, a SQLite :file under ~.
+Outside a project: the global ones."
+  (+test-database--warned
+    (let ((+my/database-connections
+           '((:name "scratch" :backend sqlite :file "scratch.sqlite")
+             (:name "dev" :backend postgres :host "elsewhere")))
+          (root (+test-database--project +test-database--three)))
+      (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-list root))
+                     '("dev" "shop" "local" "scratch")))
+      (should (equal (plist-get (+my/database-find "dev" root) :host) "localhost"))
+      (let ((scratch (+my/database-find "scratch" root)))
+        (should-not (plist-get scratch :root))
+        (should (equal (plist-get scratch :file) (expand-file-name "~/scratch.sqlite"))))
+      (cl-letf (((symbol-function 'doom-project-root) #'ignore))
+        (let ((default-directory (+test-database--project nil)))
+          (should (equal (mapcar (lambda (c) (plist-get c :name)) (+my/database-list))
+                         '("scratch" "dev")))))
+      (should-not warnings))))
+
+(ert-deftest database/the-agents-flags ()
+  ":agent nil keeps a connection from the agent; :agent-write t lets it
+change data (not with :agent nil); default: the agent's, read only."
+  (should (+my/database-agent-p '(:name "a")))
+  (should-not (+my/database-agent-p '(:name "prod" :agent nil)))
+  (should-not (+my/database-agent-write-p '(:name "a")))
+  (should (+my/database-agent-write-p '(:name "dev" :agent-write t)))
+  (should-not (+my/database-agent-write-p '(:name "prod" :agent nil :agent-write t)))
+  (+test-database--warned
+    (let ((root (+test-database--project "((:name \"prod\" :backend sqlite :file \"p.db\" :agent nil)
+                                          (:name \"dev\" :backend sqlite :file \"d.db\" :agent-write t))")))
+      (should (equal (mapcar #'+my/database-agent-p (+my/database-list root)) '(nil t)))
+      (should (equal (mapcar #'+my/database-agent-write-p (+my/database-list root)) '(nil t))))))
+
+(defmacro +test-database--asked (answers &rest body)
+  "BODY with the minibuffer answering ANSWERS in turn (strings; numbers
+for `read-number'); the keyring a stand-in: `saved' its saves."
+  (declare (indent 1))
+  `(let ((answers ,answers) (saved nil))
+     (cl-letf (((symbol-function 'read-string) (lambda (&rest _) (pop answers)))
+               ((symbol-function 'completing-read) (lambda (&rest _) (pop answers)))
+               ((symbol-function 'read-number) (lambda (&rest _) (pop answers)))
+               ((symbol-function 'read-file-name) (lambda (&rest _) (pop answers)))
+               ((symbol-function '+my/keyring-read-secret) (lambda (&rest _) (pop answers)))
+               ((symbol-function '+my/keyring-save) (lambda (&rest args) (push args saved) t)))
+       ,@body)))
+
+(ert-deftest database/new-connection-added-password-in-the-keyring ()
+  "M-x +my/database-new-connection: appended to the file, its comments
+kept; its password saved in the keyring by host, user and port, never in
+the file; read at once."
+  (let* ((root (+test-database--project ";; ours\n((:name \"local\" :backend sqlite :file \"a.db\")) ; the list\n"))
+         (file (expand-file-name ".databases.eld" root))
+         (default-directory root))
+    (+my/database-list root)
+    (+test-database--asked '("dev" "postgres" "db.local" 5433 "app" "me" "s3cret")
+      (+my/database-new-connection)
+      (should (equal saved '((:host "db.local" :user "me" :port 5433 :secret "s3cret")))))
+    (let ((text (with-temp-buffer (insert-file-contents file) (buffer-string))))
+      (should (string-prefix-p ";; ours\n" text))
+      (should (string-search "; the list" text))
+      (should-not (string-search "s3cret" text)))
+    (should (equal (+my/database-find "dev" root)
+                   `(:name "dev" :backend postgres :host "db.local" :port 5433 :database "app"
+                     :user "me" :root ,root)))))
+
+(ert-deftest database/new-connection-file-made-sqlite ()
+  "No file yet: made, with a line saying what it is; a SQLite file
+relative to the root, nothing asked of the keyring; a name twice refused."
+  (let* ((root (+test-database--project nil))
+         (default-directory root))
+    (cl-letf (((symbol-function 'doom-project-root) (lambda (&rest _) root)))
+      (+test-database--asked (list "local" "sqlite" (expand-file-name "db/a.sqlite" root))
+        (+my/database-new-connection)
+        (should-not saved)))
+    (should (equal (+my/database-find "local" root)
+                   `(:name "local" :backend sqlite :file ,(expand-file-name "db/a.sqlite" root) :root ,root)))
+    (should (string-search "db/a.sqlite\"" (with-temp-buffer (insert-file-contents (expand-file-name ".databases.eld" root))
+                                                              (buffer-string))))
+    (+test-database--asked '("local")
+      (should-error (+my/database-new-connection) :type 'user-error))))
+
+(ert-deftest database/new-connection-no-password-none-saved ()
+  "An empty password: nothing saved in the keyring."
+  (let* ((root (+test-database--project "()"))
+         (default-directory root))
+    (+test-database--asked '("dev" "mysql" "localhost" 3306 "" "root" "")
+      (+my/database-new-connection)
+      (should-not saved))
+    (should (equal (+my/database-find "dev" root)
+                   `(:name "dev" :backend mysql :host "localhost" :port 3306 :user "root" :root ,root)))))
 
 ;; ====== A .SQL BUFFER'S CONNECTION ======
 
@@ -220,10 +374,10 @@ project; its history in Doom's cache."
          (root (+test-database--project +test-database--three))
          (connection (+my/database-find "dev" root)))
     (unwind-protect
-        (let ((session (+my/database-session connection root)))
+        (let ((session (+my/database-session connection)))
           (should (equal (buffer-name session)
                          (format "*usql: dev (%s)*" (file-name-nondirectory (directory-file-name root)))))
-          (should (eq (+my/database-session connection root) session))
+          (should (eq (+my/database-session connection) session))
           (with-current-buffer session
             (should (derived-mode-p 'sql-interactive-mode))
             (should (eq sql-product 'usql))
@@ -242,7 +396,7 @@ project; its history in Doom's cache."
   "Without usql: said, what installs it."
   (let ((+my/database-usql "no-such-usql-here")
         (root (+test-database--project +test-database--three)))
-    (should-error (+my/database-session (+my/database-find "dev" root) root) :type 'user-error)))
+    (should-error (+my/database-session (+my/database-find "dev" root)) :type 'user-error)))
 
 (ert-deftest database/send-the-statement-as-input ()
   "SPC m s: the statement at point goes to the session as its input (a ;
@@ -278,7 +432,7 @@ active; the buffer with SPC m b."
   "What was being typed in the session stays after what's sent."
   (let* ((+my/database-usql (+test-database--fake-usql))
          (root (+test-database--project +test-database--three))
-         (session (+my/database-session (+my/database-find "dev" root) root)))
+         (session (+my/database-session (+my/database-find "dev" root))))
     (unwind-protect
         (with-current-buffer session
           (goto-char (point-max))

@@ -25,39 +25,42 @@
 ;; ====== A CONNECTION'S SESSION ======
 
 (defvar-local +my/database--session nil
-  "In a session's buffer: its connection and project, (CONNECTION . ROOT).")
+  "In a session's buffer: its connection.")
 
-(defun +my/database--session-name (connection root)
-  "The name of CONNECTION's session buffer, ROOT's project's: *usql: NAME
-(PROJECT)*."
-  (format "*usql: %s%s*" (plist-get connection :name)
-          (if root (format " (%s)" (file-name-nondirectory (directory-file-name root))) "")))
+(defun +my/database--session-name (connection)
+  "The name of CONNECTION's session buffer: *usql: NAME (PROJECT)*, a
+global one's without its project."
+  (let ((root (plist-get connection :root)))
+    (format "*usql: %s%s*" (plist-get connection :name)
+            (if root (format " (%s)" (file-name-nondirectory (directory-file-name root))) ""))))
 
-(defun +my/database-session-buffer (connection root)
-  "CONNECTION's (ROOT's) session buffer if it runs, else nil."
-  (let ((buffer (get-buffer (+my/database--session-name connection root))))
+(defun +my/database-session-buffer (connection)
+  "CONNECTION's session buffer if it runs, else nil."
+  (let ((buffer (get-buffer (+my/database--session-name connection))))
     (and buffer (comint-check-proc buffer) buffer)))
 
-(defun +my/database--history-file (connection root)
-  "Where CONNECTION's (ROOT's) session keeps its history: Doom's cache."
+(defun +my/database--history-file (connection)
+  "Where CONNECTION's session keeps its history: Doom's cache."
   (expand-file-name (format "database/history/%s"
-                            (md5 (concat (or root "") "\0" (plist-get connection :name))))
+                            (md5 (concat (or (plist-get connection :root) "") "\0"
+                                         (plist-get connection :name))))
                     doom-cache-dir))
 
-(defun +my/database--session-args (connection root)
-  "usql's arguments for CONNECTION's (ROOT's) session."
-  (list "-P" "pager=off" (+my/database-url connection root)))
+(defun +my/database--session-args (connection)
+  "usql's arguments for CONNECTION's session."
+  (list "-P" "pager=off" (+my/database-url connection)))
 
-(defun +my/database-session (connection &optional root)
-  "CONNECTION's (of ROOT's project) session buffer, started if it doesn't
-run (see SESSIONS in config/database.el)."
+(defun +my/database-session (connection)
+  "CONNECTION's session buffer, started if it doesn't run (see SESSIONS
+in config/database.el)."
   (require 'sql)
   (unless (executable-find +my/database-usql)
     (user-error "No usql: scripts/tools.sh installs it"))
-  (or (+my/database-session-buffer connection root)
-      (let* ((name (+my/database--session-name connection root))
+  (or (+my/database-session-buffer connection)
+      (let* ((name (+my/database--session-name connection))
+             (root (plist-get connection :root))
              (buffer (get-buffer-create name))
-             (history (+my/database--history-file connection root)))
+             (history (+my/database--history-file connection)))
         (make-directory (file-name-directory history) t)
         (with-current-buffer buffer
           ;; A pipe, not a terminal: a terminal's line holds 1024 bytes at
@@ -66,13 +69,13 @@ run (see SESSIONS in config/database.el)."
           (let ((process-connection-type nil)
                 (default-directory (or root default-directory)))
             (apply #'make-comint-in-buffer (substring name 1 -1) buffer +my/database-usql nil
-                   (+my/database--session-args connection root)))
+                   (+my/database--session-args connection)))
           (let ((sql-interactive-product 'usql)
                 (sql-input-ring-file-name history))
             (sql-interactive-mode))
           (setq-local sql-connection (plist-get connection :name)
                       sql-buffer (buffer-name)
-                      +my/database--session (cons connection root)))
+                      +my/database--session connection))
         buffer)))
 
 ;; ====== OPENING ONE ======
@@ -82,9 +85,7 @@ run (see SESSIONS in config/database.el)."
 it), in a new pane (a tiled pane: config/tiling.el), or its pane if
 it's shown."
   (interactive)
-  (let* ((root (+my/database-root))
-         (connection (or connection (+my/database-read-connection "Session on: " root))))
-    (pop-to-buffer (+my/database-session connection root))))
+  (pop-to-buffer (+my/database-session (or connection (+my/database-read-connection "Session on: ")))))
 
 (defun +my/database-session-show ()
   "The .sql buffer's connection's session, started if it doesn't run."
@@ -121,7 +122,7 @@ history; what was being typed there kept after it."
   "Send TEXT to the .sql buffer's connection's session (started if it
 doesn't run), shown in its pane."
   (let* ((connection (+my/database-connection))
-         (session (+my/database-session connection (+my/database-root))))
+         (session (+my/database-session connection)))
     (setq-local sql-buffer (buffer-name session))
     (+my/database-session-input session (+my/database--terminated text))
     (unless (get-buffer-window session t)

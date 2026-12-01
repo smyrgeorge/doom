@@ -6,6 +6,7 @@
 
 (load (expand-file-name "../helper-lsp" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 (require 'lsp-sqls)
+(+test-load "config/database")             ; its connections: the database client's reader
 
 ;; ====== HELPERS ======
 
@@ -74,48 +75,22 @@
 
 ;; ====== ITS CONNECTIONS ======
 
-(ert-deftest lsp-sql/connections-read ()
-  "The project's .databases.eld, as written."
+(ert-deftest lsp-sql/connections-the-database-clients ()
+  "The project's connections, as the database client reads them
+\(config/database/connections.el: tested in test-database.el)."
   (+test-lsp-sql--with
-    (let ((connections (+my/sql-connections (+test-lsp-sql--project +test-lsp-sql--three))))
+    (let ((connections (+my/database-list (+test-lsp-sql--project +test-lsp-sql--three))))
       (should (equal (mapcar (lambda (c) (plist-get c :name)) connections) '("dev" "shop" "local")))
-      (should (equal (plist-get (car connections) :params) '(:sslmode "disable")))
       (should-not warnings))))
 
-(ert-deftest lsp-sql/no-file-no-connections ()
+(ert-deftest lsp-sql/a-password-in-the-file-not-sent ()
+  "A :password in .databases.eld (committed, plain text) isn't sent."
   (+test-lsp-sql--with
-    (should-not (+my/sql-connections (+test-lsp-sql--project nil)))
-    (should-not warnings)))
-
-(ert-deftest lsp-sql/what-it-cant-use-said ()
-  "Not read, not a list, a connection without a name or with another
-backend: left out, said."
-  (+test-lsp-sql--with
-    (should-not (+my/sql-connections (+test-lsp-sql--project "((:name \"x\"")))
-    (should (string-search "not read" (car warnings)))
-    (should-not (+my/sql-connections (+test-lsp-sql--project "\"a string\"")))
-    (should (string-search "not a list of connections" (car warnings)))
-    (setq warnings nil)
-    (let ((connections (+my/sql-connections
-                        (+test-lsp-sql--project
-                         "((:backend postgres :host \"h\")
-                           (:name \"ms\" :backend mssql)
-                           (:name \"ok\" :backend sqlite :file \"a.db\"))"))))
-      (should (equal (mapcar (lambda (c) (plist-get c :name)) connections) '("ok")))
-      (should (= (length warnings) 2))
-      (should (seq-find (lambda (w) (string-search "without a :name" w)) warnings))
-      (should (seq-find (lambda (w) (string-search ":backend mssql isn't postgres, mysql or sqlite" w))
-                        warnings)))))
-
-(ert-deftest lsp-sql/a-password-in-the-file-left-out ()
-  "A :password in .databases.eld (committed, plain text) isn't used: said."
-  (+test-lsp-sql--with
-    (let ((connection (car (+my/sql-connections
+    (let ((connection (car (+my/database-list
                             (+test-lsp-sql--project
                              "((:name \"dev\" :backend postgres :host \"h\" :user \"u\" :password \"plain\"))")))))
-      (should (equal connection '(:name "dev" :backend postgres :host "h" :user "u")))
       (should (string-search "dev: its :password is left out: passwords go in the keyring" (car warnings)))
-      (should-not (rassoc "plain" (+my/sqls-connection connection "/p/"))))))
+      (should-not (rassoc "plain" (+my/sqls-connection connection))))))
 
 (ert-deftest lsp-sql/postgres-mysql-sqlite-as-sqls-takes-them ()
   "Each backend as sqls's settings: its driver, tcp, the port a number, the
@@ -125,7 +100,7 @@ root, no password asked."
     (setq keyring '((("localhost" "app" 5432) . "pg-secret")
                     (("db.example.com" "me" "3307") . "my-secret")))
     (let* ((root (+test-lsp-sql--project +test-lsp-sql--three))
-           (sqls (mapcar (lambda (c) (+my/sqls-connection c root)) (+my/sql-connections root))))
+           (sqls (mapcar #'+my/sqls-connection (+my/database-list root))))
       (should (equal (nth 0 sqls)
                      '((alias . "dev") (driver . "postgresql") (proto . "tcp") (host . "localhost")
                        (port . 5432) (user . "app") (passwd . "pg-secret") (dbName . "app")
@@ -142,7 +117,7 @@ root, no password asked."
   "None in the keyring (a database trusting local users): no passwd."
   (+test-lsp-sql--with
     (should-not (assq 'passwd (+my/sqls-connection
-                               '(:name "dev" :backend postgres :host "localhost" :user "app") "/p/")))))
+                               '(:name "dev" :backend postgres :host "localhost" :user "app"))))))
 
 ;; ====== SENT AS IT STARTS ======
 

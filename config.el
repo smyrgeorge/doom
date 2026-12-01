@@ -134,6 +134,12 @@
 ;; first PDF opened; SPC m d turns them light (config/pdf.el).
 (setq +my/pdf-dark-pages t)
 
+;; Database connections every project has (config/database.el), after its own
+;; (its .databases.eld): plists as that file's, no password (they're in the
+;; keyring: M-x +my/database-new-connection). None for now; e.g.
+;;   '((:name "scratch" :backend sqlite :file "~/scratch.sqlite"))
+(setq +my/database-connections nil)
+
 ;; The agent workspace's agents talk to each other (config/agent-workspace.el's
 ;; default, `agent-workspace-agents-talk': messages, issues handed on from role
 ;; to role), but no event from outside reaches them, for now (cmd/agent-workspace

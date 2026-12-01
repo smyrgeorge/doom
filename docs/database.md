@@ -13,11 +13,30 @@ A project's connections are in `.databases.eld` at its root. It's safe to commit
 ```elisp
 ((:name "dev" :backend postgres :host "localhost" :port 5432
   :database "app" :user "app" :params (:sslmode "disable"))
- (:name "local" :backend sqlite :file "db/app.sqlite"))
+ (:name "shop" :backend mysql :host "db" :port 3306 :database "shop"
+  :user "me" :params (:tls "true") :agent nil)
+ (:name "local" :backend sqlite :file "db/app.sqlite" :agent-write t))
 ```
 
-`:backend` is `postgres`, `mysql` or `sqlite`. `:params` are the driver's own settings. A SQLite `:file` is relative to
-the root. The same file gives `.sql` files their [language server](editor.md#sql).
+| Key | What |
+|---|---|
+| `:name` | What you pick it by |
+| `:backend` | `postgres`, `mysql` or `sqlite` |
+| `:host`, `:port`, `:database`, `:user` | Where it is and who you are |
+| `:file` | A SQLite file, relative to the project's root |
+| `:params` | The driver's own settings, e.g. TLS: PostgreSQL's `sslmode`, MySQL's `tls` |
+| `:agent nil` | Keep it from your agent (production) |
+| `:agent-write t` | Your agent may change its data, each change after you confirm it (default: read only) |
+
+- `M-x +my/database-new-connection` adds one to the project's file, or makes the file. It asks for its name, database,
+  host, port, database name and user, or a SQLite file. It asks for the password unseen and saves it in the system's
+  keyring, by host, user and port.
+- Connections every project has go in `config.el`: `(setq +my/database-connections '(...))`, the same plists. A SQLite
+  `:file` there is relative to your home folder. A project's own come first, and one with the same name wins.
+- The file is read again when it changes.
+- A connection that can't be used is left out, with a warning: no `:name`, another `:backend`, a SQLite one without its
+  `:file`, a name used twice. A `:password` is left out too: passwords go in the keyring.
+- The same file gives `.sql` files their [language server](editor.md#sql).
 
 ## Sessions
 
