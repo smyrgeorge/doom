@@ -17,13 +17,35 @@
 
 ;; CONNECTIONS
 ;; A project's, in .databases.eld at its root, safe to commit: a list of
-;; plists, read never evaluated (config/lsp/sql.el reads it: see ITS
-;; CONNECTIONS there):
+;; plists, one per connection, read never evaluated (read again once the
+;; file changes):
 ;;   ((:name "dev" :backend postgres :host "localhost" :port 5432
 ;;     :database "app" :user "app" :params (:sslmode "disable"))
+;;    (:name "shop" :backend mysql :host "db" :port 3306 :database "shop"
+;;     :user "me" :params (:tls "true"))
 ;;    (:name "local" :backend sqlite :file "db/app.sqlite"))
-;; Each is given to usql as a URL (postgres://app@localhost:5432/app?sslmode=
-;; disable, sqlite:/abs/db/app.sqlite), never with a password.
+;; :backend postgres, mysql or sqlite; :params the driver's own settings
+;; (TLS: PostgreSQL's sslmode, MySQL's tls); a SQLite :file relative to the
+;; root. Then the global ones (`+my/database-connections', set in config.el;
+;; a SQLite :file there relative to ~), but one with a name of the
+;; project's. The project's buffers (its sessions, its .sql files), sqls
+;; (config/lsp/sql.el) and the agent get them. What can't be used is left
+;; out, said: a connection without a :name, another :backend, a SQLite one
+;; without its :file, a name twice. A :password is left out, said:
+;; passwords go in the keyring. Each is given to usql as a URL
+;; (postgres://app@localhost:5432/app?sslmode=disable, sqlite:/abs/db/
+;; app.sqlite), never with a password.
+;; For the agent: :agent nil keeps a connection from it (production);
+;; :agent-write t lets it change data, each change after you confirm it
+;; (default: read only).
+;; M-x +my/database-new-connection adds one to the project's file (made if
+;; there's none), asking for its name, database, host, port, database name
+;; and user (a SQLite file); its password, asked unseen, goes in the
+;; keyring (config/emacs/keyring.el) by its host, user and port.
+(defvar +my/database-connections nil
+  "The global database connections, every project's after its own (see
+CONNECTIONS in config/database.el): plists as .databases.eld's. Set in
+config.el.")
 
 ;; SESSIONS
 ;; A usql session per connection, in a buffer of its own (*usql: NAME
