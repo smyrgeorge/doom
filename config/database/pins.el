@@ -81,6 +81,15 @@ the next runs leave it."
 
 ;; ====== ITS TAB LINE ======
 
+(defun +my/database--tab-map (command)
+  "A tab's keymap: a click (its press: the release is the global
+`mouse-drag-tab-line''s, which takes it) runs COMMAND, a function of the
+click's event."
+  (let ((map (make-sparse-keymap)))
+    (define-key map [tab-line down-mouse-1] command)
+    (define-key map [tab-line mouse-1] #'ignore)
+    map))
+
 (defun +my/database-results--tab-label (label tab current)
   "A tab: LABEL, clicked: TAB shown; CURRENT: it's the one shown. A pin's
 with its ✕ (unpins)."
@@ -92,20 +101,16 @@ with its ✕ (unpins)."
     (concat
      (propertize (concat " " label " ") 'face face 'mouse-face 'tab-line-highlight
                  'help-echo "mouse-1: show it"
-                 'keymap (let ((map (make-sparse-keymap)))
-                           (define-key map [tab-line mouse-1] select)
-                           map))
+                 'keymap (+my/database--tab-map select))
      (when tab
        (propertize "✕ " 'face face 'mouse-face 'tab-line-close-highlight
                    'help-echo "mouse-1: unpin it"
-                   'keymap (let ((map (make-sparse-keymap)))
-                             (define-key map [tab-line mouse-1]
-                                         (lambda (event)
-                                           (interactive "e")
-                                           (with-selected-window (posn-window (event-start event))
-                                             (setq +my/database-results--tab tab)
-                                             (+my/database-unpin))))
-                             map)))
+                   'keymap (+my/database--tab-map
+                            (lambda (event)
+                              (interactive "e")
+                              (with-selected-window (posn-window (event-start event))
+                                (setq +my/database-results--tab tab)
+                                (+my/database-unpin))))))
      (propertize " " 'face 'tab-line))))
 
 (defun +my/database-results--tab-line ()
