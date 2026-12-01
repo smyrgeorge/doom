@@ -51,6 +51,11 @@ it): hidden, still attached (see ATTACHED). Buffer-local: the buffer's own.")
 number, a variable holding one, nil (beside always), or `below' (below
 always).")
 
+(defvar-local +my/attached-tab-line nil
+  "In an attached buffer: non-nil if its window shows its own tab line
+\(its `tab-line-format': the results grid's pins), where attached windows
+have none.")
+
 (defvar-local +my/attached--fit nil
   "In an attached buffer always below its source: the fewest lines its
 window gets, fitted to its text (`+my/attached-fit'); nil: half the pane.")
@@ -155,7 +160,9 @@ hides it; closing HOST closes it too (see ATTACHED)."
   (set-window-parameter cell '+my/attached t)
   (set-window-parameter cell '+my/attached-host host)
   (set-window-parameter cell 'delete-window #'+my/attached--delete-cell)
-  (set-window-parameter cell 'tab-line-format 'none)
+  ;; No tab line, but a buffer's own (`+my/attached-tab-line').
+  (set-window-parameter cell 'tab-line-format
+                        (unless (buffer-local-value '+my/attached-tab-line (window-buffer cell)) 'none))
   (set-window-dedicated-p cell t)
   (unless (window-parameter host 'delete-window)
     (set-window-parameter host 'delete-window #'+my/attached--delete-host)))
