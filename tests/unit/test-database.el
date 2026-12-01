@@ -583,7 +583,7 @@ it's done."
       (insert text)
       (goto-char (point-min))
       (if whole (+my/database-run (point-min) (point-max)) (+my/database-run))
-      (should (+test-database--wait (lambda () (not (process-live-p +my/database--run))) 15))
+      (should (+test-database--wait (lambda () (null +my/database--run)) 15))
       (+my/database-results-buffer (current-buffer)))))
 
 (defun +test-database--grid-rows (grid)
@@ -714,7 +714,7 @@ must) and as a Markdown table (| escaped)."
         (+my/database-run)
         (sleep-for 0.5)
         (+my/database-cancel)
-        (should (+test-database--wait (lambda () (not (process-live-p +my/database--run))) 10))
+        (should (+test-database--wait (lambda () (null +my/database--run)) 10))
         (should (equal (+test-database--grid-rows (+my/database-results-buffer (current-buffer))) '(("Cancelled"))))
         (should-not +my/database--error-overlay)))))
 
@@ -754,7 +754,7 @@ the cursor staying in the .sql buffer."
         (switch-to-buffer (find-file-noselect (expand-file-name "q.sql" root)))
         (insert "select 1 as one;")
         (+my/database-run)
-        (should (+test-database--wait (lambda () (not (process-live-p +my/database--run))) 15))
+        (should (+test-database--wait (lambda () (null +my/database--run)) 15))
         (let ((grid (+my/database-results-buffer (current-buffer))))
           (should (get-buffer-window grid))
           (should (+my/attached-window-p (get-buffer-window grid)))

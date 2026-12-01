@@ -14,8 +14,8 @@
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
 (+test-load "config/emacs" "config/banner" "config/tiling" "config/stripe"
             "config/editor" "config/merge" "config/agent-ui" "config/beads" "config/webkit"
-            "config/mermaid" "config/agent-shell" "config/agent-workspace" "config/agent-workflow"
-            "config/examples")
+            "config/mermaid" "config/agent-shell" "config/database" "config/agent-workspace"
+            "config/agent-workflow" "config/examples")
 ;; Agent UI's parts, loaded with agent-shell or when first used: before a
 ;; test binds their options (`let'), loaded inside it they'd be lexical.
 (require 'agent-ui-parts)
@@ -158,7 +158,7 @@ images/, always that name."
 config/examples.el's list and docs/examples.md's table; the docs name the
 picker (M-x +my/example) too."
   (should (equal (sort (+my/examples) #'string<)
-                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "dashboard" "excalidraw" "image" "issues" "markdown" "merge"
+                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "dashboard" "database" "excalidraw" "image" "issues" "markdown" "merge"
                    "mermaid" "pdf" "stripe" "tiling")))
   (let ((listed (with-temp-buffer
                   (insert-file-contents (expand-file-name "config/examples.el" +test-root))
@@ -177,7 +177,7 @@ picker (M-x +my/example) too."
 80-column frame; they filled 2 or 3 in 100 and 60, the panes squeezed for
 a moment): every one of them, its text known from the code."
   (let ((messages (+test-example-messages)))
-    (should (>= (length messages) 14))
+    (should (>= (length messages) 15))
     (should (equal (sort (delete-dups (mapcar #'car messages)) #'string<)
                    (sort (+my/examples) #'string<)))
     (dolist (message messages)
@@ -341,6 +341,35 @@ on the right, the first selected; gone once closed."
           (should (equal (+my/tabs-window-buffers) (list (window-buffer window))))))
       (should (string-prefix-p (file-name-as-directory (file-truename temporary-file-directory)) dir))
       (mapc #'kill-buffer buffers)
+      (should-not (file-exists-p dir)))))
+
+;; ====== DATABASE ======
+
+(ert-deftest examples/database-a-query-its-rows-a-session ()
+  "A SQLite database made with usql: its queries' file in the main pane,
+the first query's rows in the grid attached to it, a session on it in a
+pane beside it, its own statement answered; everything gone once closed."
+  (skip-unless (executable-find "usql"))
+  (+test-examples
+    (let* ((sql (+my/example-database))
+           (dir (car (buffer-local-value '+my/example--closing sql))))
+      (should (+test-wait-for (lambda () (+my/example-database-ready)) 20))
+      (should (equal (buffer-name sql) "queries.sql"))
+      (should (eq (window-buffer (selected-window)) sql))
+      (with-current-buffer sql
+        (should (equal +my/database-buffer-connection "shop"))
+        (let ((grid (+my/database-results-buffer sql)))
+          (should (get-buffer-window grid))
+          (with-current-buffer grid
+            (should (equal (mapcar #'car tabulated-list-format) '("name" "city" "orders" "spent")))
+            (should (equal (aref (cadr (car tabulated-list-entries)) 0) "Grace")))))
+      (let ((session (seq-find (lambda (b) (string-prefix-p "*usql: shop" (buffer-name b))) (buffer-list))))
+        (should (get-buffer-window session))
+        (should (string-search "Cherries" (with-current-buffer session (buffer-string))))
+        (kill-buffer sql)
+        (should (file-exists-p dir))
+        (should-not (seq-find (lambda (b) (string-prefix-p "*Results: queries.sql" (buffer-name b))) (buffer-list)))
+        (kill-buffer session))
       (should-not (file-exists-p dir)))))
 
 ;; ====== NOTICES ======

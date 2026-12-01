@@ -3,6 +3,10 @@
 PostgreSQL, MySQL and SQLite in Emacs, through [usql](https://github.com/xo/usql): a session per connection, and
 statements sent to it from `.sql` files. A project lists its connections in `.databases.eld`.
 
+Try it: `M-x +my/example-database`.
+
+![A query's rows in the results grid below its file, a usql session beside them](../examples/database.png)
+
 usql is one command-line client for the three databases. psql's `\` commands work on each of them: `\dt`, `\d TABLE`,
 `\l`. `scripts/tools.sh` builds it with only their drivers. You need no psql or mysql client.
 

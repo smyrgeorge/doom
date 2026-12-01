@@ -262,14 +262,24 @@ lists of values as JSON gave them, at most `+my/database-results-max-rows'.")
   (setq-local tabulated-list-sort-key nil))
 
 (defun +my/database-results-buffer (source &optional create)
-  "SOURCE's results grid (a .sql buffer's); CREATE: made if there's none."
+  "SOURCE's results grid (a .sql buffer's); CREATE: made if there's none,
+killed with SOURCE."
   (let ((name (format "*Results: %s*" (buffer-name source))))
     (or (get-buffer name)
         (and create
-             (with-current-buffer (get-buffer-create name)
-               (+my/database-results-mode)
-               (setq +my/database-results--source source)
-               (current-buffer))))))
+             (prog1 (with-current-buffer (get-buffer-create name)
+                      (+my/database-results-mode)
+                      (setq +my/database-results--source source)
+                      (current-buffer))
+               (with-current-buffer source
+                 (add-hook 'kill-buffer-hook #'+my/database--results-kill-h nil t)))))))
+
+(defun +my/database--results-kill-h ()
+  "A .sql buffer killed: its grid with it (its run stopped)."
+  (when (process-live-p +my/database--run)
+    (delete-process +my/database--run))
+  (when-let* ((grid (+my/database-results-buffer (current-buffer))))
+    (with-current-buffer grid (+my/database-results-quit))))
 
 (defun +my/database--cell (value)
   "VALUE (JSON's) as a cell: NULL dimmed, true/false, a number, a string on
