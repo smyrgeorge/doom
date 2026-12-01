@@ -71,9 +71,13 @@ in config/database.el)."
                 (default-directory (or root default-directory)))
             (apply #'make-comint-in-buffer (substring name 1 -1) buffer +my/database-usql nil
                    (+my/database--session-args connection)))
-          (let ((sql-interactive-product 'usql)
-                (sql-input-ring-file-name history))
+          (let ((sql-interactive-product 'usql))
             (sql-interactive-mode))
+          ;; Its history: kept per connection (sql.el writes it as the
+          ;; session ends), read now.
+          (setq-local sql-input-ring-file-name history)
+          (let ((comint-input-ring-file-name history))
+            (comint-read-input-ring t))
           (setq-local sql-connection (plist-get connection :name)
                       sql-buffer (buffer-name)
                       +my/database--session connection))

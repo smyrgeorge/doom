@@ -24,6 +24,7 @@ The examples, and what to try in each:
 | `issues` | [A project's issues](issues.md) in their list (needs `bd`) | `RET` opens one, Show closed shows the closed ones |
 | `dashboard` | [A project dashboard](agent-ui.md#project-dashboards), this config's CPU dashboard, filled every second | `gR` reads it again, `q` closes it |
 | `agent-workspace` | [An agent crew](agent-workspace.md) in its app: three stand-in agents, offline, each in its worktree | `a` then `A` answers sam's hand, `#ken` in the room, `j` / `k` on the bars, `Q` closes it |
+| `database` | [A database](database.md): a small shop's SQLite file, its queries, a usql session, a query's rows in the results grid (needs usql) | `C-c C-c` on another query, `S` sorts a column, `RET` a value, `M-p` / `M-n` the previous results, `SPC m s` to the session |
 | `agent-workflow` | [A run's pane](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/running.md) as it runs: its tiles, branch, flow, jobs, live boxes and Log, from its journal (no agent runs: its e2e script does) | `TAB` on a divider folds its section, `RET` on a commit or a file opens it, Show output, `q` closes it |
 
 `scripts/screenshots.sh [NAME...]` takes the screenshots. It runs on macOS only, with macOS's `screencapture`, and the
