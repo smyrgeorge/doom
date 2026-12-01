@@ -432,3 +432,28 @@ windows made again, its preview gone): a window like any, its buffer kept."
       (should (eq (window-buffer window) other))
       (should-not (+my/attached-window-p window))
       (should-not (window-dedicated-p window)))))
+
+(ert-deftest attached/always-below-and-fitted ()
+  "MIN-WIDTH below: below its source even in a pane wide enough for two;
+fitted to its text (`+my/attached-fit'), half the pane at most, at least
+the lines asked; fitted again when it's attached anew."
+  (+test-attached
+    (let* ((source (+test-buffer "source.txt" "source"))
+           (view (+test-buffer "view" "one\ntwo\nthree")))
+      (switch-to-buffer source)
+      (let ((cell (+my/attached-show view source 'below)))
+        (should (window-combined-p cell))
+        (should (+my/attached-fit view 4))
+        (should (<= 4 (window-total-height cell) 7))
+        (with-current-buffer view (insert (make-string 200 ?\n)))
+        (+my/attached-fit view 4)
+        (should (= (window-total-height cell) (/ (window-total-height (window-parent cell)) 2))))
+      ;; Its file's tab away and back: attached anew, fitted again.
+      (with-current-buffer view (erase-buffer) (insert "one"))
+      (switch-to-buffer (+test-buffer "other.txt" "other"))
+      (+test-attached--sync)
+      (switch-to-buffer source)
+      (+test-attached--sync)
+      (let ((cell (get-buffer-window view)))
+        (should cell)
+        (should (<= (window-total-height cell) 6))))))
