@@ -10,7 +10,6 @@
 ;; - it analyses files of a Gradle or Maven project (others get no diagnostics);
 ;; - its own notifications (intellij/workspaceImportStatus, ...: importing the
 ;;   project) are taken quietly, not warned about as unknown.
-;; Inlay hints (types, parameter names, chained calls): on by default.
 
 (defconst +my/kotlin-lsp-scripts '("kotlin-lsp" "kotlin-lsp.sh")
   "kotlin-lsp's command: brew's link (macOS), or the zip's script (Linux).")

@@ -212,15 +212,13 @@ Spelling knows about 40,000 programming words, and checks camelCase words part b
 
 ## Language servers
 
-Inlay hints, semantic highlighting and colour swatches are on. Inlay hints are in the comment colour. A code lens sits
-at the end of its line, or above the line when they don't fit the pane together.
+Semantic highlighting and colour swatches are on. A code lens sits at the end of its line, or above the line when they
+don't fit the pane together.
 
-| Language | Inlay hints | Code lenses |
-|---|---|---|
-| Kotlin (kotlin-lsp) | Types, parameter names, chained calls | |
-| Python (basedpyright) | Variable and return types, argument names | |
-| Rust (rust-analyzer) | Types, parameter names, method chains, closure return types, lifetimes | `▶ Run`, implementations, references |
-| TypeScript / JavaScript (TypeScript 7) | Parameter names of literals, return types, enum values | References, implementations |
+| Language | Code lenses |
+|---|---|
+| Rust (rust-analyzer) | `▶ Run`, implementations, references |
+| TypeScript / JavaScript (TypeScript 7) | References, implementations |
 
 Other languages get their server's own.
 

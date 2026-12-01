@@ -1,8 +1,7 @@
 ;;; tests/unit/test-lsp-typescript.el -*- lexical-binding: t; -*-
 ;; config/lsp/typescript.el: TypeScript 7 as the TypeScript/JavaScript server
-;; (which tsc, the other servers off), its inlay hints and lenses (in the
-;; js/ts section it reads, and the old one), ESLint beside it, Prettier where a
-;; project has it.
+;; (which tsc, the other servers off), its lenses (in the js/ts section it
+;; reads, and the old one), ESLint beside it, Prettier where a project has it.
 
 (load (expand-file-name "../helper-lsp" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
@@ -74,14 +73,10 @@ something else."
           ;; What lsp-mode's tsgo client runs.
           (should (equal (lsp-package-path 'tsgo) local)))))))
 
-;; ====== INLAY HINTS, CODE LENSES ======
+;; ====== CODE LENSES ======
 
 (ert-deftest lsp-typescript/settings ()
-  "Parameter names for literals, return types, enum values; references (and
-implementations) for TypeScript and JavaScript."
-  (should (equal lsp-javascript-display-parameter-name-hints "literals"))
-  (should (eq lsp-javascript-display-return-type-hints t))
-  (should (eq lsp-javascript-display-enum-member-value-hints t))
+  "References (and implementations) for TypeScript and JavaScript."
   (should (eq lsp-typescript-references-code-lens-enabled t))
   (should (eq lsp-typescript-implementations-code-lens-enabled t))
   (should (eq lsp-javascript-references-code-lens-enabled t)))
@@ -92,43 +87,21 @@ config's."
   (should (eq (+test-lsp--default 'lsp-typescript-references-code-lens-enabled) nil))
   (should (eq (+test-lsp--default 'lsp-typescript-implementations-code-lens-enabled) nil))
   (should (eq (+test-lsp--default 'lsp-javascript-references-code-lens-enabled) nil))
-  (should (equal (+test-lsp--default 'lsp-javascript-display-parameter-name-hints) "none"))
-  (should (eq lsp-typescript-references-code-lens-enabled t))
-  (should (equal lsp-javascript-display-parameter-name-hints "literals")))
+  (should (eq lsp-typescript-references-code-lens-enabled t)))
 
 (ert-deftest lsp-typescript/settings-in-js-ts ()
   "TypeScript 7's settings, in the `js/ts' section it asks for: lsp-mode's
-inlay hint and lens settings (the old `typescript' ones stay, for others)."
+lens settings (the old `typescript' ones stay, for others); no inlay hint
+settings of the config's."
   (require 'lsp-javascript)
   (let* ((section (lsp--section-workspace-configuration "js/ts"))
          (get (lambda (&rest keys)
                 (let ((value section))
                   (dolist (key keys value) (setq value (gethash key value)))))))
-    (should (equal (funcall get "inlayHints" "parameterNames" "enabled") "literals"))
-    (should (eq (funcall get "inlayHints" "parameterNames" "suppressWhenArgumentMatchesName") t))
-    (should (eq (funcall get "inlayHints" "functionLikeReturnTypes" "enabled") t))
-    (should (eq (funcall get "inlayHints" "enumMemberValues" "enabled") t))
-    (should (eq (funcall get "inlayHints" "variableTypes" "enabled") :json-false))
-    (should (eq (funcall get "inlayHints" "parameterTypes" "enabled") :json-false))
-    (should (eq (funcall get "inlayHints" "propertyDeclarationTypes" "enabled") :json-false))
     (should (eq (funcall get "referencesCodeLens" "enabled") t))
     (should (eq (funcall get "referencesCodeLens" "showOnAllFunctions") t))
     (should (eq (funcall get "implementationsCodeLens" "enabled") t))
-    (let ((lsp-javascript-display-parameter-name-hints-when-argument-matches-name t))
-      (should (eq (gethash "suppressWhenArgumentMatchesName"
-                           (gethash "parameterNames"
-                                    (gethash "inlayHints" (lsp--section-workspace-configuration "js/ts"))))
-                  :json-false)))))
-
-(ert-deftest lsp-typescript/inlay-hints-in-the-old-sections ()
-  "In the old typescript/javascript sections too (other servers read them) (workspace/configuration): parameter
-names for literals, return types, enum values; for JavaScript too."
-  (require 'lsp-javascript)
-  (dolist (section '("typescript" "javascript"))
-    (let ((hints (gethash "inlayHints" (gethash section (lsp-configuration-section section)))))
-      (should (equal (gethash "includeInlayParameterNameHints" hints) "literals"))
-      (should (eq (gethash "includeInlayFunctionLikeReturnTypeHints" hints) t))
-      (should (eq (gethash "includeInlayEnumMemberValueHints" hints) t)))))
+    (should-not (gethash "inlayHints" section))))
 
 (ert-deftest lsp-typescript/lenses-in-the-old-sections ()
   "In the old typescript/javascript sections too."

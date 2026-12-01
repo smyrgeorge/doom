@@ -25,17 +25,15 @@
 ;; FEATURES
 ;; Doom turns off the LSP features that can be slow or get in the way
 ;; (modules/tools/lsp/+lsp.el); these are back on, as an IDE has them:
-;; - inlay hints: types and parameter names inline, in the comment colour (what
-;;   each server shows: its language's file);
 ;; - semantic highlighting: the server colours symbols by what they are
 ;;   (a parameter, a mutable variable, a macro...), over tree-sitter's
 ;;   colours; it asks again when the server has indexed the project;
 ;; - colours: CSS and HTML colour values get a swatch.
 ;; Still off: breadcrumbs (the sticky header shows where you are, see
 ;; config/editor.el), LSP folding (tree-sitter folds), formatting as you type
-;; (formatting is on save, see :editor format).
-(setq lsp-inlay-hint-enable t
-      lsp-semantic-tokens-enable t
+;; (formatting is on save, see :editor format). Inlay hints aren't set here:
+;; Doom's and lsp-mode's default (off).
+(setq lsp-semantic-tokens-enable t
       lsp-semantic-tokens-honor-refresh-requests t
       lsp-enable-text-document-color t)
 

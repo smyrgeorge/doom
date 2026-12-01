@@ -1,10 +1,10 @@
 ;;; tests/unit/test-lsp.el -*- lexical-binding: t; -*-
 ;; config/lsp.el and its general parts: the features Doom turns off back on
-;; (inlay hints, semantic highlighting, colours), lsp-mode's capabilities as
-;; strict servers read them, code lenses placed at the end of the line without
-;; measuring it, projects imported without asking (only inside a project), file
-;; watchers that skip what git ignores. Each language's settings: in
-;; test-lsp-LANGUAGE.el.
+;; (semantic highlighting, colours), inlay hints left at their default (off),
+;; lsp-mode's capabilities as strict servers read them, code lenses placed at
+;; the end of the line without measuring it, projects imported without asking
+;; (only inside a project), file watchers that skip what git ignores. Each
+;; language's settings: in test-lsp-LANGUAGE.el.
 
 (load (expand-file-name "../helper-lsp" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
@@ -40,22 +40,26 @@ the end of its first line showing CONTENTS (as `lsp-lens--show' makes them)."
 ;; ====== FEATURES ======
 
 (ert-deftest lsp/features-on ()
-  "Inlay hints, semantic highlighting (asked again on the server's refresh),
-colours (Doom turns them off; breadcrumbs, LSP folding and formatting as you
-type it turns off stay so: not set here)."
-  (should (eq lsp-inlay-hint-enable t))
+  "Semantic highlighting (asked again on the server's refresh), colours (Doom
+turns them off; breadcrumbs, LSP folding and formatting as you type it turns
+off stay so: not set here)."
   (should (eq lsp-semantic-tokens-enable t))
   (should (eq lsp-semantic-tokens-honor-refresh-requests t))
   (should (eq lsp-enable-text-document-color t)))
+
+(ert-deftest lsp/inlay-hints-left-at-the-default ()
+  "Inlay hints aren't set by the config: lsp-mode's default, off (Doom sets
+none either)."
+  (require 'lsp-mode)
+  (should (eq (+test-lsp--default 'lsp-inlay-hint-enable) nil))
+  (should (eq lsp-inlay-hint-enable nil)))
 
 (ert-deftest lsp/features-survive-the-packages-loading ()
   "lsp-mode's defaults are off; loading its parts keeps the config's values."
   (require 'lsp-semantic-tokens)
   (let ((default (lambda (var) (eval (car (get var 'standard-value)) t))))
-    (should (eq (funcall default 'lsp-inlay-hint-enable) nil))
     (should (eq (funcall default 'lsp-semantic-tokens-enable) nil))
     (should (eq (funcall default 'lsp-semantic-tokens-honor-refresh-requests) nil)))
-  (should (eq lsp-inlay-hint-enable t))
   (should (eq lsp-semantic-tokens-enable t))
   (should (eq lsp-semantic-tokens-honor-refresh-requests t)))
 
