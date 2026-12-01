@@ -128,16 +128,20 @@ uv_tool() {
   done
 }
 
-# go_install PACKAGE@VERSION...: go install, each at the version given
-# (@latest: its newest release), into ~/.local/bin: on PATH (uv's tools are
-# there too), where Go's own ~/go/bin often isn't. GOTOOLCHAIN=auto: the Go a
-# package asks for, fetched when this one is older (Debian's and Ubuntu's
-# golang-go pin theirs).
+# go_install PACKAGE@VERSION[#TAG,TAG...]...: go install, each at the
+# version given (@latest: its newest release; a commit: pinned), built with
+# the build tags after # (usql's drivers), into ~/.local/bin: on PATH (uv's
+# tools are there too), where Go's own ~/go/bin often isn't.
+# GOTOOLCHAIN=auto: the Go a package asks for, fetched when this one is older
+# (Debian's and Ubuntu's golang-go pin theirs).
 go_install() {
-  local package
+  local spec package tags
   [ -n "${DRY_RUN:-}" ] || mkdir -p "$HOME/.local/bin"
-  for package in "$@"; do
-    quiet env GOBIN="$HOME/.local/bin" GOTOOLCHAIN=auto go install "$package"
+  for spec in "$@"; do
+    package=${spec%%#*}
+    tags=
+    [ "$spec" = "$package" ] || tags=${spec#*#}
+    quiet env GOBIN="$HOME/.local/bin" GOTOOLCHAIN=auto go install ${tags:+-tags "$tags"} "$package"
   done
 }
 

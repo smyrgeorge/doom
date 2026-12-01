@@ -326,6 +326,7 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 - [Project sidebar](docs/sidebar.md): treemacs following the current file
 - [Search](docs/search.md): Search Everywhere, find in files, projects
 - [Git](docs/git.md): Magit additions, a file's diff, resolving conflicts in three panes
+- [Databases](docs/database.md): PostgreSQL, MySQL and SQLite through usql, a session per connection
 - [PDFs](docs/pdf.md), [Images](docs/images.md), [Drawings](docs/drawings.md), [Markdown](docs/markdown.md),
   [Mermaid](docs/mermaid.md)
 - [Your agent](docs/agent-shell.md): its sessions, drawing for it, profiling Emacs

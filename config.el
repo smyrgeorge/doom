@@ -106,8 +106,8 @@
 
 ;; The applications tiling opens in a new pane (config/tiling.el): all of them,
 ;; or a list of: agent-shell (your agent's sessions), terminal, drawings,
-;; magit, agent-ui (Agent UI's canvas), html (a page in WebKit). One left out
-;; opens as it would without tiling.
+;; magit, agent-ui (Agent UI's canvas), html (a page in WebKit), database (a
+;; database's session). One left out opens as it would without tiling.
 (setq +my/tiling-apps 'all)
 
 ;; Your agent: Claude Code. SPC o c / SPC o C start it, as new shells (the
@@ -182,6 +182,11 @@
 ;; config/lsp/LANGUAGE.el; lsp-ui's usages/definitions peek: calmer, with
 ;; functions and line numbers)
 (load! "config/lsp")
+
+;; DATABASE (PostgreSQL, MySQL and SQLite through usql: a session per
+;; connection, SPC o q; statements sent from .sql files; a project's
+;; connections in its .databases.eld)
+(load! "config/database")
 
 ;; AGENT-SHELL (your coding agent via ACP; SPC o c / SPC o C)
 (load! "config/agent-shell")
