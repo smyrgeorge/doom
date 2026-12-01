@@ -160,7 +160,7 @@ tall as its rows again."
   (setq-local tab-line-format (and +my/database-results--pins '(:eval (+my/database-results--tab-line))))
   (force-mode-line-update)
   (when (fboundp '+my/attached-fit)
-    (+my/attached-fit (current-buffer) +my/database-results-min-lines)))
+    (+my/attached-fit (current-buffer) (+my/database-results--min-lines))))
 
 ;; ====== RUN AGAIN ======
 

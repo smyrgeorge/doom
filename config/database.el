@@ -190,6 +190,8 @@ buffer's pane (as tall as its rows, half the pane at most).")
 ;;   D        the pin in a pane of its own (a tiled pane, a frozen grid, its
 ;;            mode line saying when it ran), to see it beside another; q
 ;;            there puts it back as a tab, closing it (SPC b k) unpins it
+;; With pins, the grid is as tall as its tallest tab (half the pane at
+;; most): a tab shown doesn't move it up or down.
 ;; A new run shows Latest. Pins live with their .sql file (killed with it),
 ;; not across restarts.
 
