@@ -42,7 +42,11 @@
 ;;   "Filtered: ..." with "Clear filter"; "N closed issues hidden" (or
 ;;   shown) with "Show closed" (or "Hide closed");
 ;; - a project dashboard's PDF (info, config/agent-ui.el): each dashboard opened offers
-;;   to be exported as a PDF, as it shows now ("Export PDF").
+;;   to be exported as a PDF, as it shows now ("Export PDF");
+;; - a .sql file's database (info, config/database/notices.el): its
+;;   connection and session ("Open session", "Choose another"), or what it
+;;   lacks: a connection chosen, a .databases.eld ("Create .databases.eld"),
+;;   a connection in it; usql (error).
 (defvar +my/banner-types
   '((info    "nf-cod-info"    blue)
     (warning "nf-cod-warning" yellow)
