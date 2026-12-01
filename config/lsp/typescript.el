@@ -18,15 +18,11 @@
 (setq lsp-disabled-clients
       (append '(ts-ls jsts-ls) (bound-and-true-p lsp-disabled-clients)))
 
-;; INLAY HINTS, CODE LENSES
-;; Parameter names for literal arguments, return types, enum values; reference
-;; counts on every function, implementations. TypeScript 7 reads its settings
-;; from a `js/ts' section, as VS Code names them now: lsp-mode's are sent there
-;; too (it ignores the old `typescript.inlayHints.include...' ones).
-(setq lsp-javascript-display-parameter-name-hints "literals"
-      lsp-javascript-display-return-type-hints t
-      lsp-javascript-display-enum-member-value-hints t
-      lsp-typescript-references-code-lens-enabled t
+;; CODE LENSES
+;; Reference counts on every function, implementations. TypeScript 7 reads its
+;; settings from a `js/ts' section, as VS Code names them now: lsp-mode's are
+;; sent there too.
+(setq lsp-typescript-references-code-lens-enabled t
       lsp-typescript-implementations-code-lens-enabled t
       lsp-javascript-references-code-lens-enabled t)
 
@@ -77,10 +73,6 @@ PATH, else `lsp-clients-tsgo-path' (and failing that lsp-mode's own copy)."
                       (executable-find "tsc")))
       lsp-clients-tsgo-path))
 
-(defun +my/typescript-suppress-matching-names ()
-  "TypeScript 7's suppressWhenArgumentMatchesName, the opposite of lsp-mode's setting."
-  (not (bound-and-true-p lsp-javascript-display-parameter-name-hints-when-argument-matches-name)))
-
 (after! lsp-javascript
   ;; lsp-mode's tsgo client runs what this finds (with --lsp --stdio).
   (lsp-dependency 'tsgo
@@ -88,16 +80,7 @@ PATH, else `lsp-clients-tsgo-path' (and failing that lsp-mode's own copy)."
                   '(:npm :package "@typescript/native-preview" :path "tsgo"))
   ;; TypeScript 7 asks for `js/ts' (and `typescript', `javascript', `editor').
   (lsp-register-custom-settings
-   '(("js/ts.inlayHints.parameterNames.enabled" lsp-javascript-display-parameter-name-hints)
-     ("js/ts.inlayHints.parameterNames.suppressWhenArgumentMatchesName"
-      +my/typescript-suppress-matching-names t)
-     ("js/ts.inlayHints.parameterTypes.enabled" lsp-javascript-display-parameter-type-hints t)
-     ("js/ts.inlayHints.variableTypes.enabled" lsp-javascript-display-variable-type-hints t)
-     ("js/ts.inlayHints.propertyDeclarationTypes.enabled"
-      lsp-javascript-display-property-declaration-type-hints t)
-     ("js/ts.inlayHints.functionLikeReturnTypes.enabled" lsp-javascript-display-return-type-hints t)
-     ("js/ts.inlayHints.enumMemberValues.enabled" lsp-javascript-display-enum-member-value-hints t)
-     ("js/ts.referencesCodeLens.enabled" lsp-typescript-references-code-lens-enabled t)
+   '(("js/ts.referencesCodeLens.enabled" lsp-typescript-references-code-lens-enabled t)
      ("js/ts.referencesCodeLens.showOnAllFunctions" lsp-typescript-references-code-lens-enabled t)
      ("js/ts.implementationsCodeLens.enabled" lsp-typescript-implementations-code-lens-enabled t))))
 
