@@ -189,16 +189,17 @@
 ;; functions and line numbers)
 (load! "config/lsp")
 
-;; DATABASE (PostgreSQL, MySQL and SQLite through usql: a session per
-;; connection, SPC o q; statements sent from .sql files; a project's
-;; connections in its .databases.eld)
-(load! "config/database")
-
 ;; AGENT-SHELL (your coding agent via ACP; SPC o c / SPC o C)
 (load! "config/agent-shell")
 
 ;; AGENT UI (what the agent shows beyond its replies: progress, tables, charts)
 (load! "config/agent-ui")
+
+;; DATABASE (PostgreSQL, MySQL and SQLite through usql: a session per
+;; connection, SPC o q; C-c C-c's rows in a grid beside the .sql file; a
+;; project's connections in its .databases.eld; cmd/database for the agent:
+;; after agent-shell, whose context it adds to)
+(load! "config/database")
 
 ;; AGENT WORKSPACE (a crew of coding agents on one project, each in its own
 ;; worktree, with a name, a role and a state)

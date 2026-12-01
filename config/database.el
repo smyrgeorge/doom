@@ -141,6 +141,42 @@ side: in a pane narrower than twice this, the grid is below.")
 (defvar +my/database-results-history 20
   "How many results a grid keeps (M-p / M-n).")
 
+;; THE AGENT
+;; Your agent reaches the project's databases with cmd/database (docs/
+;; cmd.md): connections, tables, describe TABLE, query SQL. cmd/database
+;; asks Emacs (emacsclient: request and reply files, nothing quoted into
+;; Lisp but their folder), which starts a usql of its own and answers once
+;; it's done: Emacs never waits for a query. The connections are its
+;; folder's project's, less those with :agent nil; --connection NAME picks
+;; one, the only one needs none.
+;; Read only, by the database, on a connection of its own (never a
+;; session's): PostgreSQL default_transaction_read_only and a
+;; statement_timeout, MySQL transaction_read_only and max_execution_time
+;; (`+my/database-agent-statement-seconds'), SQLite's file opened read only
+;; (a file: URI: a plain path's mode=ro is ignored) and query_only. And one
+;; statement a run, however it's quoted: a ; only at its end, no \ at all.
+;; Two statements could turn the read only default off and write after it;
+;; a \ is usql's commands (\! runs a shell command). A user that can only
+;; read is safer still: docs/database.md says how to make one.
+;; Its output: CSV with a header, a block per result, rows capped
+;; (`+my/database-agent-max-rows', --max N), said on stderr; an error on
+;; stderr, exit status 1, passwords scrubbed from it (a driver's error can
+;; quote a connection string). --show puts the rows on the session's Agent
+;; UI canvas too, as a table. Stopped after `+my/database-agent-timeout'
+;; seconds.
+;; A session in a project with connections for it is told their names and
+;; the command (config/agent-shell/context.el's context functions), never a
+;; credential.
+(defvar +my/database-agent-max-rows 200
+  "The most rows cmd/database prints of a result, unless --max says.")
+
+(defvar +my/database-agent-statement-seconds 30
+  "How long the database runs one of the agent's statements (PostgreSQL's
+statement_timeout, MySQL's max_execution_time).")
+
+(defvar +my/database-agent-timeout 60
+  "Seconds an agent's run may take before it's stopped.")
+
 ;; ====== KEY BINDINGS ======
 
 (map! :leader
@@ -193,3 +229,4 @@ side: in a pane narrower than twice this, the grid is below.")
 (load! "database/passwords")
 (load! "database/sessions")
 (load! "database/results")
+(load! "database/agent")

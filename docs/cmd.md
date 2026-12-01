@@ -42,6 +42,33 @@ git config --global mergetool.doom.trustExitCode true
 
 Then `git mergetool -t doom` runs it.
 
+## cmd/database
+
+`cmd/database` lets your agent read the project's [databases](database.md): its tables, a table's columns, a query's
+rows, as CSV. The project is the folder it runs in, with its `.databases.eld`.
+
+```sh
+cmd/database connections                        # name, backend, access
+cmd/database tables --connection dev
+cmd/database describe users
+cmd/database query "select id, email from users where created_at > now() - interval '1 day'"
+echo "select count(*) from orders" | cmd/database query --connection dev --show
+```
+
+| Option | What |
+|---|---|
+| `--connection NAME` | Which connection. The project's only one needs none |
+| `--max N` | The most rows, 200 by default. When it cuts some, it says so on stderr |
+| `--show` | Also show the rows on the agent's [Agent UI](agent-ui.md) canvas, as a table |
+
+- It only reads, and the database enforces it: a connection of its own, opened read only. It runs one statement at a
+  time: a `;` only at its end, and no `\`.
+- A connection with `:agent nil` isn't there for it.
+- It never sees a password: usql gets it from the keyring.
+- Errors go to stderr. It exits with 0 when done, 1 when not (the database refused it, or it isn't allowed), 2 for a
+  wrong use, 3 when no Emacs server answers.
+- A session in a project with connections is told their names and this command.
+
 ## cmd/agent-ui
 
 `cmd/agent-ui` shows things in a coding agent's session, on its canvas: progress bars, checklists, tables. It's made for

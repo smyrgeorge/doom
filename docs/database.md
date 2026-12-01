@@ -38,6 +38,20 @@ A project's connections are in `.databases.eld` at its root. It's safe to commit
   `:file`, a name used twice. A `:password` is left out too: passwords go in the keyring.
 - The same file gives `.sql` files their [language server](editor.md#sql).
 
+## Your agent
+
+Your agent reads the project's databases with [`cmd/database`](cmd.md#cmddatabase): the tables, a table's columns, a
+query's rows as CSV. Its sessions are told the connections' names, never a password.
+
+- It only reads, and the database enforces it, on a connection of its own: PostgreSQL's
+  `default_transaction_read_only`, MySQL's `transaction_read_only`, SQLite's file opened read only. A statement may run
+  for 30 seconds.
+- One statement at a time, with a `;` only at its end and no `\`. Two statements could turn the read-only default off;
+  a `\` is a usql command, and `\!` runs a shell command.
+- `:agent nil` keeps a connection from it. For production, also give the agent a database user that can only read (see
+  below).
+- Your Emacs never waits for its queries.
+
 ## Passwords
 
 Passwords are never in a file, a URL, a command line or the environment. They're in the system's keyring: macOS's
