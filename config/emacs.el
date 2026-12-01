@@ -1,10 +1,11 @@
 ;;; $DOOMDIR/config/emacs.el -*- lexical-binding: t; -*-
 ;; Emacs itself: what differs between macOS and Linux, the frame and its
-;; windows, child frames, Emacs in a terminal, garbage collection, profiling,
-;; Emacs's libraries loaded when first used, secrets in the keyring, and this
-;; config's functions compiled. Loaded from config.el, first: the other files
-;; use what differs between macOS and Linux, the libraries' autoloads, child
-;; frames and the focus of new windows. Its code is in config/emacs/.
+;; windows, child frames, Emacs in a terminal, fonts, garbage collection,
+;; profiling, Emacs's libraries loaded when first used, secrets in the
+;; keyring, and this config's functions compiled. Loaded from config.el,
+;; first: the other files use what differs between macOS and Linux, the
+;; libraries' autoloads, child frames and the focus of new windows. Its code
+;; is in config/emacs/.
 
 ;; ====== VARIABLES ======
 
@@ -137,6 +138,18 @@
 (defvar +my/profiling-top 30
   "Functions the summary lists, by time and by memory.")
 
+;; FONTS (config/emacs/fonts.el)
+;; Emacs gives the main font (`doom-font', config.el) the Latin script only:
+;; another language's letters went to the first font claiming them, though
+;; the main font has them (Greek: Apple Symbols on macOS, smaller, not
+;; monospaced). Now each language whose letters it has (its script's in
+;; `script-representative-chars', looked at once Doom has set the fonts) is
+;; drawn in it first: JetBrains Mono's Greek and Cyrillic. A language it
+;; lacks falls back as before. Symbols, maths, emoji and braille stay as
+;; Doom sets them (`doom-symbol-font', `doom-emoji-font').
+(defvar +my/fonts-not-languages '(symbol mathematical emoji braille musical-symbol)
+  "Scripts that aren't a language's: the main font never put first for them.")
+
 ;; LIBRARIES (config/emacs/libraries.el)
 ;; Emacs's own libraries this config uses (svg, url, map, json...) load when
 ;; first used, not as Emacs starts: each costs ~8 ms to load here, however
@@ -187,6 +200,7 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/attached")
 (load! "emacs/childframe")
 (load! "emacs/terminal")
+(load! "emacs/fonts")
 (load! "emacs/profiling")
 (load! "emacs/keyring")
 (load! "emacs/compile")
