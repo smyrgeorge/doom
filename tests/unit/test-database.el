@@ -820,24 +820,37 @@ the database asked to cancel its query by it, then usql interrupted."
       (when (process-live-p process) (delete-process process))
       (setq-local +my/database--run nil))))
 
-(ert-deftest database/grid-attached-beside-or-below ()
-  "The grid attached to the .sql buffer's pane (config/emacs/attached.el),
-the cursor staying in the .sql buffer."
+(ert-deftest database/grid-at-the-bottom ()
+  "The grid at the bottom of the .sql buffer's pane (attached below, even
+in a pane wide enough for two), as tall as its rows, half the pane at
+most, a few lines at least; taller rows, taller; the cursor staying in
+the .sql buffer."
   (skip-unless (executable-find "usql"))
   (+test-load "config/emacs")
   (+test-with-reset
     (+test-database--grids
-      (let ((root (+test-database--sqlite-project)))
+      (let ((root (+test-database--sqlite-project))
+            (frame-height (window-total-height (frame-root-window))))
         (switch-to-buffer (find-file-noselect (expand-file-name "q.sql" root)))
-        (insert "select 1 as one;")
+        (insert "select 1 as one;\nselect id from users union all select id from users;")
+        (goto-char (point-min))
         (+my/database-run)
         (should (+test-database--wait (lambda () (null +my/database--run)) 15))
-        (let ((grid (+my/database-results-buffer (current-buffer))))
-          (should (get-buffer-window grid))
-          (should (+my/attached-window-p (get-buffer-window grid)))
-          (should (eq (window-buffer (selected-window)) (current-buffer))))))))
-
-;; ====== THE AGENT ======
+        (let* ((grid (+my/database-results-buffer (current-buffer)))
+               (cell (get-buffer-window grid)))
+          (should (+my/attached-window-p cell))
+          (should (window-combined-p cell))     ; below, not beside
+          (should (> (window-top-line cell) (window-top-line (selected-window))))
+          (should (eq (window-buffer (selected-window)) (current-buffer)))
+          (let ((one (window-total-height cell)))
+            (should (>= one +my/database-results-min-lines))
+            (should (< one (/ frame-height 2)))
+            ;; Eight rows: taller, still half the pane at most.
+            (goto-char (point-max))
+            (+my/database-run)
+            (should (+test-database--wait (lambda () (null +my/database--run)) 15))
+            (should (> (window-total-height cell) one))
+            (should (<= (window-total-height cell) (/ frame-height 2)))))))))
 
 (ert-deftest database/agent-urls-read-only ()
   "The agent's URLs: read only by the database, time limited; the
