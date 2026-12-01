@@ -213,6 +213,7 @@ next run replaces, and one tab per pin.
 - A pin is named after the comment just above its statement (`-- The products, the dearest first`), else its first
   words.
 - A pin's mode line says how many rows it has and when it ran.
+- With pins, the grid is as tall as its tallest tab (half the file's pane at most), so switching tabs doesn't move it.
 - `M-p` / `M-n` go through Latest's history; on a pin they say so.
 - A new run shows Latest.
 - Pins belong to their `.sql` file and close with it. They don't survive a restart. Closing a pin's pane (`SPC b k`)
