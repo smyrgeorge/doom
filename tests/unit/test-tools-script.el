@@ -298,9 +298,10 @@ newest release (on Linux with gcc too: its SQLite driver is C); checked."
     (pcase-let ((`(,status . ,output)
                  (+test-tools-script--run os (+test-tools-script--init ":tools lsp :lang emacs-lisp") "DRY_RUN=1")))
       (should (equal (list os status (unless (eql status 0) output)) (list os 0 nil)))
-      (should (string-match-p "GOTOOLCHAIN=auto go install github\\.com/sqls-server/sqls@latest$"
-                              (car (seq-filter (lambda (line) (string-search "$ env GOBIN=" line))
-                                               (split-string output "\n")))))
+      (should (seq-some (lambda (line)
+                          (string-match-p "GOTOOLCHAIN=auto go install github\\.com/sqls-server/sqls@latest$" line))
+                        (seq-filter (lambda (line) (string-search "$ env GOBIN=" line))
+                                    (split-string output "\n"))))
       (should (string-match-p "^  [✔✖] sqls +SQL's server" output))
       (when (equal os "apt")
         (should (string-match-p "apt-get install .*golang-go" output))
@@ -308,6 +309,31 @@ newest release (on Linux with gcc too: its SQLite driver is C); checked."
   (pcase-let ((`(,_ . ,output)
                (+test-tools-script--run "macos" (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1")))
     (should-not (string-search "sqls" output))))
+
+(ert-deftest tools-script/usql-pinned-with-three-drivers ()
+  "usql (config/database.el), whatever init.el enables: Go from the
+system, then usql by go install at the commit pinned, with only its
+PostgreSQL, MySQL and SQLite drivers (build tags); checked."
+  (dolist (os '("macos" "apt" "dnf"))
+    (pcase-let ((`(,status . ,output)
+                 (+test-tools-script--run os (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1")))
+      (should (equal (list os status (unless (eql status 0) output)) (list os 0 nil)))
+      (should (string-match-p
+               "GOTOOLCHAIN=auto go install -tags no_drivers,pgx,mysql,moderncsqlite github\\.com/xo/usql@[0-9a-f]\\{40\\}$"
+               output))
+      (should (string-match-p "^  ✔ github\\.com/xo/usql +at [0-9a-f]\\{12\\}$" output))
+      (should (string-match-p "^  [✔✖] usql +databases" output))
+      (should (string-match-p "^  [✔✖] go +building" output)))))
+
+(ert-deftest tools-script/go-build-tags ()
+  "go_install (scripts/os.sh): the build tags after # (comma-separated)
+given to go install, the package without them."
+  (with-temp-buffer
+    (call-process "bash" nil t nil "-c"
+                  (format "OS=macos DRY_RUN=1; . %s; go_install example.com/a@v1#x,y example.com/b@v2"
+                          (shell-quote-argument (expand-file-name "scripts/os.sh" +test-root))))
+    (should (string-match-p "go install -tags x,y example\\.com/a@v1$" (buffer-string)))
+    (should (string-match-p "GOTOOLCHAIN=auto go install example\\.com/b@v2$" (buffer-string)))))
 
 ;; ====== CHECK ======
 
