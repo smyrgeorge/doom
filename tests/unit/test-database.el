@@ -1334,8 +1334,11 @@ file tabs' (tab-line excluded), kept in its attached pane; the keys."
     (setq +my/database-results--pins (list (list :id 1 :name "one" :result nil)))
     (let ((line (+my/database-results--tab-line)))
       (should (equal (substring-no-properties line) " Latest   📌 one ✕  "))
-      (should (functionp (lookup-key (get-text-property 1 'keymap line) [tab-line mouse-1])))
-      (should (functionp (lookup-key (get-text-property (string-search "✕" line) 'keymap line) [tab-line mouse-1])))))
+      ;; On the press: the release is the global `mouse-drag-tab-line''s
+      ;; (it takes it), a click never reached a binding of mouse-1.
+      (should (functionp (lookup-key (get-text-property 1 'keymap line) [tab-line down-mouse-1])))
+      (should (functionp (lookup-key (get-text-property (string-search "✕" line) 'keymap line) [tab-line down-mouse-1])))
+      (should (eq (lookup-key (get-text-property 1 'keymap line) [tab-line mouse-1]) #'ignore))))
   (require 'evil)
   (pcase-dolist (`(,key . ,command) '(("p" . +my/database-pin) ("x" . +my/database-unpin)
                                       ("gt" . +my/database-results-next-tab) ("gT" . +my/database-results-previous-tab)
