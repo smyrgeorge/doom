@@ -236,6 +236,9 @@ connects to the project's databases, listed in `.databases.eld` at its root (saf
 `:backend` is `postgres`, `mysql` or `sqlite`; sqls uses the first. Passwords come from the system's keyring, saved there
 by host, user and port (`+my/keyring-save`), never from the file. After changing the file: `M-x lsp-workspace-restart`.
 
+SQL isn't formatted: sqls's formatter changes what SQL means, so `SPC c f` says there's none, and saving never reformats a
+migration.
+
 `Cmd+B` (Linux: `Ctrl+Shift+B`) on a declaration lists its usages in a peek under it. Each usage shows its line, the
 function it's in and its code, beside a preview of the selected one. In a pane under 70 columns, the list shows alone.
 
