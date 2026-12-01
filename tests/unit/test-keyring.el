@@ -404,6 +404,15 @@ the kill ring, its saved history written again, the clipboard emptied."
     (should (= saved 1))
     (should (equal clipboard ""))))
 
+(ert-deftest keyring/read-secret-confirmed ()
+  "CONFIRM: `read-passwd' asked for it twice (its own confirm)."
+  (let (asked)
+    (cl-letf (((symbol-function 'read-passwd) (lambda (prompt &optional confirm &rest _)
+                                                (push (list prompt confirm) asked) "s3cret")))
+      (should (equal (+my/keyring-read-secret "Password: " t) "s3cret"))
+      (should (equal (+my/keyring-read-secret "Token: ") "s3cret")))
+    (should (equal asked '(("Token: " nil) ("Password: " t))))))
+
 (ert-deftest keyring/read-secret-quit-leaves-no-copy ()
   "Asking quit after a paste: what was pasted is out all the same."
   (+test-keyring-asking (lambda () (kill-new clipboard) (signal 'quit nil))

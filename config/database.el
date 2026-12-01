@@ -47,6 +47,23 @@
 CONNECTIONS in config/database.el): plists as .databases.eld's. Set in
 config.el.")
 
+;; PASSWORDS
+;; Never in a file (.databases.eld, config.el), a URL, an argument or the
+;; environment: in the system's keyring (config/emacs/keyring.el: macOS's
+;; Keychain, Linux's Secret Service), by the connection's host, user and
+;; port. usql gets each from its password command
+;; (config/database/password-command, given with -U password_command=): it
+;; reads the connection's parts on its stdin and prints the keyring's
+;; password, read with the system's own tool (security, secret-tool): no
+;; Emacs needed, the agent's queries use it too. None there: usql connects
+;; without one. sqls (config/lsp/sql.el) gets its with `+my/keyring-get'.
+;; M-x +my/database-set-password saves a connection's (asked twice, unseen;
+;; pasted, it leaves no copy), M-x +my/database-forget-password deletes it;
+;; M-x +my/database-new-connection asks for it too.
+(defvar +my/database-password-command
+  (expand-file-name "config/database/password-command" doom-user-dir)
+  "usql's password command (see PASSWORDS above).")
+
 ;; SESSIONS
 ;; A usql session per connection, in a buffer of its own (*usql: NAME
 ;; (PROJECT)*): sql.el's interactive mode (a comint, usql added to its
@@ -99,4 +116,5 @@ config.el.")
 ;; before it define.
 (load! "database/statement")
 (load! "database/connections")
+(load! "database/passwords")
 (load! "database/sessions")

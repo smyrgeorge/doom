@@ -388,7 +388,8 @@ project; its history in Doom's cache."
           (should (+test-database--wait
                    (lambda () (+test-database--file +my/database-usql "args.txt"))))
           (should (equal (+test-database--file +my/database-usql "args.txt")
-                         '("-P" "pager=off" "postgres://app@localhost:5432/app?sslmode=disable")))
+                         (append (+my/database-usql-options)
+                                 '("-P" "pager=off" "postgres://app@localhost:5432/app?sslmode=disable"))))
           (should (equal (+test-database--file +my/database-usql "env.txt") '("TERM=dumb"))))
       (+test-database--kill-sessions))))
 
@@ -458,6 +459,106 @@ its rows shown."
           (with-current-buffer sql-buffer
             (should (string-search " ada" (buffer-string)))))
       (+test-database--kill-sessions))))
+
+;; ====== PASSWORDS ======
+
+(defun +test-database--stand-in (name secret)
+  "A stand-in NAME (security, secret-tool) in a folder of its own: it
+writes its arguments to NAME.args and its environment to NAME.env there,
+and prints SECRET; the folder."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "database/keyring-") t)))
+         (program (expand-file-name name dir)))
+    (with-temp-file program
+      (insert "#!/bin/sh\n"
+              "printf '%s\\n' \"$@\" > \"$(dirname \"$0\")/" name ".args\"\n"
+              "env > \"$(dirname \"$0\")/" name ".env\"\n"
+              "printf '%s\\n' " (shell-quote-argument secret) "\n"))
+    (set-file-modes program #o755)
+    dir))
+
+(defun +test-database--password-command (input &rest env)
+  "Run the password command with INPUT on its stdin and ENV (VAR=value)
+added: (STATUS . STDOUT)."
+  (with-temp-buffer
+    (let* ((process-environment (append env process-environment))
+           (status (with-temp-buffer
+                     (insert input)
+                     (call-process-region (point-min) (point-max) +my/database-password-command
+                                          nil (list (get-buffer-create " *pw-out*") nil) nil))))
+      (prog1 (cons status (with-current-buffer " *pw-out*" (buffer-string)))
+        (kill-buffer " *pw-out*")))))
+
+(defun +test-database--lines (dir name)
+  "The lines of DIR's NAME, or nil."
+  (let ((file (expand-file-name name dir)))
+    (and (file-exists-p file)
+         (with-temp-buffer (insert-file-contents file) (split-string (buffer-string) "\n" t)))))
+
+(ert-deftest database/password-command-macos-keychain ()
+  "macOS: usql's lines in (protocol, host, port, database, username), the
+Keychain's internet password for that host, user and port out; the secret
+in no argument nor environment; no port given, any port's."
+  (let ((dir (+test-database--stand-in "security" "s3cret")))
+    (should (equal (+test-database--password-command
+                    "protocol=postgres\nhost=db.example.com\nport=5433\ndatabase=app\nusername=me\n"
+                    "DATABASE_OS=Darwin" (concat "DATABASE_SECURITY=" dir "security"))
+                   '(0 . "s3cret\n")))
+    (should (equal (+test-database--lines dir "security.args")
+                   '("find-internet-password" "-s" "db.example.com" "-a" "me" "-P" "5433" "-w")))
+    (should-not (seq-some (lambda (line) (string-search "s3cret" line))
+                          (+test-database--lines dir "security.env")))
+    (+test-database--password-command "host=db\nusername=me" "DATABASE_OS=Darwin"
+                                      (concat "DATABASE_SECURITY=" dir "security"))
+    (should (equal (+test-database--lines dir "security.args")
+                   '("find-internet-password" "-s" "db" "-a" "me" "-w")))))
+
+(ert-deftest database/password-command-linux-secret-service ()
+  "Linux: secret-tool lookup by the item's host, user and port attributes
+\(the keyring module's)."
+  (let ((dir (+test-database--stand-in "secret-tool" "s3cret")))
+    (should (equal (+test-database--password-command
+                    "protocol=mysql\nhost=db\nport=3306\ndatabase=shop\nusername=me\n"
+                    "DATABASE_OS=Linux" (concat "PATH=" dir ":" (getenv "PATH")))
+                   '(0 . "s3cret\n")))
+    (should (equal (+test-database--lines dir "secret-tool.args")
+                   '("lookup" "host" "db" "user" "me" "port" "3306")))))
+
+(ert-deftest database/password-command-no-user-nothing ()
+  "No host or user: nothing asked of the keyring, nothing printed, status 1
+\(usql connects without a password)."
+  (let ((dir (+test-database--stand-in "security" "s3cret")))
+    (should (equal (+test-database--password-command "protocol=postgres\nhost=db\n"
+                                                      "DATABASE_OS=Darwin" (concat "DATABASE_SECURITY=" dir "security"))
+                   '(1 . "")))
+    (should-not (file-exists-p (expand-file-name "security.args" dir)))))
+
+(ert-deftest database/usql-given-the-password-command ()
+  "A session's usql gets the password command (-U password_command=, its
+path quoted for the shell), never a password: the command is executable."
+  (should (file-executable-p +my/database-password-command))
+  (let ((+my/database-password-command "/a b/password-command"))
+    (should (equal (+my/database-usql-options) '("-U" "password_command=/a\\ b/password-command"))))
+  (let ((root (+test-database--project +test-database--three)))
+    (should (equal (seq-take (+my/database--session-args (+my/database-find "dev" root)) 2)
+                   (list "-U" (concat "password_command=" (shell-quote-argument +my/database-password-command)))))))
+
+(ert-deftest database/set-and-forget-a-password ()
+  "M-x +my/database-set-password: asked twice (confirm), saved in the
+keyring by the connection's host, user and port; forgotten: deleted. A
+SQLite file has none; nor a connection without a :user."
+  (let ((root (+test-database--project +test-database--three))
+        saved deleted asked)
+    (cl-letf (((symbol-function '+my/keyring-read-secret)
+               (lambda (prompt &optional confirm) (push (list prompt confirm) asked) "pw"))
+              ((symbol-function '+my/keyring-save) (lambda (&rest args) (push args saved) t))
+              ((symbol-function '+my/keyring-delete) (lambda (&rest args) (push args deleted) t)))
+      (+my/database-set-password (+my/database-find "shop" root))
+      (should (equal saved '((:secret "pw" :host "db.example.com" :user "me" :port "3307"))))
+      (should (equal (cadr (car asked)) t))
+      (+my/database-forget-password (+my/database-find "dev" root))
+      (should (equal deleted '((:host "localhost" :user "app" :port 5432))))
+      (should-error (+my/database-set-password (+my/database-find "local" root)) :type 'user-error)
+      (should-error (+my/database-set-password '(:name "x" :backend postgres :host "h")) :type 'user-error))))
 
 ;; ====== THE CONSOLE ======
 
