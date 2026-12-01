@@ -5,7 +5,7 @@ statements sent to it from `.sql` files. A project lists its connections in `.da
 
 Try it: `M-x +my/example-database`.
 
-![A query's rows in the results grid below its file, a usql session beside them](../examples/database.png)
+![A query's rows in the results grid at the bottom of its file's pane, a usql session beside them](../examples/database.png)
 
 usql is one command-line client for the three databases. psql's `\` commands work on each of them: `\dt`, `\d TABLE`,
 `\l`. `scripts/tools.sh` builds it with only their drivers. You need no psql or mysql client.
@@ -149,8 +149,9 @@ on the mode line after the mode's name, and the file's SQL is coloured as its da
 ## Results
 
 `C-c C-c` runs the statement on its own connection, apart from your session: a transaction across statements belongs to
-the session. Emacs doesn't wait. The rows show in a table beside the file, or below it in a narrow pane. It follows the
-file's tab and closes with its window, as the [Markdown preview](markdown.md) does. The cursor stays in the file.
+the session. Emacs doesn't wait. The rows show in a table at the bottom of the file's pane, as [Agent UI](agent-ui.md)
+is under a session: as tall as its rows, half the pane at most. It follows the file's tab and closes with its window.
+The cursor stays in the file.
 
 | Key | Action |
 |---|---|

@@ -7,7 +7,9 @@
 ;; the image diff (SPC m g) is of its image's: a window split from the one
 ;; showing the file, on its right when the pane is wide enough for two (each
 ;; side at least the preview's MIN-WIDTH columns, `+my/attached-show'), else
-;; below it, each half the pane. It isn't a pane of its own: a window manager
+;; below it, each half the pane; one that's always below (MIN-WIDTH `below':
+;; the results grid, under its .sql file) can be made shorter than half
+;; (`+my/attached-fit'). It isn't a pane of its own: a window manager
 ;; skips it (`+my/attached-window-p') and lays the panes out with it out of
 ;; the way (`+my/attached-around-layout'); it has no tab line. At each window
 ;; change it's put where it should be (synced):
@@ -46,7 +48,12 @@ it): hidden, still attached (see ATTACHED). Buffer-local: the buffer's own.")
 
 (defvar-local +my/attached--min-width nil
   "In an attached buffer: the fewest columns each side gets beside: a
-number, a variable holding one, or nil (beside always).")
+number, a variable holding one, nil (beside always), or `below' (below
+always).")
+
+(defvar-local +my/attached--fit nil
+  "In an attached buffer always below its source: the fewest lines its
+window gets, fitted to its text (`+my/attached-fit'); nil: half the pane.")
 
 (defvar-local +my/attached--hidden nil
   "In an attached buffer: non-nil while its window was closed (see
@@ -135,11 +142,12 @@ shown from first, else the first; nil if none, or BUFFER is hidden."
 
 (defun +my/attached--beside-p (buffer columns)
   "Non-nil if BUFFER goes beside its source in a pane COLUMNS wide (else
-below it): each side at least its MIN-WIDTH."
+below it): each side at least its MIN-WIDTH; never if that's `below'."
   (let ((least (buffer-local-value '+my/attached--min-width buffer)))
-    (when (and least (symbolp least))
-      (setq least (and (boundp least) (symbol-value least))))
-    (>= columns (* 2 (or least 0)))))
+    (unless (eq least 'below)
+      (when (and least (symbolp least))
+        (setq least (and (boundp least) (symbol-value least))))
+      (>= columns (* 2 (or least 0))))))
 
 (defun +my/attached--decorate (host cell)
   "CELL, beside or below HOST, attached: not a pane, no tab line, closing it
@@ -169,6 +177,7 @@ without room."
       (set-window-prev-buffers cell nil)
       (set-window-next-buffers cell nil)
       (+my/attached--decorate host cell)
+      (unless beside (+my/attached--fit-cell cell))
       cell)))
 
 (defun +my/attached--unmark (cell)
@@ -434,8 +443,8 @@ show another buffer in them)."
   "BUFFER attached to SOURCE's pane and shown (see ATTACHED): beside the
 selected window if it shows SOURCE; hidden, shown again. MIN-WIDTH: the
 fewest columns each side gets beside (a number, or a variable holding one;
-nil: beside always). Its window; nil (said) if there's no room for it, or
-SOURCE isn't shown."
+nil: beside always; `below': below always). Its window; nil (said) if
+there's no room for it, or SOURCE isn't shown."
   (with-current-buffer buffer
     (setq +my/attached--source source
           +my/attached--min-width min-width
@@ -448,6 +457,25 @@ SOURCE isn't shown."
   (or (car (+my/attached--cells (selected-frame) buffer))
       (progn (message "No room for the preview beside %s: widen its pane" (buffer-name source))
              nil)))
+
+(defun +my/attached-fit (buffer &optional min-lines)
+  "BUFFER, attached below its source, as tall as its text (at most half
+its pane, at least MIN-LINES), now and each time it's attached again (its
+file's tab back). Its window, or nil if it isn't shown below."
+  (with-current-buffer buffer
+    (setq +my/attached--fit (or min-lines window-min-height)))
+  (when-let* ((cell (car (+my/attached--cells (selected-frame) buffer))))
+    (+my/attached--fit-cell cell)))
+
+(defun +my/attached--fit-cell (cell)
+  "CELL, an attached window below its source, its buffer's height (see
+`+my/attached-fit'); CELL, or nil if it isn't below."
+  (when-let* (((window-combined-p cell))
+              (parent (window-parent cell))
+              (least (buffer-local-value '+my/attached--fit (window-buffer cell))))
+    (let ((ignore-window-parameters t))
+      (fit-window-to-buffer cell (/ (window-total-height parent) 2) least))
+    cell))
 
 (defun +my/attached-close (buffer)
   "BUFFER no longer attached: its windows in panes deleted, their room back

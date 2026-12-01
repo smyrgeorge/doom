@@ -358,7 +358,10 @@ right and sorted as numbers."
                            rows))
     (tabulated-list-init-header)
     (tabulated-list-print)
-    (goto-char (point-min))))
+    (goto-char (point-min))
+    ;; As tall as these rows, if it's shown.
+    (when (fboundp '+my/attached-fit)
+      (+my/attached-fit (current-buffer) +my/database-results-min-lines))))
 
 (defun +my/database-results--summary ()
   "The grid's mode line: its rows (cut, said), the time it took, its
@@ -411,11 +414,13 @@ connection; running, said."
     (+my/database--results-attach grid source)))
 
 (defun +my/database--results-attach (grid source)
-  "GRID shown attached to SOURCE's pane (config/emacs/attached.el), if
-SOURCE is on screen; else left for its pane to show it."
+  "GRID shown attached to SOURCE's pane (config/emacs/attached.el), at its
+bottom, as tall as its rows (at most half the pane), if SOURCE is on
+screen; else left for its pane to show it."
   (when (and (fboundp '+my/attached-show) (get-buffer-window source))
     (let ((window (selected-window)))
-      (+my/attached-show grid source '+my/database-results-min-width)
+      (+my/attached-show grid source 'below)
+      (+my/attached-fit grid +my/database-results-min-lines)
       (when (window-live-p window) (select-window window)))))
 
 ;; ====== IN THE GRID ======

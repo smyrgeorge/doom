@@ -102,11 +102,11 @@ config.el.")
 ;; A run is usql's of its own (-J: JSON), the statement given on its
 ;; stdin, its connection's own: no state between runs (a transaction across
 ;; statements is a session's). Emacs doesn't wait. Its rows go in a table
-;; of our own (config/database/results.el), attached to the .sql buffer's
-;; pane as the previews are (config/emacs/attached.el): beside it when the
-;; pane is wide enough for both (`+my/database-results-min-width' columns
-;; each), else below; hidden with its tab, back with it; closed with its
-;; window. The cursor stays in the .sql buffer.
+;; of our own (config/database/results.el), at the bottom of the .sql
+;; buffer's pane, as Agent UI is of its session's (config/emacs/attached.el,
+;; always below): as tall as its rows, half the pane at most
+;; (`+my/database-results-min-lines' at least); hidden with its tab, back
+;; with it; closed with its window. The cursor stays in the .sql buffer.
 ;; In the table: columns as wide as their widest cell (at most
 ;; `+my/database-results-cell-width', a longer value cut: RET shows it
 ;; whole, JSON indented), numbers on the right, NULL dimmed; S sorts by
@@ -137,9 +137,9 @@ config.el.")
   "The widest a results grid's column is; a longer value is cut (RET
 shows it whole).")
 
-(defvar +my/database-results-min-width 60
-  "The fewest columns a .sql buffer and its results grid each get side by
-side: in a pane narrower than twice this, the grid is below.")
+(defvar +my/database-results-min-lines 6
+  "The fewest lines the results grid takes at the bottom of its .sql
+buffer's pane (as tall as its rows, half the pane at most).")
 
 ;; INTO THE AGENT'S PROMPT
 ;; C-c C-a / SPC m a in a .sql buffer or the results grid (as an issue goes
