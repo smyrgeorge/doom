@@ -529,3 +529,63 @@ SOURCE is on screen; else left for its pane to show it."
   (unless +my/database-results--shown (user-error "No rows"))
   (kill-new (+my/database-results-markdown))
   (message "Copied %d rows as a Markdown table" (length (plist-get +my/database-results--shown :rows))))
+
+;; ====== INTO THE AGENT'S PROMPT ======
+
+(declare-function agent-shell--shell-buffer "agent-shell")
+(declare-function agent-shell-insert "agent-shell")
+
+(defun +my/database-prompt-text (statement connection &optional result)
+  "STATEMENT on CONNECTION (its name) and RESULT (a run's, if any) as
+Markdown for the agent's prompt: the statement in a sql block, the rows a
+table (at most `+my/database-prompt-max-rows', said when cut), else what
+the database said, or its error."
+  (concat
+   (format "On the database connection `%s`:\n\n```sql\n%s\n```" connection (string-trim statement))
+   (when result
+     (let* ((table (+my/database--table result))
+            (total (plist-get table :total)))
+       (cond
+        ((plist-get result :error)
+         (format "\n\nIt failed:\n\n```\n%s\n```" (plist-get result :error)))
+        ((and total (> total 0))
+         (let ((shown (min total +my/database-prompt-max-rows +my/database-results-max-rows)))
+           (concat (format "\n\nIts result (%s):\n\n"
+                           (if (< shown total) (format "the first %d of %d rows" shown total)
+                             (format "%d row%s" total (if (= total 1) "" "s"))))
+                   (+my/database-results-markdown
+                    (list :columns (plist-get table :columns)
+                          :rows (seq-take (plist-get table :rows) shown))))))
+        (t (format "\n\nIts result: %s" (mapconcat #'car (plist-get table :rows) ", "))))))))
+
+(defun +my/database--prompt-insert (text)
+  "TEXT into the prompt of the project's agent session, not sent."
+  (require 'agent-shell)
+  (let ((shell (or (agent-shell--shell-buffer :no-create t :no-error t)
+                   (user-error "No agent session in this project: SPC o c starts one"))))
+    (agent-shell-insert :text text :shell-buffer shell)))
+
+(defun +my/database-to-agent ()
+  "C-c C-a, SPC m a: what you're looking at into the project's agent
+session's prompt, not sent (see RESULTS in config/database.el). In the
+results grid: its statement, connection and rows; in a .sql buffer: the
+statement at point (the region) and its connection, its result too when
+the grid's latest is that statement's."
+  (interactive)
+  (if (derived-mode-p '+my/database-results-mode)
+      (let ((result (or (nth +my/database-results--index +my/database-results--history)
+                        (user-error "No result here"))))
+        (+my/database--prompt-insert
+         (+my/database-prompt-text (plist-get result :statement) (plist-get result :connection) result)))
+    (let* ((connection (+my/database-connection))
+           (bounds (if (use-region-p) (cons (region-beginning) (region-end))
+                     (or (+my/database-statement-at) (user-error "No statement here"))))
+           (statement (+my/database--terminated (buffer-substring-no-properties (car bounds) (cdr bounds))))
+           (grid (+my/database-results-buffer (current-buffer)))
+           (latest (and grid (car (buffer-local-value '+my/database-results--history grid)))))
+      (+my/database--prompt-insert
+       (+my/database-prompt-text statement (plist-get connection :name)
+                                 (and latest
+                                      (equal (plist-get latest :statement) statement)
+                                      (equal (plist-get latest :connection) (plist-get connection :name))
+                                      latest))))))
