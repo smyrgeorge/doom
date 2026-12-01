@@ -167,6 +167,23 @@ side: in a pane narrower than twice this, the grid is below.")
 ;; A session in a project with connections for it is told their names and
 ;; the command (config/agent-shell/context.el's context functions), never a
 ;; credential.
+;; THE AGENT'S CHANGES
+;; cmd/database exec SQL: only on a connection with :agent-write t
+;; (elsewhere refused, said), one statement as query's. Emacs asks you, not
+;; the agent: a confirm on the agent's session's canvas "database" (its own:
+;; its buttons answer here, never into the agent's prompt), the statement
+;; in it; for an UPDATE or DELETE, the rows it would change (counted first,
+;; read only, when it's simply written); in red for DDL (CREATE, ALTER,
+;; DROP, TRUNCATE...) or an UPDATE / DELETE without WHERE, the connection's
+;; name to type before it goes. Proceed: run in a transaction of its own
+;; (BEGIN, it, COMMIT in one usql stopping at an error: committed only if it
+;; succeeds; MySQL commits DDL itself), what the database said (UPDATE 3)
+;; back to the agent. Cancel, or no answer in
+;; `+my/database-agent-confirm-timeout' seconds: nothing runs, the agent
+;; told. Without Agent UI to ask you: refused.
+(defvar +my/database-agent-confirm-timeout 300
+  "Seconds a change waits for your answer before it's cancelled.")
+
 (defvar +my/database-agent-max-rows 200
   "The most rows cmd/database prints of a result, unless --max says.")
 
@@ -230,3 +247,4 @@ statement_timeout, MySQL's max_execution_time).")
 (load! "database/sessions")
 (load! "database/results")
 (load! "database/agent")
+(load! "database/exec")

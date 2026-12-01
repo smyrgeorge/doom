@@ -53,6 +53,7 @@ cmd/database tables --connection dev
 cmd/database describe users
 cmd/database query "select id, email from users where created_at > now() - interval '1 day'"
 echo "select count(*) from orders" | cmd/database query --connection dev --show
+cmd/database exec --connection dev "update users set plan = 'pro' where id = 42"
 ```
 
 | Option | What |
@@ -63,6 +64,8 @@ echo "select count(*) from orders" | cmd/database query --connection dev --show
 
 - It only reads, and the database enforces it: a connection of its own, opened read only. It runs one statement at a
   time: a `;` only at its end, and no `\`.
+- `exec` changes data, only on a connection with `:agent-write t`, and only once you confirm it in Emacs. It waits for
+  your answer, 5 minutes at most. Unanswered or cancelled, nothing runs.
 - A connection with `:agent nil` isn't there for it.
 - It never sees a password: usql gets it from the keyring.
 - Errors go to stderr. It exits with 0 when done, 1 when not (the database refused it, or it isn't allowed), 2 for a
