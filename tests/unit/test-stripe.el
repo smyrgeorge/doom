@@ -1247,7 +1247,7 @@ scrolled sideways."
                      (append (list (current-buffer) (window-start window) 0
                                    (window-body-height window t) (window-font-height window)
                                    1 flycheck-current-errors +my/stripe--diff-hl-tick
-                                   +my/stripe--line-edits
+                                   +my/stripe--line-edits +my/stripe-other-marks
                                    (window-header-line-height window)
                                    (window-tab-line-height window)
                                    (window-hscroll window))
@@ -1258,6 +1258,21 @@ scrolled sideways."
       (setq-local header-line-format "a notice")
       (should-not (cl-every #'eq (+my/stripe--key window)
                             (progn (setq-local header-line-format nil) (+my/stripe--key window)))))))
+
+(ert-deftest stripe/other-modules-marks ()
+  "Other modules' marks (`+my/stripe-other-marks-set': a database query's
+error) among the marks, as their kind, if its level is shown; the cache
+and the window's key see a new list."
+  (+test-stripe (+test-stripe--text 50)
+    (let* ((window (selected-window))
+           (key (+my/stripe--key window)))
+      (should-not (member '(7 7 error) (cdr (+my/stripe--marks))))
+      (+my/stripe-other-marks-set '((7 7 error) (9 9 todo)))
+      (should (member '(7 7 error) (cdr (+my/stripe--marks))))
+      (should-not (member '(9 9 todo) (cdr (+my/stripe--marks))))
+      (should-not (cl-every #'eq key (+my/stripe--key window)))
+      (+my/stripe-other-marks-set nil)
+      (should-not (member '(7 7 error) (cdr (+my/stripe--marks)))))))
 
 (ert-deftest stripe/render-terminal ()
   "Drawn as row overlays (one per row, its cell in the margin)."
