@@ -19,18 +19,14 @@
 ;; the client's multi-root off, its initialized function ours.
 
 ;; ITS CONNECTIONS
-;; The project's .databases.eld, at its root, safe to commit: a list of
-;; plists, one per connection, read, never evaluated:
-;;   ((:name "dev" :backend postgres :host "localhost" :port 5432
-;;     :database "app" :user "app" :params (:sslmode "disable"))
-;;    (:name "local" :backend sqlite :file "db/app.sqlite"))
-;; :backend postgres, mysql or sqlite; :params the driver's own settings; a
-;; SQLite :file relative to the root. sqls uses the first. Each is sent as
-;; sqls's settings over the language server connection
+;; The project's, as the database client reads them (config/database.el,
+;; CONNECTIONS: its .databases.eld, then config.el's global ones), sqls's
+;; first one the first of them; a .sql buffer's own (SPC m c) switches it.
+;; Each is sent as sqls's settings over the language server connection
 ;; (workspace/didChangeConfiguration): nothing written to a file, nothing in
 ;; its environment. Its password: the keyring's for that host, user and port
-;; (`+my/keyring-get', config/emacs/keyring.el); a :password in the file
-;; (committed, in plain text) is left out, said.
+;; (`+my/keyring-get', config/emacs/keyring.el); a :password in the file is
+;; left out by the reader, said.
 
 ;; EDITING
 ;; - No formatting: sqls's formatter changes what SQL means (it dropped the
@@ -44,9 +40,6 @@
 ;;   database client's.
 ;; - Completion is sqls's alone (sql-mode adds none).
 
-(defconst +my/sql-connections-file ".databases.eld"
-  "A project's database connections, at its root (see above).")
-
 (defconst +my/sqls-drivers '((postgres . "postgresql") (mysql . "mysql") (sqlite . "sqlite3"))
   "sqls's driver for each :backend of .databases.eld.")
 
@@ -57,46 +50,9 @@
       (append '(sql-ls sql-ls-tramp postgres-ls postgres-ls-tramp)
               (bound-and-true-p lsp-disabled-clients)))
 
-(defun +my/sql--warn (file format &rest args)
-  "A warning about FILE (.databases.eld), FORMAT and ARGS saying what."
-  (display-warning 'database (concat (abbreviate-file-name file) ": " (apply #'format format args))))
-
-(defun +my/sql-connections (root)
-  "The connections in ROOT's .databases.eld (see above): its plists, those it
-can't use left out and a :password dropped, each said; nil without one."
-  (let ((file (expand-file-name +my/sql-connections-file root)))
-    (when (file-readable-p file)
-      (let ((read (condition-case err
-                      (with-temp-buffer
-                        (insert-file-contents file)
-                        (read (current-buffer)))
-                    (error (+my/sql--warn file "not read (%s)" (error-message-string err))
-                           nil))))
-        (if (not (proper-list-p read))
-            (progn (+my/sql--warn file "not a list of connections") nil)
-          (delq nil (mapcar (lambda (connection) (+my/sql--connection connection file)) read)))))))
-
-(defun +my/sql--connection (connection file)
-  "CONNECTION, one of FILE's: itself if usable, without a :password (said);
-nil if not (said)."
-  (let ((name (and (plistp connection) (plist-get connection :name))))
-    (cond
-     ((not (and (plistp connection) (stringp name)))
-      (+my/sql--warn file "a connection without a :name left out")
-      nil)
-     ((not (assq (plist-get connection :backend) +my/sqls-drivers))
-      (+my/sql--warn file "%s: :backend %S isn't postgres, mysql or sqlite: left out"
-                     name (plist-get connection :backend))
-      nil)
-     ((plist-member connection :password)
-      (+my/sql--warn file "%s: its :password is left out: passwords go in the keyring" name)
-      (cl-loop for (key value) on connection by #'cddr
-               unless (eq key :password) append (list key value)))
-     (t connection))))
-
-(defun +my/sqls-connection (connection root)
-  "CONNECTION (a plist of ROOT's .databases.eld) as sqls's settings, an
-alist; its password the keyring's, if it has one."
+(defun +my/sqls-connection (connection)
+  "CONNECTION (the database client's: config/database/connections.el) as
+sqls's settings, an alist; its password the keyring's, if it has one."
   (let* ((backend (plist-get connection :backend))
          (driver (alist-get backend +my/sqls-drivers))
          (host (plist-get connection :host))
@@ -111,7 +67,7 @@ alist; its password the keyring's, if it has one."
      (if (eq backend 'sqlite)
          `((alias . ,(plist-get connection :name))
            (driver . ,driver)
-           (dataSourceName . ,(expand-file-name (plist-get connection :file) root)))
+           (dataSourceName . ,(expand-file-name (plist-get connection :file))))
        `((alias . ,(plist-get connection :name))
          (driver . ,driver)
          (proto . "tcp")              ; sqls builds no address without it
@@ -155,8 +111,8 @@ connections sent (see above). Before its buffers are opened in it."
     ;; By slot name, as the client's below.
     (setf (cl-struct-slot-value 'lsp--workspace 'server-capabilities workspace) capabilities))
   (let* ((root (lsp--workspace-root workspace))
-         (connections (mapcar (lambda (connection) (+my/sqls-connection connection root))
-                              (+my/sql-connections root))))
+         (connections (mapcar #'+my/sqls-connection
+                              (and (fboundp '+my/database-list) (+my/database-list root)))))
     (when connections
       (with-lsp-workspace workspace
         (lsp--set-configuration `(:sqls (:connections ,(vconcat connections))))))))
