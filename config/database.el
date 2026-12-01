@@ -98,6 +98,23 @@ config.el.")
 ;; comment or a $$ body doesn't count), a line starting with \ one of its
 ;; own (config/database/statement.el). One without a ; gets one.
 
+;; WHILE IT RUNS
+;; A slow query is seen running (config/database/running.el):
+;; - its statement in the .sql file highlighted (a soft background) until
+;;   its rows come;
+;; - the file's notice: "Running on NAME: 12 s", counting, with Cancel
+;;   (C-c C-k);
+;; - the grid's mode line: a spinner and the seconds ("● running 12 s ·
+;;   sample"), the previous rows dimmed until the new ones replace
+;;   them;
+;; - the file's mode line: a spinner after its connection's name, seen with
+;;   the grid hidden too;
+;; - done after a while, Emacs not in front: a desktop notification
+;;   (config/notify/database.el);
+;; - a session: "waiting 12 s" on its mode line from a statement sent (its
+;;   ; typed) until its output comes (usql prints a result once it's done).
+;; One timer for all of them, ticking while something runs.
+
 ;; NOTICES
 ;; A .sql file shows one notice at its top (config/banner.el), replaced as
 ;; things change (config/database/notices.el):
@@ -287,6 +304,7 @@ statement_timeout, MySQL's max_execution_time).")
 (load! "database/connections")
 (load! "database/passwords")
 (load! "database/sessions")
+(load! "database/running")
 (load! "database/notices")
 (load! "database/results")
 (load! "database/agent")

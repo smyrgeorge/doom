@@ -31,6 +31,7 @@ happened there.
 | `agent-workspace-message` | An agent's own message: "ada (builder): the tests pass" |
 | `agent-workflow-needs-you` | A [workflow](agent-workflow.md)'s run waits for you, a click opening its pane |
 | `agent-workflow-message` | A run's agent's own message: "doom-a1b · feature, build: the tests pass", a click opening its pane |
+| `database-query-done` | A [query](database.md#while-a-query-runs) that took 10 seconds or more is done: "Query on dev done: 42 rows in 1 min 3 s", or its error; a click shows its file |
 
 - A session's notifications are titled by its agent (`Claude`, `Codex`...), whichever it is.
 - A crew's notifications come once per change. A click opens its crew with that agent selected.

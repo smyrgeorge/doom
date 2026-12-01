@@ -234,10 +234,13 @@ in config/database.el)."
     (message "This buffer's connection: %s" (plist-get connection :name))))
 
 (defun +my/database-mode-line ()
-  "The .sql buffer's connection, for its mode line (after the mode's name)."
+  "The .sql buffer's connection, for its mode line (after the mode's name);
+a spinner after it while a run goes on."
   (when +my/database-buffer-connection
     (concat " " (propertize +my/database-buffer-connection 'face 'font-lock-constant-face
-                            'help-echo "Its database connection (SPC m c changes it)"))))
+                            'help-echo "Its database connection (SPC m c changes it)")
+            (and (process-live-p (bound-and-true-p +my/database--run))
+                 (concat " " (propertize (+my/database-spinner) 'help-echo "A query runs (C-c C-k cancels)"))))))
 
 (defun +my/database-sql-mode-h ()
   "A .sql buffer: its connection on its mode line; the project's only one

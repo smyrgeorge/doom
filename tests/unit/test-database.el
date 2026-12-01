@@ -8,7 +8,8 @@
 ;; arguments and input recorded), and the real one on a SQLite file when
 ;; it's installed.
 
-(+test-load "config/emacs" "config/banner" "config/lsp/sql" "config/agent-shell" "config/database")
+(+test-load "config/emacs" "config/banner" "config/lsp/sql" "config/agent-shell" "config/database"
+            "config/notify")
 
 ;; ====== HELPERS ======
 
@@ -1189,6 +1190,105 @@ into the project's session's prompt, not sent; no session: said."
         (with-current-buffer grid
           (should-error (+my/database-to-agent) :type 'user-error)))
       (kill-buffer shell))))
+
+;; ====== WHILE IT RUNS ======
+
+(defconst +test-database--slow
+  "with recursive c(x) as (select 1 union all select x + 1 from c where x < 300000000) select count(*) as n from c;"
+  "A statement SQLite takes seconds over.")
+
+(ert-deftest database/running-seen-everywhere ()
+  "A run going on: its statement highlighted, the clock ticking, the
+file's notice counting with Cancel, a spinner on the file's mode line, the
+grid's mode line running with its seconds, the previous rows dimmed; once
+it's done (cancelled here): all gone, the clock stopped, the rows
+undimmed."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let* ((root (+test-database--sqlite-project))
+           (grid (+test-database--run "select name from users where id = 1;" root)))
+      (with-current-buffer (get-file-buffer (expand-file-name "q.sql" root))
+        (erase-buffer)
+        (insert "select 1;\n" +test-database--slow "\n")
+        (goto-char (point-max))
+        (+my/database-run)
+        (let ((overlay (process-get +my/database--run 'overlay)))
+          (should (overlayp overlay))
+          (should (eq (overlay-get overlay 'face) '+my/database-running-statement))
+          ;; Its last line's newline too (the background past its end).
+          (should (equal (buffer-substring (overlay-start overlay) (overlay-end overlay))
+                         (concat +test-database--slow "\n"))))
+        (should (memq (current-buffer) +my/database--busy))
+        (should (timerp +my/database--clock))
+        (pcase-let ((`(,text ,_ ,actions) (+test-database--notice)))
+          (should (string-match-p "\\`Running on local: [0-9]+ s\\.\\'" text))
+          (should (equal actions '("Cancel"))))
+        (should (string-match-p "local ●\\'" (substring-no-properties (+my/database-mode-line))))
+        (with-current-buffer grid
+          (should (string-match-p "\\` ● running [0-9]+ s · local\\'"
+                                  (substring-no-properties (+my/database-results--summary))))
+          (should (overlayp +my/database-results--dim))
+          (should (eq (overlay-get +my/database-results--dim 'face) 'shadow)))
+        ;; Its seconds counting in its notice, the clock's ticks.
+        (sleep-for 1.3)
+        (should (string-match-p "Running on local: [1-9][0-9]* s" (car (+test-database--notice))))
+        (let ((process +my/database--run))
+          (+my/database-cancel)
+          (should (+test-database--wait (lambda () (null +my/database--run)) 10))
+          (should-not (overlay-buffer (process-get process 'overlay))))
+        (should (string-prefix-p "Database local" (car (+test-database--notice))))
+        (should-not (string-search "●" (+my/database-mode-line)))
+        (with-current-buffer grid
+          (should-not +my/database-results--dim)
+          (should-not (string-search "running" (+my/database-results--summary))))
+        (should (+test-database--wait (lambda () (null +my/database--clock)) 2))))))
+
+(ert-deftest database/running-said-once-done ()
+  "Once a run is done: `+my/database-run-done-functions' called with its
+buffer and result; a slow one (10 s or more) a desktop notification, its
+rows or its error, a click showing its file; a quick one or a cancel, none."
+  (let (notified)
+    (cl-letf (((symbol-function '+my/notify)
+               (lambda (kind text &rest args) (push (list kind text (plist-get args :buffer)) notified))))
+      (with-temp-buffer
+        (+my/notify-database--done (current-buffer) (list :connection "dev" :seconds 63
+                                                          :items '((:rows (((n . 1)) ((n . 2)))))))
+        (should (equal (car notified) (list 'database-query-done "Query on dev done: 2 rows in 1 min 3 s" (current-buffer))))
+        (+my/notify-database--done (current-buffer) '(:connection "dev" :seconds 12 :error "57014: canceling\nmore"))
+        (should (equal (nth 1 (car notified)) "Query on dev failed after 12 s: 57014: canceling"))
+        (+my/notify-database--done (current-buffer) '(:connection "dev" :seconds 11 :items ((:message "UPDATE 3"))))
+        (should (equal (nth 1 (car notified)) "Query on dev done: UPDATE 3 in 11 s"))
+        (setq notified nil)
+        (+my/notify-database--done (current-buffer) '(:connection "dev" :seconds 3 :items ((:rows nil))))
+        (+my/notify-database--done (current-buffer) '(:connection "dev" :seconds 30 :cancelled t :error "Cancelled"))
+        (should-not notified))))
+  (should (memq #'+my/notify-database--done +my/database-run-done-functions))
+  (should (assq 'database-query-done +my/notify-kinds))
+  (should (equal (mapcar #'+my/database-duration '(0 12.7 63 3599 3725)) '("0 s" "12 s" "1 min 3 s" "59 min 59 s" "1 h 2 min"))))
+
+(ert-deftest database/session-waiting-said ()
+  "A session: a statement sent (its ;, a \\ command) waits, said with its
+seconds on the mode line, until its output comes; a line without ; (the
+statement going on) doesn't."
+  (let* ((+my/database-usql (+test-database--fake-usql))
+         (root (+test-database--project +test-database--three))
+         (session (+my/database-session (+my/database-find "local" root))))
+    (unwind-protect
+        (with-current-buffer session
+          (should (equal mode-line-process '(":%s" (:eval (+my/database-session-mode-line)))))
+          (+my/database--session-sent "select 1 as one\n")
+          (should-not +my/database--session-waiting)
+          (+my/database--session-sent "  ;\n")
+          (should +my/database--session-waiting)
+          (should (string-match-p "waiting [0-9]+ s · C-c C-c cancels"
+                                  (substring-no-properties (+my/database-session-mode-line))))
+          (+my/database--session-output "got it")
+          (should-not +my/database--session-waiting)
+          (should-not (+my/database-session-mode-line))
+          ;; Through the session itself: the stand-in answers at once.
+          (+my/database-session-input session "\\dt")
+          (should (+test-database--wait (lambda () (null +my/database--session-waiting)) 5)))
+      (+test-database--kill-sessions))))
 
 ;; ====== NOTICES ======
 
