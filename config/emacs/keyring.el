@@ -176,13 +176,14 @@ auth-source passes it by, saying nothing."
 (defvar savehist-mode)
 (declare-function savehist-save "savehist")
 
-(defun +my/keyring-read-secret (prompt)
-  "Ask for a secret with PROMPT, unseen as it's typed (`read-passwd'). What
-was pasted at the prompt leaves no copy (see this file's head)."
+(defun +my/keyring-read-secret (prompt &optional confirm)
+  "Ask for a secret with PROMPT, unseen as it's typed (`read-passwd');
+CONFIRM non-nil: twice, the same (a typo caught). What was pasted at the
+prompt leaves no copy (see this file's head)."
   (let ((before kill-ring)
         secret)
     (unwind-protect
-        (setq secret (read-passwd prompt))
+        (setq secret (read-passwd prompt confirm))
       (+my/keyring--unkill before secret))))
 
 (defun +my/keyring--unkill (before secret)
