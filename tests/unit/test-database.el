@@ -1191,6 +1191,158 @@ into the project's session's prompt, not sent; no session: said."
           (should-error (+my/database-to-agent) :type 'user-error)))
       (kill-buffer shell))))
 
+;; ====== PINS ======
+
+(defun +test-database--sql (root text)
+  "ROOT's q.sql buffer, holding TEXT; point at its start."
+  (with-current-buffer (find-file-noselect (expand-file-name "q.sql" root))
+    (erase-buffer)
+    (insert text)
+    (goto-char (point-min))
+    (current-buffer)))
+
+(defun +test-database--run-at (sql regexp)
+  "Run the statement of SQL at REGEXP (C-c C-c); once done."
+  (with-current-buffer sql
+    (goto-char (point-min))
+    (re-search-forward regexp)
+    (+my/database-run)
+    (should (+test-database--wait (lambda () (null +my/database--run)) 15))))
+
+(ert-deftest database/pin-a-result-keep-it ()
+  "p pins Latest, named by the comment above its statement; a new run
+replaces Latest, not the pin; gt / gT go through the tabs; x unpins; the
+tab line only while there are pins."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let* ((root (+test-database--sqlite-project))
+           (sql (+test-database--sql root "-- Who's first\nselect name from users where id = 1;\n\nselect count(*) as n from users;\n")))
+      (+test-database--run-at sql "select name")
+      (with-current-buffer (+my/database-results-buffer sql)
+        (should-not tab-line-format)
+        (+my/database-pin)
+        (should (equal (mapcar (lambda (p) (plist-get p :name)) +my/database-results--pins) '("Who's first")))
+        (should tab-line-format)
+        (should (string-search "📌 Who's first" (substring-no-properties (+my/database-results--tab-line)))))
+      (+test-database--run-at sql "select count")
+      (with-current-buffer (+my/database-results-buffer sql)
+        (should-not +my/database-results--tab)
+        (should (equal (+test-database--grid-rows (current-buffer)) '(("4"))))
+        (+my/database-results-next-tab)
+        (should (eql +my/database-results--tab 1))
+        (should (equal (+test-database--grid-rows (current-buffer)) '(("ada"))))
+        (should (string-match-p "\\` 1 row · ran [0-9]+:[0-9]+\\'" (substring-no-properties (+my/database-results--summary))))
+        (should-error (+my/database-results-previous) :type 'user-error)
+        (+my/database-results-previous-tab)
+        (should-not +my/database-results--tab)
+        (should (equal (+test-database--grid-rows (current-buffer)) '(("4"))))
+        ;; Without a comment: its first words; a name twice: numbered.
+        (+my/database-pin)
+        (+my/database-pin)
+        (should (equal (mapcar (lambda (p) (plist-get p :name)) +my/database-results--pins)
+                       '("Who's first" "select count(*) as n from users" "select count(*) as n from users 2")))
+        (dotimes (_ 3)
+          (+my/database-results-next-tab)
+          (+my/database-unpin))
+        (should-not +my/database-results--pins)
+        (should-not tab-line-format)))))
+
+(ert-deftest database/pin-names ()
+  "A pin's name: the comment just above its statement, else its first
+line; 40 columns at most; a name twice, numbered."
+  (with-temp-buffer
+    (insert "-- one\n--   The products, the dearest first  \nselect name from products;\nselect 1;")
+    (let ((source (current-buffer)))
+      (should (equal (+my/database--pin-name (list :statement "select name from products;"
+                                                   :begin (copy-marker (progn (goto-char (point-min)) (forward-line 2) (point))))
+                                             source)
+                     "The products, the dearest first"))
+      (should (equal (+my/database--pin-name (list :statement "select 1;" :begin (copy-marker (point-max))) source)
+                     "select 1"))
+      (should (equal (+my/database--pin-name (list :statement (concat "select " (make-string 60 ?x)) :begin nil) source)
+                     (concat "select " (make-string 32 ?x) "…"))))))
+
+(ert-deftest database/pin-run-again-in-place ()
+  "g r on a pin: its statement run again, its result replacing the pin's;
+Latest left as it was."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let* ((root (+test-database--sqlite-project))
+           (sql (+test-database--sql root "select count(*) as n from users;\nselect 7 as seven;\n")))
+      (+test-database--run-at sql "select count")
+      (let ((grid (+my/database-results-buffer sql)))
+        (with-current-buffer grid (+my/database-pin))
+        (+test-database--run-at sql "select 7")
+        (call-process "sqlite3" nil nil nil (expand-file-name "app.db" root) "insert into users (name) values ('new');")
+        (with-current-buffer grid
+          (+my/database-results-next-tab)
+          (should (equal (+test-database--grid-rows grid) '(("4"))))
+          (+my/database-results-rerun)
+          (should (string-search "running" (substring-no-properties (+my/database-results--summary)))))
+        (with-current-buffer sql
+          (should (+test-database--wait (lambda () (null +my/database--run)) 15)))
+        (with-current-buffer grid
+          (should (equal (+test-database--grid-rows grid) '(("5"))))
+          (+my/database-results-previous-tab)
+          (should (equal (+test-database--grid-rows grid) '(("7")))))))))
+
+(ert-deftest database/pin-in-a-pane-and-back ()
+  "D: the pin in a pane of its own (a pin's mode, its rows, out of the
+tabs); g r there runs it again in place; q puts it back as a tab. Its
+.sql file killed: its grid and its pins' panes too."
+  (skip-unless (executable-find "usql"))
+  (+test-database--grids
+    (let* ((root (+test-database--sqlite-project))
+           (sql (+test-database--sql root "select count(*) as n from users;\n")))
+      (+test-database--run-at sql "select count")
+      (let ((grid (+my/database-results-buffer sql)) pane)
+        (with-current-buffer grid
+          (+my/database-pin)
+          (+my/database-results-next-tab)
+          (cl-letf (((symbol-function 'pop-to-buffer) (lambda (buffer &rest _) (setq pane buffer))))
+            (+my/database-pin-detach))
+          (should-not +my/database-results--pins)
+          (should-not +my/database-results--tab))
+        (with-current-buffer pane
+          (should (derived-mode-p '+my/database-pin-mode))
+          (should (equal (+test-database--grid-rows pane) '(("4"))))
+          (should (string-match-p "ran [0-9]+:[0-9]+" (substring-no-properties (+my/database-results--summary))))
+          (call-process "sqlite3" nil nil nil (expand-file-name "app.db" root) "insert into users (name) values ('new');")
+          (+my/database-results-rerun))
+        (with-current-buffer sql
+          (should (+test-database--wait (lambda () (null +my/database--run)) 15)))
+        (should (equal (+test-database--grid-rows pane) '(("5"))))
+        (with-current-buffer pane (+my/database-pin-attach))
+        (should-not (buffer-live-p pane))
+        (with-current-buffer grid
+          (should (= (length +my/database-results--pins) 1))
+          (+my/database-results-next-tab)
+          (should (equal (+test-database--grid-rows grid) '(("5"))))
+          (cl-letf (((symbol-function 'pop-to-buffer) (lambda (buffer &rest _) (setq pane buffer))))
+            (+my/database-pin-detach)))
+        (kill-buffer sql)
+        (should-not (buffer-live-p grid))
+        (should-not (buffer-live-p pane))))))
+
+(ert-deftest database/pin-tab-line-and-keys ()
+  "Its tab line clickable: each tab shows it, a pin's ✕ unpins; not the
+file tabs' (tab-line excluded), kept in its attached pane; the keys."
+  (with-temp-buffer
+    (+my/database-results-mode)
+    (should tab-line-exclude)
+    (should +my/attached-tab-line)
+    (setq +my/database-results--pins (list (list :id 1 :name "one" :result nil)))
+    (let ((line (+my/database-results--tab-line)))
+      (should (equal (substring-no-properties line) " Latest   📌 one ✕  "))
+      (should (functionp (lookup-key (get-text-property 1 'keymap line) [tab-line mouse-1])))
+      (should (functionp (lookup-key (get-text-property (string-search "✕" line) 'keymap line) [tab-line mouse-1])))))
+  (require 'evil)
+  (pcase-dolist (`(,key . ,command) '(("p" . +my/database-pin) ("x" . +my/database-unpin)
+                                      ("gt" . +my/database-results-next-tab) ("gT" . +my/database-results-previous-tab)
+                                      ("D" . +my/database-pin-detach)))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap +my/database-results-mode-map 'normal) (kbd key)) command)))
+  (should (eq (lookup-key (evil-get-auxiliary-keymap +my/database-pin-mode-map 'normal) "q") #'+my/database-pin-attach)))
+
 ;; ====== WHILE IT RUNS ======
 
 (defconst +test-database--slow
@@ -1432,7 +1584,7 @@ none."
 \(a new pane)."
   (should (eq (lookup-key doom-leader-map "oq") #'+my/database-console))
   (+test-load "config/tiling")
-  (should (equal (assq 'database +my/tiling-known-apps) '(database sql-interactive-mode))))
+  (should (equal (assq 'database +my/tiling-known-apps) '(database sql-interactive-mode +my/database-pin-mode))))
 
 (ert-deftest database/sql-mode-keys ()
   "In a .sql buffer: sql.el's send keys send to the connection's session;

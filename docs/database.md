@@ -180,6 +180,7 @@ The cursor stays in the file.
 | `g r` | Run it again |
 | `SPC m c` / `SPC m m` | Copy the rows as CSV / as a Markdown table |
 | `SPC m a`, `C-c C-a` | Put the statement, its connection and its rows into your agent's prompt |
+| `p` | Pin the result: the next runs leave it ([Pins](#pins)) |
 | `C-c C-k` | Cancel the run |
 | `q` | Close it |
 
@@ -194,6 +195,28 @@ The cursor stays in the file.
 - `C-c C-k` asks the database to cancel the query (PostgreSQL's `pg_cancel_backend`, MySQL's `KILL QUERY`), then stops
   usql. Stopping usql alone leaves a PostgreSQL query running on the server.
 - No row editing.
+
+## Pins
+
+A new run replaces the grid's rows. To keep a result, pin it with `p`. The grid then gets tabs: **Latest**, what the
+next run replaces, and one tab per pin.
+
+| Key | Action |
+|---|---|
+| `p` | Pin Latest's result |
+| `gt` / `gT` | The next / previous tab (a click on one too) |
+| `x` | Unpin the pin shown (its `✕` too) |
+| `g r` | Run a pin's statement again: its new rows replace the pin's, in place |
+| `D` | Put the pin in a pane of its own, to see it beside another result |
+| `q` (in a pin's pane) | Put it back as a tab |
+
+- A pin is named after the comment just above its statement (`-- The products, the dearest first`), else its first
+  words.
+- A pin's mode line says how many rows it has and when it ran.
+- `M-p` / `M-n` go through Latest's history; on a pin they say so.
+- A new run shows Latest.
+- Pins belong to their `.sql` file and close with it. They don't survive a restart. Closing a pin's pane (`SPC b k`)
+  unpins it.
 
 ## While a query runs
 

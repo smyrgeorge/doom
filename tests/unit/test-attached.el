@@ -457,3 +457,16 @@ the lines asked; fitted again when it's attached anew."
       (let ((cell (get-buffer-window view)))
         (should cell)
         (should (<= (window-total-height cell) 6))))))
+
+(ert-deftest attached/own-tab-line ()
+  "An attached window has no tab line, but its buffer's own when it asks
+\(`+my/attached-tab-line': the results grid's pins)."
+  (+test-attached
+    (let* ((source (+test-buffer "source.txt" "source"))
+           (plain (+test-buffer "plain" "x"))
+           (tabbed (+test-buffer "tabbed" "y")))
+      (with-current-buffer tabbed (setq-local +my/attached-tab-line t))
+      (switch-to-buffer source)
+      (should (eq (window-parameter (+my/attached-show plain source 'below) 'tab-line-format) 'none))
+      (+my/attached-close plain)
+      (should-not (window-parameter (+my/attached-show tabbed source 'below) 'tab-line-format)))))

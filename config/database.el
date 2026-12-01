@@ -177,6 +177,22 @@ shows it whole).")
   "The fewest lines the results grid takes at the bottom of its .sql
 buffer's pane (as tall as its rows, half the pane at most).")
 
+;; PINS
+;; A result pinned stays when the next run replaces the grid's rows
+;; (config/database/pins.el). The grid then has tabs (its tab line, kept in
+;; its attached pane): Latest, what a run replaces (its history M-p / M-n),
+;; then a tab per pin, named by the comment above its statement (else its
+;; first words). In the grid:
+;;   p        pin Latest's result
+;;   gt / gT  the next / previous tab (a click on one too)
+;;   x        unpin the pin shown (its ✕ too)
+;;   g r      a pin's statement run again, its result replacing the pin's
+;;   D        the pin in a pane of its own (a tiled pane, a frozen grid, its
+;;            mode line saying when it ran), to see it beside another; q
+;;            there puts it back as a tab, closing it (SPC b k) unpins it
+;; A new run shows Latest. Pins live with their .sql file (killed with it),
+;; not across restarts.
+
 ;; INTO THE AGENT'S PROMPT
 ;; C-c C-a / SPC m a in a .sql buffer or the results grid (as an issue goes
 ;; to the agent: config/agent-shell/beads.el): the statement, its
@@ -287,14 +303,28 @@ statement_timeout, MySQL's max_execution_time).")
       :n "S"    #'tabulated-list-sort
       :n "gr"   #'+my/database-results-rerun
       :n "q"    #'+my/database-results-quit
+      :n "p"    #'+my/database-pin
+      :n "x"    #'+my/database-unpin
+      :n "gt"   #'+my/database-results-next-tab
+      :n "gT"   #'+my/database-results-previous-tab
+      :n "D"    #'+my/database-pin-detach
       :localleader
       :desc "Into the agent's prompt" "a" #'+my/database-to-agent
       :desc "Copy as CSV"          "c" #'+my/database-results-copy-csv
       :desc "Copy as Markdown"     "m" #'+my/database-results-copy-markdown
       :desc "Run again"            "r" #'+my/database-results-rerun)
 
+;; A pin in a pane of its own: q puts it back as a tab.
+(defvar +my/database-pin-mode-map (make-sparse-keymap)
+  "Keys of a pin in a pane of its own (see PINS above).")
+
+(map! :map +my/database-pin-mode-map
+      "q"    #'+my/database-pin-attach
+      :n "q" #'+my/database-pin-attach)
+
 (after! evil
-  (evil-set-initial-state '+my/database-results-mode 'normal))
+  (evil-set-initial-state '+my/database-results-mode 'normal)
+  (evil-set-initial-state '+my/database-pin-mode 'normal))
 
 ;; ====== CODE ======
 
@@ -307,5 +337,6 @@ statement_timeout, MySQL's max_execution_time).")
 (load! "database/running")
 (load! "database/notices")
 (load! "database/results")
+(load! "database/pins")
 (load! "database/agent")
 (load! "database/exec")

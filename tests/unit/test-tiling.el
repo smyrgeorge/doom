@@ -2074,7 +2074,7 @@ selected; to fullscreen, the pane used last in front."
   (let ((+my/tiling-apps 'all))
     (should (equal (mapcar (lambda (app) (if (consp app) (car app) app)) (+my/tiling--apps))
                    '(agent-shell-mode ghostel-mode +my/excalidraw-mode magit-mode agent-ui-canvas-mode
-                     agent-ui-form-mode +my/html-page-mode sql-interactive-mode)))))
+                     agent-ui-form-mode +my/html-page-mode sql-interactive-mode +my/database-pin-mode)))))
 
 (ert-deftest tiling/apps-chosen-by-name ()
   "A list of names: those applications only, their modes as known (a
@@ -2089,7 +2089,7 @@ predicate kept); all: every one."
   (let ((+my/tiling-apps nil))
     (should-not (+my/tiling--apps)))
   (let ((+my/tiling-apps 'all))
-    (should (= (length (+my/tiling--apps)) 8)))
+    (should (= (length (+my/tiling--apps)) 9)))
   ;; Not mended by them: the list known stays whole.
   (let ((+my/tiling-apps '(agent-ui)))
     (setcar (+my/tiling--apps) 'changed)
