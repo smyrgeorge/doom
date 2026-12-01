@@ -404,15 +404,30 @@ right and sorted as numbers."
                  :result)
     (nth +my/database-results--index +my/database-results--history)))
 
+(defun +my/database-results--decorations ()
+  "The lines the grid's tab line, header line and mode line take: their
+pixels in its window (a mode line is often taller than a line: 21 against
+17), rounded up; 3 without a window. Its tab line counted while it has
+pins, drawn yet or not."
+  (if-let* ((window (get-buffer-window (current-buffer) t)))
+      (ceiling (+ (if +my/database-results--pins
+                      (max (window-tab-line-height window) (frame-char-height (window-frame window)))
+                    0)
+                  (window-header-line-height window)
+                  (window-mode-line-height window))
+               (float (frame-char-height (window-frame window))))
+    3))
+
 (defun +my/database-results--min-lines ()
   "The fewest lines the grid's window gets: `+my/database-results-min-lines';
 with pins, as tall as the tallest of its tabs (Latest's, each pin's: its
-rows, its header, tab and mode lines), so a tab shown doesn't move it up
+rows, its tab, header and mode lines), so a tab shown doesn't move it up
 or down."
   (max +my/database-results-min-lines
        (if (not +my/database-results--pins)
            0
-         (+ 3 (apply #'max (mapcar (lambda (result)
+         (+ (+my/database-results--decorations)
+            (apply #'max (mapcar (lambda (result)
                                      (length (plist-get (+my/database--table result) :rows)))
                                    (delq nil (cons (nth +my/database-results--index +my/database-results--history)
                                                    (mapcar (lambda (pin) (plist-get pin :result))
