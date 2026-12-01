@@ -32,6 +32,8 @@
 ;; the screen's DPI (a HiDPI screen's text the same size as a plain one's).
 (setq doom-font (font-spec :family "JetBrains Mono"
                            :size (if (eq system-type 'darwin) 13 10.0)))
+;; Its Greek and Cyrillic drawn in it too, not in a fallback font
+;; (config/emacs.el, FONTS).
 
 ;;
 ;; If you or Emacs can't find your font, use 'M-x describe-font' to look them
@@ -151,10 +153,11 @@
 ;; EMACS (what differs between macOS and Linux: keys, other apps, which the
 ;; files below use; the frame maximized, new windows get focus; child frames
 ;; laid over a window: the notices, the error stripe, WebKit's cover; Emacs in
-;; a terminal; garbage collection; profiling: SPC h T starts the profiler,
-;; again writes a profile for an agent, who reads skills/emacs-profiling first;
-;; this config's functions byte-compiled when Emacs is idle; Emacs's libraries
-;; loaded when first used, not at startup)
+;; a terminal; other languages' letters in the main font; garbage collection;
+;; profiling: SPC h T starts the profiler, again writes a profile for an
+;; agent, who reads skills/emacs-profiling first; this config's functions
+;; byte-compiled when Emacs is idle; Emacs's libraries loaded when first used,
+;; not at startup)
 (load! "config/emacs")
 
 ;; TILING (SPC w SPC: a new pane where the tiling strategy puts it; tiling first:
