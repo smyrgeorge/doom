@@ -28,6 +28,7 @@ What each file and folder of this config is for.
 | `config/pdf.el`, `pdf/` | [PDFs](pdf.md) |
 | `config/projectile.el`, `projectile/` | [Projects](search.md#projects) |
 | `config/search.el`, `search/` | [Search](search.md) |
+| `config/presence.el`, `presence/` | [Presence](presence.md): here, away or quiet |
 | `config/telegram.el`, `telegram/` | [Telegram](telegram.md): telega.el, its server installed by `scripts/telega.sh` |
 | `config/stripe.el`, `stripe/` | [Error stripe](editor.md#error-stripe) |
 | `config/tiling.el`, `tiling/` | [Tiling](editor.md#tiling) |

@@ -65,6 +65,7 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `C-c C-a`, `SPC m a` (a `.sql` file, its results) | the same | A statement and its result into the agent's prompt |
 | `SPC h T` | `SPC h T` | Start / stop the profiler |
 | `SPC t n` / `SPC t N` | the same | All [notifications](notifications.md) on / off; one kind |
+| `SPC t a` | the same | [Here / away](presence.md) |
 
 On Linux, `Alt+1`..`Alt+9` stay Doom's workspace keys, and `Alt+←` / `Alt+→` still move by words in insert state. In a
 terminal (`emacs -nw`), the `Cmd` keys and most `Ctrl+Shift` and `Ctrl+digit` keys don't reach Emacs. Use the `SPC` and
