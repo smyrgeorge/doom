@@ -57,6 +57,12 @@
 ;; - database-query-done: a query of a .sql file (C-c C-c) that took 10 s or
 ;;   more (`+my/notify-database-seconds') is done: its rows, or its error;
 ;;   a click showing its file.
+;; And Telegram's (config/notify/telegram.el), by telega's own rule (the
+;; chat not muted on Telegram, or a mention; not read yet), a click showing
+;; the message in its chat:
+;; - telegram-message: a private chat's message;
+;; - telegram-mention: a message mentioning you, or replying to you, in a group;
+;; - telegram-chat: any other message in a group or channel you haven't muted.
 (defvar +my/notify-enabled t
   "Desktop notifications on (see above); SPC t n toggles it.")
 
@@ -83,3 +89,4 @@ part that fires it (`+my/notify-define').")
 (load! "notify/agent-workspace")
 (load! "notify/agent-workflow")
 (load! "notify/database")
+(load! "notify/telegram")

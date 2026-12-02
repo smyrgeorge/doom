@@ -44,9 +44,10 @@ none off, what's shown recorded in `+test-notify--shown'."
   (should (eq (default-value '+my/notify-enabled) t))
   (should-not (default-value '+my/notify-off))
   ;; agent-shell's, Agent UI's, an agent crew's, agent workflows', the
-  ;; database client's, so far.
+  ;; database client's, Telegram's, so far.
   (should (equal (mapcar #'car +my/notify-kinds)
-                 '(database-query-done agent-workflow-message agent-workflow-needs-you agent-workspace-napping agent-workspace-message
+                 '(telegram-chat telegram-mention telegram-message
+                   database-query-done agent-workflow-message agent-workflow-needs-you agent-workspace-napping agent-workspace-message
                    agent-workspace-stuck agent-workspace-done agent-workspace-hand
                    agent-ui-question agent-ui-bug agent-shell-question agent-shell-permission
                    agent-shell-turn-done agent-shell-message))))
