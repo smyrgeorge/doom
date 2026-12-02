@@ -11,6 +11,10 @@
 #                                   their reply's text): printed
 #   cmd/telegram presence           here, away or quiet (and away's note)
 #
+# Run from an agent's session (its AGENT_UI_SESSION), the user's reply to a
+# message sent goes to that session, as its next prompt, when they let
+# Telegram prompt agents.
+#
 # While the user is at Emacs (here), ask is refused: ask them the usual way
 # (AskUserQuestion, a question on your canvas). While quiet, nothing is sent.
 # --file and --photo: a file of this project's folder or of the temp folder.
@@ -68,7 +72,8 @@ done
 
 dir=$(mktemp -d "${TMPDIR:-/tmp}/cmd-telegram.XXXXXXXXXX") || fail 3 "no temp folder"
 trap 'rm -rf "$dir"' EXIT
-printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$op" "$PWD" "$file" "$photo" "$multiple" "$timeout" >"$dir/request"
+printf '%s\n%s\n%s\n%s\n%s\n%s\n%s\n' "$op" "$PWD" "$file" "$photo" "$multiple" "$timeout" \
+  "${AGENT_UI_SESSION:-}" >"$dir/request"
 printf '%s' "$text" >"$dir/text"
 [ ${#options[@]} -gt 0 ] && printf '%s\n' "${options[@]}" >"$dir/options"
 

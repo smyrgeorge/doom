@@ -10,7 +10,8 @@
 ;; config/telegram/answers.el). The first at once; more within
 ;; `+my/notify-relay-batch' seconds wait, then go together, one line each.
 
-(defvar +my/notify-relay--pending nil "Waiting to go together: (TEXT . OPEN), the latest first.")
+(defvar +my/notify-relay--pending nil
+  "Waiting to go together: (TEXT OPEN SESSION), the latest first.")
 (defvar +my/notify-relay--timer nil "The current window's end, while one is open.")
 
 (defun +my/notify-relay-p (kind)
@@ -31,6 +32,14 @@
     (cond (action action)
           ((buffer-live-p buffer) (lambda () (pop-to-buffer buffer))))))
 
+(defun +my/notify-relay--session (plist)
+  "The agent session a notification is from (its :buffer, a session), or
+nil: a reply to it on Telegram goes to that session."
+  (let ((buffer (plist-get plist :buffer)))
+    (and (buffer-live-p buffer)
+         (provided-mode-derived-p (buffer-local-value 'major-mode buffer) 'agent-shell-mode)
+         buffer)))
+
 (defun +my/notify-relay--h (kind text plist)
   "A notification asked for (in `+my/notify-functions'): to Telegram if it's
 one to (`+my/notify-relay-p'), at once or with the window's others."
@@ -38,8 +47,11 @@ one to (`+my/notify-relay-p'), at once or with the window's others."
     (let ((line (+my/notify-relay--text kind text (plist-get plist :title)))
           (open (+my/notify-relay--open plist)))
       (if +my/notify-relay--timer
-          (push (cons line open) +my/notify-relay--pending)
-        (+my/telegram-bot-send line :open open :about (list :relayed kind))
+          (push (list line open (+my/notify-relay--session plist)) +my/notify-relay--pending)
+        (+my/telegram-bot-send line :open open
+                               :about (append (list :relayed kind)
+                                              (when-let* ((session (+my/notify-relay--session plist)))
+                                                (list :session session))))
         (setq +my/notify-relay--timer (run-at-time +my/notify-relay-batch nil #'+my/notify-relay--flush))))))
 
 (defun +my/notify-relay--flush ()
@@ -54,7 +66,8 @@ nothing did (or you're back): the window closes."
       (if (cdr pending)
           (+my/telegram-bot-send (mapconcat (lambda (entry) (concat "• " (car entry))) pending "\n")
                                  :about '(:relayed))
-        (+my/telegram-bot-send (caar pending) :open (cdar pending) :about '(:relayed)))
+        (+my/telegram-bot-send (car (car pending)) :open (nth 1 (car pending))
+                               :about (append '(:relayed) (and (nth 2 (car pending)) (list :session (nth 2 (car pending)))))))
       (setq +my/notify-relay--timer (run-at-time +my/notify-relay-batch nil #'+my/notify-relay--flush)))))
 
 (add-hook '+my/notify-functions #'+my/notify-relay--h)

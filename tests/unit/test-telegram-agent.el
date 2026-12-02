@@ -21,11 +21,11 @@
        (unwind-protect (progn ,@body)
          (+my/presence-set 'here)))))
 
-(cl-defun +test-telegram-agent--request (op &key (cwd default-directory) (file "") (photo "") multiple (timeout 600) text options)
+(cl-defun +test-telegram-agent--request (op &key (cwd default-directory) (file "") (photo "") multiple (timeout 600) text options (session ""))
   "A request folder as cmd/telegram writes it."
   (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "telegram/cmd-") t))))
     (with-temp-file (expand-file-name "request" dir)
-      (insert (format "%s\n%s\n%s\n%s\n%s\n%s\n" op cwd file photo (if multiple "multiple" "") timeout)))
+      (insert (format "%s\n%s\n%s\n%s\n%s\n%s\n%s\n" op cwd file photo (if multiple "multiple" "") timeout session)))
     (with-temp-file (expand-file-name "text" dir) (insert (or text "")))
     (when options
       (with-temp-file (expand-file-name "options" dir) (insert (string-join options "\n") "\n")))
@@ -85,6 +85,44 @@
       (let ((dir (+test-telegram-agent--request "send" :text "once more")))
         (+my/telegram-agent-request dir)
         (should (string-search "at most 2 a minute" (nth 2 (+test-telegram-agent--answer dir))))))))
+
+(ert-deftest telegram-agent/a-reply-reaches-the-session-that-sent ()
+  "Sent from a session (its AGENT_UI_SESSION): your reply is that session's
+next prompt with +my/telegram-control prompt, said it may not with answer;
+a session not found: not guessed, the message takes no answer."
+  (+test-telegram-agent
+    (let ((session (+test-buffer "Claude"))
+          (other (+test-buffer "Claude<2>"))
+          prompted)
+      (dolist (buffer (list session other))
+        (with-current-buffer buffer
+          (setq major-mode 'agent-shell-mode)
+          (setq-local agent-ui-session (buffer-name buffer))))
+      (unwind-protect
+          (cl-letf (((symbol-function '+my/telegram--prompt) (lambda (buffer text) (push (list buffer text) prompted))))
+            (let ((dir (+test-telegram-agent--request "send" :text "The chart" :session "Claude")))
+              (+my/telegram-agent-request dir)
+              (+test-telegram-agent--answer dir))
+            (+test-telegram-wait (lambda () +test-telegram-bot-sent) "sent")
+            (let ((id (plist-get (+test-telegram-bot-last-sent) :message_id))
+                  (+my/telegram-control 'answer))
+              (+test-telegram-bot-message "nice chart" :reply-to id)
+              (+test-telegram-wait (lambda () (string-search "not prompt them" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
+                                   "may not prompt")
+              (setq +my/telegram-control 'prompt)
+              (+test-telegram-bot-message "nice chart" :reply-to id)
+              (+test-telegram-wait (lambda () prompted) "prompted")
+              (should (equal prompted (list (list session "nice chart")))))
+            ;; A session not found (nor guessed): the reply goes nowhere, said so.
+            (let ((dir (+test-telegram-agent--request "send" :text "From nowhere" :session "Nobody")))
+              (+my/telegram-agent-request dir)
+              (+test-telegram-agent--answer dir))
+            (+test-telegram-wait (lambda () (equal (plist-get (+test-telegram-bot-last-sent) :text) "From nowhere")) "sent")
+            (+test-telegram-bot-message "hello?" :reply-to (plist-get (+test-telegram-bot-last-sent) :message_id))
+            (+test-telegram-wait (lambda () (string-search "takes no answer" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
+                                 "takes no answer"))
+        (kill-buffer session)
+        (kill-buffer other)))))
 
 ;; ====== ASK ======
 

@@ -3,7 +3,8 @@
 ;; Loaded from config/telegram.el.
 ;;
 ;; cmd/telegram writes a folder: request (its lines: the operation, its
-;; folder, --file, --photo, --multiple, --timeout), text (the message or the
+;; folder, --file, --photo, --multiple, --timeout, the agent's session),
+;; text (the message or the
 ;; question), options (one a line), and asks Emacs (emacsclient --eval
 ;; "(+my/telegram-agent-request DIR)", nothing quoted but the folder). Emacs
 ;; answers at once (send, presence), or once you answered (ask): out (what
@@ -44,6 +45,17 @@ its project's folder (its git root, else CWD) or of the temp folder."
          (seq-some (lambda (root) (file-in-directory-p file root)) roots)
          file)))
 
+(defun +my/telegram--agent-session (name)
+  "The session cmd/telegram was run from: the one Agent UI names NAME (its
+AGENT_UI_SESSION), or nil. Never guessed (by folder): a reply would go to
+another agent."
+  (and (stringp name) (not (string-empty-p name))
+       (seq-find (lambda (buffer)
+                   (and (provided-mode-derived-p (buffer-local-value 'major-mode buffer) 'agent-shell-mode)
+                        (local-variable-p 'agent-ui-session buffer)
+                        (equal (buffer-local-value 'agent-ui-session buffer) name)))
+                 (buffer-list))))
+
 (defun +my/telegram--agent-refusal (op)
   "Why cmd/telegram's OP isn't done now, or nil."
   (cond ((not (+my/telegram-bot-paired-p))
@@ -62,7 +74,7 @@ its project's folder (its git root, else CWD) or of the temp folder."
   "cmd/telegram's request in DIR (see above): answered, or waiting for the
 user's answer. Returns at once."
   (condition-case err
-      (pcase-let* ((`(,op ,cwd ,file ,photo ,multiple ,timeout)
+      (pcase-let* ((`(,op ,cwd ,file ,photo ,multiple ,timeout ,session)
                     (split-string (or (+my/telegram--agent-read (expand-file-name "request" dir)) "") "\n"))
                    (op (intern op))
                    (text (or (+my/telegram--agent-read (expand-file-name "text" dir)) ""))
@@ -84,6 +96,8 @@ user's answer. Returns at once."
                 (+my/telegram--agent-done dir 1 nil (format "%s: only a file of this project or of the temp folder" path))
               (push (float-time) +my/telegram--agent-sent)
               (+my/telegram-bot-send text
+                                     :about (when-let* ((buffer (+my/telegram--agent-session session)))
+                                              (list :session buffer))
                                      :file (and allowed (string-empty-p photo) allowed)
                                      :photo (and allowed (not (string-empty-p photo)) allowed))
               (+my/telegram--agent-done dir 0 "sent\n"))))

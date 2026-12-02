@@ -206,9 +206,12 @@ and paired (its commands registered: config/telegram/commands.el).")
              (about (and handle (plist-get (gethash handle +my/telegram-bot--handles) :about))))
         (unless (run-hook-with-args-until-success '+my/telegram-bot-message-functions message about)
           (+my/telegram-bot-say
-           (if (string-prefix-p "/" text)
-               "Emacs doesn't know that command."
-             "To answer, reply to one of my messages (swipe it left), or press its buttons."))))))))
+           (cond ((and (not replied) (string-prefix-p "/" text)) "Emacs doesn't know that command.")
+                 ((not replied)
+                  "To reach an agent, reply to one of its messages (swipe it left), press its buttons, or send /to NAME TEXT.")
+                 ((not handle)
+                  "That message is from before Emacs started: its agent can't get your reply.")
+                 (t "That message takes no answer: it only told you something.")))))))))
 
 (defun +my/telegram-bot--pair (from chat-id)
   "You (FROM, in CHAT-ID) sent the pairing's code: paired."
