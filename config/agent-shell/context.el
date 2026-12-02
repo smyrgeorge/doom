@@ -40,7 +40,7 @@ appended after `+my/agent-shell-context' in this order: the theme's line; a
 project's issues (config/agent-shell/beads.el); Mermaid's diagrams
 \(config/agent-shell/mermaid.el); the Agent UI canvas (config/agent-ui.el);
 a crew's agent (config/agent-workspace.el); a run's agent
-\(config/agent-workflow.el).")
+\(config/agent-workflow.el); your presence (config/agent-shell/presence.el).")
 
 (defvar +my/agent-shell-context-config nil
   "While what a session is told is worked out: its config (agent-shell's:

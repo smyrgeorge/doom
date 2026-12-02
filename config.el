@@ -213,6 +213,11 @@
 ;; and their steps, some an LLM in agent-shell; being built)
 (load! "config/agent-workflow")
 
+;; PRESENCE (here, away or quiet: away by itself when Emacs is idle and not in
+;; front, or the screen locks; SPC t a; what needs you goes elsewhere while
+;; you're away; the Mac kept awake while your agents work)
+(load! "config/presence")
+
 ;; TELEGRAM (telega.el: Telegram in Emacs; its server, TDLib prebuilt, installed
 ;; by scripts/telega.sh; M-x +my/telegram-doctor says what's missing)
 (load! "config/telegram")
