@@ -41,7 +41,8 @@ esac\n"
     dir))
 
 (defconst +test-tools-script--unset
-  '("EMACS_VERSION" "XWIDGETS" "NO_DOOM" "DRY_RUN" "OS" "ARCH" "EMACS" "DOOM_INIT" "AGENTS" "CONFIG_EL")
+  '("EMACS_VERSION" "XWIDGETS" "NO_DOOM" "DRY_RUN" "OS" "ARCH" "EMACS" "DOOM_INIT" "AGENTS" "CONFIG_EL"
+    "TELEGA_TDLIB" "EMACSDIR" "DOOMLOCALDIR")
   "What the scripts read from their environment, unset for each run (a bare
 name in `process-environment'): a test sets what it means to, not what
 the shell running the tests had (CI's).")
@@ -60,7 +61,10 @@ ARGS give a PATH."
       (let* ((process-environment
               (append env
                       (list (concat "OS=" os) (concat "DOOM_INIT=" init)
-                            (concat "EMACS=" (expand-file-name invocation-name invocation-directory)))
+                            (concat "EMACS=" (expand-file-name invocation-name invocation-directory))
+                            ;; telega's server (scripts/telega.sh): in a folder
+                            ;; of the test's, never Doom's.
+                            (concat "TELEGA_DIR=" (make-temp-file (+test-tmp-file "tools-script/telega-") t)))
                       +test-tools-script--unset
                       process-environment))
              (status (apply #'call-process "bash" nil t nil +test-tools-script--script arguments)))
@@ -191,11 +195,11 @@ OpenJDK on Linux."
 
 (ert-deftest tools-script/each-npm-package-once ()
   "web, json and javascript share vscode-langservers-extracted: once, in one
-npm call."
+npm call (npm -g: telega's TDLib goes in a folder of its own, its own call)."
   (pcase-let ((`(,_ . ,output)
                (+test-tools-script--run "macos" (+test-tools-script--init +test-tools-script--small)
                                         "DRY_RUN=1")))
-    (let ((npm (seq-filter (lambda (line) (string-prefix-p "  $ npm install" line))
+    (let ((npm (seq-filter (lambda (line) (string-prefix-p "  $ npm install -g" line))
                            (split-string output "\n"))))
       (should (= (length npm) 1))
       (with-temp-buffer
@@ -353,6 +357,18 @@ given to go install, the package without them."
                           (shell-quote-argument (expand-file-name "scripts/os.sh" +test-root))))
     (should (string-match-p "go install -tags x,y example\\.com/a@v1$" (buffer-string)))
     (should (string-match-p "GOTOOLCHAIN=auto go install example\\.com/b@v2$" (buffer-string)))))
+
+(ert-deftest tools-script/telega-s-server-last ()
+  "telega's server (scripts/telega.sh), whatever init.el enables: its own
+step, the last, after npm (which fetches TDLib) and the rest; checked with
+the others."
+  (dolist (os '("macos" "apt" "dnf"))
+    (let ((output (cdr (+test-tools-script--run os (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1"))))
+      (should (string-match-p "^==> Telegram's server (TDLib [0-9.]+ prebuilt, telega [0-9a-f]\\{12\\})$" output))
+      (should (string-match-p "^  \\$ npm install --prefix .* prebuilt-tdlib@td-[0-9.]+$" output))
+      (should (< (string-search "==> npm" output) (string-search "==> Telegram's server" output)
+                 (string-search "==> Checking" output)))
+      (should (string-match-p "^  ✖ telega-server .* missing$" output)))))
 
 ;; ====== CHECK ======
 

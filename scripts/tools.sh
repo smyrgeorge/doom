@@ -104,6 +104,15 @@ TOOLS=(
   # Upgraded on purpose, its changelog read.
   "config            | secret-tool      | -                     | apt:libsecret-tools   | dnf:libsecret          | database passwords from the keyring (config/database/password-command)"
   "config            | sqlite3          | builtin               | apt:sqlite3           | dnf:sqlite             | SQLite's shell: a database made and looked at by hand; the database tests' files (tests/unit/test-database.el)"
+  # Telegram (config/telegram.el): telega's server, TDLib prebuilt and
+  # telega-server built against it, by scripts/telega.sh (its own step, after
+  # these: npm fetches TDLib, cc builds telega-server, with zlib through
+  # pkg-config); ffmpeg plays and records voice and video notes, dwebp draws
+  # stickers.
+  "config            | pkg-config       | brew:pkgconf          | apt:pkg-config apt:zlib1g-dev | dnf:pkgconf-pkg-config dnf:zlib-devel | building telega-server: zlib (scripts/telega.sh)"
+  "config            | cc               | builtin               | apt:build-essential   | dnf:gcc dnf:make       | building telega-server (scripts/telega.sh)"
+  "config            | ffmpeg           | brew:ffmpeg           | apt:ffmpeg            | dnf:ffmpeg-free        | Telegram's voice and video notes (config/telegram.el)"
+  "config            | dwebp            | brew:webp             | apt:webp              | dnf:libwebp-tools      | Telegram's stickers (config/telegram.el)"
   "config            | usql             | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | databases: sessions and queries (config/database.el)"
 
   # Your coding agent (config/agent-shell.el): its ACP adapter, or its CLI
@@ -548,6 +557,12 @@ if [ -z "$CHECK_ONLY" ]; then
       fi
     done
   fi
+
+  # Last: telega's server (scripts/telega.sh), with npm and cc from above.
+  echo
+  if ! "$ROOT/scripts/telega.sh"; then
+    OS_SKIPPED+=("telega-server (scripts/telega.sh)")
+  fi
 fi
 
 # ====== CHECK ======
@@ -598,6 +613,13 @@ for entry in "${APPLIES[@]}"; do
     ui_fail "$padded $why$how $(ui_red missing)"
   fi
 done
+
+# telega's server: scripts/telega.sh checks it (its line as theirs).
+if "$ROOT/scripts/telega.sh" --check; then
+  present=$((present + 1))
+else
+  missing=$((missing + 1))
+fi
 
 os_summary
 echo
