@@ -27,6 +27,34 @@
 (setq telega-directory (expand-file-name "telega/" doom-data-dir)
       telega-server-libs-prefix (expand-file-name "tdlib/" telega-directory))
 
+;; LOGGING IN (config/telegram/login.el)
+;; The first M-x telega logs you in: a QR code to scan with Telegram on your
+;; phone (Settings > Devices > Link Desktop Device; qrencode draws it), or
+;; your phone number, the code Telegram sends, then your two-step password
+;; if you have one (asked, never saved). After that it starts logged in.
+;; Your session is TDLib's database, in telega-directory: encrypted, its key
+;; in the system's keyring, never in a file (made once you're logged in; a
+;; database made before, encrypted then). M-x +my/telegram-logout ends the
+;; session (on Telegram's side too), its key and files gone.
+;; Your own app (my.telegram.org's api_id and api_hash) instead of telega's:
+;; M-x +my/telegram-own-app-save puts them in the keyring, then set this.
+(defvar +my/telegram-own-app nil
+  "Non-nil: TDLib logs in as your own app (its api_id and api_hash in the
+keyring: M-x +my/telegram-own-app-save), not telega's.")
+
+;; STARTING
+;; On demand, not as Emacs starts (telega's server is a process, its chats
+;; loaded over the network): SPC o m, or M-x telega. To have it start once
+;; Emacs is up and idle (its notifications from then on):
+;; (setq +my/telegram-connect-at-start t) in config.el.
+(defvar +my/telegram-connect-at-start nil
+  "Non-nil: telega starts, not shown, once Emacs has started and been idle
+`+my/telegram-connect-delay' seconds.")
+
+(defvar +my/telegram-connect-delay 5
+  "Seconds of idleness after startup before telega starts (if it does).")
+
 ;; ====== CODE ======
 
 (load! "telegram/doctor")
+(load! "telegram/login")

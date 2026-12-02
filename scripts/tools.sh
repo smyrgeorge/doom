@@ -108,11 +108,12 @@ TOOLS=(
   # telega-server built against it, by scripts/telega.sh (its own step, after
   # these: npm fetches TDLib, cc builds telega-server, with zlib through
   # pkg-config); ffmpeg plays and records voice and video notes, dwebp draws
-  # stickers.
+  # stickers, qrencode the QR code you log in with.
   "config            | pkg-config       | brew:pkgconf          | apt:pkg-config apt:zlib1g-dev | dnf:pkgconf-pkg-config dnf:zlib-devel | building telega-server: zlib (scripts/telega.sh)"
   "config            | cc               | builtin               | apt:build-essential   | dnf:gcc dnf:make       | building telega-server (scripts/telega.sh)"
   "config            | ffmpeg           | brew:ffmpeg           | apt:ffmpeg            | dnf:ffmpeg-free        | Telegram's voice and video notes (config/telegram.el)"
   "config            | dwebp            | brew:webp             | apt:webp              | dnf:libwebp-tools      | Telegram's stickers (config/telegram.el)"
+  "config            | qrencode         | brew:qrencode         | apt:qrencode          | dnf:qrencode           | Telegram's login by QR code (config/telegram.el)"
   "config            | usql             | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | databases: sessions and queries (config/database.el)"
 
   # Your coding agent (config/agent-shell.el): its ACP adapter, or its CLI
