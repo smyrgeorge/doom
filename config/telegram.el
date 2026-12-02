@@ -202,16 +202,23 @@ above).")
   "The sessions' markers on Telegram, given in this order.")
 
 ;; A TOPIC PER SESSION (config/telegram/topics.el)
-;; With the bot's topics on (M-x +my/telegram-topics-enable, or in
-;; @BotFather), each session's messages go to a topic of their own, named
-;; by its label, and what you write there goes to that session (its next
+;; On by default: the bot turns its topics on by itself (Telegram's
+;; setting for it), when it starts and once paired; Telegram out of reach,
+;; it asks again every `+my/telegram-topics-retry' seconds until it
+;; answers. Each session's messages go to a topic of their own, named by
+;; its label, and what you write there goes to that session (its next
 ;; prompt with prompt, a question's answer while one waits for a text). The
 ;; bot's chat itself keeps the rest: the commands, what's from no session.
 ;; A session ended: its topic says so. Telegram refusing topics: back to one
-;; chat, labelled, until Emacs restarts.
+;; chat, labelled (until Emacs restarts, or M-x +my/telegram-topics-enable).
+;; One chat for everything: (setq +my/telegram-topics nil) in config.el.
 (defvar +my/telegram-topics t
-  "Non-nil: each session's messages in a topic of their own, when the bot
-has topics on.")
+  "Non-nil: each session's messages in a topic of their own, the bot's
+topics turned on by itself.")
+
+(defvar +my/telegram-topics-retry 60
+  "Seconds before asking Telegram again whether the bot has topics on, when
+it didn't answer.")
 
 (defvar +my/telegram-topics-file (expand-file-name "telegram-topics.eld" doom-data-dir)
   "The topics made (no secret): the bot's id, each topic's name and when its
