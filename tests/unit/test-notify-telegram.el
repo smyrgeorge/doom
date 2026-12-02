@@ -141,8 +141,12 @@ when nothing is, nor once it stops; off with +my/telegram-mode-line."
     (let ((+my/telegram-mode-line nil))
       (+my/telegram-update-mode-line)
       (should (equal +my/telegram--mode-line "")))
-    (+my/telegram-standin--stop)
+    ;; Its chat list killed, as you would: gone at once, its server's
+    ;; process not seen exiting yet.
     (+my/telegram-update-mode-line)
+    (should-not (equal +my/telegram--mode-line ""))
+    (let ((kill-buffer-query-functions nil))
+      (kill-buffer telega-root-buffer-name))
     (should (equal +my/telegram--mode-line ""))))
 
 (ert-deftest notify-telegram/a-photo-without-a-caption ()

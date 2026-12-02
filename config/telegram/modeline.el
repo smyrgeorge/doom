@@ -3,8 +3,8 @@
 ;; NOTIFICATIONS AND THE MODE LINE). Loaded from config/telegram.el.
 ;;
 ;; Worked out when telega's counts change (TDLib's updates of the unread
-;; chats, of a chat's mentions; telega ready, its chats fetched, killed),
-;; not as the mode line is drawn. telega's own (telega-mode-line-mode) stays
+;; chats, of a chat's mentions; telega ready, its chats fetched), not as the
+;; mode line is drawn; gone once telega is killed. telega's own (telega-mode-line-mode) stays
 ;; off: this one in this config's way, as the other apps'.
 
 (defvar telega--unread-chat-count)
@@ -41,8 +41,17 @@ mentions of you unread."
 
 (dolist (event '(telega--on-updateUnreadChatCount telega--on-updateChatUnreadMentionCount))
   (advice-add event :after #'+my/telegram-update-mode-line))
-(dolist (hook '(telega-ready-hook telega-chats-fetched-hook telega-kill-hook))
+(dolist (hook '(telega-ready-hook telega-chats-fetched-hook))
   (add-hook hook #'+my/telegram-update-mode-line))
+
+(defun +my/telegram--mode-line-off-h ()
+  "telega killed (`telega-kill-hook'): its part of the mode line gone at once.
+Not worked out again: its server's process, just killed, still counts as
+running then (Emacs sees it exit later), and the counts were kept."
+  (setq +my/telegram--mode-line "")
+  (force-mode-line-update t))
+
+(add-hook 'telega-kill-hook #'+my/telegram--mode-line-off-h)
 
 (unless (memq '+my/telegram--mode-line global-mode-string)
   (setq global-mode-string (append global-mode-string '(+my/telegram--mode-line))))
