@@ -49,6 +49,31 @@ kind off.
 While telega runs, the mode line says what's unread: `@1` the chats mentioning you, then the chats with unread messages
 (not muted). A click opens the chat list. Set `+my/telegram-mode-line` to `nil` to hide it.
 
+## The bot: your agents reach you
+
+Your agents don't use your account. They reach you through a bot you make, which Emacs runs:
+
+- Telegram notifies your phone of a bot's messages (not of your own, sent to Saved Messages).
+- A bot's message can carry buttons: Allow / Reject, a question's options.
+- Your agents never touch your account, and a bot's token is revoked in a minute.
+- It works without telega running. Its chat shows in telega too, and is never notified there.
+
+To set it up:
+
+1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and follow its steps. It gives you a token.
+2. `M-x +my/telegram-bot-setup` and paste the token. It's checked with Telegram, then kept in your system's keyring.
+3. Emacs shows a code. From your Telegram account, send it to your bot: `/start 123456`.
+
+You're paired: the bot talks to you alone, and ignores anyone else. It runs while Emacs does.
+
+| Command | What |
+|---|---|
+| `M-x +my/telegram-bot-setup` | Set the bot up, or again (a new token) |
+| `M-x +my/telegram-bot-forget` | Forget it: its token leaves the keyring. Revoke it in Telegram too (@BotFather: `/revoke`) |
+
+Its token is on no command line and in nothing Emacs says (`[redacted]`). It sends at most 20 messages a minute; more
+wait their turn.
+
 ## Logging in
 
 The first `M-x telega` logs you in, by either:

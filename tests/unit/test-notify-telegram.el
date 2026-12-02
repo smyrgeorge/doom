@@ -159,3 +159,14 @@ when nothing is, nor once it stops; off with +my/telegram-mode-line."
         (should (string-prefix-p "Bob in Emacs people: " body))
         (should-not (string-search "Bob: " body))
         (should (equal body "Bob in Emacs people: a photo"))))))
+
+(ert-deftest notify-telegram/never-the-bot-s-chat ()
+  "The bot's chat (config/telegram/bot.el): what it says is Emacs's own,
+shown there already: never notified."
+  (+test-notify-telegram
+    (+my/telegram-bot--save-pairing (list :bot "stand_in_emacs_bot" :bot-id 777000 :user-id 4242 :chat-id 4242))
+    (+test-telega-add-chat (+test-telega-chat 777000 "Emacs" :user-id 777000))
+    (+test-telega-message 777000 "Claude · doom wants to run npm install" :sender 777000)
+    (should-not +test-notify-telegram--shown)
+    (+test-telega-message 101 "But this one" :sender 101)
+    (should +test-notify-telegram--shown)))
