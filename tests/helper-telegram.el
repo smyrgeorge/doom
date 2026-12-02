@@ -14,17 +14,23 @@
 ;; 401 a revoked token, 429 with retry_after, the network down). A method it
 ;; doesn't know fails the test.
 ;;
-;; TELEGA (your account, in Emacs): telega runs as it is, its server a
-;; process that reads what it's sent and says nothing (a script of the test's,
-;; no TDLib). What telega sends it is caught (`telega-server--send') and
-;; answered as TDLib would, through telega's own filter (its parsing, its
-;; dispatch): the login's steps as `+test-telega-auth' says, the chats
+;; TELEGA (your account, in Emacs): telega runs as it is, its server cat (no
+;; TDLib): what telega sends is caught (`telega-server--send'), never written
+;; to it; the stand-in's answers are, in TDLib's way ("event N\nSEXP\n"), and
+;; come back as the server's output, through telega's own filter (its
+;; parsing, its dispatch), in order: telega waiting for an answer
+;; (accept-process-output) gets it at once, as from TDLib. Answered as TDLib
+;; would: the login's steps as `+test-telega-auth' says, the chats
 ;; (`+test-telega-chats', sent as updateNewChat on loadChats), their users,
 ;; their history, a message sent; anything else "ok". Events fed by the test
-;; (`+test-telega-event', `+test-telega-message'). Each request recorded.
+;; (`+test-telega-event', `+test-telega-message'), handled before they
+;; return. Each request recorded.
 ;;
-;; `+test-telegram-with' runs a test's body with both, everything emptied
-;; before and after; `+test-telega-start' starts telega in it.
+;; THE KEYRING: config/emacs/keyring.el's functions stood in for, in memory
+;; (`+test-telegram-keyring').
+;;
+;; `+test-telegram-with' runs a test's body with all of it, everything
+;; emptied before and after; `+test-telega-start' starts telega in it.
 
 (require 'cl-lib)
 (require 'seq)
@@ -221,6 +227,7 @@ message's id the bot sent), a voice note when VOICE (its seconds). The update."
 (defvar telega--auth-state)
 (defvar telega-root-buffer-name)
 (defvar telega-server--buffer)
+(defvar telega-server--callbacks)
 (declare-function telega "telega")
 (declare-function telega-server--proc "telega-server")
 (declare-function telega-server--filter "telega-server")
@@ -301,30 +308,43 @@ mentions you. Its id new."
         :content (list :@type "messageText"
                        :text (list :@type "formattedText" :text text :entities []))))
 
+(defvar +test-telega--sync-id 900000000 "The last sync's @extra.")
+
 (defun +test-telega--server-script ()
-  "A script standing for telega-server: it reads what it's sent, says nothing."
+  "A script standing for telega-server: cat, what it's given its output."
   (unless (and +test-telega--server-script (file-exists-p +test-telega--server-script))
     (setq +test-telega--server-script (make-temp-file (+test-tmp-file "telega/server-") nil ".sh"))
     (with-temp-file +test-telega--server-script
-      (insert "#!/bin/sh\nexec cat >/dev/null\n"))
+      (insert "#!/bin/sh\nexec cat\n"))
     (set-file-modes +test-telega--server-script #o755))
   +test-telega--server-script)
 
 (defun +test-telega--deliver (object &optional command)
-  "OBJECT from the stand-in server, through telega's own filter."
+  "OBJECT from the stand-in server: written to it, back as its output."
   (let ((proc (telega-server--proc))
         (text (let ((print-circle nil) (print-level nil) (print-length nil))
                 (prin1-to-string object))))
     (when (process-live-p proc)
-      (telega-server--filter proc (format "%s %d\n%s\n" (or command "event") (string-bytes text) text)))))
+      (process-send-string proc (format "%s %d\n%s\n" (or command "event")
+                                        (string-bytes (encode-coding-string text 'utf-8)) text)))))
+
+(defun +test-telega--sync ()
+  "Wait until what was delivered so far is handled: a last answer delivered
+whose callback says so."
+  (let ((proc (telega-server--proc))
+        (extra (cl-incf +test-telega--sync-id))
+        (done nil)
+        (end (+ (float-time) 5)))
+    (when (process-live-p proc)
+      (puthash extra (lambda (_) (setq done t)) telega-server--callbacks)
+      (+test-telega--deliver (list :@type "ok" :@extra extra))
+      (while (and (not done) (< (float-time) end))
+        (accept-process-output proc 0.05)))))
 
 (defun +test-telega-event (event)
-  "Deliver EVENT (a TDLib update) to telega, now."
-  (+test-telega--deliver event))
-
-(defun +test-telega--later (object)
-  "Deliver OBJECT later (an answer: after telega has registered its callback)."
-  (run-at-time 0 nil #'+test-telega--deliver object))
+  "Deliver EVENT (a TDLib update) to telega; handled when this returns."
+  (+test-telega--deliver event)
+  (+test-telega--sync))
 
 (defun +test-telega--auth-event (state)
   (list :@type "updateAuthorizationState"
@@ -347,23 +367,22 @@ it causes, delivered later. Nil: no answer."
   (let ((type (plist-get request :@type)))
     (pcase type
       ("setTdlibParameters"
-       (run-at-time 0 nil #'+test-telega-event (+test-telega--auth-event +test-telega-auth))
+       (+test-telega--then (+test-telega--auth-event +test-telega-auth))
        '(:@type "ok"))
       ("setAuthenticationPhoneNumber"
-       (run-at-time 0 nil #'+test-telega-event (+test-telega--auth-event "WaitCode"))
+       (+test-telega--then (+test-telega--auth-event "WaitCode"))
        '(:@type "ok"))
       ("checkAuthenticationCode"
-       (run-at-time 0 nil #'+test-telega-event
-                    (+test-telega--auth-event (if +test-telega-password "WaitPassword" "Ready")))
+       (+test-telega--then (+test-telega--auth-event (if +test-telega-password "WaitPassword" "Ready")))
        '(:@type "ok"))
       ("checkAuthenticationPassword"
        (if (equal (plist-get request :password) +test-telega-password)
-           (progn (run-at-time 0 nil #'+test-telega-event (+test-telega--auth-event "Ready"))
+           (progn (+test-telega--then (+test-telega--auth-event "Ready"))
                   '(:@type "ok"))
          '(:@type "error" :code 400 :message "PASSWORD_HASH_INVALID")))
       ("logOut"
-       (run-at-time 0 nil #'+test-telega-event (+test-telega--auth-event "LoggingOut"))
-       (run-at-time 0.01 nil #'+test-telega-event (+test-telega--auth-event "Closed"))
+       (+test-telega--then (+test-telega--auth-event "LoggingOut"))
+       (+test-telega--then (+test-telega--auth-event "Closed"))
        '(:@type "ok"))
       ("getMe" +test-telega-me)
       ("getUser" (or (seq-find (lambda (user) (equal (plist-get user :id) (plist-get request :user_id)))
@@ -376,9 +395,9 @@ it causes, delivered later. Nil: no answer."
        ;; The main list's chats, each as TDLib sends them, then: all loaded.
        (when (equal (plist-get (plist-get request :chat_list) :@type) "chatListMain")
          (dolist (user (cons +test-telega-me +test-telega-users))
-           (+test-telega--later (list :@type "updateUser" :user user)))
+           (+test-telega--then (list :@type "updateUser" :user user)))
          (dolist (chat +test-telega-chats)
-           (+test-telega--later (list :@type "updateNewChat" :chat chat))))
+           (+test-telega--then (list :@type "updateNewChat" :chat chat))))
        '(:@type "error" :code 404 :message "Not Found"))
       ("getChatHistory" (+test-telega--chat-history request))
       ("getMessage"
@@ -392,23 +411,33 @@ it causes, delivered later. Nil: no answer."
                                                  :outgoing t
                                                  :reply-to (plist-get (plist-get request :reply_to) :message_id))))
          (push message (alist-get (plist-get request :chat_id) +test-telega-messages))
-         (run-at-time 0 nil #'+test-telega-event (list :@type "updateNewMessage" :message message))
+         (+test-telega--then (list :@type "updateNewMessage" :message message))
          message))
       ((or "getOption") '(:@type "optionValueEmpty"))
       (_ '(:@type "ok")))))
 
+(defvar +test-telega--then nil
+  "The events the request being answered causes: delivered after its answer.")
+
+(defun +test-telega--then (event)
+  "EVENT, caused by the request being answered: delivered after its answer."
+  (setq +test-telega--then (append +test-telega--then (list event))))
+
 (defun +test-telega--send (sexp &optional _command)
-  "Stands for `telega-server--send': SEXP recorded and answered (see TELEGA
-above)."
+  "Stands for `telega-server--send': SEXP recorded and answered, then the
+events it causes delivered (see TELEGA above)."
   (let* ((request (telega--tl-unpack (copy-tree sexp)))
          (extra (plist-get request :@extra))
          (override (assoc (plist-get request :@type) +test-telega-replies))
+         (+test-telega--then nil)
          (reply (if override
                     (if (functionp (cdr override)) (funcall (cdr override) request) (cdr override))
                   (+test-telega--answer request))))
     (push request +test-telega-requests)
     (when reply
-      (+test-telega--later (append (list :@extra extra) (copy-tree reply))))))
+      (+test-telega--deliver (append (list :@extra extra) (copy-tree reply))))
+    (dolist (event +test-telega--then)
+      (+test-telega--deliver event))))
 
 (defun +test-telega-requests-of (type)
   "The requests of TYPE telega sent, the oldest first."
@@ -471,6 +500,25 @@ still running, and the next test's telega took it for its own."
       (when (processp proc)
         (delete-process proc)))))
 
+;; ====== THE KEYRING ======
+;; config/emacs/keyring.el's functions stood in for: no test reaches the
+;; system's keyring (macOS's Keychain, the Secret Service).
+
+(defvar +test-telegram-keyring nil
+  "What the stand-in keyring holds: ((HOST USER PORT) . SECRET).")
+
+(cl-defun +test-telegram--keyring-get (&key host user port)
+  (cdr (assoc (list host user port) +test-telegram-keyring)))
+
+(cl-defun +test-telegram--keyring-save (&key host user port secret)
+  (setf (alist-get (list host user port) +test-telegram-keyring nil nil #'equal) secret)
+  t)
+
+(cl-defun +test-telegram--keyring-delete (&key host user port)
+  (prog1 (and (assoc (list host user port) +test-telegram-keyring) t)
+    (setq +test-telegram-keyring (seq-remove (lambda (entry) (equal (car entry) (list host user port)))
+                                             +test-telegram-keyring))))
+
 ;; ====== BOTH ======
 
 (defun +test-telegram-wait (predicate &optional what seconds)
@@ -500,6 +548,7 @@ functions stood in for would be its own again once it loaded."
      (require 'telega)
      (+test-telegram-bot--reset)
      (+test-telega--reset)
+     (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
             (telega-directory (file-name-as-directory (make-temp-file (+test-tmp-file "telega/dir-") t))))
        (dlet ((telega-server-libs-prefix (expand-file-name "tdlib/" telega-directory)))
@@ -507,6 +556,9 @@ functions stood in for would be its own again once it loaded."
                    ((symbol-function 'telega-server--process-command)
                     (lambda (&rest _) (+test-telega--server-script)))
                    ((symbol-function 'telega-server--send) #'+test-telega--send)
+                   ((symbol-function '+my/keyring-get) #'+test-telegram--keyring-get)
+                   ((symbol-function '+my/keyring-save) #'+test-telegram--keyring-save)
+                   ((symbol-function '+my/keyring-delete) #'+test-telegram--keyring-delete)
                    ;; Nothing reaches the network: no URL fetched.
                    ((symbol-function 'url-retrieve)
                     (lambda (url &rest _) (push url +test-telegram-bot-unknown) nil)))
