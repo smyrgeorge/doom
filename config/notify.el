@@ -63,6 +63,27 @@
 ;; - telegram-message: a private chat's message;
 ;; - telegram-mention: a message mentioning you, or replying to you, in a group;
 ;; - telegram-chat: any other message in a group or channel you haven't muted.
+;;
+;; WHILE YOU'RE AWAY (config/notify/relay.el): with your presence away
+;; (config/presence.el) and the Telegram bot set up (config/telegram.el, THE
+;; BOT), a notification of a kind in `+my/notify-relay-kinds' goes to
+;; Telegram too, whether Emacs is in front or not: the first at once, more
+;; within `+my/notify-relay-batch' seconds together, then. Here or quiet:
+;; nothing goes. The kinds answered from Telegram (a permission, a question:
+;; config/telegram/answers.el) are sent there with their buttons, not again
+;; here. Back at Emacs, a notice says what went and what's still waiting.
+(defvar +my/notify-relay-kinds
+  '(agent-shell-permission agent-shell-question agent-shell-message agent-ui-question
+    agent-workspace-hand agent-workspace-stuck agent-workspace-message
+    agent-workflow-needs-you agent-workflow-message)
+  "The kinds of notifications sent to Telegram while you're away: those that
+need you, or that you asked to be told. Not turns done (agent-shell-turn-done,
+agent-workspace-done: add them here).")
+
+(defvar +my/notify-relay-batch 60
+  "Seconds after one is sent to Telegram during which more go together, as
+one message at its end.")
+
 (defvar +my/notify-enabled t
   "Desktop notifications on (see above); SPC t n toggles it.")
 
@@ -90,3 +111,4 @@ part that fires it (`+my/notify-define').")
 (load! "notify/agent-workflow")
 (load! "notify/database")
 (load! "notify/telegram")
+(load! "notify/relay")
