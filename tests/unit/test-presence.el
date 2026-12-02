@@ -153,7 +153,11 @@ keys that did it)."
             (while (and (eq (+my/presence) 'here) (< (float-time) end))
               (accept-process-output nil 0.02))))
         (should (eq (+my/presence) 'away))
-        (should (eq (plist-get (+my/presence-info) :by) 'lock))))))
+        (should (eq (plist-get (+my/presence-info) :by) 'lock))
+        ;; Nothing left behind: no buffer for its stderr (one named
+        ;; /dev/null was), its own killed.
+        (should-not (get-buffer "/dev/null"))
+        (should-not (seq-find (lambda (b) (string-prefix-p " *presence-lock" (buffer-name b))) (buffer-list)))))))
 
 (ert-deftest presence/the-timers ()
   "Started with Emacs: away by itself after +my/away-after minutes idle, the
@@ -203,6 +207,7 @@ back: stopped; +my/away-keep-awake nil: never."
         (should (+my/presence-awake-p))
         (+my/presence-set 'here)
         (should-not (+my/presence-awake-p))
+        (should-not (get-buffer "/dev/null"))
         (let ((+my/away-keep-awake nil))
           (+my/presence-set 'away)
           (should-not (+my/presence-awake-p)))))))

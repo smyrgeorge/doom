@@ -37,8 +37,10 @@ system's sleep would stop (an agent's turn). Any non-nil: kept awake.")
   (unless (+my/presence-awake-p)
     (when-let* ((command (+my/presence--inhibitor)))
       (setq +my/presence--awake-process
+            ;; No buffer: its output and stderr dropped (:stderr takes a
+            ;; buffer, not a file: null-device made one named /dev/null).
             (make-process :name "presence-awake" :command command :noquery t
-                          :connection-type 'pipe :buffer nil :stderr null-device)))))
+                          :connection-type 'pipe :buffer nil)))))
 
 (defun +my/presence--let-sleep ()
   "The inhibitor stopped, if it runs."

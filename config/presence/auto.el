@@ -52,7 +52,10 @@ process, its answer read when it ends (never waited for); locked: away."
       (setq +my/presence--lock-process
             (make-process
              :name "presence-lock" :buffer buffer :command command :noquery t
-             :connection-type 'pipe :stderr null-device
+             ;; Its stderr with its output, in its buffer (killed after).
+             ;; Not :stderr null-device: :stderr takes a buffer, so Emacs
+             ;; made one named /dev/null, filled at each check.
+             :connection-type 'pipe
              :sentinel (lambda (process _event)
                          (unless (process-live-p process)
                            (let ((output (with-current-buffer (process-buffer process) (buffer-string))))
