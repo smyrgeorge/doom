@@ -47,6 +47,19 @@ and the symbols (Doom's) left alone."
     (should (+my/fonts-script-p 'f [#x0627 #x3B1]))
     (should-not (+my/fonts-script-p 'f [#x0627 #x05D0]))))
 
+(ert-deftest fonts/without-doom-font-the-default-face-s ()
+  "`doom-font' unbound (this config without Doom's core: the end-to-end
+tests) or not a font spec: the default face's family; none named, nothing."
+  (should-not (boundp 'doom-font))
+  (cl-letf (((symbol-function 'face-attribute) (lambda (&rest _) "JetBrains Mono")))
+    (should (equal (+my/fonts-family) "JetBrains Mono")))
+  (cl-letf (((symbol-function 'face-attribute) (lambda (&rest _) 'unspecified)))
+    (should-not (+my/fonts-family))
+    (+my/fonts-languages-h))
+  (let ((doom-font "JetBrains Mono-13"))
+    (cl-letf (((symbol-function 'face-attribute) (lambda (&rest _) "Menlo")))
+      (should (equal (+my/fonts-family) "Menlo")))))
+
 (ert-deftest fonts/no-font-nothing-set ()
   "The main font not found (a terminal, a daemon without frames): nothing."
   (+test-fonts--with nil
