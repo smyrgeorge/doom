@@ -423,7 +423,9 @@ active; the buffer with SPC m b."
                          '("select 1;" "select 2;" "select 1;" "select 2;")))
           (with-current-buffer sql-buffer
             (should (equal (ring-ref comint-input-ring 0) "select 1;\nselect 2;"))
-            (should (string-search "got: select 2;" (buffer-string)))))
+            ;; Its echo after its line in input.txt (the stand-in's order):
+            ;; read once it comes.
+            (should (+test-database--wait (lambda () (string-search "got: select 2;" (buffer-string)))))))
       (+test-database--kill-sessions))))
 
 (ert-deftest database/terminated ()
