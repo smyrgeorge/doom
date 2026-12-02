@@ -40,7 +40,8 @@
 
 (defvar +my/telegram-bot-http-function)
 
-(defconst +test-telegram-bot-token "123456:stand-in-token" "The stand-in bot's token.")
+(defconst +test-telegram-bot-token "123456:AAStandInTokenOfTheBotForTheTests_42xyz"
+  "The stand-in bot's token (as @BotFather's look).")
 
 (defconst +test-telegram-bot-me
   '(:id 777000 :is_bot t :first_name "Emacs" :username "stand_in_emacs_bot")
@@ -558,6 +559,52 @@ still running, and the next test's telega took it for its own."
     (setq +test-telegram-keyring (seq-remove (lambda (entry) (equal (car entry) (list host user port)))
                                              +test-telegram-keyring))))
 
+;; ====== THE BOT, SET UP ======
+
+(defvar +my/telegram-bot-file)
+(defvar +my/telegram-bot--token)
+(defvar +my/telegram-bot--pairing)
+(defvar +my/telegram-bot--pairing-read)
+(defvar +my/telegram-bot--code)
+(defvar +my/telegram-bot--offset)
+(defvar +my/telegram-bot--handles)
+(defvar +my/telegram-bot--by-message)
+(defvar +my/telegram-bot--queue)
+(defvar +my/telegram-bot--sent-times)
+(defvar +my/telegram-bot--queue-timer)
+(defvar +my/telegram-bot-ignored)
+
+(defun +test-telegram-bot-paired ()
+  "The bot set up (its token in the stand-in keyring) and paired with you,
+polling the stand-in."
+  (+my/telegram-bot--save-pairing (list :bot "stand_in_emacs_bot" :bot-id 777000
+                                        :user-id 4242 :chat-id 4242 :name "Me"))
+  (+test-telegram--keyring-save :host "api.telegram.org" :user "stand_in_emacs_bot"
+                                :secret +test-telegram-bot-token)
+  (setq +my/telegram-bot--token nil)
+  (+my/telegram-bot-start)
+  (+test-telegram-wait #'+test-telegram-bot-polling-p "the bot polling"))
+
+(defun +test-telegram-bot--reset-module ()
+  "The bot module's state (config/telegram/bot.el) emptied, if it's loaded:
+not polling, no pairing (its file gone), no message sent."
+  (when (fboundp '+my/telegram-bot-stop)
+    (+my/telegram-bot-stop)
+    (when (timerp +my/telegram-bot--queue-timer) (cancel-timer +my/telegram-bot--queue-timer))
+    (when (file-exists-p +my/telegram-bot-file) (delete-file +my/telegram-bot-file))
+    (+my/telegram-bot--clear-queue)
+    (setq +my/telegram-bot--token nil
+          +my/telegram-bot--pairing nil
+          +my/telegram-bot--pairing-read nil
+          +my/telegram-bot--code nil
+          +my/telegram-bot--offset 0
+          +my/telegram-bot--queue nil
+          +my/telegram-bot--sent-times nil
+          +my/telegram-bot--queue-timer nil
+          +my/telegram-bot-ignored nil)
+    (clrhash +my/telegram-bot--handles)
+    (clrhash +my/telegram-bot--by-message)))
+
 ;; ====== BOTH ======
 
 (defun +test-telegram-wait (predicate &optional what seconds)
@@ -586,6 +633,7 @@ functions stood in for would be its own again once it loaded."
   `(progn
      (require 'telega)
      (+test-telegram-bot--reset)
+     (+test-telegram-bot--reset-module)
      (+test-telega--reset)
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
@@ -607,6 +655,7 @@ functions stood in for would be its own again once it loaded."
                       (should-not +test-telegram-bot-unknown))
              (advice-remove 'telega-server--start #'+test-telega--started-a)
              (+test-telega--stop)
+             (+test-telegram-bot--reset-module)
              (+test-telegram-bot--reset)))))))
 
 (provide 'helper-telegram)

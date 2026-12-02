@@ -1,0 +1,461 @@
+;;; $DOOMDIR/config/telegram/bot.el -*- lexical-binding: t; -*-
+;; The bot: Emacs's line to you on Telegram (config/telegram.el, THE BOT).
+;; Loaded from config/telegram.el.
+;;
+;; WHO IT TALKS TO: the bot you made (its token in the keyring: host
+;; api.telegram.org, user its name) and you, paired once: your Telegram user
+;; and chat ids, with the bot's name and id, in `+my/telegram-bot-file' (no
+;; secret). Anyone else writing to it is ignored, never answered.
+;;
+;; RECEIVING: long polling (getUpdates, `+my/telegram-bot-poll-timeout'), a
+;; call at a time, again as soon as one answers; the network down: again
+;; after a while, longer each time (`+my/telegram-bot-retries'); the token
+;; refused (401): stopped, said once. Your messages go to
+;; `+my/telegram-bot-message-functions' with what the message they reply to
+;; was about; a button pressed, to the callback of the message it's on.
+;;
+;; SENDING: `+my/telegram-bot-send' (text, buttons, a file or a photo, what
+;; it's about, a callback for its buttons), queued, at most
+;; `+my/telegram-bot-rate' a minute (Telegram's own limit: a 429's
+;; retry_after, waited for). It returns a handle: `+my/telegram-bot-edit'
+;; changes the message later (a question answered in Emacs meanwhile: its
+;; buttons gone).
+
+(defvar +my/telegram-bot--pairing nil
+  "Who the bot talks to: (:bot NAME :bot-id ID :user-id ID :chat-id ID
+:name FIRST-NAME), read from `+my/telegram-bot-file'; :user-id nil while not
+paired yet.")
+(defvar +my/telegram-bot--pairing-read nil "Non-nil once the file was read.")
+(defvar +my/telegram-bot--code nil "The pairing's code while it waits: (CODE . UNTIL).")
+
+(defvar +my/telegram-bot--polling nil "Non-nil while the bot polls.")
+(defvar +my/telegram-bot--generation 0
+  "Bumped when polling stops: an answer to an earlier call is dropped.")
+(defvar +my/telegram-bot--offset 0 "The next update's id (getUpdates' offset).")
+(defvar +my/telegram-bot--failures 0 "Calls failed in a row (the network down).")
+(defvar +my/telegram-bot--poll-timer nil "The next poll, when waiting to retry.")
+
+(defvar +my/telegram-bot--next 0 "The last handle given.")
+(defvar +my/telegram-bot--handles (make-hash-table)
+  "Each message sent, by handle: (:about :callback :values :message-id
+:text).")
+(defvar +my/telegram-bot--by-message (make-hash-table)
+  "Each message sent's handle, by its Telegram message id.")
+(defvar +my/telegram-bot--queue nil "Calls waiting for the rate: (METHOD PARAMS DONE).")
+(defvar +my/telegram-bot--sent-times nil "When the last calls went, the latest first.")
+(defvar +my/telegram-bot--queue-timer nil "The queue's next turn, when waiting.")
+(defvar +my/telegram-bot--sending 0
+  "Bumped when the queue is cleared (the bot forgotten): a call waiting to be
+sent again (after a 429) is dropped.")
+
+(defvar +my/telegram-bot-ignored nil
+  "Updates from someone else than you, the latest first (their sender and
+text): ignored, never answered.")
+
+(defvar +my/telegram-bot-message-functions nil
+  "Functions called with (MESSAGE ABOUT) for each message of yours to the
+bot: MESSAGE Telegram's (a plist: :text, :voice, :reply_to_message...),
+ABOUT what the message it replies to was about (nil: no reply, or one to a
+message sent before Emacs started). The first returning non-nil took it;
+none did: the bot says how to answer.")
+
+(defvar +my/telegram-bot-paired-functions nil
+  "Functions called with no argument once you're paired.")
+
+;; WHO IT TALKS TO
+(defun +my/telegram-bot-pairing ()
+  "Who the bot talks to (see `+my/telegram-bot--pairing'), or nil."
+  (unless +my/telegram-bot--pairing-read
+    (setq +my/telegram-bot--pairing-read t
+          +my/telegram-bot--pairing
+          (and (file-readable-p +my/telegram-bot-file)
+               (ignore-errors
+                 (with-temp-buffer
+                   (insert-file-contents +my/telegram-bot-file)
+                   (read (current-buffer)))))))
+  +my/telegram-bot--pairing)
+
+(defun +my/telegram-bot--save-pairing (pairing)
+  "Remember PAIRING (no secret in it)."
+  (setq +my/telegram-bot--pairing pairing
+        +my/telegram-bot--pairing-read t)
+  (make-directory (file-name-directory +my/telegram-bot-file) t)
+  (with-temp-file +my/telegram-bot-file
+    (insert ";; The Telegram bot and who it talks to (config/telegram/bot.el): no secret.\n")
+    (prin1 pairing (current-buffer))
+    (insert "\n")))
+
+(defun +my/telegram-bot-id ()
+  "The bot's Telegram user id, or nil."
+  (plist-get (+my/telegram-bot-pairing) :bot-id))
+
+(defun +my/telegram-bot-paired-p ()
+  "Non-nil once the bot has you: set up and paired."
+  (and (plist-get (+my/telegram-bot-pairing) :user-id) t))
+
+(defun +my/telegram-bot--token-get ()
+  "The bot's token: from memory, else from the keyring (then held)."
+  (or +my/telegram-bot--token
+      (when-let* ((bot (plist-get (+my/telegram-bot-pairing) :bot)))
+        (setq +my/telegram-bot--token (+my/keyring-get :host "api.telegram.org" :user bot)))))
+
+(defun +my/telegram-bot--you-p (user)
+  "Non-nil if USER (Telegram's, a plist) is you."
+  (and user (equal (plist-get user :id) (plist-get (+my/telegram-bot-pairing) :user-id))))
+
+;; RECEIVING
+(defun +my/telegram-bot-polling-p ()
+  "Non-nil while the bot polls."
+  +my/telegram-bot--polling)
+
+(defun +my/telegram-bot-start ()
+  "Start polling, if the bot is set up (its token there)."
+  (interactive)
+  (when (and (not +my/telegram-bot--polling) (+my/telegram-bot--token-get))
+    (setq +my/telegram-bot--polling t
+          +my/telegram-bot--failures 0)
+    (+my/telegram-bot--poll)))
+
+(defun +my/telegram-bot-stop ()
+  "Stop polling: an answer still on its way is dropped."
+  (interactive)
+  (setq +my/telegram-bot--polling nil)
+  (cl-incf +my/telegram-bot--generation)
+  (when (timerp +my/telegram-bot--poll-timer)
+    (cancel-timer +my/telegram-bot--poll-timer)
+    (setq +my/telegram-bot--poll-timer nil)))
+
+(defun +my/telegram-bot--poll ()
+  "Ask for the updates after the last one, waiting for some (long polling)."
+  (setq +my/telegram-bot--poll-timer nil)
+  (when +my/telegram-bot--polling
+    (let ((generation +my/telegram-bot--generation))
+      (+my/telegram-bot-call
+       "getUpdates" (list :offset +my/telegram-bot--offset
+                          :timeout +my/telegram-bot-poll-timeout
+                          :allowed_updates ["message" "callback_query"])
+       (lambda (answer)
+         (when (and +my/telegram-bot--polling (= generation +my/telegram-bot--generation))
+           (+my/telegram-bot--polled answer)))))))
+
+(defun +my/telegram-bot--poll-later (seconds)
+  (setq +my/telegram-bot--poll-timer (run-at-time seconds nil #'+my/telegram-bot--poll)))
+
+(defun +my/telegram-bot--polled (answer)
+  "ANSWER to getUpdates: its updates handled, then the next poll."
+  (cond
+   ((null answer)
+    (let ((delay (nth (min +my/telegram-bot--failures (1- (length +my/telegram-bot-retries)))
+                      +my/telegram-bot-retries)))
+      (cl-incf +my/telegram-bot--failures)
+      (+my/telegram-bot--poll-later delay)))
+   ((plist-get answer :ok)
+    (setq +my/telegram-bot--failures 0)
+    (dolist (update (plist-get answer :result))
+      (setq +my/telegram-bot--offset (max +my/telegram-bot--offset (1+ (plist-get update :update_id))))
+      (condition-case err
+          (+my/telegram-bot--update update)
+        (error (message "Telegram bot: an update not handled: %s"
+                        (+my/telegram-bot-redact (error-message-string err))))))
+    (+my/telegram-bot--poll-later 0))
+   ((eql (plist-get answer :error_code) 401)
+    (+my/telegram-bot-stop)
+    (setq +my/telegram-bot--token nil)
+    (display-warning 'telegram "Telegram refused the bot's token (revoked?): M-x +my/telegram-bot-setup"
+                     :error))
+   ((eql (plist-get answer :error_code) 429)
+    (+my/telegram-bot--poll-later (or (plist-get (plist-get answer :parameters) :retry_after) 5)))
+   (t
+    (message "Telegram bot: %s" (+my/telegram-bot-redact (or (plist-get answer :description) "an error")))
+    (cl-incf +my/telegram-bot--failures)
+    (+my/telegram-bot--poll-later (car (last +my/telegram-bot-retries))))))
+
+(defun +my/telegram-bot--update (update)
+  "One UPDATE: a message, or a button pressed."
+  (cond ((plist-get update :message) (+my/telegram-bot--message (plist-get update :message)))
+        ((plist-get update :callback_query) (+my/telegram-bot--press (plist-get update :callback_query)))))
+
+(defun +my/telegram-bot--ignore (from text)
+  "Someone else wrote: kept in `+my/telegram-bot-ignored', said, unanswered."
+  (push (list :from from :text text) +my/telegram-bot-ignored)
+  (message "Telegram bot: a message from someone else (%s, id %s) ignored"
+           (or (plist-get from :username) (plist-get from :first_name) "?") (plist-get from :id)))
+
+(defun +my/telegram-bot--message (message)
+  "A MESSAGE to the bot: the pairing's code, yours, or someone else's."
+  (let ((from (plist-get message :from))
+        (text (string-trim (or (plist-get message :text) ""))))
+    (cond
+     ((and +my/telegram-bot--code
+           (equal text (concat "/start " (car +my/telegram-bot--code))))
+      (if (time-less-p (cdr +my/telegram-bot--code) nil)
+          (progn (setq +my/telegram-bot--code nil)
+                 (message "Telegram bot: the pairing's code expired: M-x +my/telegram-bot-setup"))
+        (+my/telegram-bot--pair from (plist-get (plist-get message :chat) :id))))
+     ((not (+my/telegram-bot--you-p from))
+      (+my/telegram-bot--ignore from text))
+     (t
+      (let* ((replied (plist-get (plist-get message :reply_to_message) :message_id))
+             (handle (and replied (gethash replied +my/telegram-bot--by-message)))
+             (about (and handle (plist-get (gethash handle +my/telegram-bot--handles) :about))))
+        (unless (run-hook-with-args-until-success '+my/telegram-bot-message-functions message about)
+          (+my/telegram-bot-say
+           (if (string-prefix-p "/" text)
+               "Emacs doesn't know that command."
+             "To answer, reply to one of my messages (swipe it left), or press its buttons."))))))))
+
+(defun +my/telegram-bot--pair (from chat-id)
+  "You (FROM, in CHAT-ID) sent the pairing's code: paired."
+  (setq +my/telegram-bot--code nil)
+  (+my/telegram-bot--save-pairing
+   (append (list :user-id (plist-get from :id) :chat-id chat-id :name (plist-get from :first_name))
+           (cl-loop for key in '(:bot :bot-id)
+                    append (list key (plist-get (+my/telegram-bot-pairing) key)))))
+  (+my/telegram-bot-say "Paired: Emacs reaches you here now, while you're away from it.")
+  (message "Telegram bot: paired with %s" (or (plist-get from :first_name) "you"))
+  (run-hooks '+my/telegram-bot-paired-functions))
+
+(defun +my/telegram-bot--press (query)
+  "A button pressed (QUERY): acknowledged at once (its spinner stopped);
+its message's callback called with the button's value and what the message
+is about. A message from before Emacs started: said, its buttons gone."
+  (when (+my/telegram-bot--you-p (plist-get query :from))
+    (pcase-let* ((`(,key ,index) (mapcar #'string-to-number (split-string (or (plist-get query :data) "") ":")))
+                 (entry (gethash key +my/telegram-bot--handles))
+                 (message-id (plist-get (plist-get query :message) :message_id)))
+      (if (not (and entry (equal (plist-get entry :message-id) message-id)))
+          (progn
+            (+my/telegram-bot-call "answerCallbackQuery"
+                                   (list :callback_query_id (plist-get query :id)
+                                         :text "From before Emacs started: answer it in Emacs."))
+            (+my/telegram-bot-call "editMessageReplyMarkup"
+                                   (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id)
+                                         :message_id message-id)))
+        (+my/telegram-bot-call "answerCallbackQuery" (list :callback_query_id (plist-get query :id)))
+        (when-let* ((callback (plist-get entry :callback)))
+          (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about)))))))
+
+;; SENDING
+(defun +my/telegram-bot-html (text)
+  "TEXT as Telegram's HTML: <, > and & escaped; Markdown's code blocks
+\(```), inline code (`x`) and bold (**x**) as theirs."
+  (let ((text (replace-regexp-in-string
+               "[<>&]" (lambda (c) (pcase c ("<" "&lt;") (">" "&gt;") ("&" "&amp;"))) text t t)))
+    (setq text (replace-regexp-in-string "```[a-zA-Z0-9_+-]*\n?\\(\\(?:.\\|\n\\)*?\\)\n?```" "<pre>\\1</pre>" text t))
+    (setq text (replace-regexp-in-string "`\\([^`\n]+\\)`" "<code>\\1</code>" text t))
+    (replace-regexp-in-string "\\*\\*\\([^*\n]+\\)\\*\\*" "<b>\\1</b>" text t)))
+
+(defun +my/telegram-bot--chunks (text size)
+  "TEXT cut in pieces of SIZE characters at most, at a line's end where it
+can be."
+  (let (chunks)
+    (while (> (length text) size)
+      (let* ((cut (or (cl-position ?\n text :end size :from-end t) size))
+             (cut (if (< cut (/ size 2)) size cut)))
+        (push (substring text 0 cut) chunks)
+        (setq text (string-trim-left (substring text cut) "\n"))))
+    (nreverse (cons text chunks))))
+
+(defun +my/telegram-bot--keyboard (key buttons)
+  "BUTTONS (rows of LABEL or (LABEL . VALUE)) as an inline keyboard, each
+button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
+  (let ((index -1) values)
+    (cons (list :inline_keyboard
+                (mapcar (lambda (row)
+                          (mapcar (lambda (button)
+                                    (let ((label (if (consp button) (car button) button))
+                                          (value (if (consp button) (cdr button) button)))
+                                      (push value values)
+                                      (list :text label :callback_data (format "%d:%d" key (cl-incf index)))))
+                                  row))
+                        buttons))
+          (nreverse values))))
+
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback)
+  "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
+\(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
+caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
+with (VALUE ABOUT) when a button is pressed. A handle (for
+`+my/telegram-bot-edit')."
+  (unless (+my/telegram-bot-paired-p)
+    (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
+  (let* ((key (cl-incf +my/telegram-bot--next))
+         (keyboard (and buttons (+my/telegram-bot--keyboard key buttons)))
+         (chat (plist-get (+my/telegram-bot-pairing) :chat-id))
+         (attachment (or file photo))
+         (chunks (+my/telegram-bot--chunks (or text "") (if attachment 1000 4000)))
+         (calls (append
+                 (when attachment
+                   (list (list (if photo "sendPhoto" "sendDocument")
+                               (append (list :chat_id chat (if photo :photo :document) (list :file attachment))
+                                       (unless (string-empty-p (car chunks))
+                                         (list :caption (+my/telegram-bot-html (car chunks)) :parse_mode "HTML"))))))
+                 (mapcar (lambda (chunk)
+                           (list "sendMessage" (list :chat_id chat :text (+my/telegram-bot-html chunk)
+                                                     :parse_mode "HTML" :link_preview_options '(:is_disabled t))))
+                         (if attachment (cdr chunks) chunks))))
+         (last-call (car (last calls))))
+    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text) +my/telegram-bot--handles)
+    (when keyboard
+      (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
+    (dolist (call calls)
+      (+my/telegram-bot--enqueue
+       (car call) (cadr call)
+       (lambda (answer)
+         (when-let* ((id (plist-get (plist-get answer :result) :message_id))
+                     (entry (gethash key +my/telegram-bot--handles)))
+           (puthash id key +my/telegram-bot--by-message)
+           (plist-put entry :message-id id)
+           ;; An edit asked before it had its id: now.
+           (when-let* ((pending (plist-get entry :pending)))
+             (plist-put entry :pending nil)
+             (apply #'+my/telegram-bot-edit key pending))))))
+    key))
+
+(defun +my/telegram-bot-say (text)
+  "Send TEXT to you, about nothing."
+  (+my/telegram-bot-send text))
+
+(cl-defun +my/telegram-bot-edit (handle text &key buttons)
+  "Change the message of HANDLE to TEXT, with BUTTONS (none: its buttons
+gone). Not sent yet (no id from Telegram): changed once it is."
+  (let ((entry (gethash handle +my/telegram-bot--handles)))
+    (when entry
+      (let ((id (plist-get entry :message-id)))
+        (if (not id)
+            (plist-put entry :pending (list text :buttons buttons))
+          (let ((keyboard (and buttons (+my/telegram-bot--keyboard handle buttons))))
+            (plist-put entry :values (cdr keyboard))
+            (plist-put entry :text text)
+            (+my/telegram-bot--enqueue
+             "editMessageText"
+             (append (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id) :message_id id
+                           :text (+my/telegram-bot-html text) :parse_mode "HTML")
+                     (and keyboard (list :reply_markup (car keyboard))))
+             #'ignore)))))))
+
+(defun +my/telegram-bot-handle-text (handle)
+  "The text HANDLE's message was sent (or last edited) with."
+  (plist-get (gethash handle +my/telegram-bot--handles) :text))
+
+(defun +my/telegram-bot-answered (handle how)
+  "HANDLE's message answered elsewhere (HOW: \"answered in Emacs\"): said
+under its text, its buttons gone, so it isn't answered twice."
+  (when-let* ((text (+my/telegram-bot-handle-text handle)))
+    (+my/telegram-bot-edit handle (format "%s\n\n— %s" text how))))
+
+;; THE RATE
+(defun +my/telegram-bot--enqueue (method params done)
+  "METHOD with PARAMS, queued for the rate; DONE gets the answer once
+sent."
+  (setq +my/telegram-bot--queue (append +my/telegram-bot--queue (list (list method params done))))
+  (unless +my/telegram-bot--queue-timer
+    (+my/telegram-bot--drain)))
+
+(defun +my/telegram-bot--drain ()
+  "Send what's queued, as the rate allows; the rest when it allows it."
+  (setq +my/telegram-bot--queue-timer nil)
+  (let ((go t))
+    (while (and go +my/telegram-bot--queue)
+      (let* ((now (float-time))
+             (recent (seq-filter (lambda (time) (> time (- now +my/telegram-bot-rate-window)))
+                                 +my/telegram-bot--sent-times)))
+        (setq +my/telegram-bot--sent-times recent)
+        (if (>= (length recent) +my/telegram-bot-rate)
+            (setq go nil
+                  +my/telegram-bot--queue-timer
+                  (run-at-time (max 0.01 (- (+ (car (last recent)) +my/telegram-bot-rate-window) now))
+                               nil #'+my/telegram-bot--drain))
+          (pcase-let ((`(,method ,params ,done) (pop +my/telegram-bot--queue)))
+            (push now +my/telegram-bot--sent-times)
+            (+my/telegram-bot-call method params
+                                   (lambda (answer) (+my/telegram-bot--sent method params done answer)))))))))
+
+(defun +my/telegram-bot--clear-queue ()
+  "Nothing more sent: the queue emptied, its wait and any retry dropped."
+  (cl-incf +my/telegram-bot--sending)
+  (when (timerp +my/telegram-bot--queue-timer)
+    (cancel-timer +my/telegram-bot--queue-timer))
+  (setq +my/telegram-bot--queue nil
+        +my/telegram-bot--queue-timer nil))
+
+(defun +my/telegram-bot--sent (method params done answer)
+  "ANSWER to METHOD with PARAMS: DONE told; too many (429): again after its
+retry_after; another error: said."
+  (cond ((eql (plist-get answer :error_code) 429)
+         (let ((sending +my/telegram-bot--sending))
+           (run-at-time (or (plist-get (plist-get answer :parameters) :retry_after) 5) nil
+                        (lambda ()
+                          (when (= sending +my/telegram-bot--sending)
+                            (+my/telegram-bot--enqueue method params done))))))
+        ((and answer (not (plist-get answer :ok)))
+         (message "Telegram bot: %s failed: %s" method
+                  (+my/telegram-bot-redact (or (plist-get answer :description) "?")))
+         (funcall done answer))
+        (t (funcall done answer))))
+
+;; SETTING IT UP
+(defun +my/telegram-bot-setup (token)
+  "Set up the bot (Emacs's line to you, see config/telegram.el): its TOKEN
+\(from @BotFather in Telegram: /newbot) checked and kept in the keyring;
+then a code to send it from your Telegram, which pairs you."
+  (interactive (list (+my/keyring-read-secret
+                      "Your bot's token (in Telegram, @BotFather: /newbot, then its token): ")))
+  (let ((token (string-trim token)))
+    (unless (string-match-p "\\`[0-9]+:[A-Za-z0-9_-]\\{30,\\}\\'" token)
+      (user-error "Not a bot's token (digits, a colon, then letters): @BotFather gives it"))
+    (+my/telegram-bot-stop)
+    (let ((+my/telegram-bot--token token))
+      (+my/telegram-bot-call
+       "getMe" nil
+       (lambda (answer)
+         (if (not (plist-get answer :ok))
+             (message "Telegram bot: that token was refused: %s"
+                      (or (plist-get answer :description) "no answer (the network?)"))
+           (+my/telegram-bot--set-up token (plist-get answer :result))))))))
+
+(defun +my/telegram-bot--set-up (token bot)
+  "TOKEN is BOT's (getMe's): kept, then the pairing's code shown."
+  (let ((name (plist-get bot :username))
+        (code (format "%06d" (random 1000000))))
+    (+my/keyring-save :host "api.telegram.org" :user name :secret token)
+    (setq +my/telegram-bot--token token
+          +my/telegram-bot--code (cons code (time-add nil (* 60 10))))
+    (+my/telegram-bot--save-pairing (list :bot name :bot-id (plist-get bot :id)))
+    (+my/telegram-bot-start)
+    (with-current-buffer (get-buffer-create "*Telegram bot*")
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (propertize "The Telegram bot\n\n" 'face 'bold)
+                (format "Its token is in the keyring. Now, in Telegram, from your account, open @%s\n" name)
+                "and send it this, within 10 minutes:\n\n"
+                (propertize (format "    /start %s\n\n" code) 'face 'success)
+                "The sender becomes the only one it talks to; anyone else is ignored.\n"))
+      (special-mode)
+      (pop-to-buffer (current-buffer)))))
+
+(defun +my/telegram-bot-forget ()
+  "Forget the bot: its token out of the keyring, who it talks to deleted,
+polling stopped. Revoke the token in Telegram too (@BotFather: /revoke)."
+  (interactive)
+  (when (y-or-n-p "Forget the Telegram bot (its token, who it talks to)? ")
+    (+my/telegram-bot-stop)
+    (+my/telegram-bot--clear-queue)
+    (when-let* ((bot (plist-get (+my/telegram-bot-pairing) :bot)))
+      (+my/keyring-delete :host "api.telegram.org" :user bot))
+    (when (file-exists-p +my/telegram-bot-file)
+      (delete-file +my/telegram-bot-file))
+    (setq +my/telegram-bot--token nil
+          +my/telegram-bot--pairing nil
+          +my/telegram-bot--code nil)
+    (message "Telegram bot forgotten: revoke its token in Telegram too (@BotFather: /revoke)")))
+
+;; STARTING
+(defun +my/telegram-bot-start-h ()
+  "Once Emacs has started and been idle a while: polling, if the bot is set
+up."
+  (run-with-idle-timer 3 nil (lambda ()
+                               (when (+my/telegram-bot-paired-p)
+                                 (+my/telegram-bot-start)))))
+
+(add-hook 'emacs-startup-hook #'+my/telegram-bot-start-h)
