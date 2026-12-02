@@ -129,3 +129,12 @@
 ;; Mermaid diagrams: mermaid-mode for .mmd / .mermaid files (config/mermaid.el),
 ;; its compile commands through mmdc (scripts/tools.sh).
 (package! mermaid-mode)
+
+;; Telegram: telega.el, a full client in Emacs (config/telegram.el). Pinned:
+;; it needs one TDLib (at least its telega-tdlib-min-version, 1.8.66 at this
+;; commit; its manual names 1.8.70), prebuilt and its telega-server built
+;; against it by scripts/telega.sh (TELEGA_TDLIB there): both move together,
+;; on purpose. Its master, not its release branch (release-0.8.0, TDLib 1.8.0,
+;; unchanged since 2022). What it needs (visual-fill-column, transient) comes
+;; with it; its server/ and contrib/ (Org links, dired) too.
+(package! telega :pin "d1682e179cf3ee35a5ede7fce693d4a51640b56c")
