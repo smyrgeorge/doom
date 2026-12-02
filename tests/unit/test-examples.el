@@ -15,7 +15,7 @@
 (+test-load "config/emacs" "config/banner" "config/tiling" "config/stripe"
             "config/editor" "config/merge" "config/agent-ui" "config/beads" "config/webkit"
             "config/mermaid" "config/agent-shell" "config/database" "config/agent-workspace"
-            "config/agent-workflow" "config/examples")
+            "config/agent-workflow" "config/presence" "config/notify" "config/telegram" "config/examples")
 ;; Agent UI's parts, loaded with agent-shell or when first used: before a
 ;; test binds their options (`let'), loaded inside it they'd be lexical.
 (require 'agent-ui-parts)
@@ -159,7 +159,7 @@ config/examples.el's list and docs/examples.md's table; the docs name the
 picker (M-x +my/example) too."
   (should (equal (sort (+my/examples) #'string<)
                  '("agent-ui" "agent-workflow" "agent-workspace" "banner" "dashboard" "database" "excalidraw" "image" "issues" "markdown" "merge"
-                   "mermaid" "pdf" "stripe" "tiling")))
+                   "mermaid" "pdf" "stripe" "telegram" "tiling")))
   (let ((listed (with-temp-buffer
                   (insert-file-contents (expand-file-name "config/examples.el" +test-root))
                   (buffer-string)))
@@ -371,6 +371,42 @@ pane beside it, its own statement answered; everything gone once closed."
         (should-not (seq-find (lambda (b) (string-prefix-p "*Results: queries.sql" (buffer-name b))) (buffer-list)))
         (kill-buffer session))
       (should-not (file-exists-p dir)))))
+
+;; ====== TELEGRAM ======
+
+(defvar telega-root-buffer-name)
+;; telega loaded before a test's HOME changes: as it loads, it runs ffmpeg in
+;; the current folder (~/.config/doom/, not there under the test's HOME).
+(require 'telega)
+
+(ert-deftest examples/telegram-offline ()
+  "telega on a made-up account (the stand-in): the chat list in a pane, the
+bot's chat beside it with an agent's permission and its buttons; Maya's
+message a moment later; closed, the stand-in off and the keyring's step
+back; refused while a telega runs."
+  (+test-examples
+    (unwind-protect
+        (progn
+          (+my/example-telegram)
+          (should (+my/example-telegram-ready))
+          (should (get-buffer-window telega-root-buffer-name))
+          (let ((chat (window-buffer (selected-window))))
+            (with-current-buffer chat
+              (should (derived-mode-p 'telega-chat-mode))
+              (should (string-search "npm install" (buffer-string)))
+              (should (string-search "Always" (buffer-string)))))
+          (should (+test-wait-for (lambda () (equal (plist-get (plist-get (telega-chat-get 201) :last_message) :sender_id)
+                                                    '(:@type "messageSenderUser" :user_id 201)))
+                                  5))
+          (should-not (memq #'+my/telegram--encrypt-database-h telega-ready-hook))
+          (should-error (+my/example-telegram) :type 'user-error))
+      (when (get-buffer telega-root-buffer-name)
+        (let ((kill-buffer-query-functions nil))
+          (kill-buffer telega-root-buffer-name)))
+      (when (fboundp '+my/telegram-standin--stop)
+        (+my/telegram-standin--stop)))
+    (should-not +my/telegram-standin--on)
+    (should (memq #'+my/telegram--encrypt-database-h telega-ready-hook))))
 
 ;; ====== NOTICES ======
 

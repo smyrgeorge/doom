@@ -38,7 +38,7 @@ tall strategy, every application tiling knows chosen."
 again: that pane."
   (+test-telegram-chats
     (+my/telegram-open)
-    (should (+test-telega-requests-of "setTdlibParameters"))
+    (should (+my/telegram-standin-requests-of "setTdlibParameters"))
     (should (equal (+test-telegram-chats--shown) (list "notes.txt" telega-root-buffer-name)))
     (should (eq (window-buffer (selected-window)) (get-buffer telega-root-buffer-name)))
     (select-window (car (window-list)))

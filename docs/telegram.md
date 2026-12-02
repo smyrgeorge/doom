@@ -1,7 +1,71 @@
 # Telegram
 
 Telegram in Emacs, through [telega.el](https://github.com/zevlg/telega.el): your chats, groups and channels, as in
-Telegram's own apps.
+Telegram's own apps. And a bot of yours, through which your agents reach you on your phone while you're
+[away](presence.md), and you answer them.
+
+![The chat list and, beside it, the bot's chat: an agent's permission waiting, with Allow, Always and Reject](../examples/telegram.png)
+
+Try it offline, no login: `M-x +my/example-telegram`.
+
+## Installing
+
+telega talks to Telegram through TDLib, Telegram's own library, run by `telega-server`, a small program of telega's.
+`scripts/tools.sh` installs both, through `scripts/telega.sh`:
+
+- **TDLib comes prebuilt**, never compiled here: [prebuilt-tdlib](https://www.npmjs.com/package/prebuilt-tdlib)'s
+  build for macOS (Apple Silicon, Intel) or Linux (x64, ARM). Homebrew's is too old for telega, and building TDLib
+  takes half an hour.
+- **`telega-server` is built against it**, in seconds, with Xcode's command-line tools on macOS, or gcc on Linux.
+
+Both go in Doom's data folder (`~/.config/emacs/.local/etc/telega/`), with your session: never in this repository.
+
+| Command | What |
+|---|---|
+| `scripts/telega.sh` | Install them, or update them after telega's version changes in `packages.el` (nothing done when they're up to date) |
+| `scripts/telega.sh --check` | Only check |
+| `M-x +my/telegram-doctor` | What telega needs here: there or not, and how to get it |
+
+Starting telega before they're installed says to run `scripts/telega.sh`.
+
+ffmpeg plays and records voice and video notes, `dwebp` draws stickers, and `qrencode` draws the QR code you log in
+with. `scripts/tools.sh` installs them.
+
+### With Docker instead
+
+Docker runs telega's own image of `telega-server`, with TDLib in it. Nothing is built, but Docker has to be running
+whenever telega is. In `config.el`:
+
+```emacs-lisp
+(setq telega-use-docker t)
+```
+
+## Logging in
+
+The first `M-x telega` logs you in, by either:
+
+- **A QR code:** scan it with Telegram on your phone (Settings → Devices → Link Desktop Device).
+- **Your phone number:** then the code Telegram sends, and your two-step password if you have one. It's asked each
+  time, and never saved.
+
+After that, telega starts logged in.
+
+Your session is kept in TDLib's database, in Doom's data folder, which only you can read. Whoever copies it is you on
+Telegram, so it's encrypted, and its key is in your system's keyring (macOS's Keychain, or GNOME Keyring / KWallet on
+Linux), never in a file. The key is made once you're logged in, and a session from before is encrypted then.
+
+| Command | What |
+|---|---|
+| `M-x +my/telegram-logout` | Log out: your session ends, on Telegram's side too, and its key and files are deleted |
+| `M-x +my/telegram-own-app-save` | Log in as your own app ([my.telegram.org](https://my.telegram.org)'s `api_id` and `api_hash`), not telega's: they go in the keyring, then `(setq +my/telegram-own-app t)` in `config.el` |
+
+If your session's key is no longer in the keyring, telega says so: log out, then log in again.
+
+telega starts when you open it. To start it once Emacs is up and idle, put this in `config.el`:
+
+```emacs-lisp
+(setq +my/telegram-connect-at-start t)
+```
 
 ## Chats
 
@@ -27,12 +91,6 @@ Vim's keys work as in other apps:
 Photos and stickers show in the chat, and `RET` plays a voice or video note. In Org, `SPC n l` in a chat stores a link
 to it, or to the message at point.
 
-## For your agent
-
-`C-c C-t` (or `SPC m a`) on a message puts it in your agent's prompt, not sent: who, where, when, its link (a group's or
-a channel's), its text, and the message it replies to. With messages marked in the chat (`a` on each), all of them go,
-oldest first. They go to the project's session, else the one you used last.
-
 ## Notifications and the mode line
 
 While you're in another app, a [desktop notification](notifications.md) says who wrote, where and what. A click shows
@@ -48,6 +106,12 @@ kind off.
 
 While telega runs, the mode line says what's unread: `@1` the chats mentioning you, then the chats with unread messages
 (not muted). A click opens the chat list. Set `+my/telegram-mode-line` to `nil` to hide it.
+
+## For your agent
+
+`C-c C-t` (or `SPC m a`) on a message puts it in your agent's prompt, not sent: who, where, when, its link (a group's or
+a channel's), its text, and the message it replies to. With messages marked in the chat (`a` on each), all of them go,
+oldest first. They go to the project's session, else the one you used last.
 
 ## The bot: your agents reach you
 
@@ -142,62 +206,3 @@ From your phone, in the bot's chat (its menu lists them):
 | `/here` | You're back: nothing comes here until you're away again |
 | `/to NAME TEXT` | A message to an agent: a crew's agent or role, else the session whose name has NAME (with `prompt`) |
 | `/help` | The commands |
-
-## Logging in
-
-The first `M-x telega` logs you in, by either:
-
-- **A QR code:** scan it with Telegram on your phone (Settings → Devices → Link Desktop Device).
-- **Your phone number:** then the code Telegram sends, and your two-step password if you have one. It's asked each
-  time, and never saved.
-
-After that, telega starts logged in.
-
-Your session is kept in TDLib's database, in Doom's data folder, which only you can read. Whoever copies it is you on
-Telegram, so it's encrypted, and its key is in your system's keyring (macOS's Keychain, or GNOME Keyring / KWallet on
-Linux), never in a file. The key is made once you're logged in, and a session from before is encrypted then.
-
-| Command | What |
-|---|---|
-| `M-x +my/telegram-logout` | Log out: your session ends, on Telegram's side too, and its key and files are deleted |
-| `M-x +my/telegram-own-app-save` | Log in as your own app ([my.telegram.org](https://my.telegram.org)'s `api_id` and `api_hash`), not telega's: they go in the keyring, then `(setq +my/telegram-own-app t)` in `config.el` |
-
-If your session's key is no longer in the keyring, telega says so: log out, then log in again.
-
-telega starts when you open it. To start it once Emacs is up and idle, put this in `config.el`:
-
-```emacs-lisp
-(setq +my/telegram-connect-at-start t)
-```
-
-## Installing
-
-telega talks to Telegram through TDLib, Telegram's own library, run by `telega-server`, a small program of telega's.
-`scripts/tools.sh` installs both, through `scripts/telega.sh`:
-
-- **TDLib comes prebuilt**, never compiled here: [prebuilt-tdlib](https://www.npmjs.com/package/prebuilt-tdlib)'s
-  build for macOS (Apple Silicon, Intel) or Linux (x64, ARM). Homebrew's is too old for telega, and building TDLib
-  takes half an hour.
-- **`telega-server` is built against it**, in seconds, with Xcode's command-line tools on macOS, or gcc on Linux.
-
-Both go in Doom's data folder (`~/.config/emacs/.local/etc/telega/`), with your session: never in this repository.
-
-| Command | What |
-|---|---|
-| `scripts/telega.sh` | Install them, or update them after telega's version changes in `packages.el` (nothing done when they're up to date) |
-| `scripts/telega.sh --check` | Only check |
-| `M-x +my/telegram-doctor` | What telega needs here: there or not, and how to get it |
-
-Starting telega before they're installed says to run `scripts/telega.sh`.
-
-ffmpeg plays and records voice and video notes, `dwebp` draws stickers, and `qrencode` draws the QR code you log in
-with. `scripts/tools.sh` installs them.
-
-### With Docker instead
-
-Docker runs telega's own image of `telega-server`, with TDLib in it. Nothing is built, but Docker has to be running
-whenever telega is. In `config.el`:
-
-```emacs-lisp
-(setq telega-use-docker t)
-```
