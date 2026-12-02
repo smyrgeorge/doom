@@ -8,8 +8,8 @@
 ;; later (as curl would): getMe, getUpdates (held until an update is fed:
 ;; long polling), sendMessage, editMessageText, editMessageReplyMarkup,
 ;; answerCallbackQuery, sendDocument, sendPhoto, setMyCommands, getFile,
-;; deleteMessage, createForumTopic, editForumTopic, setMessageReaction,
-;; setMySettings; each call recorded. Topics in the bot's chat
+;; deleteMessage, createForumTopic, editForumTopic, deleteForumTopic,
+;; setMessageReaction, setMySettings; each call recorded. Topics in the bot's chat
 ;; (`+test-telegram-bot-topics'): getMe says so, messages sent to one carry
 ;; it, and yours in one (`+test-telegram-bot-message' :thread) too. Updates fed by the test: a message from
 ;; you (`+test-telegram-bot-message'), a button pressed
@@ -149,7 +149,7 @@ once each, unless REPLY is a function.")
        (+test-telegram-bot--ok message)))
     ((or "editMessageText" "editMessageReplyMarkup")
      (+test-telegram-bot--ok (+test-telegram-bot--message params)))
-    ((or "answerCallbackQuery" "setMyCommands" "deleteMessage" "editForumTopic" "setMessageReaction")
+    ((or "answerCallbackQuery" "setMyCommands" "deleteMessage" "editForumTopic" "setMessageReaction" "deleteForumTopic")
      (+test-telegram-bot--ok t))
     ("getFile"
      (+test-telegram-bot--ok (list :file_id (plist-get params :file_id) :file_unique_id "u"
@@ -293,6 +293,8 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-topics--threads)
 (defvar +my/telegram-topics--sessions)
 (defvar +my/telegram-topics--waiting)
+(defvar +my/telegram-topics--kept)
+(defvar +my/telegram-topics--read)
 (defvar +my/telegram-bot--token)
 (defvar +my/telegram-bot--pairing)
 (defvar +my/telegram-bot--pairing-read)
@@ -342,6 +344,8 @@ not polling, no pairing (its file gone), no message sent."
     (clrhash +my/telegram-topics--threads)
     (clrhash +my/telegram-topics--sessions)
     (clrhash +my/telegram-topics--waiting)
+    (clrhash +my/telegram-topics--kept)
+    (setq +my/telegram-topics--read nil)
     (when (file-exists-p +my/telegram-topics-file) (delete-file +my/telegram-topics-file))))
 
 ;; ====== BOTH ======

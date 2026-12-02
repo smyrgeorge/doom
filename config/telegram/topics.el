@@ -10,10 +10,15 @@
 ;; text, else is about that session (its next prompt, with
 ;; `+my/telegram-control' prompt: a 👀 on it says it went).
 ;; The session ended: its topic renamed "LABEL (ended)"; topics left by an
-;; Emacs since gone (`+my/telegram-topics-file'): renamed so when the bot
-;; starts. A message to a topic refused (you deleted it): another made; a
-;; topic refused twice: topics off until Emacs restarts, said once, the
-;; messages sent to the chat itself, labelled.
+;; Emacs since gone: renamed so when the bot starts. Ended ones deleted
+;; (their messages too) `+my/telegram-topics-delete-after' days later, when
+;; the bot starts and every hour; /clean and M-x +my/telegram-topics-clean:
+;; all of them, now. The topics made are kept, with the bot's id and when
+;; each session ended, in `+my/telegram-topics-file' (another bot's
+;; ignored); the bot forgotten, they are too. A message to a topic refused
+;; (you deleted it): another made; a topic refused twice: topics off until
+;; Emacs restarts, said once, the messages sent to the chat itself,
+;; labelled.
 
 (defvar +my/telegram-topics--enabled nil
   "Non-nil once Telegram said the bot has topics on (getMe).")
@@ -28,6 +33,12 @@
 (defvar +my/telegram-topics--waiting (make-hash-table :test #'eq)
   "Sessions whose topic is being made: buffer → the deliveries waiting for
 it, the latest first.")
+(defvar +my/telegram-topics--kept (make-hash-table)
+  "The topics made, as `+my/telegram-topics-file' keeps them: message_thread_id
+→ (LABEL . ENDED), ENDED when its session ended (`float-time'), nil while
+it runs.")
+(defvar +my/telegram-topics--read nil "Non-nil once `+my/telegram-topics-file' was read.")
+(defvar +my/telegram-topics--timer nil "The hourly deletion of ended topics.")
 
 (defconst +my/telegram-topics--colors
   '(("🟣" . 13338331) ("🔵" . 7322096) ("🟢" . 9367192) ("🟡" . 16766590) ("🟠" . 16766590) ("🔴" . 16478047))
@@ -72,8 +83,9 @@ made: refused (said, `+my/telegram-topics--refuse'), or the network down
          (cond ((and thread (buffer-live-p session))
                 (puthash session thread +my/telegram-topics--threads)
                 (puthash thread session +my/telegram-topics--sessions)
-                (+my/telegram-topics--save))
-               (thread (+my/telegram-topics--rename thread (+my/telegram-topics--name "A session" t)))
+                (+my/telegram-topics--keep thread (+my/telegram-session-label session) nil))
+               (thread (+my/telegram-topics--rename thread (+my/telegram-topics--name "A session" t))
+                       (+my/telegram-topics--keep thread "A session" (float-time)))
                (answer (+my/telegram-topics--refuse (or (plist-get answer :description) "refused"))))
          (dolist (deliver waiting)
            (funcall deliver (and (buffer-live-p session) thread))))))))
@@ -95,6 +107,7 @@ next message makes another), the refusal counted."
   (when (eql (gethash session +my/telegram-topics--threads) thread)
     (remhash session +my/telegram-topics--threads))
   (remhash thread +my/telegram-topics--sessions)
+  (remhash thread +my/telegram-topics--kept)
   (+my/telegram-topics--save)
   (+my/telegram-topics--refuse why))
 
@@ -109,13 +122,17 @@ next message makes another), the refusal counted."
   "What your message in topic THREAD is about
 \(`+my/telegram-bot-thread-about-function'): a question there waiting for a
 text, what it's about; else its session, (:session BUFFER :topic THREAD);
-its session ended, (:ended LABEL); a topic not made since Emacs started,
-nil."
+its session ended (here, or in an Emacs since gone), (:ended LABEL); a
+topic Emacs didn't make, nil."
+  (+my/telegram-topics--read)
   (let ((what (gethash thread +my/telegram-topics--sessions))
+        (kept (gethash thread +my/telegram-topics--kept))
         (waiting (+my/telegram-bot-waiting-text thread)))
     (cond (waiting (plist-get (gethash waiting +my/telegram-bot--handles) :about))
           ((buffer-live-p what) (list :session what :topic thread))
-          (what (list :ended (and (stringp what) what))))))
+          ((stringp what) (list :ended what))
+          (kept (list :ended (car kept)))
+          (what (list :ended nil)))))
 
 (defun +my/telegram-topics--message-h (message about)
   "Your MESSAGE (ABOUT what), none took it: in a topic whose session ended,
@@ -145,32 +162,143 @@ ended."
       (remhash (current-buffer) +my/telegram-topics--threads)
       (puthash thread label +my/telegram-topics--sessions)
       (+my/telegram-topics--rename thread (+my/telegram-topics--name label t))
-      (+my/telegram-topics--save))))
+      (+my/telegram-topics--keep thread label (float-time)))))
 
-;; KEPT (topics left by an Emacs since gone)
+;; KEPT (in `+my/telegram-topics-file', with the bot's id)
+(defun +my/telegram-topics--read ()
+  "The topics `+my/telegram-topics-file' keeps, once, into
+`+my/telegram-topics--kept' (those known here win); another bot's, or none
+paired: nothing."
+  (when (and (not +my/telegram-topics--read) (+my/telegram-bot-id))
+    (setq +my/telegram-topics--read t)
+    (let ((file (and (file-readable-p +my/telegram-topics-file)
+                     (ignore-errors (with-temp-buffer
+                                      (insert-file-contents +my/telegram-topics-file)
+                                      (read (current-buffer)))))))
+      (when (and (plist-member file :bot-id) (equal (plist-get file :bot-id) (+my/telegram-bot-id)))
+        (pcase-dolist (`(,thread ,label ,ended) (plist-get file :topics))
+          (unless (gethash thread +my/telegram-topics--kept)
+            (puthash thread (cons label ended) +my/telegram-topics--kept)))))))
+
 (defun +my/telegram-topics--save ()
-  "The topics of sessions running, in `+my/telegram-topics-file'."
-  (let (live)
-    (maphash (lambda (session thread) (push (cons thread (+my/telegram-session-label session)) live))
-             +my/telegram-topics--threads)
+  "The topics kept, in `+my/telegram-topics-file', with the bot's id."
+  (+my/telegram-topics--read)
+  (let (topics)
+    (maphash (lambda (thread entry) (push (list thread (car entry) (cdr entry)) topics))
+             +my/telegram-topics--kept)
     (ignore-errors
       (make-directory (file-name-directory +my/telegram-topics-file) t)
       (with-temp-file +my/telegram-topics-file
-        (insert ";; The bot's topics of sessions running (config/telegram/topics.el).\n")
-        (prin1 live (current-buffer))
+        (insert ";; The bot's topics (config/telegram/topics.el): no secret.\n")
+        (prin1 (list :bot-id (+my/telegram-bot-id) :topics (sort topics (lambda (a b) (< (car a) (car b)))))
+               (current-buffer))
         (insert "\n")))))
 
+(defun +my/telegram-topics--keep (thread label ended)
+  "Topic THREAD kept: LABEL, ENDED when its session ended (nil: it runs)."
+  (+my/telegram-topics--read)
+  (puthash thread (cons label ended) +my/telegram-topics--kept)
+  (+my/telegram-topics--save))
+
 (defun +my/telegram-topics--leftovers ()
-  "Topics `+my/telegram-topics-file' keeps that no session here has: renamed
-as ended (their Emacs gone), the file kept to the rest."
-  (let ((kept (and (file-readable-p +my/telegram-topics-file)
-                   (ignore-errors (with-temp-buffer
-                                    (insert-file-contents +my/telegram-topics-file)
-                                    (read (current-buffer)))))))
-    (pcase-dolist (`(,thread . ,label) kept)
-      (unless (buffer-live-p (gethash thread +my/telegram-topics--sessions))
-        (+my/telegram-topics--rename thread (+my/telegram-topics--name label t))))
-    (when kept (+my/telegram-topics--save))))
+  "Topics kept as running whose session isn't here (their Emacs gone):
+renamed as ended, ended now."
+  (+my/telegram-topics--read)
+  (let (left)
+    (maphash (lambda (thread entry)
+               (unless (or (cdr entry) (buffer-live-p (gethash thread +my/telegram-topics--sessions)))
+                 (push (cons thread (car entry)) left)))
+             +my/telegram-topics--kept)
+    (pcase-dolist (`(,thread . ,label) left)
+      (+my/telegram-topics--rename thread (+my/telegram-topics--name label t))
+      (puthash thread (cons label (float-time)) +my/telegram-topics--kept))
+    (when left (+my/telegram-topics--save))))
+
+;; ENDED ONES DELETED
+(defun +my/telegram-topics--ended (&optional before)
+  "The ended topics' threads (ended before BEFORE, a `float-time', if given)."
+  (+my/telegram-topics--read)
+  (let (ended)
+    (maphash (lambda (thread entry)
+               (when (and (cdr entry) (or (not before) (< (cdr entry) before)))
+                 (push thread ended)))
+             +my/telegram-topics--kept)
+    (sort ended #'<)))
+
+(defun +my/telegram-topics--delete (threads &optional then)
+  "THREADS (topics) deleted, their messages too; THEN called with how many
+went once Telegram answered for each. One gone already (deleted by hand):
+forgotten too."
+  (let ((left (length threads)) (deleted 0))
+    (if (null threads)
+        (when then (funcall then 0))
+      (dolist (thread threads)
+        (+my/telegram-bot--enqueue
+         "deleteForumTopic"
+         (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id) :message_thread_id thread)
+         (lambda (answer)
+           (when (or (plist-get answer :ok)
+                     (string-match-p "not found\\|thread_id_invalid\\|topic_id_invalid"
+                                     (downcase (or (plist-get answer :description) ""))))
+             (cl-incf deleted)
+             (remhash thread +my/telegram-topics--kept)
+             (remhash thread +my/telegram-topics--sessions)
+             (+my/telegram-topics--save))
+           (when (and (= (cl-decf left) 0) then)
+             (funcall then deleted))))))))
+
+(defun +my/telegram-topics--purge ()
+  "The topics ended more than `+my/telegram-topics-delete-after' days ago,
+deleted (when the bot starts, and every hour)."
+  (when (and +my/telegram-topics-delete-after (+my/telegram-bot-paired-p) (+my/telegram-topics-p))
+    (+my/telegram-topics--delete
+     (+my/telegram-topics--ended (- (float-time) (* 86400 +my/telegram-topics-delete-after))))))
+
+(defun +my/telegram-topics-clean ()
+  "Delete every ended session's topic now, its messages too."
+  (interactive)
+  (unless (+my/telegram-bot-paired-p)
+    (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
+  (let ((ended (+my/telegram-topics--ended)))
+    (cond ((null ended) (message "Telegram bot: no ended session's topic to delete"))
+          ((y-or-n-p (format "Delete %d ended session%s topic%s in Telegram, their messages too? "
+                             (length ended) (if (cdr ended) "s'" "'s") (if (cdr ended) "s" "")))
+           (+my/telegram-topics--delete
+            ended (lambda (n) (message "Telegram bot: %d topic%s deleted" n (if (= n 1) "" "s"))))))))
+
+(defun +my/telegram-topics-clean-ask ()
+  "/clean: every ended session's topic deleted, asked first (Delete / Keep)."
+  (let ((ended (+my/telegram-topics--ended)))
+    (if (null ended)
+        (+my/telegram-bot-say "No ended session's topic to delete.")
+      (let (handle)
+        (setq handle
+              (+my/telegram-bot-send
+               (format "Delete %d ended session%s topic%s, their messages too?"
+                       (length ended) (if (cdr ended) "s'" "'s") (if (cdr ended) "s" ""))
+               :buttons '((("Delete" . delete) ("Keep" . keep)))
+               :callback (lambda (value _about)
+                           (if (eq value 'keep)
+                               (+my/telegram--settled handle "Kept")
+                             (+my/telegram-topics--delete
+                              (+my/telegram-topics--ended)
+                              (lambda (n)
+                                (let ((+my/telegram-bot--reply-thread nil))
+                                  (+my/telegram--settled handle (format "Deleted %d" n)))))))))))))
+
+;; THE BOT FORGOTTEN
+(defun +my/telegram-topics--forget-h ()
+  "The bot forgotten (`+my/telegram-bot-forgotten-functions'): its topics too,
+here and in `+my/telegram-topics-file'."
+  (dolist (table (list +my/telegram-topics--threads +my/telegram-topics--sessions
+                       +my/telegram-topics--waiting +my/telegram-topics--kept))
+    (clrhash table))
+  (setq +my/telegram-topics--enabled nil
+        +my/telegram-topics--off nil
+        +my/telegram-topics--refused 0
+        +my/telegram-topics--read nil)
+  (when (file-exists-p +my/telegram-topics-file)
+    (delete-file +my/telegram-topics-file)))
 
 ;; ON OR OFF
 (defun +my/telegram-topics--check (&optional then)
@@ -182,7 +310,8 @@ answer (t or nil), once it comes."
      (when (plist-get answer :ok)
        (setq +my/telegram-topics--enabled (and (plist-get (plist-get answer :result) :has_topics_enabled) t))
        (when +my/telegram-topics--enabled
-         (+my/telegram-topics--leftovers)))
+         (+my/telegram-topics--leftovers)
+         (+my/telegram-topics--purge)))
      (when then (funcall then (and (plist-get answer :ok) +my/telegram-topics--enabled))))))
 
 (defun +my/telegram-topics--start-h ()
@@ -214,4 +343,7 @@ then check: each session's messages in a topic of their own."
 (add-hook '+my/telegram-bot-thread-failed-functions #'+my/telegram-topics--failed-h)
 (add-hook '+my/telegram-bot-message-functions #'+my/telegram-topics--message-h 90)
 (add-hook '+my/telegram-bot-started-functions #'+my/telegram-topics--start-h)
+(add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-topics--forget-h)
 (add-hook 'kill-buffer-hook #'+my/telegram-topics--ended-h)
+(unless (timerp +my/telegram-topics--timer)
+  (setq +my/telegram-topics--timer (run-with-timer 3600 3600 #'+my/telegram-topics--purge)))

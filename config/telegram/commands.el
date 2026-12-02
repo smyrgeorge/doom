@@ -8,7 +8,8 @@
 ;; crews' agents, and your presence. /away [note], /quiet [until 08:00 or
 ;; 2h], /here: your presence (config/presence.el). /to NAME TEXT: a
 ;; session's number, else a crew's agent or role, else a session whose name
-;; has NAME, its next prompt (with `+my/telegram-control' prompt). /help.
+;; has NAME, its next prompt (with `+my/telegram-control' prompt). /clean:
+;; the ended sessions' topics deleted (config/telegram/topics.el). /help.
 ;; Registered with
 ;; Telegram (setMyCommands) so its menu shows them. Taken before anything
 ;; else sees your message.
@@ -32,6 +33,7 @@
     ("quiet" . "Nothing reaches you until a time: /quiet 08:00, /quiet 2h")
     ("here" . "You're back at Emacs: nothing comes here")
     ("to" . "A message to an agent: /to NAME TEXT, or its number in /status")
+    ("clean" . "Delete the ended sessions' topics (asked first)")
     ("help" . "These commands"))
   "The bot's commands and what they do, as Telegram's menu shows them.")
 
@@ -160,6 +162,11 @@ went."
            (if (eq +my/telegram-control 'prompt)
                (+my/telegram--to arg)
              (+my/telegram-bot-say "Telegram may answer your agents here, not prompt them: (setq +my/telegram-control 'prompt) in config.el."))
+           t)
+          ("clean"
+           (if (+my/telegram-topics-p)
+               (+my/telegram-topics-clean-ask)
+             (+my/telegram-bot-say "Topics are off: nothing to clean."))
            t)
           ((or "help" "start")
            (+my/telegram-bot-say (concat "Emacs reaches you here while you're away.\n\n"

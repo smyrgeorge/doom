@@ -109,4 +109,4 @@ bot starts."
     (let ((registered (car (+test-telegram-bot-calls-of "setMyCommands"))))
       (should registered)
       (should (equal (mapcar (lambda (c) (plist-get c :command)) (plist-get registered :commands))
-                     '("status" "away" "quiet" "here" "to" "help"))))))
+                     '("status" "away" "quiet" "here" "to" "clean" "help"))))))
