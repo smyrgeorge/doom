@@ -89,10 +89,10 @@ page in a covered frame.
   stand-in coding agent run by a batch Emacs. It speaks ACP as Claude Code's adapter does: a system prompt from Emacs,
   its modes and effort. With `MOCK_ACP_NO_SYSTEM_PROMPT`, it acts as an agent taking no system prompt. The tests run it
   as Claude Code, or as another kind of agent.
-- Telegram's tests run on a stand-in Telegram, `tests/helper-telegram.el`, with no network and no account. The bot's
-  Bot API calls are answered there: a message or a button press from you is fed in, and what the bot sent is
-  recorded. telega runs as it is, on a stand-in server answering as TDLib would: the login's steps, the chats, a
-  message coming in or sent. `+test-telegram-with` runs a test with both.
+- Telegram's tests run on a stand-in Telegram, with no network and no account. `tests/helper-telegram.el` answers the
+  bot's Bot API calls: a message or a button press from you is fed in, and what the bot sent is recorded. telega runs
+  as it is, on `examples/telegram/stand-in.el`'s server, answering as TDLib would: the login's steps, the chats, a
+  message coming in or sent. The Telegram example runs on it too. `+test-telegram-with` runs a test with both.
 
 A line in a test file changes how it runs:
 

@@ -17,7 +17,7 @@
 
 (defun +test-telegram-login--parameters ()
   "The setTdlibParameters telega sent."
-  (car (+test-telega-requests-of "setTdlibParameters")))
+  (car (+my/telegram-standin-requests-of "setTdlibParameters")))
 
 ;; ====== THE DATABASE'S KEY ======
 
@@ -29,7 +29,7 @@
     (+test-telegram-settle)
     (should (equal (plist-get (+test-telegram-login--parameters) :database_encryption_key)
                    "a2V5LWZyb20tdGhlLWtleXJpbmc="))
-    (should-not (+test-telega-requests-of "setDatabaseEncryptionKey"))))
+    (should-not (+my/telegram-standin-requests-of "setDatabaseEncryptionKey"))))
 
 (ert-deftest telegram-login/a-key-made-once-logged-in ()
   "No key yet (the first login, or a database from before): TDLib starts
@@ -39,7 +39,7 @@ kept in the keyring."
     (+test-telega-start)
     (should (equal (plist-get (+test-telegram-login--parameters) :database_encryption_key) ""))
     (+test-telegram-wait (lambda () (+test-telegram-login--key)) "the key kept")
-    (let ((sent (plist-get (car (+test-telega-requests-of "setDatabaseEncryptionKey")) :new_encryption_key)))
+    (let ((sent (plist-get (car (+my/telegram-standin-requests-of "setDatabaseEncryptionKey")) :new_encryption_key)))
       (should (equal sent (+test-telegram-login--key)))
       (should (= (length (base64-decode-string sent)) 32)))))
 
@@ -47,19 +47,19 @@ kept in the keyring."
   "TDLib didn't take the new key: none in the keyring (never one the
 database wasn't encrypted with)."
   (+test-telegram-with
-    (push '("setDatabaseEncryptionKey" . (:@type "error" :code 400 :message "Can't change the key")) +test-telega-replies)
+    (push '("setDatabaseEncryptionKey" . (:@type "error" :code 400 :message "Can't change the key")) +my/telegram-standin-replies)
     (+test-telega-start)
     (+test-telegram-settle 0.2)
-    (should (+test-telega-requests-of "setDatabaseEncryptionKey"))
+    (should (+my/telegram-standin-requests-of "setDatabaseEncryptionKey"))
     (should-not (+test-telegram-login--key))))
 
 (ert-deftest telegram-login/a-key-tdlib-won-t-open-the-database-with ()
   "TDLib refuses the keyring's key: said, with the way out."
   (+test-telegram-with
     (+test-telegram--keyring-save :host "telegram" :user "database" :secret "d3Jvbmc=")
-    (setq +test-telega-auth "WaitTdlibParameters")
+    (setq +my/telegram-standin-auth "WaitTdlibParameters")
     (push '("setTdlibParameters" . (:@type "error" :code 401 :message "Wrong database encryption key"))
-          +test-telega-replies)
+          +my/telegram-standin-replies)
     (let (warned)
       (cl-letf (((symbol-function 'display-warning) (lambda (_type text &rest _) (push text warned))))
         (+test-telega-start)
@@ -117,7 +117,7 @@ what's left of the database the disk."
     (write-region "" nil (expand-file-name "td.binlog" telega-database-dir) nil 'silent)
     (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t)))
       (+my/telegram-logout))
-    (should (+test-telega-requests-of "logOut"))
+    (should (+my/telegram-standin-requests-of "logOut"))
     (+test-telegram-wait (lambda () (not (+test-telegram-login--key))) "the key gone")
     (should-not (file-exists-p (expand-file-name "td.binlog" telega-database-dir)))))
 
@@ -128,7 +128,7 @@ what's left of the database the disk."
     (+test-telega-start)
     (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) nil)))
       (+my/telegram-logout))
-    (should-not (+test-telega-requests-of "logOut"))))
+    (should-not (+my/telegram-standin-requests-of "logOut"))))
 
 ;; ====== STARTING ======
 

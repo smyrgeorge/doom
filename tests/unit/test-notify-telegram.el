@@ -46,7 +46,7 @@ notifications on and shown at once (no delay), what's shown recorded."
 (ert-deftest notify-telegram/a-private-chat ()
   "A private chat's message: who and what, titled Telegram."
   (+test-notify-telegram
-    (+test-telega-message 101 "Are you coming tonight?" :sender 101)
+    (+my/telegram-standin-message 101 "Are you coming tonight?" :sender 101)
     (should (equal (caar +test-notify-telegram--shown) "Telegram"))
     (should (string-prefix-p "Alice: " (+test-notify-telegram--body)))
     (should (string-search "Are you coming tonight?" (+test-notify-telegram--body)))))
@@ -55,66 +55,66 @@ notifications on and shown at once (no delay), what's shown recorded."
   "A group's message mentioning you: telegram-mention, who in which group."
   (+test-notify-telegram
     (let ((+my/notify-off '(telegram-chat)))
-      (+test-telega-message -1001 "@me what do you think?" :sender 102 :mention t)
+      (+my/telegram-standin-message -1001 "@me what do you think?" :sender 102 :mention t)
       (should (string-prefix-p "Bob in Emacs people: " (+test-notify-telegram--body))))))
 
 (ert-deftest notify-telegram/another-group-message ()
   "A group's message, not mentioning you, the group not muted:
 telegram-chat; that kind off: none."
   (+test-notify-telegram
-    (+test-telega-message -1001 "Anyone here?" :sender 102)
+    (+my/telegram-standin-message -1001 "Anyone here?" :sender 102)
     (should (string-prefix-p "Bob in Emacs people: " (+test-notify-telegram--body)))
     (setq +test-notify-telegram--shown nil)
     (let ((+my/notify-off '(telegram-chat)))
-      (+test-telega-message -1001 "Hello?" :sender 102))
+      (+my/telegram-standin-message -1001 "Hello?" :sender 102))
     (should-not +test-notify-telegram--shown)))
 
 ;; ====== NOT NOTIFIED ======
 
 (ert-deftest notify-telegram/not-a-muted-chat-s-unless-a-mention ()
   (+test-notify-telegram
-    (+test-telega-add-chat (+test-telega-chat -2002 "Noisy" :type 'group :muted t))
-    (+test-telega-message -2002 "chatter" :sender 102)
+    (+my/telegram-standin-add-chat (+my/telegram-standin-chat -2002 "Noisy" :type 'group :muted t))
+    (+my/telegram-standin-message -2002 "chatter" :sender 102)
     (should-not +test-notify-telegram--shown)
-    (+test-telega-message -2002 "@me look" :sender 102 :mention t)
+    (+my/telegram-standin-message -2002 "@me look" :sender 102 :mention t)
     (should (string-prefix-p "Bob in Noisy: " (+test-notify-telegram--body)))))
 
 (ert-deftest notify-telegram/not-yours-nor-an-old-one ()
   (+test-notify-telegram
-    (+test-telega-message 101 "Mine" :outgoing t)
-    (+test-telega-message 101 "From an hour ago" :sender 101 :date (- (truncate (float-time)) 3600))
+    (+my/telegram-standin-message 101 "Mine" :outgoing t)
+    (+my/telegram-standin-message 101 "From an hour ago" :sender 101 :date (- (truncate (float-time)) 3600))
     (should-not +test-notify-telegram--shown)))
 
 (ert-deftest notify-telegram/not-in-front ()
   "Emacs in front: nothing shown (config/notify's rule)."
   (+test-notify-telegram
     (cl-letf (((symbol-function '+my/notify-emacs-in-front-p) (lambda () t)))
-      (+test-telega-message 101 "Hi" :sender 101))
+      (+my/telegram-standin-message 101 "Hi" :sender 101))
     (should-not +test-notify-telegram--shown)))
 
 (ert-deftest notify-telegram/not-one-read-meanwhile ()
   "Read on another device during telega's delay: not shown."
   (+test-notify-telegram
     (dlet ((telega-notifications-delay 0.05))
-      (let ((message (+test-telega-message 101 "Read on the phone" :sender 101)))
-        (+test-telega-event (list :@type "updateChatReadInbox" :chat_id 101
+      (let ((message (+my/telegram-standin-message 101 "Read on the phone" :sender 101)))
+        (+my/telegram-standin-event (list :@type "updateChatReadInbox" :chat_id 101
                                   :last_read_inbox_message_id (plist-get message :id) :unread_count 0))
         (+test-telegram-settle 0.2)))
     (should-not +test-notify-telegram--shown)))
 
 (ert-deftest notify-telegram/no-preview-when-the-chat-hides-them ()
   (+test-notify-telegram
-    (+test-telega-event '(:@type "updateChatNotificationSettings" :chat_id 101
+    (+my/telegram-standin-event '(:@type "updateChatNotificationSettings" :chat_id 101
                                  :notification_settings
                                  (:@type "chatNotificationSettings" :use_default_mute_for nil :mute_for 0
                                          :use_default_sound t :sound_id "0"
                                          :use_default_show_preview nil :show_preview nil)))
-    (+test-telega-message 101 "A secret" :sender 101)
+    (+my/telegram-standin-message 101 "A secret" :sender 101)
     (should (equal (+test-notify-telegram--body) "Alice: a new message"))))
 
 (ert-deftest notify-telegram/a-click-shows-the-message ()
   (+test-notify-telegram
-    (let ((message (+test-telega-message 101 "Look" :sender 101))
+    (let ((message (+my/telegram-standin-message 101 "Look" :sender 101))
           shown)
       (cl-letf (((symbol-function 'telega-chat--goto-msg)
                  (lambda (chat id &rest _) (setq shown (list (plist-get chat :id) id))))
@@ -131,30 +131,30 @@ when nothing is, nor once it stops; off with +my/telegram-mode-line."
     (+test-telega-start)
     (+my/telegram-update-mode-line)
     (should (equal +my/telegram--mode-line ""))
-    (+test-telega-event '(:@type "updateUnreadChatCount" :chat_list (:@type "chatListMain")
+    (+my/telegram-standin-event '(:@type "updateUnreadChatCount" :chat_list (:@type "chatListMain")
                                  :total_count 3 :unread_count 2 :unread_unmuted_count 2
                                  :marked_as_unread_count 0 :marked_as_unread_unmuted_count 0))
     (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram 2 "))
-    (+test-telega-event '(:@type "updateChatUnreadMentionCount" :chat_id -1001 :unread_mention_count 1))
+    (+my/telegram-standin-event '(:@type "updateChatUnreadMentionCount" :chat_id -1001 :unread_mention_count 1))
     (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @1 2 "))
     (should (memq '+my/telegram--mode-line global-mode-string))
     (let ((+my/telegram-mode-line nil))
       (+my/telegram-update-mode-line)
       (should (equal +my/telegram--mode-line "")))
-    (+test-telega--stop)
+    (+my/telegram-standin--stop)
     (+my/telegram-update-mode-line)
     (should (equal +my/telegram--mode-line ""))))
 
 (ert-deftest notify-telegram/a-photo-without-a-caption ()
   "What isn't text said as telega shows it; the sender once."
   (+test-notify-telegram
-    (let ((msg (+test-telega-new-message -1001 "" :sender 102)))
+    (let ((msg (+my/telegram-standin-new-message -1001 "" :sender 102)))
       (setq msg (plist-put msg :content '(:@type "messagePhoto"
                                                  :photo (:@type "photo" :has_stickers nil :minithumbnail nil :sizes [])
                                                  :caption (:@type "formattedText" :text "" :entities [])
                                                  :show_caption_above_media nil :has_spoiler nil :is_secret nil)))
-      (push msg (alist-get -1001 +test-telega-messages))
-      (+test-telega-event (list :@type "updateNewMessage" :message msg))
+      (push msg (alist-get -1001 +my/telegram-standin-messages))
+      (+my/telegram-standin-event (list :@type "updateNewMessage" :message msg))
       (let ((body (+test-notify-telegram--body)))
         (should (string-prefix-p "Bob in Emacs people: " body))
         (should-not (string-search "Bob: " body))
@@ -165,8 +165,8 @@ when nothing is, nor once it stops; off with +my/telegram-mode-line."
 shown there already: never notified."
   (+test-notify-telegram
     (+my/telegram-bot--save-pairing (list :bot "stand_in_emacs_bot" :bot-id 777000 :user-id 4242 :chat-id 4242))
-    (+test-telega-add-chat (+test-telega-chat 777000 "Emacs" :user-id 777000))
-    (+test-telega-message 777000 "Claude · doom wants to run npm install" :sender 777000)
+    (+my/telegram-standin-add-chat (+my/telegram-standin-chat 777000 "Emacs" :user-id 777000))
+    (+my/telegram-standin-message 777000 "Claude · doom wants to run npm install" :sender 777000)
     (should-not +test-notify-telegram--shown)
-    (+test-telega-message 101 "But this one" :sender 101)
+    (+my/telegram-standin-message 101 "But this one" :sender 101)
     (should +test-notify-telegram--shown)))

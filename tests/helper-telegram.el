@@ -20,10 +20,10 @@
 ;; come back as the server's output, through telega's own filter (its
 ;; parsing, its dispatch), in order: telega waiting for an answer
 ;; (accept-process-output) gets it at once, as from TDLib. Answered as TDLib
-;; would: the login's steps as `+test-telega-auth' says, the chats
-;; (`+test-telega-chats', sent as updateNewChat on loadChats), their users,
+;; would: the login's steps as `+my/telegram-standin-auth' says, the chats
+;; (`+my/telegram-standin-chats', sent as updateNewChat on loadChats), their users,
 ;; their history, a message sent; anything else "ok". Events fed by the test
-;; (`+test-telega-event', `+test-telega-message'), handled before they
+;; (`+my/telegram-standin-event', `+my/telegram-standin-message'), handled before they
 ;; return. Each request recorded.
 ;;
 ;; THE KEYRING: config/emacs/keyring.el's functions stood in for, in memory
@@ -222,323 +222,22 @@ message's id the bot sent), a voice note when VOICE (its seconds). The update."
         +test-telegram-bot--message-id 1000))
 
 ;; ====== TELEGA ======
+;; The stand-in itself: examples/telegram/stand-in.el (the example uses it too).
 
-(defvar telega-directory)
-(defvar telega-server-libs-prefix)
-(defvar telega--auth-state)
-(defvar telega-root-buffer-name)
-(defvar telega-server--buffer)
-(defvar telega-server--callbacks)
-(declare-function telega "telega")
-(declare-function telega-server--proc "telega-server")
-(declare-function telega-server--filter "telega-server")
-(declare-function telega-server-kill "telega-server")
-(declare-function telega--tl-unpack "telega-core")
-(declare-function telega-root--buffer "telega-root")
-(declare-function telega-chat-get "telega-chat")
-
-(defvar +test-telega-auth "Ready"
-  "Where TDLib's login is when telega starts: \"Ready\" (logged in),
-\"WaitPhoneNumber\", then \"WaitCode\" (and \"WaitPassword\" after the code
-when `+test-telega-password' is set).")
-
-(defvar +test-telega-password nil
-  "The two-step password the stand-in account has, or nil.")
-
-(defconst +test-telega-me
-  '(:@type "user" :id 4242 :first_name "Me" :last_name "" :usernames (:@type "usernames" :active_usernames ["me"] :editable_username "me")
-           :phone_number "15550000" :status (:@type "userStatusOnline" :expires 1900000000)
-           :type (:@type "userTypeRegular"))
-  "You, in the stand-in account.")
-
-(defvar +test-telega-users nil "The account's users (TDLib's user objects).")
-(defvar +test-telega-chats nil "The account's chats (TDLib's chat objects).")
-(defvar +test-telega-messages nil
-  "Each chat's messages: (CHAT-ID . MESSAGES), the newest first, as
-getChatHistory gives them.")
-
-(defvar +test-telega-requests nil
-  "What telega sent its server, the latest first (plists, unpacked).")
-
-(defvar +test-telega-replies nil
-  "(TYPE . REPLY), tried before the stand-in's own: REPLY a TDLib object, or
-a function of the request returning one (nil: no answer).")
-
-(defvar +test-telega--message-id 5000 "The last message's id (TDLib's).")
-(defvar +test-telega--server-script nil "The stand-in server's script.")
-
-(defun +test-telega-user (id first-name &optional username)
-  "A TDLib user object."
-  (list :@type "user" :id id :first_name first-name :last_name ""
-        :usernames (if username
-                       (list :@type "usernames" :active_usernames (vector username) :editable_username username)
-                     nil)
-        :status (list :@type "userStatusRecently") :type (list :@type "userTypeRegular")))
-
-(cl-defun +test-telega-chat (id title &key user-id (order 100) (type 'private) (unread 0) (mentions 0) muted)
-  "A TDLib chat object: a private chat with USER-ID, a group (TYPE group) or
-a channel (TYPE channel), in the main list at ORDER; UNREAD messages,
-MENTIONS of you, MUTED or not."
-  (list :@type "chat" :id id :title title
-        :type (pcase type
-                ('private (list :@type "chatTypePrivate" :user_id user-id))
-                ('group (list :@type "chatTypeSupergroup" :supergroup_id (- id) :is_channel nil))
-                ('channel (list :@type "chatTypeSupergroup" :supergroup_id (- id) :is_channel t)))
-        :positions (vector (list :@type "chatPosition" :list (list :@type "chatListMain")
-                                 :order (number-to-string order) :is_pinned nil))
-        :unread_count unread :unread_mention_count mentions :unread_reaction_count 0
-        :last_read_inbox_message_id 0 :last_read_outbox_message_id 0
-        :notification_settings (list :@type "chatNotificationSettings"
-                                     :use_default_mute_for nil :mute_for (if muted 2147483647 0)
-                                     :use_default_sound t :sound_id "0"
-                                     :use_default_show_preview t :show_preview t)
-        :permissions (list :@type "chatPermissions" :can_send_basic_messages t)
-        :is_marked_as_unread nil :has_scheduled_messages nil
-        :can_be_deleted_only_for_self t :default_disable_notification nil))
-
-(cl-defun +test-telega-new-message (chat-id text &key (sender 4242) outgoing reply-to mention date)
-  "A TDLib message object in CHAT-ID: TEXT from SENDER (a user's id),
-OUTGOING if yours, replying to REPLY-TO (a message's id), MENTION: it
-mentions you; sent at DATE (default: now). Its id new."
-  (list :@type "message" :id (cl-incf +test-telega--message-id) :chat_id chat-id
-        :sender_id (list :@type "messageSenderUser" :user_id sender)
-        :is_outgoing (and outgoing t) :date (or date (truncate (float-time)))
-        :contains_unread_mention (and mention t)
-        :reply_to (and reply-to (list :@type "messageReplyToMessage" :chat_id chat-id :message_id reply-to))
-        :content (list :@type "messageText"
-                       :text (list :@type "formattedText" :text text :entities []))))
-
-(defvar +test-telega--sync-id 900000000 "The last sync's @extra.")
-
-(defun +test-telega--server-script ()
-  "A script standing for telega-server: cat, what it's given its output."
-  (unless (and +test-telega--server-script (file-exists-p +test-telega--server-script))
-    (setq +test-telega--server-script (make-temp-file (+test-tmp-file "telega/server-") nil ".sh"))
-    (with-temp-file +test-telega--server-script
-      (insert "#!/bin/sh\nexec cat\n"))
-    (set-file-modes +test-telega--server-script #o755))
-  +test-telega--server-script)
-
-(defun +test-telega--deliver (object &optional command)
-  "OBJECT from the stand-in server: written to it, back as its output."
-  (let ((proc (telega-server--proc))
-        (text (let ((print-circle nil) (print-level nil) (print-length nil))
-                (prin1-to-string object))))
-    (when (process-live-p proc)
-      (process-send-string proc (format "%s %d\n%s\n" (or command "event")
-                                        (string-bytes (encode-coding-string text 'utf-8)) text)))))
-
-(defun +test-telega--sync ()
-  "Wait until what was delivered so far is handled: a last answer delivered
-whose callback says so."
-  (let ((proc (telega-server--proc))
-        (extra (cl-incf +test-telega--sync-id))
-        (done nil)
-        (end (+ (float-time) 5)))
-    (when (process-live-p proc)
-      (puthash extra (lambda (_) (setq done t)) telega-server--callbacks)
-      (+test-telega--deliver (list :@type "ok" :@extra extra))
-      (while (and (not done) (< (float-time) end))
-        (accept-process-output proc 0.05)))))
-
-(defun +test-telega-event (event)
-  "Deliver EVENT (a TDLib update) to telega; handled when this returns."
-  (+test-telega--deliver event)
-  (+test-telega--sync))
-
-(defun +test-telega--auth-event (state)
-  (list :@type "updateAuthorizationState"
-        :authorization_state (append (list :@type (concat "authorizationState" state))
-                                     (when (equal state "WaitPassword")
-                                       (list :password_hint "")))))
-
-(defun +test-telega--scope-settings (scope)
-  "TDLib's notification settings of SCOPE (private chats, groups, channels):
-not muted, previews shown."
-  (list :@type "updateScopeNotificationSettings"
-        :scope (list :@type scope)
-        :notification_settings (list :@type "scopeNotificationSettings" :mute_for 0 :sound_id "0"
-                                     :show_preview t :use_default_mute_stories t
-                                     :disable_pinned_message_notifications nil
-                                     :disable_mention_notifications nil)))
-
-(defun +test-telega--introduce (chat)
-  "CHAT as TDLib introduces it: a group's or channel's supergroup first
-\(you a member of it), then the chat."
-  (when-let* ((supergroup (plist-get (plist-get chat :type) :supergroup_id)))
-    (+test-telega--then
-     (list :@type "updateSupergroup"
-           :supergroup (list :@type "supergroup" :id supergroup :date 0
-                             :status (list :@type "chatMemberStatusMember")
-                             :member_count 10 :is_channel (plist-get (plist-get chat :type) :is_channel)))))
-  (+test-telega--then (list :@type "updateNewChat" :chat chat)))
-
-(defun +test-telega-add-chat (chat)
-  "Add CHAT to the account, introduced to telega as TDLib would."
-  (setq +test-telega-chats (append +test-telega-chats (list chat)))
-  (let ((+test-telega--then nil))
-    (+test-telega--introduce chat)
-    (dolist (event +test-telega--then)
-      (+test-telega--deliver event)))
-  (+test-telega--sync))
-
-(defun +test-telega--chat-history (request)
-  (let* ((messages (alist-get (plist-get request :chat_id) +test-telega-messages))
-         (from (plist-get request :from_message_id))
-         (messages (if (and from (> from 0))
-                       (seq-filter (lambda (message) (< (plist-get message :id) from)) messages)
-                     messages))
-         (messages (seq-take messages (or (plist-get request :limit) 50))))
-    (list :@type "messages" :total_count (length messages) :messages (vconcat messages))))
-
-(defun +test-telega--answer (request)
-  "The stand-in's own answer to REQUEST (a TDLib function), and the events
-it causes, delivered later. Nil: no answer."
-  (let ((type (plist-get request :@type)))
-    (pcase type
-      ("setTdlibParameters"
-       (+test-telega--then (+test-telega--auth-event +test-telega-auth))
-       '(:@type "ok"))
-      ("setAuthenticationPhoneNumber"
-       (+test-telega--then (+test-telega--auth-event "WaitCode"))
-       '(:@type "ok"))
-      ("checkAuthenticationCode"
-       (+test-telega--then (+test-telega--auth-event (if +test-telega-password "WaitPassword" "Ready")))
-       '(:@type "ok"))
-      ("checkAuthenticationPassword"
-       (if (equal (plist-get request :password) +test-telega-password)
-           (progn (+test-telega--then (+test-telega--auth-event "Ready"))
-                  '(:@type "ok"))
-         '(:@type "error" :code 400 :message "PASSWORD_HASH_INVALID")))
-      ("logOut"
-       (+test-telega--then (+test-telega--auth-event "LoggingOut"))
-       (+test-telega--then (+test-telega--auth-event "Closed"))
-       '(:@type "ok"))
-      ("getMe" +test-telega-me)
-      ("getUser" (or (seq-find (lambda (user) (equal (plist-get user :id) (plist-get request :user_id)))
-                               (cons +test-telega-me +test-telega-users))
-                     '(:@type "error" :code 404 :message "Not Found")))
-      ("getChat" (or (seq-find (lambda (chat) (equal (plist-get chat :id) (plist-get request :chat_id)))
-                               +test-telega-chats)
-                     '(:@type "error" :code 404 :message "Not Found")))
-      ("loadChats"
-       ;; The main list's chats, each as TDLib sends them, then: all loaded.
-       (when (equal (plist-get (plist-get request :chat_list) :@type) "chatListMain")
-         (dolist (scope '("notificationSettingsScopePrivateChats" "notificationSettingsScopeGroupChats"
-                          "notificationSettingsScopeChannelChats"))
-           (+test-telega--then (+test-telega--scope-settings scope)))
-         (dolist (user (cons +test-telega-me +test-telega-users))
-           (+test-telega--then (list :@type "updateUser" :user user)))
-         (dolist (chat +test-telega-chats)
-           (+test-telega--introduce chat)))
-       '(:@type "error" :code 404 :message "Not Found"))
-      ("getChatHistory" (+test-telega--chat-history request))
-      ("getMessage"
-       (or (seq-find (lambda (message) (equal (plist-get message :id) (plist-get request :message_id)))
-                     (alist-get (plist-get request :chat_id) +test-telega-messages))
-           '(:@type "error" :code 404 :message "Not Found")))
-      ("sendMessage"
-       (let* ((content (plist-get request :input_message_content))
-              (text (plist-get (plist-get content :text) :text))
-              (message (+test-telega-new-message (plist-get request :chat_id) (or text "")
-                                                 :outgoing t
-                                                 :reply-to (plist-get (plist-get request :reply_to) :message_id))))
-         (push message (alist-get (plist-get request :chat_id) +test-telega-messages))
-         (+test-telega--then (list :@type "updateNewMessage" :message message))
-         message))
-      ((or "getOption") '(:@type "optionValueEmpty"))
-      (_ '(:@type "ok")))))
-
-(defvar +test-telega--then nil
-  "The events the request being answered causes: delivered after its answer.")
-
-(defun +test-telega--then (event)
-  "EVENT, caused by the request being answered: delivered after its answer."
-  (setq +test-telega--then (append +test-telega--then (list event))))
-
-(defun +test-telega--send (sexp &optional _command)
-  "Stands for `telega-server--send': SEXP recorded and answered, then the
-events it causes delivered (see TELEGA above)."
-  (let* ((request (telega--tl-unpack (copy-tree sexp)))
-         (extra (plist-get request :@extra))
-         (override (assoc (plist-get request :@type) +test-telega-replies))
-         (+test-telega--then nil)
-         (reply (if override
-                    (if (functionp (cdr override)) (funcall (cdr override) request) (cdr override))
-                  (+test-telega--answer request))))
-    (push request +test-telega-requests)
-    (when reply
-      (+test-telega--deliver (append (list :@extra extra) (copy-tree reply))))
-    (dolist (event +test-telega--then)
-      (+test-telega--deliver event))))
-
-(defun +test-telega-requests-of (type)
-  "The requests of TYPE telega sent, the oldest first."
-  (nreverse (seq-filter (lambda (request) (equal (plist-get request :@type) type)) +test-telega-requests)))
-
-(cl-defun +test-telega-message (chat-id text &rest keys)
-  "Feed a new message TEXT in CHAT-ID (KEYS as `+test-telega-new-message'):
-kept in its history, sent as TDLib's updateNewMessage. The message."
-  (let ((message (apply #'+test-telega-new-message chat-id text keys)))
-    (push message (alist-get chat-id +test-telega-messages))
-    (+test-telega-event (list :@type "updateNewMessage" :message message))
-    (+test-telega-event (list :@type "updateChatLastMessage" :chat_id chat-id :last_message message
-                              :positions (plist-get (seq-find (lambda (chat) (equal (plist-get chat :id) chat-id))
-                                                              +test-telega-chats)
-                                                    :positions)))
-    message))
-
-(defun +test-telega--default-account ()
-  "The stand-in account's users, chats and messages, set afresh."
-  (setq +test-telega-users (list (+test-telega-user 101 "Alice" "alice")
-                                 (+test-telega-user 102 "Bob" "bob"))
-        +test-telega-chats (list (+test-telega-chat 101 "Alice" :user-id 101 :order 300 :unread 1)
-                                 (+test-telega-chat 102 "Bob" :user-id 102 :order 200)
-                                 (+test-telega-chat -1001 "Emacs people" :type 'group :order 100))
-        +test-telega-messages (list (cons 101 (list (+test-telega-new-message 101 "Hi! Are you there?" :sender 101)))
-                                    (cons 102 (list (+test-telega-new-message 102 "See you tomorrow" :sender 102)))
-                                    (cons -1001 (list (+test-telega-new-message -1001 "Who's using telega?" :sender 102))))))
-
-(defun +test-telega--reset ()
-  (setq +test-telega-auth "Ready"
-        +test-telega-password nil
-        +test-telega-requests nil
-        +test-telega-replies nil
-        +test-telega--message-id 5000)
-  (+test-telega--default-account))
-
-(defun +test-telega--started-a (&rest _)
-  "telega started its server: TDLib's first words, its version and that it
-waits for its parameters. After `telega-server--start'."
-  (+test-telega-event '(:@type "updateOption" :name "version"
-                               :value (:@type "optionValueString" :value "1.8.70")))
-  (+test-telega-event (+test-telega--auth-event "WaitTdlibParameters")))
+(load (expand-file-name "examples/telegram/stand-in" +test-root) nil t)
 
 (defun +test-telega-start ()
   "Start telega on the stand-in server (`M-x telega', not shown). Logged in
-already (`+test-telega-auth' \"Ready\"): waits until its chats are loaded."
+already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loaded."
   (require 'telega)
   (telega t)
-  (when (equal +test-telega-auth "Ready")
+  (when (equal +my/telegram-standin-auth "Ready")
     (+test-telega-wait-chats)))
 
 (defun +test-telega-wait-chats ()
   "Wait until telega has the stand-in account's chats."
-  (+test-telegram-wait (lambda () (telega-chat-get (plist-get (car +test-telega-chats) :id) 'offline))
+  (+test-telegram-wait (lambda () (telega-chat-get (plist-get (car +my/telegram-standin-chats) :id) 'offline))
                        "telega's chats"))
-
-(defun +test-telega--stop ()
-  "telega stopped: its server, its root and chat buffers gone. Its server's
-process deleted, not only its buffer killed: until Emacs saw it exit, it was
-still running, and the next test's telega took it for its own."
-  (when (featurep 'telega)
-    (let ((proc (telega-server--proc)))
-      (when (get-buffer telega-root-buffer-name)
-        (let ((kill-buffer-query-functions nil))
-          (kill-buffer telega-root-buffer-name)))
-      (ignore-errors (telega-server-kill))
-      (when (processp proc)
-        (delete-process proc)))))
 
 ;; ====== THE KEYRING ======
 ;; config/emacs/keyring.el's functions stood in for: no test reaches the
@@ -634,27 +333,23 @@ functions stood in for would be its own again once it loaded."
      (require 'telega)
      (+test-telegram-bot--reset)
      (+test-telegram-bot--reset-module)
-     (+test-telega--reset)
+     (+my/telegram-standin--reset)
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
             (telega-directory (file-name-as-directory (make-temp-file (+test-tmp-file "telega/dir-") t))))
        (dlet ((telega-server-libs-prefix (expand-file-name "tdlib/" telega-directory)))
-         (cl-letf (((symbol-function 'telega-server--ensure-build) #'ignore)
-                   ((symbol-function 'telega-server--process-command)
-                    (lambda (&rest _) (+test-telega--server-script)))
-                   ((symbol-function 'telega-server--send) #'+test-telega--send)
-                   ((symbol-function '+my/keyring-get) #'+test-telegram--keyring-get)
+         (cl-letf (((symbol-function '+my/keyring-get) #'+test-telegram--keyring-get)
                    ((symbol-function '+my/keyring-save) #'+test-telegram--keyring-save)
                    ((symbol-function '+my/keyring-delete) #'+test-telegram--keyring-delete)
                    ;; Nothing reaches the network: no URL fetched.
                    ((symbol-function 'url-retrieve)
                     (lambda (url &rest _) (push url +test-telegram-bot-unknown) nil)))
-           (advice-add 'telega-server--start :after #'+test-telega--started-a)
+           (+my/telegram-standin-on)
            (unwind-protect
                (progn ,@body
                       (should-not +test-telegram-bot-unknown))
-             (advice-remove 'telega-server--start #'+test-telega--started-a)
-             (+test-telega--stop)
+             (+my/telegram-standin--stop)
+             (+my/telegram-standin-off)
              (+test-telegram-bot--reset-module)
              (+test-telegram-bot--reset)))))))
 

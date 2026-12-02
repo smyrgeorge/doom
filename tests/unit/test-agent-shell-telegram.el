@@ -37,7 +37,7 @@
 
 (ert-deftest agent-shell-telegram/a-private-chat-s-message ()
   (+test-agent-shell-telegram
-    (let ((msg (+test-telega-message 101 "The build is red\nsince this morning" :sender 101)))
+    (let ((msg (+my/telegram-standin-message 101 "The build is red\nsince this morning" :sender 101)))
       (should (equal (+my/agent-shell-telegram--text msg)
                      (format "Telegram message from Alice, %s:\n\n> The build is red\n> since this morning\n"
                              (+test-agent-shell-telegram--time msg)))))))
@@ -46,11 +46,11 @@
   "A group's message: where, its link (TDLib's), the message it replies to
 \(asked of TDLib when telega hasn't it)."
   (+test-agent-shell-telegram
-    (let* ((original (+test-telega-message -1001 "I deployed v2" :sender 101))
-           (msg (+test-telega-message -1001 "It broke the login page" :sender 102
+    (let* ((original (+my/telegram-standin-message -1001 "I deployed v2" :sender 101))
+           (msg (+my/telegram-standin-message -1001 "It broke the login page" :sender 102
                                       :reply-to (plist-get original :id))))
       (push '("getMessageLink" . (:@type "messageLink" :link "https://t.me/c/1001/42" :is_public nil))
-            +test-telega-replies)
+            +my/telegram-standin-replies)
       (let ((text (+my/agent-shell-telegram--text msg)))
         (should (string-prefix-p (format "Telegram message from Bob in Emacs people, %s (https://t.me/c/1001/42):\n\n> It broke the login page\n"
                                          (+test-agent-shell-telegram--time msg))
@@ -64,7 +64,7 @@
 (ert-deftest agent-shell-telegram/the-message-at-point ()
   "The message at point, into the project's session's prompt."
   (+test-agent-shell-telegram
-    (let ((msg (+test-telega-message 101 "Look at this" :sender 101)))
+    (let ((msg (+my/telegram-standin-message 101 "Look at this" :sender 101)))
       (with-temp-buffer
         (cl-letf (((symbol-function 'telega-msg-at) (lambda (&rest _) msg))
                   ((symbol-function 'derived-mode-p) (lambda (&rest modes) (memq 'telega-chat-mode modes))))
@@ -75,8 +75,8 @@
 (ert-deftest agent-shell-telegram/the-messages-marked ()
   "Messages marked in the chat: all of them, oldest first, one prompt."
   (+test-agent-shell-telegram
-    (let ((first (+test-telega-message 101 "First" :sender 101 :date 1000))
-          (second (+test-telega-message 101 "Second" :sender 101 :date 2000)))
+    (let ((first (+my/telegram-standin-message 101 "First" :sender 101 :date 1000))
+          (second (+my/telegram-standin-message 101 "Second" :sender 101 :date 2000)))
       (with-temp-buffer
         (setq-local telega-chatbuf--marked-messages (list second first))
         (+my/agent-shell-telegram-send))

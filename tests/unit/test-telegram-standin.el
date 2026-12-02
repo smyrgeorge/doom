@@ -96,7 +96,7 @@ in its root buffer."
     (+test-telega-start)
     (should (equal telega--auth-state "Ready"))
     (should (equal (telega-chat-title (telega-chat-get 101)) "Alice"))
-    (should (+test-telega-requests-of "setTdlibParameters"))
+    (should (+my/telegram-standin-requests-of "setTdlibParameters"))
     (+test-telegram-wait (lambda () (with-current-buffer telega-root-buffer-name
                                       (string-search "Emacs people" (buffer-string))))
                          "the chat list")))
@@ -105,8 +105,8 @@ in its root buffer."
   "Not logged in: the phone number, the code, the two-step password, as
 TDLib asks for them, then ready."
   (+test-telegram-with
-    (setq +test-telega-auth "WaitPhoneNumber"
-          +test-telega-password "secret")
+    (setq +my/telegram-standin-auth "WaitPhoneNumber"
+          +my/telegram-standin-password "secret")
     (let ((asked nil))
       (cl-letf (((symbol-function 'read-string)
                  (lambda (prompt &rest _) (push prompt asked)
@@ -115,10 +115,10 @@ TDLib asks for them, then ready."
                 ((symbol-function 'executable-find) (lambda (program &rest _) (unless (equal program "qrencode") program))))
         (+test-telega-start)
         (+test-telegram-wait (lambda () (equal telega--auth-state "Ready")) "logged in"))
-      (should (equal (plist-get (car (+test-telega-requests-of "setAuthenticationPhoneNumber")) :phone_number)
+      (should (equal (plist-get (car (+my/telegram-standin-requests-of "setAuthenticationPhoneNumber")) :phone_number)
                      "+15550000"))
-      (should (equal (plist-get (car (+test-telega-requests-of "checkAuthenticationCode")) :code) "12345"))
-      (should (equal (plist-get (car (+test-telega-requests-of "checkAuthenticationPassword")) :password) "secret"))
+      (should (equal (plist-get (car (+my/telegram-standin-requests-of "checkAuthenticationCode")) :code) "12345"))
+      (should (equal (plist-get (car (+my/telegram-standin-requests-of "checkAuthenticationPassword")) :password) "secret"))
       (should (= (length asked) 3)))))
 
 (ert-deftest telegram-standin/telega-messages-in-and-out ()
@@ -126,16 +126,16 @@ TDLib asks for them, then ready."
 is answered, kept in the history, recorded."
   (+test-telegram-with
     (+test-telega-start)
-    (let ((message (+test-telega-message 101 "Ping from Alice" :sender 101)))
+    (let ((message (+my/telegram-standin-message 101 "Ping from Alice" :sender 101)))
       (+test-telegram-wait (lambda () (equal (plist-get (plist-get (telega-chat-get 101) :last_message) :id)
                                              (plist-get message :id)))
                            "the last message"))
     (telega--sendMessage (telega-chat-get 101) (list :@type "inputMessageText"
                                                     :text (list :@type "formattedText" :text "Pong" :entities [])))
     (+test-telegram-settle)
-    (should (equal (plist-get (plist-get (plist-get (car (+test-telega-requests-of "sendMessage")) :input_message_content)
+    (should (equal (plist-get (plist-get (plist-get (car (+my/telegram-standin-requests-of "sendMessage")) :input_message_content)
                                          :text)
                               :text)
                    "Pong"))
-    (should (equal (plist-get (plist-get (plist-get (car (alist-get 101 +test-telega-messages)) :content) :text) :text)
+    (should (equal (plist-get (plist-get (plist-get (car (alist-get 101 +my/telegram-standin-messages)) :content) :text) :text)
                    "Pong"))))

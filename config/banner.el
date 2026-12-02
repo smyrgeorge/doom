@@ -47,6 +47,9 @@
 ;;   connection and session ("Open session", "Choose another"), or what it
 ;;   lacks: a connection chosen, a .databases.eld ("Create .databases.eld"),
 ;;   a connection in it; usql (error).
+;; - Telegram while you were away (info, config/telegram/away.el): back at
+;;   Emacs, how much went there, was answered there, still waits (a warning
+;;   while one does); "Show" lists them.
 (defvar +my/banner-types
   '((info    "nf-cod-info"    blue)
     (warning "nf-cod-warning" yellow)
