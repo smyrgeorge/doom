@@ -474,18 +474,25 @@ kept in its history, sent as TDLib's updateNewMessage. The message."
         +test-telega--message-id 5000)
   (+test-telega--default-account))
 
-(defun +test-telega-start ()
-  "Start telega on the stand-in server (`M-x telega', not shown), as TDLib
-starts: its version said, waiting for its parameters. Logged in already
-\(`+test-telega-auth' \"Ready\"): waits until its chats are loaded."
-  (require 'telega)
-  (telega t)
+(defun +test-telega--started-a (&rest _)
+  "telega started its server: TDLib's first words, its version and that it
+waits for its parameters. After `telega-server--start'."
   (+test-telega-event '(:@type "updateOption" :name "version"
                                :value (:@type "optionValueString" :value "1.8.70")))
-  (+test-telega-event (+test-telega--auth-event "WaitTdlibParameters"))
+  (+test-telega-event (+test-telega--auth-event "WaitTdlibParameters")))
+
+(defun +test-telega-start ()
+  "Start telega on the stand-in server (`M-x telega', not shown). Logged in
+already (`+test-telega-auth' \"Ready\"): waits until its chats are loaded."
+  (require 'telega)
+  (telega t)
   (when (equal +test-telega-auth "Ready")
-    (+test-telegram-wait (lambda () (telega-chat-get (plist-get (car +test-telega-chats) :id) 'offline))
-                         "telega's chats")))
+    (+test-telega-wait-chats)))
+
+(defun +test-telega-wait-chats ()
+  "Wait until telega has the stand-in account's chats."
+  (+test-telegram-wait (lambda () (telega-chat-get (plist-get (car +test-telega-chats) :id) 'offline))
+                       "telega's chats"))
 
 (defun +test-telega--stop ()
   "telega stopped: its server, its root and chat buffers gone. Its server's
@@ -562,9 +569,11 @@ functions stood in for would be its own again once it loaded."
                    ;; Nothing reaches the network: no URL fetched.
                    ((symbol-function 'url-retrieve)
                     (lambda (url &rest _) (push url +test-telegram-bot-unknown) nil)))
+           (advice-add 'telega-server--start :after #'+test-telega--started-a)
            (unwind-protect
                (progn ,@body
                       (should-not +test-telegram-bot-unknown))
+             (advice-remove 'telega-server--start #'+test-telega--started-a)
              (+test-telega--stop)
              (+test-telegram-bot--reset)))))))
 
