@@ -13,7 +13,6 @@
 ;; stay off: these are on macOS too.
 
 (defvar telega-notifications-delay)
-(defvar telega-inserter-for-msg-notification)
 (declare-function telega-msg-chat "telega-msg")
 (declare-function telega-msg-match-p "telega-match")
 (declare-function telega-chat-match-p "telega-match")
@@ -41,16 +40,6 @@
           ((plist-get msg :contains_unread_mention) 'telegram-mention)
           (t 'telegram-chat))))
 
-(defun +my/notify-telegram--what (msg)
-  "What MSG says, as telega's notifications put it (a photo's caption, a
-voice note's length...); else its text."
-  (or (ignore-errors
-        (with-temp-buffer
-          (funcall telega-inserter-for-msg-notification msg)
-          (buffer-substring-no-properties (point-min) (point-max))))
-      (plist-get (plist-get (plist-get msg :content) :text) :text)
-      ""))
-
 (defun +my/notify-telegram--text (msg kind)
   "MSG as a notification of KIND says it: who, where (not for a private
 chat), what (or that there's a message, when its chat shows no previews)."
@@ -58,7 +47,7 @@ chat), what (or that there's a message, when its chat shows no previews)."
          (sender (or (ignore-errors (telega-msg-sender-title (telega-msg-sender msg)))
                      (telega-chat-title chat)))
          (what (if (telega-chat-notification-setting chat :show_preview)
-                   (replace-regexp-in-string "[ \t\n]+" " " (string-trim (+my/notify-telegram--what msg)))
+                   (replace-regexp-in-string "[ \t\n]+" " " (string-trim (+my/telegram-message-text msg)))
                  "a new message")))
     (format "%s%s: %s" sender
             (if (eq kind 'telegram-message) "" (format " in %s" (telega-chat-title chat)))

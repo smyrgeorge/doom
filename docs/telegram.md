@@ -27,6 +27,12 @@ Vim's keys work as in other apps:
 Photos and stickers show in the chat, and `RET` plays a voice or video note. In Org, `SPC n l` in a chat stores a link
 to it, or to the message at point.
 
+## For your agent
+
+`C-c C-t` (or `SPC m a`) on a message puts it in your agent's prompt, not sent: who, where, when, its link (a group's or
+a channel's), its text, and the message it replies to. With messages marked in the chat (`a` on each), all of them go,
+oldest first. They go to the project's session, else the one you used last.
+
 ## Notifications and the mode line
 
 While you're in another app, a [desktop notification](notifications.md) says who wrote, where and what. A click shows

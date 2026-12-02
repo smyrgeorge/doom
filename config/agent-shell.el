@@ -96,6 +96,13 @@ that its buffer isn't modified."
 ;;   (ready ones first) and puts it in the prompt, as its id and title;
 ;;   C-c C-a (SPC m a) on an issue, in the list or its own buffer, puts it in
 ;;   the prompt of the project's session.
+;; TELEGRAM FOR THE AGENT
+;; C-c C-t (SPC m a) on a message in a Telegram chat (config/telegram.el), or
+;; with messages marked there, puts them in the prompt of the project's
+;; session, else the one used last, not sent: who, where, when, its link
+;; (a group's or channel's), its text quoted, its file's path once it's
+;; downloaded, the message it replies to. (C-c C-a there is telega's: attach.)
+
 (defvar +my/agent-shell-beads-context
   "This project tracks its issues with Beads: the bd command line, its \
 .beads/ folder. Use bd for the project's tasks. The user \
@@ -193,6 +200,13 @@ KEYS above.")
       :localleader
       :desc "To the agent" "a" #'+my/agent-shell-beads-send)
 
+;; TELEGRAM FOR THE AGENT (see above): a message into the prompt.
+(map! :after telega-chat
+      :map telega-chat-mode-map
+      "C-c C-t" #'+my/agent-shell-telegram-send
+      :localleader
+      :desc "To the agent" "a" #'+my/agent-shell-telegram-send)
+
 (map! :map +my/agent-shell-excalidraw-mode-map
       "C-c C-c" #'+my/agent-shell-excalidraw-insert
       "C-c C-k" #'+my/agent-shell-excalidraw-discard
@@ -239,6 +253,7 @@ KEYS above.")
 (load! "agent-shell/images")
 (load! "agent-shell/excalidraw")
 (load! "agent-shell/beads")
+(load! "agent-shell/telegram")
 (load! "agent-shell/mermaid")
 (load! "agent-shell/prompt")
 (load! "agent-shell/indent-guides")

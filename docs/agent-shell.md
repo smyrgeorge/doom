@@ -110,6 +110,11 @@ In a session's buffer, `C-c C-d` opens a new [drawing](drawings.md) in a new pan
 - The image is a PNG beside the drawing.
 - An agent that takes no images gets the drawing's file instead, to read itself.
 
+## Telegram messages for the agent
+
+`C-c C-t` (`SPC m a`) on a message in a [Telegram](telegram.md#for-your-agent) chat puts it in the prompt of the
+project's session, else the one you used last, not sent.
+
 ## Issues for the agent
 
 In a project that tracks its [issues](issues.md) with Beads, the agent works with them through `bd`. Each `bd` command

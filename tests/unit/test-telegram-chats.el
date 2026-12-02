@@ -131,3 +131,19 @@ shown already."
   (require 'org)
   (should (featurep 'ol-telega))
   (should (assoc "telega" org-link-parameters)))
+
+(ert-deftest telegram-chats/what-a-message-says ()
+  "Its text; a caption with what it is; a file's name, a sticker's emoji,
+a poll's question; else what it is."
+  (cl-flet ((says (content) (+my/telegram-message-text (list :@type "message" :content content))))
+    (should (equal (says '(:@type "messageText" :text (:@type "formattedText" :text "Hello" :entities [])))
+                   "Hello"))
+    (should (equal (says '(:@type "messagePhoto" :caption (:@type "formattedText" :text "Our cat" :entities [])))
+                   "Our cat (a photo)"))
+    (should (equal (says '(:@type "messagePhoto" :caption (:@type "formattedText" :text "" :entities [])))
+                   "a photo"))
+    (should (equal (says '(:@type "messageDocument" :document (:file_name "report.pdf")))
+                   "a file: report.pdf"))
+    (should (equal (says '(:@type "messageSticker" :sticker (:emoji "👍"))) "a sticker: 👍"))
+    (should (equal (says '(:@type "messagePoll" :poll (:question (:text "Lunch?")))) "a poll: Lunch?"))
+    (should (equal (says '(:@type "messageVoiceNote")) "a voice note"))))
