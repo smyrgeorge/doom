@@ -469,6 +469,23 @@ side panels), which shows Doom's dashboard instead."
            (set-window-parameter nil 'tab-line-buffers
                                  (delq buffer (window-parameter nil 'tab-line-buffers)))))))
 
+;; BURYING (SPC b z, `bury-buffer') a window's last tab: as its ✕ closes it
+;; (`+my/tabs-remove': the window closed, the frame's only one showing the
+;; dashboard), its buffer kept, only buried. `bury-buffer' left the window
+;; there, showing another buffer (one another window showed already). Other
+;; tabs: Emacs's (back to the tab shown before).
+(defun +my/tabs-bury ()
+  "Bury the current buffer (`bury-buffer'); a window's last tab closes the
+window, as its ✕ does, the buffer kept (see above)."
+  (interactive)
+  (let ((buffer (window-buffer)))
+    (if (and (bound-and-true-p tab-line-mode)
+             (not (eq buffer (doom-fallback-buffer)))
+             (equal (+my/tabs-window-buffers) (list buffer)))
+        (progn (+my/tabs-remove buffer)
+               (bury-buffer buffer))
+      (bury-buffer))))
+
 (defun +my/tabs-select (n)
   "Show the selected window's Nth tab, its last for 9 (see above); without
 tabs, switch to the Nth workspace, as Doom's Cmd+N did."

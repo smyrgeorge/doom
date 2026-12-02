@@ -14,6 +14,7 @@ issue list and its issues (`SPC o i`). The tabs are the current workspace's buff
 | `Cmd+1`..`Cmd+8` | `Ctrl+1`..`Ctrl+8` | Tab 1 to 8 |
 | `Cmd+9` | `Ctrl+9` | The last tab |
 | `Cmd+W`, middle click, `✕` | `Ctrl+Shift+W`, middle click, `✕` | Close the tab and its buffer, and the window with its last tab |
+| `SPC b z` | `SPC b z` | Hide the tab's buffer, kept open: back to the tab before, or the window closes with its last tab |
 | Right click | Right click | A menu: close the others, split vertically or horizontally |
 
 - Closing a tab kills its buffer, as `SPC b k` does: a file, an agent's session, a terminal, Magit. A buffer another
