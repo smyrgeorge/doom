@@ -102,7 +102,18 @@ pane:
 | A question (AskUserQuestion) | One part at a time: its options as buttons, several picked then Done; Other or free text by replying to the message |
 | A choice or a confirm on its canvas | Its options; Proceed / Cancel. Other questions on a canvas: answer them in Emacs |
 
-Answered in Emacs first, the message says so and its buttons go. A run's agent's ask is titled by its run.
+A [workflow](agent-workflow.md)'s run waiting for you comes with the same choices as its pane:
+
+| It waits for | On Telegram |
+|---|---|
+| Your approval | Approve / Reject…: reply to the next message with why (its agent is told) |
+| An `ask:` step | Its options; several picked, then Done |
+| A step that broke, its retries used up, a merge | Go on / Skip its step / Stop |
+| Its budget | Answer it in Emacs |
+
+A run that failed is told. A run's agent asking in its session comes as a session's, titled by its run and job.
+
+Answered in Emacs first, the message says so and its buttons go.
 
 What Telegram may do with your agents, in `config.el`:
 

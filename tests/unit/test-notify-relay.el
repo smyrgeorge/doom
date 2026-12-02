@@ -78,12 +78,12 @@ each."
       (+my/presence-set 'away)
       (+my/notify 'agent-workspace-stuck "ada (builder) is stuck" :title "Agent crew")
       (+my/notify 'agent-workspace-message "bob (reviewer): looks good" :title "Agent crew")
-      (+my/notify 'agent-workflow-needs-you "doom-a1b: approve the plan" :title "Agent workflow")
+      (+my/notify 'agent-workflow-message "doom-a1b, build: the tests pass" :title "Agent workflow")
       (+test-telegram-wait #'+test-notify-relay--texts "the first")
       (should (= (length (+test-notify-relay--texts)) 1))
       (+test-telegram-wait (lambda () (= (length (+test-notify-relay--texts)) 2)) "the others")
       (should (equal (cadr (+test-notify-relay--texts))
-                     "• Agent crew: bob (reviewer): looks good\n• Agent workflow: doom-a1b: approve the plan")))))
+                     "• Agent crew: bob (reviewer): looks good\n• Agent workflow: doom-a1b, build: the tests pass")))))
 
 ;; ====== BACK AT EMACS ======
 

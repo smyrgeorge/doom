@@ -141,7 +141,10 @@ more wait their turn.")
 ;; reply's text for Other or free text), a choice or a confirm on its Agent
 ;; UI canvas (other questions: "answer it in Emacs"). What you press answers
 ;; it in Emacs, as at its pane; answered in Emacs first, the message says
-;; so, its buttons gone. What Telegram may do with your agents:
+;; so, its buttons gone. A workflow's run waiting for you (config/telegram/
+;; workflows.el): its approval (Approve, Reject… with your reply's note), an
+;; ask: step's options, the pane's own choices for the rest (Go on, Skip its
+;; step, Stop); its budget: in Emacs. What Telegram may do with your agents:
 ;; - tell: only tell you (permissions and questions as plain lines);
 ;; - answer: answer what asks you (the default);
 ;; - prompt: also send a session a new prompt, your reply to one of its
@@ -177,3 +180,4 @@ above).")
 (load! "telegram/bot")
 (load! "telegram/away")
 (load! "telegram/answers")
+(load! "telegram/workflows")
