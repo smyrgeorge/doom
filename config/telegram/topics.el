@@ -2,8 +2,9 @@
 ;; A topic per session in the bot's chat (config/telegram.el, A TOPIC PER
 ;; SESSION). Loaded from config/telegram.el.
 ;;
-;; With `+my/telegram-topics' and the bot's topics on (getMe says so, asked
-;; when the bot starts; M-x +my/telegram-topics-enable turns them on): a
+;; With `+my/telegram-topics' and the bot's topics on (the bot turns them on
+;; by itself, setMySettings, when it starts and once paired; getMe says
+;; whether they are; M-x +my/telegram-topics-enable, again by hand): a
 ;; session's first message makes its topic, named by its label (config/
 ;; telegram/sessions.el), and its messages go there, without the label;
 ;; what you write there, not a reply, answers its question waiting for a
@@ -293,6 +294,7 @@ here and in `+my/telegram-topics-file'."
   (dolist (table (list +my/telegram-topics--threads +my/telegram-topics--sessions
                        +my/telegram-topics--waiting +my/telegram-topics--kept))
     (clrhash table))
+  (+my/telegram-topics--retry-cancel)
   (setq +my/telegram-topics--enabled nil
         +my/telegram-topics--off nil
         +my/telegram-topics--refused 0
@@ -301,48 +303,86 @@ here and in `+my/telegram-topics-file'."
     (delete-file +my/telegram-topics-file)))
 
 ;; ON OR OFF
+;; On by default: the bot turns its topics on by itself, when it starts and
+;; once paired. Telegram out of reach: tried again every
+;; `+my/telegram-topics-retry' seconds, until it answers.
+(defvar +my/telegram-topics--retry-timer nil
+  "The next try at turning the bot's topics on, Telegram out of reach.")
+
 (defun +my/telegram-topics--check (&optional then)
-  "Ask Telegram whether the bot has topics on (getMe); THEN called with the
-answer (t or nil), once it comes."
+  "Ask Telegram whether the bot has topics on (getMe); THEN called once it
+answers, with on or off, or nil: no answer (the network down), or an error."
   (+my/telegram-bot-call
    "getMe" nil
    (lambda (answer)
-     (when (plist-get answer :ok)
-       (setq +my/telegram-topics--enabled (and (plist-get (plist-get answer :result) :has_topics_enabled) t))
-       (when +my/telegram-topics--enabled
-         (+my/telegram-topics--leftovers)
-         (+my/telegram-topics--purge)))
-     (when then (funcall then (and (plist-get answer :ok) +my/telegram-topics--enabled))))))
+     (let ((state (and (plist-get answer :ok)
+                       (if (plist-get (plist-get answer :result) :has_topics_enabled) 'on 'off))))
+       (when state
+         (setq +my/telegram-topics--enabled (eq state 'on))
+         (when +my/telegram-topics--enabled
+           (+my/telegram-topics--leftovers)
+           (+my/telegram-topics--purge)))
+       (when then (funcall then state answer))))))
 
-(defun +my/telegram-topics--start-h ()
-  "The bot started (`+my/telegram-bot-started-functions'): topics on or off."
-  (when +my/telegram-topics
-    (+my/telegram-topics--check)))
-
-(defun +my/telegram-topics-enable ()
-  "Turn the bot's topics on (setMySettings, its topics listed on the side),
-then check: each session's messages in a topic of their own."
-  (interactive)
-  (unless (+my/telegram-bot-paired-p)
-    (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
+(defun +my/telegram-topics--turn-on (then)
+  "The bot's topics turned on (setMySettings, listed on the side of its
+chat), then checked (getMe); THEN called with nil once they're on, else
+why not."
   (+my/telegram-bot-call
    "setMySettings" (list :has_topics_enabled t :has_topic_sidebar t)
    (lambda (answer)
      (if (not (plist-get answer :ok))
-         (message "Telegram bot: topics not turned on (%s): turn them on in @BotFather, then M-x +my/telegram-topics-enable"
-                  (+my/telegram-bot-redact (or (plist-get answer :description) "no answer")))
+         (funcall then (+my/telegram-bot-redact (or (plist-get answer :description) "no answer")))
        (setq +my/telegram-topics--off nil
              +my/telegram-topics--refused 0)
        (+my/telegram-topics--check
-        (lambda (on)
-          (message (if on "Telegram bot: topics on: each session's messages in a topic of their own"
-                     "Telegram bot: Telegram took it, but says topics are still off: turn them on in @BotFather"))))))))
+        (lambda (state _answer)
+          (funcall then (and (not (eq state 'on)) "Telegram took it, but says they're still off"))))))))
+
+(defun +my/telegram-topics--retry-cancel ()
+  (when (timerp +my/telegram-topics--retry-timer)
+    (cancel-timer +my/telegram-topics--retry-timer))
+  (setq +my/telegram-topics--retry-timer nil))
+
+(defun +my/telegram-topics--start-h ()
+  "The bot started, or paired (`+my/telegram-bot-started-functions',
+`+my/telegram-bot-paired-functions'): its topics on, by default. On
+already: nothing to do; off: turned on; Telegram out of reach: asked again
+later; refused: said, the sessions' messages in the chat itself,
+labelled. `+my/telegram-topics' nil: nothing asked."
+  (+my/telegram-topics--retry-cancel)
+  (when (and +my/telegram-topics (+my/telegram-bot-paired-p) (+my/telegram-bot-polling-p))
+    (+my/telegram-topics--check
+     (lambda (state answer)
+       (pcase state
+         ('on nil)
+         ('off (+my/telegram-topics--turn-on
+                (lambda (why)
+                  (when why
+                    (message "Telegram bot: topics not turned on (%s): your agents' messages in its chat itself, labelled. Turn them on in @BotFather, then M-x +my/telegram-topics-enable"
+                             why)))))
+         (_ (unless answer
+              (setq +my/telegram-topics--retry-timer
+                    (run-at-time +my/telegram-topics-retry nil #'+my/telegram-topics--start-h)))))))))
+
+(defun +my/telegram-topics-enable ()
+  "Turn the bot's topics on now (it does so itself when it starts): after
+Telegram refused them, or once turned on in @BotFather."
+  (interactive)
+  (unless (+my/telegram-bot-paired-p)
+    (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
+  (+my/telegram-topics--turn-on
+   (lambda (why)
+     (if why
+         (message "Telegram bot: topics not turned on (%s): turn them on in @BotFather, then M-x +my/telegram-topics-enable" why)
+       (message "Telegram bot: topics on: each session's messages in a topic of their own")))))
 
 (setq +my/telegram-bot-thread-function #'+my/telegram-topics--thread
       +my/telegram-bot-thread-about-function #'+my/telegram-topics--about)
 (add-hook '+my/telegram-bot-thread-failed-functions #'+my/telegram-topics--failed-h)
 (add-hook '+my/telegram-bot-message-functions #'+my/telegram-topics--message-h 90)
 (add-hook '+my/telegram-bot-started-functions #'+my/telegram-topics--start-h)
+(add-hook '+my/telegram-bot-paired-functions #'+my/telegram-topics--start-h)
 (add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-topics--forget-h)
 (add-hook 'kill-buffer-hook #'+my/telegram-topics--ended-h)
 (unless (timerp +my/telegram-topics--timer)

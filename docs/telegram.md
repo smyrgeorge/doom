@@ -164,7 +164,8 @@ Set the markers in `config.el`:
 
 ### A topic per session
 
-With topics on for your bot, each session gets a topic of its own in the bot's chat, named by its label:
+Each session gets a topic of its own in the bot's chat, named by its label. Topics are on by default: the bot turns
+them on for itself when it starts, listed on the side of its chat, so there's nothing to set.
 
 - Its messages go there, without the label.
 - What you write there goes to that session, no swipe-reply needed: as its next prompt with `prompt` (a 👀 on your
@@ -177,7 +178,7 @@ With topics on for your bot, each session gets a topic of its own in the bot's c
 
 | Command | What |
 |---|---|
-| `M-x +my/telegram-topics-enable` | Turn topics on for the bot, listed on the side of its chat. Refused: turn them on in @BotFather |
+| `M-x +my/telegram-topics-enable` | Turn topics on again now: after Telegram refused them, or once you turned them on in @BotFather |
 | `M-x +my/telegram-topics-clean` | Delete every ended session's topic now, after asking |
 
 Keep ended topics longer, or for good (`nil`), in `config.el`:
@@ -188,8 +189,8 @@ Keep ended topics longer, or for good (`nil`), in `config.el`:
 
 Forgetting the bot forgets its topics too.
 
-If Telegram refuses a topic twice, messages go back to the bot's chat itself, labelled, until Emacs restarts. To keep one
-chat even with topics on:
+If Telegram refuses to turn topics on, Emacs says so, and messages stay in the bot's chat itself, labelled. If it
+refuses a topic twice, messages go back there until Emacs restarts. To keep one chat for everything:
 
 ```emacs-lisp
 (setq +my/telegram-topics nil)

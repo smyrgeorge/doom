@@ -33,7 +33,8 @@
 ;; (`+test-telegram-keyring').
 ;;
 ;; `+test-telegram-with' runs a test's body with all of it, everything
-;; emptied before and after; `+test-telega-start' starts telega in it.
+;; emptied before and after, the bot's topics left off unless
+;; `+test-telegram-topics-on'; `+test-telega-start' starts telega in it.
 
 (require 'cl-lib)
 (require 'seq)
@@ -67,6 +68,11 @@ latest first: their PARAMS, with :message_id the one given.")
 
 (defvar +test-telegram-bot-topics nil
   "Non-nil: the bot has topics on (getMe's has_topics_enabled).")
+
+(defvar +test-telegram-topics-on nil
+  "`+my/telegram-topics' in `+test-telegram-with': nil, so the bot doesn't
+turn its topics on (the stand-in would take it) and a session's messages
+stay in its chat, labelled, as most tests expect. A topics test sets it.")
 
 (defvar +test-telegram-bot-updates nil
   "Updates fed, not taken by a getUpdates yet: oldest first.")
@@ -338,6 +344,7 @@ not polling, no pairing (its file gone), no message sent."
     (clrhash +my/telegram-bot--handles)
     (clrhash +my/telegram-bot--by-message))
   (when (boundp '+my/telegram-topics--threads)
+    (+my/telegram-topics--retry-cancel)
     (setq +my/telegram-topics--enabled nil
           +my/telegram-topics--off nil
           +my/telegram-topics--refused 0)
@@ -380,6 +387,7 @@ functions stood in for would be its own again once it loaded."
      (+my/telegram-standin--reset)
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
+            (+my/telegram-topics +test-telegram-topics-on)
             (telega-directory (file-name-as-directory (make-temp-file (+test-tmp-file "telega/dir-") t))))
        (dlet ((telega-server-libs-prefix (expand-file-name "tdlib/" telega-directory)))
          (cl-letf (((symbol-function '+my/keyring-get) #'+test-telegram--keyring-get)
