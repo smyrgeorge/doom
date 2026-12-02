@@ -147,3 +147,23 @@ a poll's question; else what it is."
     (should (equal (says '(:@type "messageSticker" :sticker (:emoji "👍"))) "a sticker: 👍"))
     (should (equal (says '(:@type "messagePoll" :poll (:question (:text "Lunch?")))) "a poll: Lunch?"))
     (should (equal (says '(:@type "messageVoiceNote")) "a voice note"))))
+
+(ert-deftest telegram-chats/no-flycheck-in-a-chat ()
+  "Flycheck never on in a chat (it said it had no checker for
+telega-chat-mode); elsewhere as it was."
+  (require 'flycheck)
+  (require 'telega-chat)
+  (should (equal flycheck-global-modes '(not telega-chat-mode)))
+  ;; Buffers of their own: Flycheck never turns on in a temp one (its name
+  ;; begins with a space).
+  (let ((chat (+test-buffer "Maya")) (code (+test-buffer "notes.el")))
+    (unwind-protect
+        (progn
+          (with-current-buffer chat
+            (setq major-mode 'telega-chat-mode)
+            (should-not (flycheck-may-enable-mode)))
+          (with-current-buffer code
+            (emacs-lisp-mode)
+            (should (flycheck-may-enable-mode))))
+      (kill-buffer chat)
+      (kill-buffer code))))

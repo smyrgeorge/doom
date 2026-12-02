@@ -75,6 +75,17 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
   (with-eval-after-load 'org
     (require 'ol-telega)))
 
+;; No Flycheck in a chat: it has nothing to check. global-flycheck-mode turns
+;; it on in every mode not of mode-class special (telega's chats aren't), and
+;; opening one said "Flycheck: no syntax checker supports telega-chat-mode".
+;; Left out of `flycheck-global-modes', whatever it was set to.
+(with-eval-after-load 'flycheck
+  (setq flycheck-global-modes
+        (pcase flycheck-global-modes
+          ('t '(not telega-chat-mode))
+          (`(not . ,modes) (cons 'not (cons 'telega-chat-mode (remq 'telega-chat-mode modes))))
+          (modes (remq 'telega-chat-mode modes)))))
+
 ;; Where a chat shows: in the window showing a chat already, else the window
 ;; you're in (with tiling: a new pane then). telega's own default takes the
 ;; window you're in: the chat list's, replaced. Set before telega loads.
