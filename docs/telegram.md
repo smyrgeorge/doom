@@ -235,7 +235,10 @@ What Telegram may do with your agents, in `config.el`:
 |---|---|
 | `tell` | Only tell you: permissions and questions come as plain messages |
 | `answer` | Also answer what asks you (the default) |
-| `prompt` | Also send a session a new prompt: your reply to one of its messages, queued while it works |
+| `prompt` | Also send a session a new prompt: your reply to one of its messages, queued while it works. Its answer comes back to Telegram |
+
+Its answer to that prompt comes back to you on Telegram, from the session: what it said last, after its last tool call.
+Stopped (cancelled, an error), it says so. What you type in Emacs isn't sent.
 
 A session's messages are the ones it sent with `cmd/telegram send` and its notifications. With `answer`, a reply to
 one gets you a line saying it can't reach the session. A reply to a message that takes no answer, or to one from before
