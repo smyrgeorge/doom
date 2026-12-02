@@ -21,8 +21,10 @@
 # At most a few messages a minute. --timeout: seconds to wait for the answer
 # (default 600); none by then: exit 1, nothing answered.
 #
-# Exit status: 0 done (ask: the answer on stdout, several a line each), 1 not
-# done (why on stderr), 2 a wrong use, 3 no Emacs to talk to (it runs as a
+# send returns once Telegram has the message (the file read: deleting it
+# then is safe). Exit status: 0 done (ask: the answer on stdout, several a
+# line each), 1 not done (why on stderr), 2 a wrong use, 3 no Emacs to talk
+# to (it runs as a
 # server: M-x server-start). EMACSCLIENT (default: emacsclient) is the client.
 set -u
 usage() { sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; }
@@ -89,7 +91,9 @@ esac
 [ $status -ne 0 ] && fail 3 "no Emacs server answered (M-x server-start): ${out//$'\n'/ }"
 
 # Its answer: status, written last (ask: once the user answered).
+# send: until Telegram has it (behind the bot's queue, at most 20 a minute).
 wait=30
+[ "$op" = send ] && wait=90
 [ "$op" = ask ] && wait=$((timeout + 5))
 waited=0 limit=$(( wait * 10 ))
 while [ ! -f "$dir/status" ]; do

@@ -7,8 +7,9 @@
 ;; text (the message or the
 ;; question), options (one a line), and asks Emacs (emacsclient --eval
 ;; "(+my/telegram-agent-request DIR)", nothing quoted but the folder). Emacs
-;; answers at once (send, presence), or once you answered (ask): out (what
-;; it prints), err (why not), then status (last: cmd/telegram waits for it).
+;; answers at once (presence), once Telegram has the message (send), or
+;; once you answered (ask): out (what it prints), err (why not), then status
+;; (last: cmd/telegram waits for it).
 ;; The bot's token never leaves Emacs. Sessions are told about it while the
 ;; bot is set up. From a session: its label on top (config/telegram/
 ;; sessions.el), your reply to it its next prompt; from a script: its
@@ -104,13 +105,18 @@ user's answer. Returns at once."
             (if (and (not (string-empty-p path)) (not allowed))
                 (+my/telegram--agent-done dir 1 nil (format "%s: only a file of this project or of the temp folder" path))
               (push (float-time) +my/telegram--agent-sent)
+              ;; Answered once Telegram has it (the file read by then): a
+              ;; refusal said.
               (let ((buffer (+my/telegram--agent-session session)))
                 (apply #'+my/telegram-bot-send text
                        :about (and buffer (list :session buffer))
                        :file (and allowed (string-empty-p photo) allowed)
                        :photo (and allowed (not (string-empty-p photo)) allowed)
-                       (+my/telegram--agent-from buffer cwd)))
-              (+my/telegram--agent-done dir 0 "sent\n"))))
+                       :sent (lambda (why)
+                               (if why
+                                   (+my/telegram--agent-done dir 1 nil (format "Telegram didn't take it: %s" why))
+                                 (+my/telegram--agent-done dir 0 "sent\n")))
+                       (+my/telegram--agent-from buffer cwd))))))
          ((eq op 'ask)
           (push (float-time) +my/telegram--agent-sent)
           (+my/telegram--agent-ask dir text options (equal multiple "multiple") (string-to-number timeout)
