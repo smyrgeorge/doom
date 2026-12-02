@@ -96,6 +96,7 @@ asks to Telegram, with its choices, if you're away."
                           text :buttons buttons
                           :about (list :run run :job job :kind kind)
                           :open (lambda () (agent-workflow-pane run 'select))
+                          :still (lambda () (+my/telegram--run-still-asks-p run (list :job job :kind kind)))
                           :callback (lambda (value _about) (+my/telegram--run-press run value))))
            +my/telegram--runs))
 
