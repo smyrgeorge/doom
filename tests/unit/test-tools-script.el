@@ -330,6 +330,20 @@ PostgreSQL, MySQL and SQLite drivers (build tags); checked."
       (when (equal os "apt")
         (should (string-match-p "apt-get install .*libsecret-tools" output))))))
 
+;; The database tests' files are made by it (test-database.el).
+(ert-deftest tools-script/sqlite3-for-the-databases ()
+  "SQLite's shell, whatever init.el enables: macOS's own, apt's sqlite3,
+dnf's sqlite; checked."
+  (dolist (os '("macos" "apt" "dnf"))
+    (pcase-let ((`(,status . ,output)
+                 (+test-tools-script--run os (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1")))
+      (should (equal (list os status (unless (eql status 0) output)) (list os 0 nil)))
+      (should (string-match-p "^  [✔✖] sqlite3 +SQLite's shell" output))
+      (pcase os
+        ("apt" (should (string-match-p "apt-get install .*\\_<sqlite3\\_>" output)))
+        ("dnf" (should (string-match-p "dnf install -y -q .*\\_<sqlite\\_>" output)))
+        ("macos" (should-not (string-match-p "brew install .*sqlite" output)))))))
+
 (ert-deftest tools-script/go-build-tags ()
   "go_install (scripts/os.sh): the build tags after # (comma-separated)
 given to go install, the package without them."
