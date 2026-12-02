@@ -144,7 +144,10 @@ more wait their turn.")
 ;; so, its buttons gone. A workflow's run waiting for you (config/telegram/
 ;; workflows.el): its approval (Approve, Reject… with your reply's note), an
 ;; ask: step's options, the pane's own choices for the rest (Go on, Skip its
-;; step, Stop); its budget: in Emacs. What Telegram may do with your agents:
+;; step, Stop); its budget: in Emacs. A crew's agent raising its hand
+;; (config/telegram/crews.el): its options (Allow, Reject, a choice's); a
+;; reply to it, your message to the agent (with prompt). What Telegram may do
+;; with your agents:
 ;; - tell: only tell you (permissions and questions as plain lines);
 ;; - answer: answer what asks you (the default);
 ;; - prompt: also send a session a new prompt, your reply to one of its
@@ -181,3 +184,4 @@ above).")
 (load! "telegram/away")
 (load! "telegram/answers")
 (load! "telegram/workflows")
+(load! "telegram/crews")
