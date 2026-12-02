@@ -126,6 +126,14 @@ more wait their turn.")
 (defvar +my/telegram-bot-rate-window 60
   "Seconds `+my/telegram-bot-rate' counts over.")
 
+;; WHILE YOU'RE AWAY (config/telegram/away.el; the relay: config/notify.el)
+;; While you're away (config/presence.el: SPC t a, or by itself), what needs
+;; you goes to the bot: a session's permission or question, a crew's raised
+;; hand, a workflow run waiting for you, an agent's own message. Back at
+;; Emacs, a notice in the buffer you're in says how much went, how much you
+;; answered on Telegram, what still waits; "Show" lists them, each opening
+;; what it's about (M-x +my/telegram-away-show, again later).
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -148,3 +156,4 @@ more wait their turn.")
 (load! "telegram/modeline")
 (load! "telegram/bot-http")
 (load! "telegram/bot")
+(load! "telegram/away")

@@ -74,6 +74,23 @@ You're paired: the bot talks to you alone, and ignores anyone else. It runs whil
 Its token is on no command line and in nothing Emacs says (`[redacted]`). It sends at most 20 messages a minute; more
 wait their turn.
 
+## While you're away
+
+While you're [away](presence.md) (`SPC t a`, or by itself when you leave Emacs), what needs you reaches you through the
+bot: a session's permission or question, a crew's raised hand, a workflow run waiting for you, an agent's own message.
+The first comes at once; more within a minute come together, a line each.
+
+Back at Emacs, a notice says how much went, how much you answered there, and what still waits. "Show" lists them, and
+`RET` on one opens what it's about. `M-x +my/telegram-away-show` shows the list again.
+
+Set which kinds go in `config.el`, from [the notifications' kinds](notifications.md#kinds):
+
+```emacs-lisp
+(setq +my/notify-relay-kinds '(agent-shell-permission agent-shell-question agent-workspace-hand))
+```
+
+Turns done aren't sent by default: add `agent-shell-turn-done` to be told when each session finishes.
+
 ## Logging in
 
 The first `M-x telega` logs you in, by either:
