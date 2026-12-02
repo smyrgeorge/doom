@@ -172,10 +172,21 @@ With topics on for your bot, each session gets a topic of its own in the bot's c
 - The bot's chat itself keeps the commands and what comes from no session. The bot answers in the topic you wrote in.
 - A session that ends: its topic is renamed `🟣 Claude · doom (ended)`. Topics left when Emacs quit are renamed so the
   next time it starts.
+- Ended topics are deleted, their messages too, 7 days after their session ended. `/clean` in the bot's chat deletes
+  them all now, after asking.
 
 | Command | What |
 |---|---|
 | `M-x +my/telegram-topics-enable` | Turn topics on for the bot, listed on the side of its chat. Refused: turn them on in @BotFather |
+| `M-x +my/telegram-topics-clean` | Delete every ended session's topic now, after asking |
+
+Keep ended topics longer, or for good (`nil`), in `config.el`:
+
+```emacs-lisp
+(setq +my/telegram-topics-delete-after 30)
+```
+
+Forgetting the bot forgets its topics too.
 
 If Telegram refuses a topic twice, messages go back to the bot's chat itself, labelled, until Emacs restarts. To keep one
 chat even with topics on:
@@ -258,4 +269,5 @@ From your phone, in the bot's chat (its menu lists them):
 | `/quiet [08:00 or 2h]` | Nothing reaches you until then (08:00 by default) |
 | `/here` | You're back: nothing comes here until you're away again |
 | `/to NAME TEXT` | A message to an agent: a session's number in `/status`, a crew's agent or role, else the session whose name has NAME (with `prompt`) |
+| `/clean` | Delete the ended sessions' topics, their messages too (asked first) |
 | `/help` | The commands |
