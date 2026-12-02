@@ -3,6 +3,33 @@
 Telegram in Emacs, through [telega.el](https://github.com/zevlg/telega.el): your chats, groups and channels, as in
 Telegram's own apps.
 
+## Logging in
+
+The first `M-x telega` logs you in, by either:
+
+- **A QR code:** scan it with Telegram on your phone (Settings → Devices → Link Desktop Device).
+- **Your phone number:** then the code Telegram sends, and your two-step password if you have one. It's asked each
+  time, and never saved.
+
+After that, telega starts logged in.
+
+Your session is kept in TDLib's database, in Doom's data folder, which only you can read. Whoever copies it is you on
+Telegram, so it's encrypted, and its key is in your system's keyring (macOS's Keychain, or GNOME Keyring / KWallet on
+Linux), never in a file. The key is made once you're logged in, and a session from before is encrypted then.
+
+| Command | What |
+|---|---|
+| `M-x +my/telegram-logout` | Log out: your session ends, on Telegram's side too, and its key and files are deleted |
+| `M-x +my/telegram-own-app-save` | Log in as your own app ([my.telegram.org](https://my.telegram.org)'s `api_id` and `api_hash`), not telega's: they go in the keyring, then `(setq +my/telegram-own-app t)` in `config.el` |
+
+If your session's key is no longer in the keyring, telega says so: log out, then log in again.
+
+telega starts when you open it. To start it once Emacs is up and idle, put this in `config.el`:
+
+```emacs-lisp
+(setq +my/telegram-connect-at-start t)
+```
+
 ## Installing
 
 telega talks to Telegram through TDLib, Telegram's own library, run by `telega-server`, a small program of telega's.
@@ -23,7 +50,8 @@ Both go in Doom's data folder (`~/.config/emacs/.local/etc/telega/`), with your 
 
 Starting telega before they're installed says to run `scripts/telega.sh`.
 
-ffmpeg plays and records voice and video notes, and `dwebp` draws stickers. `scripts/tools.sh` installs both.
+ffmpeg plays and records voice and video notes, `dwebp` draws stickers, and `qrencode` draws the QR code you log in
+with. `scripts/tools.sh` installs them.
 
 ### With Docker instead
 
