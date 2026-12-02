@@ -15,7 +15,8 @@ file, and follows the current file and its project.
 | `SPC w w`, window numbers | the same | Go to the sidebar |
 | Drag its edge, `SPC w <` / `SPC w >`, `w` | the same | Resize it |
 
-- The git status shows changes made outside Emacs too.
+- The git status shows changes made outside Emacs too, and those made while its workspace wasn't shown, once it is
+  again.
 - Each git project's name is followed by its branch, and the commits it is ahead (`↑`) and behind (`↓`) its upstream:
   `doom  main ↑2`. A detached HEAD shows its short commit.
 - The branch is updated after a refresh, a Magit operation, or a switch made in a terminal.
