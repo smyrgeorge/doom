@@ -168,7 +168,8 @@ more wait their turn.")
 ;; - tell: only tell you (permissions and questions as plain lines);
 ;; - answer: answer what asks you (the default);
 ;; - prompt: also send a session a new prompt, your reply to one of its
-;;   messages (queued while its turn runs).
+;;   messages (queued while its turn runs); what it answers then comes back
+;;   to Telegram (config/telegram/replies.el).
 ;; Telegram is then a second way into the agents on this machine: only your
 ;; account is heard (the bot's pairing); keep Telegram's two-step
 ;; verification on.
@@ -242,6 +243,7 @@ starts again.")
 (load! "telegram/topics")
 (load! "telegram/away")
 (load! "telegram/answers")
+(load! "telegram/replies")
 (load! "telegram/workflows")
 (load! "telegram/crews")
 (load! "telegram/commands")
