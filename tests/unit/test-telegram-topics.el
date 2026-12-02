@@ -39,6 +39,15 @@ first."
   "The topics made: createForumTopic's params, oldest first."
   (+test-telegram-bot-calls-of "createForumTopic"))
 
+(defun +test-telegram-replies--text ()
+  (plist-get (+test-telegram-bot-last-sent) :text))
+
+(defun +test-telegram-topics--press (label params)
+  "Press the button LABEL of PARAMS (a message sent)."
+  (let ((button (seq-find (lambda (b) (equal (plist-get b :text) label))
+                          (apply #'append (plist-get (plist-get params :reply_markup) :inline_keyboard)))))
+    (+test-telegram-bot-press (plist-get button :callback_data) (plist-get params :message_id))))
+
 (defun +test-telegram-topics--wait-sent (n)
   (+test-telegram-wait (lambda () (>= (length +test-telegram-bot-sent) n)) (format "%d sent" n)))
 
@@ -215,13 +224,125 @@ bot starts; the file then keeps only this Emacs's."
   (+test-telegram-with
     (make-directory (file-name-directory +my/telegram-topics-file) t)
     (with-temp-file +my/telegram-topics-file
-      (prin1 '((555 . "🟣 Claude · old")) (current-buffer)))
+      (prin1 '(:bot-id 777000 :topics ((555 "🟣 Claude · old" nil))) (current-buffer)))
     (setq +test-telegram-bot-topics t)
     (+test-telegram-bot-paired)
     (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "editForumTopic")) "renamed")
     (should (equal (car (+test-telegram-bot-calls-of "editForumTopic"))
                    '(:chat_id 4242 :message_thread_id 555 :name "🟣 Claude · old (ended)")))
-    (should (equal (with-temp-buffer (insert-file-contents +my/telegram-topics-file) (read (current-buffer))) nil))))
+    ;; Kept as ended now (deleted days later); written there: said it ended.
+    (let ((kept (with-temp-buffer (insert-file-contents +my/telegram-topics-file) (read (current-buffer)))))
+      (should (equal (plist-get kept :bot-id) 777000))
+      (should (numberp (nth 2 (car (plist-get kept :topics))))))
+    (+test-telegram-bot-message "hello?" :thread 555)
+    (+test-telegram-wait (lambda () (+test-telegram-topics--sent-to 555)) "said")
+    (should (equal (car (+test-telegram-topics--sent-to 555))
+                   "🟣 Claude · old has ended: /status lists the sessions running."))))
+
+(ert-deftest telegram-topics/another-bot-s-ignored ()
+  "Topics kept for another bot (one forgotten, a new one set up): left
+alone."
+  (+test-telegram-with
+    (make-directory (file-name-directory +my/telegram-topics-file) t)
+    (with-temp-file +my/telegram-topics-file
+      (prin1 '(:bot-id 1 :topics ((555 "🟣 Claude · old" nil) (556 "🔵 Codex" 1.0))) (current-buffer)))
+    (setq +test-telegram-bot-topics t)
+    (+test-telegram-bot-paired)
+    (+test-telegram-wait #'+my/telegram-topics-p "topics on")
+    (+test-telegram-settle 0.1)
+    (should-not (+test-telegram-bot-calls-of "editForumTopic"))
+    (should-not (+test-telegram-bot-calls-of "deleteForumTopic"))))
+
+;; ====== ENDED ONES DELETED ======
+
+(ert-deftest telegram-topics/ended-deleted-days-later ()
+  "When the bot starts: topics ended more than +my/telegram-topics-delete-after
+days ago deleted (their messages too), forgotten; newer ones kept; nil:
+none deleted."
+  (+test-telegram-with
+    (let ((old (- (float-time) (* 86400 10)))
+          (recent (- (float-time) 86400)))
+      (make-directory (file-name-directory +my/telegram-topics-file) t)
+      (with-temp-file +my/telegram-topics-file
+        (prin1 `(:bot-id 777000 :topics ((501 "🟣 a" ,old) (502 "🔵 b" ,recent))) (current-buffer)))
+      (setq +test-telegram-bot-topics t)
+      (let ((+my/telegram-topics-delete-after 7))
+        (+test-telegram-bot-paired)
+        (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "deleteForumTopic")) "deleted")
+        (+test-telegram-settle 0.1)
+        (should (equal (+test-telegram-bot-calls-of "deleteForumTopic") '((:chat_id 4242 :message_thread_id 501))))
+        (should (equal (mapcar #'car (plist-get (with-temp-buffer (insert-file-contents +my/telegram-topics-file)
+                                                                  (read (current-buffer)))
+                                                :topics))
+                       '(502))))))
+  (+test-telegram-with
+    (make-directory (file-name-directory +my/telegram-topics-file) t)
+    (with-temp-file +my/telegram-topics-file
+      (prin1 `(:bot-id 777000 :topics ((501 "🟣 a" 1.0))) (current-buffer)))
+    (setq +test-telegram-bot-topics t)
+    (let ((+my/telegram-topics-delete-after nil))
+      (+test-telegram-bot-paired)
+      (+test-telegram-wait #'+my/telegram-topics-p "topics on")
+      (+test-telegram-settle 0.1)
+      (should-not (+test-telegram-bot-calls-of "deleteForumTopic")))))
+
+(ert-deftest telegram-topics/clean ()
+  "/clean: asked first; Keep, nothing deleted; Delete, every ended topic
+deleted (one deleted by hand already: forgotten too), the question says
+how many; none ended: said."
+  (+test-telegram-topics '("Claude" "Codex")
+    (let ((+my/telegram-topics-delete-after nil))
+      (+test-telegram-bot-message "/clean")
+      (+test-telegram-wait (lambda () (equal (+test-telegram-replies--text) "No ended session's topic to delete."))
+                           "none")
+      (pcase-dolist (session sessions)
+        (+my/telegram-bot-send "hi" :session session))
+      (+test-telegram-topics--wait-sent 3)
+      (let ((threads (mapcar (lambda (s) (gethash s +my/telegram-topics--threads)) sessions)))
+        (mapc #'kill-buffer sessions)
+        (setq +test-telegram-bot-replies
+              (list (cons "deleteForumTopic"
+                          (lambda (params)
+                            (if (eql (plist-get params :message_thread_id) (cadr threads))
+                                '(:ok nil :error_code 400 :description "Bad Request: message thread not found")
+                              (+test-telegram-bot--ok t))))))
+        (+test-telegram-bot-message "/clean")
+        (+test-telegram-wait (lambda () (string-prefix-p "Delete 2 ended sessions' topics" (or (+test-telegram-replies--text) "")))
+                             "asked")
+        (let ((question (+test-telegram-bot-last-sent)))
+          (+test-telegram-topics--press "Keep" question)
+          (+test-telegram-settle 0.1)
+          (should-not (+test-telegram-bot-calls-of "deleteForumTopic"))
+          (+test-telegram-bot-message "/clean")
+          (+test-telegram-wait (lambda () (> (length (seq-filter (lambda (p) (string-prefix-p "Delete 2" (or (plist-get p :text) "")))
+                                                                 +test-telegram-bot-sent))
+                                             1))
+                               "asked again")
+          (+test-telegram-topics--press "Delete" (+test-telegram-bot-last-sent))
+          (+test-telegram-wait (lambda () (seq-find (lambda (p) (string-suffix-p "✓ Deleted 2" (or (plist-get p :text) "")))
+                                                    (+test-telegram-bot-calls-of "editMessageText")))
+                               "deleted 2")
+          (should (equal (sort (mapcar (lambda (p) (plist-get p :message_thread_id))
+                                       (+test-telegram-bot-calls-of "deleteForumTopic"))
+                               #'<)
+                         (sort (copy-sequence threads) #'<)))
+          (should-not (+my/telegram-topics--ended)))))))
+
+;; ====== THE BOT FORGOTTEN ======
+
+(ert-deftest telegram-topics/forgotten-with-the-bot ()
+  "The bot forgotten: its topics too (here and the file), topics off."
+  (+test-telegram-topics '("Claude")
+    (+my/telegram-bot-send "hi" :session (car sessions))
+    (+test-telegram-topics--wait-sent 1)
+    (should (file-exists-p +my/telegram-topics-file))
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+              ((symbol-function 'message) #'ignore))
+      (+my/telegram-bot-forget))
+    (should-not (file-exists-p +my/telegram-topics-file))
+    (should-not (+my/telegram-topics-p))
+    (should (= (hash-table-count +my/telegram-topics--threads) 0))
+    (should (= (hash-table-count +my/telegram-topics--kept) 0))))
 
 ;; ====== REFUSED ======
 

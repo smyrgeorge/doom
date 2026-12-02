@@ -214,8 +214,15 @@ above).")
 has topics on.")
 
 (defvar +my/telegram-topics-file (expand-file-name "telegram-topics.eld" doom-data-dir)
-  "The topics of sessions running (no secret): renamed as ended once Emacs
-starts again.")
+  "The topics made (no secret): the bot's id, each topic's name and when its
+session ended.")
+
+;; Ended sessions' topics are deleted, their messages too, this many days
+;; after their session ended (checked when the bot starts and every hour);
+;; nil keeps them. /clean in the bot's chat, or M-x +my/telegram-topics-clean,
+;; deletes them all now.
+(defvar +my/telegram-topics-delete-after 7
+  "Days an ended session's topic is kept before it's deleted, or nil.")
 
 ;; ====== KEY BINDINGS ======
 

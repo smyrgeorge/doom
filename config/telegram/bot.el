@@ -85,6 +85,10 @@ is sent again to the chat itself.")
   "The topic of your message (or button) being handled: what the bot says
 meanwhile goes there.")
 
+(defvar +my/telegram-bot-forgotten-functions nil
+  "Functions called with no argument once the bot is forgotten
+\(`+my/telegram-bot-forget'): what they kept of it, gone too.")
+
 (defvar +my/telegram-bot-paired-functions nil
   "Functions called with no argument once you're paired.")
 
@@ -639,6 +643,7 @@ polling stopped. Revoke the token in Telegram too (@BotFather: /revoke)."
       (+my/keyring-delete :host "api.telegram.org" :user bot))
     (when (file-exists-p +my/telegram-bot-file)
       (delete-file +my/telegram-bot-file))
+    (run-hooks '+my/telegram-bot-forgotten-functions)
     (setq +my/telegram-bot--token nil
           +my/telegram-bot--pairing nil
           +my/telegram-bot--code nil)
