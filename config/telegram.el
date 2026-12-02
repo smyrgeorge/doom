@@ -75,16 +75,22 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
   (with-eval-after-load 'org
     (require 'ol-telega)))
 
-;; No Flycheck in a chat: it has nothing to check. global-flycheck-mode turns
-;; it on in every mode not of mode-class special (telega's chats aren't), and
-;; opening one said "Flycheck: no syntax checker supports telega-chat-mode".
-;; Left out of `flycheck-global-modes', whatever it was set to.
+;; No Flycheck in telega's buffers: they've nothing to check. global-flycheck-
+;; mode turns it on in every mode not of mode-class special (telega's chat
+;; list and chats aren't), and opening a chat said "Flycheck: no syntax
+;; checker supports telega-chat-mode". telega's major modes left out of
+;; `flycheck-global-modes', whatever it was set to (it matches modes exactly,
+;; not those derived from them).
+(defconst +my/telegram-modes
+  '(telega-root-mode telega-chat-mode telega-image-mode telega-webpage-mode)
+  "telega's major modes: its chat list, a chat, an image, a web page.")
+
 (with-eval-after-load 'flycheck
   (setq flycheck-global-modes
         (pcase flycheck-global-modes
-          ('t '(not telega-chat-mode))
-          (`(not . ,modes) (cons 'not (cons 'telega-chat-mode (remq 'telega-chat-mode modes))))
-          (modes (remq 'telega-chat-mode modes)))))
+          ('t (cons 'not +my/telegram-modes))
+          (`(not . ,modes) (cons 'not (append +my/telegram-modes (seq-difference modes +my/telegram-modes))))
+          (modes (seq-difference modes +my/telegram-modes)))))
 
 ;; Where a chat shows: in the window showing a chat already, else the window
 ;; you're in (with tiling: a new pane then). telega's own default takes the
