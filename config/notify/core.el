@@ -48,12 +48,21 @@ frame (it's no window: its focus is never known)."
     (cond (window (select-window window))
           ((buffer-live-p buffer) (pop-to-buffer buffer)))))
 
+(defvar +my/notify-functions nil
+  "Functions called with (KIND TEXT PLIST) for every notification asked for,
+shown or not (Emacs in front, its kind off): PLIST its :buffer, :action,
+:title. The relay (config/notify/relay.el) sends some on while you're away.")
+
 (cl-defun +my/notify (kind text &key buffer action title)
   "Notify of KIND, TEXT, if notifications and KIND are on and Emacs isn't in
 front (see config/notify.el). BUFFER: what it's about, shown on a click;
 ACTION: a function called on a click instead (Emacs brought forward first);
 TITLE: its title instead of KIND's (a session's agent: Claude, Codex).
-Non-nil if it was shown."
+Non-nil if it was shown. `+my/notify-functions' get it either way."
+  (dolist (function +my/notify-functions)
+    (condition-case err
+        (funcall function kind text (list :buffer buffer :action action :title title))
+      (error (message "Notifications: %s failed: %s" function (error-message-string err)))))
   (when (and (+my/notify-on-p kind)
              (not (+my/notify-emacs-in-front-p)))
     (+my/os-notify (or title (car (alist-get kind +my/notify-kinds))) text

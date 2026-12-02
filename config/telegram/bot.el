@@ -271,11 +271,12 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
-with (VALUE ABOUT) when a button is pressed. A handle (for
+with (VALUE ABOUT) when a button is pressed, OPEN a function showing its
+subject in Emacs (back at Emacs: config/telegram/away.el). A handle (for
 `+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
@@ -295,7 +296,9 @@ with (VALUE ABOUT) when a button is pressed. A handle (for
                                                      :parse_mode "HTML" :link_preview_options '(:is_disabled t))))
                          (if attachment (cdr chunks) chunks))))
          (last-call (car (last calls))))
-    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text) +my/telegram-bot--handles)
+    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
+                       :time (float-time) :open open :answered nil)
+             +my/telegram-bot--handles)
     (when keyboard
       (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
     (dolist (call calls)
@@ -339,10 +342,27 @@ gone). Not sent yet (no id from Telegram): changed once it is."
   (plist-get (gethash handle +my/telegram-bot--handles) :text))
 
 (defun +my/telegram-bot-answered (handle how)
-  "HANDLE's message answered elsewhere (HOW: \"answered in Emacs\"): said
+  "HANDLE's message answered in Emacs (HOW: \"answered in Emacs\"): said
 under its text, its buttons gone, so it isn't answered twice."
   (when-let* ((text (+my/telegram-bot-handle-text handle)))
+    (+my/telegram-bot-mark-answered handle 'emacs)
     (+my/telegram-bot-edit handle (format "%s\n\n— %s" text how))))
+
+(defun +my/telegram-bot-mark-answered (handle where)
+  "HANDLE's message answered, WHERE: emacs or telegram."
+  (when-let* ((entry (gethash handle +my/telegram-bot--handles)))
+    (plist-put entry :answered where)))
+
+(defun +my/telegram-bot-sent-since (time)
+  "What the bot sent since TIME (`float-time'): (HANDLE . ENTRY) each, the
+oldest first; ENTRY's :text, :time, :open, :answered (emacs, telegram, or
+nil), :values (its buttons')."
+  (let (sent)
+    (maphash (lambda (handle entry)
+               (when (>= (plist-get entry :time) time)
+                 (push (cons handle entry) sent)))
+             +my/telegram-bot--handles)
+    (sort sent (lambda (a b) (< (plist-get (cdr a) :time) (plist-get (cdr b) :time))))))
 
 ;; THE RATE
 (defun +my/telegram-bot--enqueue (method params done)
