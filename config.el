@@ -149,6 +149,13 @@
 ;; send from the shell or a script). t turns it on.
 (setq agent-workspace-outside-events nil)
 
+;; What Telegram may do with your agents while you're away (config/telegram.el):
+;; `answer', answers what asks you (a permission, a question); `prompt' also
+;; sends a session a new prompt, your reply to one of its messages; `tell' only
+;; tells you. With `prompt', anyone in your Telegram account can prompt them:
+;; keep its two-step verification on.
+(setq +my/telegram-control 'answer)
+
 ;; ====== CODE ======
 
 ;; EMACS (what differs between macOS and Linux: keys, other apps, which the
@@ -220,12 +227,6 @@
 
 ;; TELEGRAM (telega.el: Telegram in Emacs; its server, TDLib prebuilt, installed
 ;; by scripts/telega.sh; M-x +my/telegram-doctor says what's missing)
-;;
-;; What Telegram may do with your agents while you're away: `prompt', your
-;; reply to a session's message is its next prompt (and answers what asks
-;; you); `answer' only answers; `tell' only tells you. Anyone in your
-;; Telegram account can then prompt them: keep its two-step verification on.
-(setq +my/telegram-control 'prompt)
 (load! "config/telegram")
 
 ;; NOTIFICATIONS (on the desktop while Emacs isn't in front: Claude Code
