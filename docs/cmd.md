@@ -178,5 +178,7 @@ cmd/telegram presence                                     # here, away or quiet
 - `ask` works while you're [away](presence.md). At Emacs, it's refused: your agent asks you the usual way.
 - `ask` waits 10 minutes for your answer (`--timeout SECONDS`). Unanswered, it exits with 1, and the message says so.
 - Nothing goes while you're quiet, and at most 5 messages a minute.
+- Sent from an agent's session, your reply to its message goes to that session as its next prompt, with
+  `+my/telegram-control` set to `prompt` ([Telegram](telegram.md#answering-from-telegram)).
 - Exit codes: 0 done, 1 not done (why on stderr), 2 a wrong use, 3 no Emacs.
 - Sessions are told about it while your bot is set up.

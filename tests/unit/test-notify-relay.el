@@ -85,6 +85,23 @@ each."
       (should (equal (cadr (+test-notify-relay--texts))
                      "• Agent crew: bob (reviewer): looks good\n• Agent workflow: doom-a1b, build: the tests pass")))))
 
+(ert-deftest notify-relay/from-a-session-its-session ()
+  "A notification from a session (its :buffer): sent with that session, so
+a reply to it goes there."
+  (+test-notify-relay
+    (let ((session (+test-buffer "Claude Agent @ shop")))
+      (unwind-protect
+          (progn
+            (with-current-buffer session (setq major-mode 'agent-shell-mode))
+            (+my/presence-set 'away)
+            (+my/notify 'agent-shell-message "shop: done" :title "Claude" :buffer session)
+            (+test-telegram-wait #'+test-notify-relay--texts "sent")
+            (let ((handle (+test-telegram-wait
+                           (lambda () (gethash (plist-get (+test-telegram-bot-last-sent) :message_id) +my/telegram-bot--by-message))
+                           "its handle")))
+              (should (eq (plist-get (plist-get (gethash handle +my/telegram-bot--handles) :about) :session) session))))
+        (kill-buffer session)))))
+
 ;; ====== BACK AT EMACS ======
 
 (ert-deftest notify-relay/back-at-emacs-what-went ()

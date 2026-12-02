@@ -191,6 +191,10 @@ What Telegram may do with your agents, in `config.el`:
 | `answer` | Also answer what asks you (the default) |
 | `prompt` | Also send a session a new prompt: your reply to one of its messages, queued while it works |
 
+A session's messages are the ones it sent with `cmd/telegram send` and its notifications. With `answer`, a reply to
+one gets you a line saying it can't reach the session. A reply to a message that takes no answer, or to one from before
+Emacs started, is told so too.
+
 Telegram is then a second way into the agents on this machine. Only your account is heard, so keep Telegram's
 two-step verification on.
 
