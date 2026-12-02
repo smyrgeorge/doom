@@ -82,6 +82,19 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
       '((display-buffer-reuse-window display-buffer-reuse-mode-window display-buffer-same-window)
         (mode . telega-chat-mode)))
 
+;; NOTIFICATIONS AND THE MODE LINE (config/notify/telegram.el,
+;; config/telegram/modeline.el)
+;; While you're in another app, a desktop notification for a message telega
+;; would notify of: its chat not muted on Telegram (your phone's mutes are
+;; these too), or it mentions you; one already read or open before you, not.
+;; Three kinds (SPC t N turns each off): a private chat's, a mention of you
+;; in a group, any other in a group or channel you haven't muted. A click
+;; shows it in its chat. While telega runs, the mode line says what's unread:
+;; @ the chats mentioning you, then the chats unread (not muted); a click
+;; opens the chat list. Nothing when nothing is.
+(defvar +my/telegram-mode-line t
+  "Non-nil: Telegram's unread count in the mode line (see above).")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -101,3 +114,4 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 (load! "telegram/doctor")
 (load! "telegram/login")
 (load! "telegram/chats")
+(load! "telegram/modeline")

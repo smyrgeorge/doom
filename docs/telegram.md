@@ -27,6 +27,22 @@ Vim's keys work as in other apps:
 Photos and stickers show in the chat, and `RET` plays a voice or video note. In Org, `SPC n l` in a chat stores a link
 to it, or to the message at point.
 
+## Notifications and the mode line
+
+While you're in another app, a [desktop notification](notifications.md) says who wrote, where and what. A click shows
+the message in its chat. You're notified of:
+
+- a message in a private chat;
+- a message mentioning you, or replying to you, in a group;
+- any other message in a group or channel you haven't muted.
+
+Telegram's own mutes decide, so the chats you muted on your phone stay quiet here too, unless they mention you. Nothing
+comes for a message you've already read, on any device, or for one in the chat you're looking at. `SPC t N` turns each
+kind off.
+
+While telega runs, the mode line says what's unread: `@1` the chats mentioning you, then the chats with unread messages
+(not muted). A click opens the chat list. Set `+my/telegram-mode-line` to `nil` to hide it.
+
 ## Logging in
 
 The first `M-x telega` logs you in, by either:
