@@ -19,6 +19,16 @@ stash; not its process log."
        (or (derived-mode-p 'magit-status-mode 'magit-revision-mode 'magit-stash-mode)
            (not (+my/tiling--in-magit-p (window-buffer (selected-window)))))))
 
+(defun +my/tiling-telegram-new-pane-p ()
+  "In a Telegram chat being shown: non-nil if it opens in a new pane, when no
+other chat is shown. Else it takes the pane of the one that is (telega's
+display action, config/telegram.el), that one a tab there."
+  (not (seq-find (lambda (window)
+                   (and (not (eq (window-buffer window) (current-buffer)))
+                        (with-current-buffer (window-buffer window)
+                          (derived-mode-p 'telega-chat-mode))))
+                 (window-list nil 'nomini))))
+
 (defun +my/tiling--chosen ()
   "The applications' names `+my/tiling-apps' chooses (a list), an old name
 as its new one (`+my/tiling-renamed-apps')."

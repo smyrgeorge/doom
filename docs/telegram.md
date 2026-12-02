@@ -3,6 +3,30 @@
 Telegram in Emacs, through [telega.el](https://github.com/zevlg/telega.el): your chats, groups and channels, as in
 Telegram's own apps.
 
+## Chats
+
+`SPC o m` opens your chat list in a new pane, starting telega if it isn't running. `RET` on a chat opens it in a pane
+of its own beside the list. The next chat you open takes that pane, and the ones before it are its tabs. `SPC o M`
+picks a chat by name.
+
+Vim's keys work as in other apps:
+
+| Key | Where | Action |
+|---|---|---|
+| `j` / `k`, `RET` | The list | Move, open a chat |
+| `s` / `S` | The list | Filter / sort the chats |
+| `ga` | Anywhere | telega's menu |
+| `C-j` / `C-k` | A chat | The next / previous message |
+| `i` / `A` | A chat | Write at the prompt (`A` from anywhere in the chat); `RET` there sends |
+| `r` / `i` / `dd` | A message | Reply / edit yours / delete |
+| `R` / `Zy` / `Zl` | A message | Forward / copy its text / copy its link |
+| `S` | A message | Save its file, to Downloads |
+| `Za` / `Zf` / `Zv` | A chat | Attach a file / a photo or video / the clipboard's image |
+| `q` | A chat | Close its pane |
+
+Photos and stickers show in the chat, and `RET` plays a voice or video note. In Org, `SPC n l` in a chat stores a link
+to it, or to the message at point.
+
 ## Logging in
 
 The first `M-x telega` logs you in, by either:
