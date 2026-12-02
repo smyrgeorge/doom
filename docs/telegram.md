@@ -113,6 +113,10 @@ A [workflow](agent-workflow.md)'s run waiting for you comes with the same choice
 
 A run that failed is told. A run's agent asking in its session comes as a session's, titled by its run and job.
 
+A [crew](agent-workspace.md)'s agent raising its hand comes as "ada (builder) wants to run npm install", with its
+options (Allow, Reject, a choice's). One whose only option is to go to it: answer it in Emacs. With `prompt`, your
+reply to a hand goes to that agent, as yours, and the room says it came from Telegram.
+
 Answered in Emacs first, the message says so and its buttons go.
 
 What Telegram may do with your agents, in `config.el`:
