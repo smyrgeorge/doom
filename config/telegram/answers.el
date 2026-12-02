@@ -357,7 +357,8 @@ canvas would, sent; the component answered. Answered meanwhile: said."
 ;; A REPLY AS A PROMPT
 (defun +my/telegram--prompt (buffer text)
   "TEXT as BUFFER's session's next prompt: sent, or queued while its turn
-runs."
+runs. Its answer comes back to Telegram (config/telegram/replies.el)."
+  (+my/telegram-replies-asked buffer text)
   (if (with-current-buffer buffer (and (fboundp 'shell-maker-busy) (shell-maker-busy)))
       (with-current-buffer buffer
         (agent-shell-prompt-queue text))
