@@ -192,6 +192,14 @@ above).")
 (defvar +my/telegram-agent-rate 5
   "Messages cmd/telegram sends at most in a minute.")
 
+;; WHICH AGENT (config/telegram/sessions.el)
+;; Every message from or about a session starts with its label: its marker
+;; (the first of these no other live session has, kept for its life), its
+;; title (its buffer's name, or a workflow run's), its project. /status
+;; numbers them: /to 2 TEXT reaches the second.
+(defvar +my/telegram-markers '("🟣" "🔵" "🟢" "🟡" "🟠" "🔴" "🟤" "⚫" "⚪")
+  "The sessions' markers on Telegram, given in this order.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -214,6 +222,7 @@ above).")
 (load! "telegram/modeline")
 (load! "telegram/bot-http")
 (load! "telegram/bot")
+(load! "telegram/sessions")
 (load! "telegram/away")
 (load! "telegram/answers")
 (load! "telegram/workflows")

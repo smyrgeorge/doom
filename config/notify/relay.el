@@ -5,13 +5,14 @@
 ;; Every notification asked for comes here (`+my/notify-functions'). One of
 ;; `+my/notify-relay-kinds', while you're away (config/presence.el) and the
 ;; bot has you (config/telegram/bot.el), goes to Telegram: titled by its
-;; agent, a press on it (in Emacs, once back) opening what it's about. Not
+;; agent (a session's: its label, config/telegram/sessions.el), a press on
+;; it (in Emacs, once back) opening what it's about. Not
 ;; a kind Telegram answers itself, with buttons (`+my/telegram-answers-p',
 ;; config/telegram/answers.el). The first at once; more within
 ;; `+my/notify-relay-batch' seconds wait, then go together, one line each.
 
 (defvar +my/notify-relay--pending nil
-  "Waiting to go together: (TEXT OPEN SESSION), the latest first.")
+  "Waiting to go together: (LINE OPEN SESSION TEXT), the latest first.")
 (defvar +my/notify-relay--timer nil "The current window's end, while one is open.")
 
 (defun +my/notify-relay-p (kind)
@@ -40,18 +41,24 @@ nil: a reply to it on Telegram goes to that session."
          (provided-mode-derived-p (buffer-local-value 'major-mode buffer) 'agent-shell-mode)
          buffer)))
 
+(defun +my/notify-relay--send (line open session text kind)
+  "One notification to Telegram: a SESSION's, TEXT under its label; else
+LINE (titled). OPEN, KIND: what opens it, its kind."
+  (+my/telegram-bot-send (if session text line) :open open :session session
+                         :about (append (list :relayed kind) (and session (list :session session)))))
+
 (defun +my/notify-relay--h (kind text plist)
   "A notification asked for (in `+my/notify-functions'): to Telegram if it's
 one to (`+my/notify-relay-p'), at once or with the window's others."
   (when (+my/notify-relay-p kind)
-    (let ((line (+my/notify-relay--text kind text (plist-get plist :title)))
-          (open (+my/notify-relay--open plist)))
+    (let* ((session (+my/notify-relay--session plist))
+           (line (if session
+                     (format "%s: %s" (+my/telegram-session-label session) text)
+                   (+my/notify-relay--text kind text (plist-get plist :title))))
+           (open (+my/notify-relay--open plist)))
       (if +my/notify-relay--timer
-          (push (list line open (+my/notify-relay--session plist)) +my/notify-relay--pending)
-        (+my/telegram-bot-send line :open open
-                               :about (append (list :relayed kind)
-                                              (when-let* ((session (+my/notify-relay--session plist)))
-                                                (list :session session))))
+          (push (list line open session text) +my/notify-relay--pending)
+        (+my/notify-relay--send line open session text kind)
         (setq +my/notify-relay--timer (run-at-time +my/notify-relay-batch nil #'+my/notify-relay--flush))))))
 
 (defun +my/notify-relay--flush ()
@@ -66,8 +73,8 @@ nothing did (or you're back): the window closes."
       (if (cdr pending)
           (+my/telegram-bot-send (mapconcat (lambda (entry) (concat "• " (car entry))) pending "\n")
                                  :about '(:relayed))
-        (+my/telegram-bot-send (car (car pending)) :open (nth 1 (car pending))
-                               :about (append '(:relayed) (and (nth 2 (car pending)) (list :session (nth 2 (car pending)))))))
+        (pcase-let ((`(,line ,open ,session ,text) (car pending)))
+          (+my/notify-relay--send line open (and (buffer-live-p session) session) text nil)))
       (setq +my/notify-relay--timer (run-at-time +my/notify-relay-batch nil #'+my/notify-relay--flush)))))
 
 (add-hook '+my/notify-functions #'+my/notify-relay--h)

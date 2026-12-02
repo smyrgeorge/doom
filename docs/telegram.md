@@ -138,6 +138,30 @@ You're paired: the bot talks to you alone, and ignores anyone else. It runs whil
 Its token is on no command line and in nothing Emacs says (`[redacted]`). It sends at most 20 messages a minute; more
 wait their turn.
 
+## Which agent
+
+All your agents share the bot's chat. Every message from or about a session starts with its label, in bold:
+
+```text
+🟣 Claude · doom
+Wants your permission: Bash
+```
+
+| Part | What |
+|---|---|
+| Marker | A colour of its own among the sessions running, kept until the session ends |
+| Title | The session's name, or a workflow run's run and job |
+| Project | Its folder's git repository, left out when the title already says it |
+
+A message from a script (`cmd/telegram` run outside a session) says its project instead: `doom (a script)`. `/status`
+numbers the sessions, and `/to 2 TEXT` reaches the second.
+
+Set the markers in `config.el`:
+
+```emacs-lisp
+(setq +my/telegram-markers '("🟣" "🔵" "🟢" "🟡" "🟠" "🔴" "🟤" "⚫" "⚪"))
+```
+
 ## While you're away
 
 While you're [away](presence.md) (`SPC t a`, or by itself when you leave Emacs), what needs you reaches you through the
@@ -208,5 +232,5 @@ From your phone, in the bot's chat (its menu lists them):
 | `/away [note]` | You're away: what needs you comes here |
 | `/quiet [08:00 or 2h]` | Nothing reaches you until then (08:00 by default) |
 | `/here` | You're back: nothing comes here until you're away again |
-| `/to NAME TEXT` | A message to an agent: a crew's agent or role, else the session whose name has NAME (with `prompt`) |
+| `/to NAME TEXT` | A message to an agent: a session's number in `/status`, a crew's agent or role, else the session whose name has NAME (with `prompt`) |
 | `/help` | The commands |
