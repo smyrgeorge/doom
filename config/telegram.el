@@ -159,6 +159,12 @@ more wait their turn.")
   "What Telegram may do with your agents: tell, answer or prompt (see
 above).")
 
+;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
+;; chat's menu: /status (what waits for you, sent again with its buttons;
+;; what your sessions, workflows' runs and crews' agents are doing; your
+;; presence), /away [note], /quiet [08:00 or 2h], /here, /to NAME TEXT (an
+;; agent's next prompt, with prompt), /help.
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -185,3 +191,4 @@ above).")
 (load! "telegram/answers")
 (load! "telegram/workflows")
 (load! "telegram/crews")
+(load! "telegram/commands")

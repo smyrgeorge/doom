@@ -62,6 +62,10 @@ none did: the bot says how to answer.")
 (defvar +my/telegram-bot-paired-functions nil
   "Functions called with no argument once you're paired.")
 
+(defvar +my/telegram-bot-started-functions nil
+  "Functions called with no argument when the bot starts polling, set up
+and paired (its commands registered: config/telegram/commands.el).")
+
 ;; WHO IT TALKS TO
 (defun +my/telegram-bot-pairing ()
   "Who the bot talks to (see `+my/telegram-bot--pairing'), or nil."
@@ -114,7 +118,9 @@ none did: the bot says how to answer.")
   (when (and (not +my/telegram-bot--polling) (+my/telegram-bot--token-get))
     (setq +my/telegram-bot--polling t
           +my/telegram-bot--failures 0)
-    (+my/telegram-bot--poll)))
+    (+my/telegram-bot--poll)
+    (when (+my/telegram-bot-paired-p)
+      (run-hooks '+my/telegram-bot-started-functions))))
 
 (defun +my/telegram-bot-stop ()
   "Stop polling: an answer still on its way is dropped."
@@ -271,13 +277,14 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
 with (VALUE ABOUT) when a button is pressed, OPEN a function showing its
-subject in Emacs (back at Emacs: config/telegram/away.el). A handle (for
-`+my/telegram-bot-edit')."
+subject in Emacs (back at Emacs: config/telegram/away.el), STILL a function
+saying whether what it asks still waits (/status: config/telegram/
+commands.el). A handle (for `+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
@@ -297,7 +304,7 @@ subject in Emacs (back at Emacs: config/telegram/away.el). A handle (for
                          (if attachment (cdr chunks) chunks))))
          (last-call (car (last calls))))
     (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
-                       :time (float-time) :open open :answered nil)
+                       :time (float-time) :open open :answered nil :buttons buttons :still still)
              +my/telegram-bot--handles)
     (when keyboard
       (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
@@ -336,6 +343,43 @@ gone). Not sent yet (no id from Telegram): changed once it is."
                            :text (+my/telegram-bot-html text) :parse_mode "HTML")
                      (and keyboard (list :reply_markup (car keyboard))))
              #'ignore)))))))
+
+(defun +my/telegram-bot-resend (handle)
+  "Send HANDLE's message again, at the bottom of the chat, with its buttons
+\(its earlier one's gone, \"asked again below\"): the same handle, a press
+on it as on the first."
+  (when-let* ((entry (gethash handle +my/telegram-bot--handles))
+              (old (plist-get entry :message-id)))
+    (let ((keyboard (and (plist-get entry :buttons) (+my/telegram-bot--keyboard handle (plist-get entry :buttons))))
+          (chat (plist-get (+my/telegram-bot-pairing) :chat-id)))
+      (+my/telegram-bot--enqueue
+       "editMessageText"
+       (list :chat_id chat :message_id old
+             :text (+my/telegram-bot-html (format "%s\n\n(asked again below)" (plist-get entry :text)))
+             :parse_mode "HTML")
+       #'ignore)
+      (+my/telegram-bot--enqueue
+       "sendMessage"
+       (append (list :chat_id chat :text (+my/telegram-bot-html (plist-get entry :text)) :parse_mode "HTML")
+               (and keyboard (list :reply_markup (car keyboard))))
+       (lambda (answer)
+         (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
+           (remhash old +my/telegram-bot--by-message)
+           (puthash id handle +my/telegram-bot--by-message)
+           (plist-put entry :message-id id)))))))
+
+(defun +my/telegram-bot-waiting ()
+  "The messages sent that still wait for you (their buttons not pressed, not
+answered in Emacs, what they ask still waiting: their :still): their
+handles, the oldest first."
+  (let (waiting)
+    (maphash (lambda (handle entry)
+               (when (and (plist-get entry :values) (not (plist-get entry :answered))
+                          (or (not (plist-get entry :still))
+                              (ignore-errors (funcall (plist-get entry :still)))))
+                 (push (cons (plist-get entry :time) handle) waiting)))
+             +my/telegram-bot--handles)
+    (mapcar #'cdr (sort waiting (lambda (a b) (< (car a) (car b)))))))
 
 (defun +my/telegram-bot-handle-text (handle)
   "The text HANDLE's message was sent (or last edited) with."

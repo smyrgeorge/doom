@@ -130,6 +130,19 @@ What Telegram may do with your agents, in `config.el`:
 Telegram is then a second way into the agents on this machine. Only your account is heard, so keep Telegram's
 two-step verification on.
 
+## The bot's commands
+
+From your phone, in the bot's chat (its menu lists them):
+
+| Command | What |
+|---|---|
+| `/status` | What waits for you (each sent again, with its buttons), then what your sessions, workflow runs and crews are doing, and whether you're away |
+| `/away [note]` | You're away: what needs you comes here |
+| `/quiet [08:00 or 2h]` | Nothing reaches you until then (08:00 by default) |
+| `/here` | You're back: nothing comes here until you're away again |
+| `/to NAME TEXT` | A message to an agent: a crew's agent or role, else the session whose name has NAME (with `prompt`) |
+| `/help` | The commands |
+
 ## Logging in
 
 The first `M-x telega` logs you in, by either:

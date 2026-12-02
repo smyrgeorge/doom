@@ -115,6 +115,7 @@ its options as buttons, if you're away."
                                        actions))
                 :about (list :session buffer)
                 :open (+my/telegram--open buffer)
+                :still (lambda () (+my/telegram--permission-pending-p buffer tool-call-id request-id))
                 :callback (lambda (option-id _about)
                             (+my/telegram--permission-answer buffer request-id tool-call-id option-id actions)))
                +my/telegram--permissions))))
@@ -204,6 +205,7 @@ time, if you're away."
                       :about (list :question (cons buffer id) :field (map-elt field :key) :type type
                                    :session buffer)
                       :open (+my/telegram--open buffer)
+                      :still (lambda () (+my/telegram--question-waits-p buffer id))
                       :callback (lambda (value _about) (+my/telegram--question-press buffer id field value)))))
         (plist-put entry :handles (cons handle (plist-get entry :handles)))
         (plist-put entry :handle handle)))))
@@ -323,6 +325,7 @@ with its options as buttons; another kind said, to answer in Emacs."
             :buttons (append (mapcar (lambda (label) (list (cons label label))) labels)
                              (and (plist-get component :multiple) (list (list (cons "Done" :done)))))
             :about (list :session session) :open (+my/telegram--open canvas)
+            :still (lambda () (+my/telegram--canvas-waits-p canvas id))
             :callback (let ((picked nil))
                         (lambda (value _about)
                           (if (and (plist-get component :multiple) (not (eq value :done)))
@@ -334,12 +337,18 @@ with its options as buttons; another kind said, to answer in Emacs."
           (format "%s asks you to confirm:\n%s" (+my/telegram-session-title session) question)
           :buttons '((("Proceed" . "proceed") ("Cancel" . "cancel")))
           :about (list :session session) :open (+my/telegram--open canvas)
+          :still (lambda () (+my/telegram--canvas-waits-p canvas id))
           :callback (lambda (value _about)
                       (+my/telegram--canvas-answer session canvas id "confirm" question (list value)))))
         (_
          (+my/telegram-bot-send
           (format "%s asks on its canvas: %s\n\nAnswer it in Emacs." (+my/telegram-session-title session) question)
           :about (list :session session) :open (+my/telegram--open canvas)))))))
+
+(defun +my/telegram--canvas-waits-p (canvas id)
+  "Non-nil if question ID on CANVAS still waits for its answer."
+  (let ((component (and (buffer-live-p canvas) (ignore-errors (agent-ui-get id :canvas canvas)))))
+    (and component (not (plist-get component :answered)))))
 
 (defun +my/telegram--canvas-answer (session canvas id type question picked)
   "PICKED for question ID (a TYPE) on CANVAS: into SESSION's prompt as the
