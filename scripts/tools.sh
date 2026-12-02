@@ -103,6 +103,7 @@ TOOLS=(
   # has it: Homebrew's (xo/xo/usql) on macOS, the release binary on Linux.
   # Upgraded on purpose, its changelog read.
   "config            | secret-tool      | -                     | apt:libsecret-tools   | dnf:libsecret          | database passwords from the keyring (config/database/password-command)"
+  "config            | sqlite3          | builtin               | apt:sqlite3           | dnf:sqlite             | SQLite's shell: a database made and looked at by hand; the database tests' files (tests/unit/test-database.el)"
   "config            | usql             | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | databases: sessions and queries (config/database.el)"
 
   # Your coding agent (config/agent-shell.el): its ACP adapter, or its CLI
