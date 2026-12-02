@@ -47,12 +47,16 @@
 ;; ====== SEND ======
 
 (ert-deftest telegram-agent/send ()
+  "Sent; from no session (a script): its project's name on top."
   (+test-telegram-agent
-    (let ((dir (+test-telegram-agent--request "send" :text "The deploy is done")))
+    (let* ((project (file-name-as-directory (make-temp-file (+test-tmp-file "telegram/shop-") t)))
+           (dir (+test-telegram-agent--request "send" :text "The deploy is done" :cwd project)))
       (+my/telegram-agent-request dir)
       (should (equal (+test-telegram-agent--answer dir) '(0 "sent\n" "")))
       (+test-telegram-wait (lambda () +test-telegram-bot-sent) "sent")
-      (should (equal (plist-get (+test-telegram-bot-last-sent) :text) "The deploy is done")))))
+      (should (equal (plist-get (+test-telegram-bot-last-sent) :text)
+                     (format "<b>%s (a script)</b>\nThe deploy is done"
+                             (file-name-nondirectory (directory-file-name project))))))))
 
 (ert-deftest telegram-agent/a-file-of-the-project-or-temp-only ()
   (+test-telegram-agent
@@ -104,6 +108,8 @@ a session not found: not guessed, the message takes no answer."
               (+my/telegram-agent-request dir)
               (+test-telegram-agent--answer dir))
             (+test-telegram-wait (lambda () +test-telegram-bot-sent) "sent")
+            (should (string-match-p "\\`<b>🟣 Claude\\( · [^<]+\\)?</b>\nThe chart\\'"
+                                    (plist-get (+test-telegram-bot-last-sent) :text)))
             (let ((id (plist-get (+test-telegram-bot-last-sent) :message_id))
                   (+my/telegram-control 'answer))
               (+test-telegram-bot-message "nice chart" :reply-to id)
@@ -117,7 +123,8 @@ a session not found: not guessed, the message takes no answer."
             (let ((dir (+test-telegram-agent--request "send" :text "From nowhere" :session "Nobody")))
               (+my/telegram-agent-request dir)
               (+test-telegram-agent--answer dir))
-            (+test-telegram-wait (lambda () (equal (plist-get (+test-telegram-bot-last-sent) :text) "From nowhere")) "sent")
+            (+test-telegram-wait (lambda () (string-suffix-p "\nFrom nowhere" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
+                                 "sent from nowhere")
             (+test-telegram-bot-message "hello?" :reply-to (plist-get (+test-telegram-bot-last-sent) :message_id))
             (+test-telegram-wait (lambda () (string-search "takes no answer" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
                                  "takes no answer"))
@@ -216,7 +223,7 @@ Emacs server; its output and exit status; a wrong use, 2; no Emacs, 3."
                           (kill-buffer out) (kill-buffer err)))))
             (should (equal (run "send" "Build green") '(0 "sent\n" "")))
             (+test-telegram-wait (lambda () +test-telegram-bot-sent) "sent")
-            (should (equal (plist-get (+test-telegram-bot-last-sent) :text) "Build green"))
+            (should (string-suffix-p " (a script)</b>\nBuild green" (plist-get (+test-telegram-bot-last-sent) :text)))
             (should (equal (run "presence") '(0 "away\n" "")))
             (should (= (car (run "ask")) 2))
             (should (= (car (run "frob")) 2))

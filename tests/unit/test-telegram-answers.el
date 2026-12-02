@@ -98,8 +98,8 @@ which."
     (+test-telegram-answers--permission session 7)
     (+test-telegram-answers--wait-sent 1)
     (let ((sent (+test-telegram-bot-last-sent)))
-      (should (equal (plist-get sent :text)
-                     "Claude Agent @ shop wants your permission: Bash\n<pre>npm install</pre>"))
+      (should (string-match-p "\\`<b>🟣 Claude Agent @ shop\\( · [^<]+\\)?</b>\nWants your permission: Bash\n<pre>npm install</pre>\\'"
+                              (plist-get sent :text)))
       (should (equal (+test-telegram-answers--buttons sent) '(("Allow" "Always" "Reject"))))
       (+test-telegram-answers--press "Always" sent))
     (let ((answer (cdar (+test-telegram-answers--done 'permission))))
@@ -107,7 +107,10 @@ which."
       (should (equal (plist-get answer :option-id) "always"))
       (should (equal (plist-get answer :tool-call-id) "tc1")))
     (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "editMessageText")) "the edit")
-    (should (string-suffix-p "✓ Always" (plist-get (car (last (+test-telegram-bot-calls-of "editMessageText"))) :text)))))
+    (let ((edited (plist-get (car (last (+test-telegram-bot-calls-of "editMessageText"))) :text)))
+      ;; Its label kept by the edit.
+      (should (string-prefix-p "<b>🟣 Claude Agent @ shop" edited))
+      (should (string-suffix-p "✓ Always" edited)))))
 
 (ert-deftest telegram-answers/a-permission-answered-in-emacs-first ()
   "Answered in Emacs: the message says so, its buttons gone; a press on it

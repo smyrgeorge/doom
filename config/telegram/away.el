@@ -75,7 +75,8 @@ it's answered; RET (or a click) on one opens what it's about."
                                 ('telegram "answered there")
                                 ('emacs "answered here")
                                 (_ (if (plist-get entry :values) "still waiting" "told")))
-                              (car (split-string (or (plist-get entry :text) "") "\n"))))
+                              (concat (if (plist-get entry :label) (format "%s: " (plist-get entry :label)) "")
+                                      (car (split-string (or (plist-get entry :text) "") "\n")))))
                 (open (plist-get entry :open)))
             (if open
                 (insert-text-button line 'action (lambda (_) (funcall open)) 'follow-link t)

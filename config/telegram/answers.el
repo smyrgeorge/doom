@@ -30,15 +30,6 @@
 (declare-function agent-ui-ask-answered-text "agent-ui-ask")
 (declare-function agent-ui--act-in "agent-ui-agent")
 
-(defvar +my/telegram-session-own-functions nil
-  "Functions called with a session's buffer: non-nil if another part answers
-for it on Telegram (a crew's agent: config/telegram/crews.el).")
-
-(defvar +my/telegram-session-title-functions nil
-  "Functions called with a session's buffer: its title on Telegram, or nil
-\(a workflow run's agent: its run and job, config/telegram/workflows.el).
-None: the session's buffer's name.")
-
 (defvar +my/telegram--from-telegram nil
   "Non-nil while an answer from Telegram is given (the response's event then
 isn't an answer in Emacs).")
@@ -64,11 +55,6 @@ bot has you, Telegram may answer, no other part answers for it."
        (buffer-live-p buffer)
        (not (run-hook-with-args-until-success '+my/telegram-session-own-functions buffer))))
 
-(defun +my/telegram-session-title (buffer)
-  "BUFFER's session as Telegram names it."
-  (or (run-hook-with-args-until-success '+my/telegram-session-title-functions buffer)
-      (buffer-name buffer)))
-
 (defun +my/telegram--open (buffer)
   (lambda () (when (buffer-live-p buffer) (pop-to-buffer buffer))))
 
@@ -81,12 +67,12 @@ bot has you, Telegram may answer, no other part answers for it."
 (defvar +my/telegram--permissions (make-hash-table :test #'equal)
   "Each permission sent: (BUFFER . REQUEST-ID) → its message's handle.")
 
-(defun +my/telegram--permission-text (buffer tool-call)
-  "What a permission's message says: who wants what, its command if one."
+(defun +my/telegram--permission-text (tool-call)
+  "What a permission's message says under its session's label: what it
+wants, its command if one."
   (let ((command (and (fboundp '+my/agent-shell--tool-call-command)
                       (ignore-errors (+my/agent-shell--tool-call-command tool-call)))))
-    (concat (format "%s wants your permission: %s" (+my/telegram-session-title buffer)
-                    (or (map-elt tool-call :title) "a tool"))
+    (concat (format "Wants your permission: %s" (or (map-elt tool-call :title) "a tool"))
             (if (and (stringp command) (not (string-empty-p command))
                      (not (equal command (string-trim (or (map-elt tool-call :title) "") "[` ]+" "[` ]+"))))
                 (format "\n```\n%s\n```" command)
@@ -110,7 +96,8 @@ its options as buttons, if you're away."
            (actions (map-elt tool-call :permission-actions)))
       (puthash (cons buffer request-id)
                (+my/telegram-bot-send
-                (+my/telegram--permission-text buffer tool-call)
+                (+my/telegram--permission-text tool-call)
+                :session buffer
                 :buttons (list (mapcar (lambda (action) (cons (map-elt action :option) (map-elt action :option-id)))
                                        actions))
                 :about (list :session buffer)
@@ -182,7 +169,7 @@ time, if you're away."
              (title (string-join (delq nil (list (and (= (plist-get entry :index) 0) (plist-get entry :message))
                                                  (map-elt field :title) (map-elt field :description)))
                                  "\n"))
-             (text (format "%s asks:\n%s%s" (+my/telegram-session-title buffer) title
+             (text (format "Asks:\n%s%s" title
                            (pcase type
                              ((or 'string 'number 'integer) "\n\nReply to this message with your answer.")
                              ('multi-select "\n\nPick, then Done.")
@@ -201,7 +188,7 @@ time, if you're away."
                                  (list (list (cons "Done" '(:done))))))
                         ('boolean (list (list (cons "Yes" '(:pick t)) (cons "No" '(:pick nil)))))))
              (handle (+my/telegram-bot-send
-                      text :buttons buttons
+                      text :buttons buttons :session buffer
                       :about (list :question (cons buffer id) :field (map-elt field :key) :type type
                                    :session buffer)
                       :open (+my/telegram--open buffer)
@@ -261,6 +248,7 @@ form too."
       (+my/telegram--question-next buffer id))
      ((eq (car value) :other)
       (+my/telegram-bot-send "Your own answer: reply to this message with it."
+                             :session buffer
                              :about (list :question key :field (map-elt field :custom-key) :type 'string
                                           :session buffer))))))
 
@@ -292,7 +280,7 @@ form too."
           (with-current-buffer buffer
             (agent-shell-elicitation--submit :state (agent-shell--state) :id id))
           (remhash key +my/telegram--questions)
-          (+my/telegram-bot-say (format "Sent to %s." (+my/telegram-session-title buffer))))
+          (+my/telegram-bot-say (format "Sent to %s." (+my/telegram-session-label buffer))))
       (user-error
        (+my/telegram-bot-say (format "Not sent (%s): answer it in Emacs." (error-message-string err)))))))
 
@@ -320,11 +308,11 @@ with its options as buttons; another kind said, to answer in Emacs."
         ("choice"
          (let ((labels (mapcar (lambda (o) (if (stringp o) o (plist-get o :label))) (plist-get component :options))))
            (+my/telegram-bot-send
-            (format "%s asks:\n%s%s" (+my/telegram-session-title session) question
+            (format "Asks:\n%s%s" question
                     (if (plist-get component :multiple) "\n\nPick, then Done." ""))
             :buttons (append (mapcar (lambda (label) (list (cons label label))) labels)
                              (and (plist-get component :multiple) (list (list (cons "Done" :done)))))
-            :about (list :session session) :open (+my/telegram--open canvas)
+            :session session :about (list :session session) :open (+my/telegram--open canvas)
             :still (lambda () (+my/telegram--canvas-waits-p canvas id))
             :callback (let ((picked nil))
                         (lambda (value _about)
@@ -334,16 +322,16 @@ with its options as buttons; another kind said, to answer in Emacs."
                                                          (if (plist-get component :multiple) picked (list value)))))))))
         ((and "confirm" (guard (not word)))
          (+my/telegram-bot-send
-          (format "%s asks you to confirm:\n%s" (+my/telegram-session-title session) question)
+          (format "Asks you to confirm:\n%s" question)
           :buttons '((("Proceed" . "proceed") ("Cancel" . "cancel")))
-          :about (list :session session) :open (+my/telegram--open canvas)
+          :session session :about (list :session session) :open (+my/telegram--open canvas)
           :still (lambda () (+my/telegram--canvas-waits-p canvas id))
           :callback (lambda (value _about)
                       (+my/telegram--canvas-answer session canvas id "confirm" question (list value)))))
         (_
          (+my/telegram-bot-send
-          (format "%s asks on its canvas: %s\n\nAnswer it in Emacs." (+my/telegram-session-title session) question)
-          :about (list :session session) :open (+my/telegram--open canvas)))))))
+          (format "Asks on its canvas: %s\n\nAnswer it in Emacs." question)
+          :session session :about (list :session session) :open (+my/telegram--open canvas)))))))
 
 (defun +my/telegram--canvas-waits-p (canvas id)
   "Non-nil if question ID on CANVAS still waits for its answer."
@@ -363,7 +351,7 @@ canvas would, sent; the component answered. Answered meanwhile: said."
                                               (car picked)
                                             (agent-ui-ask-answered-text picked nil)))
                        :canvas canvas)
-      (+my/telegram-bot-say (format "✓ %s: %s" (+my/telegram-session-title session) (string-join picked ", "))))))
+      (+my/telegram-bot-say (format "✓ %s: %s" (+my/telegram-session-label session) (string-join picked ", "))))))
 
 ;; A REPLY AS A PROMPT
 (defun +my/telegram--prompt (buffer text)
@@ -388,7 +376,7 @@ prompt. Non-nil if taken."
       (let ((buffer (plist-get about :session)))
         (if (eq +my/telegram-control 'prompt)
             (progn (+my/telegram--prompt buffer text)
-                   (+my/telegram-bot-say (format "→ %s" (+my/telegram-session-title buffer))))
+                   (+my/telegram-bot-say (format "→ %s" (+my/telegram-session-label buffer))))
           (+my/telegram-bot-say "Telegram may answer your agents here, not prompt them: (setq +my/telegram-control 'prompt) in config.el."))
         t)))))
 

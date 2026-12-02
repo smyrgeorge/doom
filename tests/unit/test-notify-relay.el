@@ -99,7 +99,10 @@ a reply to it goes there."
             (let ((handle (+test-telegram-wait
                            (lambda () (gethash (plist-get (+test-telegram-bot-last-sent) :message_id) +my/telegram-bot--by-message))
                            "its handle")))
-              (should (eq (plist-get (plist-get (gethash handle +my/telegram-bot--handles) :about) :session) session))))
+              (should (eq (plist-get (plist-get (gethash handle +my/telegram-bot--handles) :about) :session) session))
+              ;; Its label on top, not its title.
+              (should (string-match-p "\\`<b>🟣 Claude Agent @ shop\\( · [^<]+\\)?</b>\nshop: done\\'"
+                                      (plist-get (+test-telegram-bot-last-sent) :text)))))
         (kill-buffer session)))))
 
 ;; ====== BACK AT EMACS ======

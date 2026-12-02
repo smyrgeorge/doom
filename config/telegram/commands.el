@@ -3,11 +3,13 @@
 ;; COMMANDS). Loaded from config/telegram.el.
 ;;
 ;; /status: what waits for you first (each sent again below, with its
-;; buttons), then your agent's sessions (working, idle, waiting on you),
-;; workflows' runs, crews' agents, and your presence. /away [note], /quiet
-;; [until 08:00 or 2h], /here: your presence (config/presence.el). /to NAME
-;; TEXT: a crew's agent or role, else a session whose name has NAME, its
-;; next prompt (with `+my/telegram-control' prompt). /help. Registered with
+;; buttons), then your agent's sessions, numbered, by their labels (working,
+;; idle, waiting on you: config/telegram/sessions.el), workflows' runs,
+;; crews' agents, and your presence. /away [note], /quiet [until 08:00 or
+;; 2h], /here: your presence (config/presence.el). /to NAME TEXT: a
+;; session's number, else a crew's agent or role, else a session whose name
+;; has NAME, its next prompt (with `+my/telegram-control' prompt). /help.
+;; Registered with
 ;; Telegram (setMyCommands) so its menu shows them. Taken before anything
 ;; else sees your message.
 
@@ -29,7 +31,7 @@
     ("away" . "You're away (a note: when you're back)")
     ("quiet" . "Nothing reaches you until a time: /quiet 08:00, /quiet 2h")
     ("here" . "You're back at Emacs: nothing comes here")
-    ("to" . "A message to an agent: /to NAME TEXT")
+    ("to" . "A message to an agent: /to NAME TEXT, or its number in /status")
     ("help" . "These commands"))
   "The bot's commands and what they do, as Telegram's menu shows them.")
 
@@ -44,18 +46,18 @@
                (agent-shell-elicitation--pending-p :shell-buffer buffer))))))
 
 (defun +my/telegram--status-sessions ()
-  "Your agent's sessions (not a crew's agents': theirs below), a line each."
-  (let (lines)
-    (dolist (buffer (buffer-list))
-      (when (and (provided-mode-derived-p (buffer-local-value 'major-mode buffer) 'agent-shell-mode)
-                 (not (run-hook-with-args-until-success '+my/telegram-session-own-functions buffer)))
-        (push (format "• %s: %s" (+my/telegram-session-title buffer)
-                      (cond ((+my/telegram--session-waiting-p buffer) "waiting on you")
-                            ((with-current-buffer buffer (and (fboundp 'shell-maker-busy) (shell-maker-busy)))
-                             "working")
-                            (t "idle")))
-              lines)))
-    (nreverse lines)))
+  "Your agent's sessions (not a crew's agents': theirs below), a line each,
+numbered (/to N), by their labels."
+  ;; Every one labelled first: its marker given, its number known.
+  (mapc #'+my/telegram-session-marker (+my/telegram-sessions))
+  (seq-map-indexed
+   (lambda (buffer index)
+     (format "%d. %s: %s" (1+ index) (+my/telegram-session-label buffer)
+             (cond ((+my/telegram--session-waiting-p buffer) "waiting on you")
+                   ((with-current-buffer buffer (and (fboundp 'shell-maker-busy) (shell-maker-busy)))
+                    "working")
+                   (t "idle"))))
+   (+my/telegram-sessions)))
 
 (defun +my/telegram--status-runs ()
   "Workflows' runs not over, a line each."
@@ -105,22 +107,27 @@
 
 ;; /TO
 (defun +my/telegram--to (arg)
-  "/to NAME TEXT: a crew's agent or role, else a session whose name has
-NAME: its next prompt. Said where it went."
+  "/to NAME TEXT: a session's number (in /status), else a crew's agent or
+role, else a session whose name has NAME: its next prompt. Said where it
+went."
   (if (not (string-match "\\`[#@]?\\([^[:space:]]+\\)\\s-+\\(\\(?:.\\|\n\\)+\\)\\'" arg))
-      (+my/telegram-bot-say "Say who and what: /to ada fix the docs")
+      (+my/telegram-bot-say "Say who and what: /to ada fix the docs, or /to 2 fix the docs")
     (let* ((name (match-string 1 arg))
            (text (string-trim (match-string 2 arg)))
-           (session (seq-find (lambda (buffer)
-                                (and (provided-mode-derived-p (buffer-local-value 'major-mode buffer) 'agent-shell-mode)
-                                     (string-search (downcase name) (downcase (+my/telegram-session-title buffer)))))
-                              (buffer-list))))
+           (number (and (string-match-p "\\`[0-9]+\\'" name) (string-to-number name)))
+           (numbered (and number (+my/telegram-session-numbered number)))
+           (session (or numbered
+                        (and (not number)
+                             (seq-find (lambda (buffer)
+                                         (string-search (downcase name) (downcase (+my/telegram-session-title buffer))))
+                                       (+my/telegram-sessions))))))
       (+my/telegram-bot-say
        (condition-case err
-           (let ((crew (ignore-errors (+my/telegram-crew-send name text))))
+           (let ((crew (and (not numbered) (ignore-errors (+my/telegram-crew-send name text)))))
              (cond (crew (format "→ %s" crew))
                    (session (+my/telegram--prompt session text)
-                            (format "→ %s" (+my/telegram-session-title session)))
+                            (format "→ %s" (+my/telegram-session-label session)))
+                   (number (format "No session %d: /status numbers them." number))
                    (t (format "No session, agent or role %s." name))))
          (error (error-message-string err)))))))
 

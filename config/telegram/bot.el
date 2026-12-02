@@ -15,7 +15,8 @@
 ;; was about; a button pressed, to the callback of the message it's on.
 ;;
 ;; SENDING: `+my/telegram-bot-send' (text, buttons, a file or a photo, what
-;; it's about, a callback for its buttons), queued, at most
+;; it's about, a callback for its buttons, the session it's from: its label
+;; on top, config/telegram/sessions.el), queued, at most
 ;; `+my/telegram-bot-rate' a minute (Telegram's own limit: a 429's
 ;; retry_after, waited for). It returns a handle: `+my/telegram-bot-edit'
 ;; changes the message later (a question answered in Emacs meanwhile: its
@@ -245,14 +246,21 @@ is about. A message from before Emacs started: said, its buttons gone."
           (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about)))))))
 
 ;; SENDING
-(defun +my/telegram-bot-html (text)
+(defun +my/telegram-bot--escape (text)
+  "TEXT with <, > and & escaped, for Telegram's HTML."
+  (replace-regexp-in-string "[<>&]" (lambda (c) (pcase c ("<" "&lt;") (">" "&gt;") ("&" "&amp;"))) text t t))
+
+(defun +my/telegram-bot-html (text &optional label)
   "TEXT as Telegram's HTML: <, > and & escaped; Markdown's code blocks
-\(```), inline code (`x`) and bold (**x**) as theirs."
-  (let ((text (replace-regexp-in-string
-               "[<>&]" (lambda (c) (pcase c ("<" "&lt;") (">" "&gt;") ("&" "&amp;"))) text t t)))
+\(```), inline code (`x`) and bold (**x**) as theirs. LABEL: in bold, on
+its own line above it."
+  (let ((text (+my/telegram-bot--escape text)))
     (setq text (replace-regexp-in-string "```[a-zA-Z0-9_+-]*\n?\\(\\(?:.\\|\n\\)*?\\)\n?```" "<pre>\\1</pre>" text t))
     (setq text (replace-regexp-in-string "`\\([^`\n]+\\)`" "<code>\\1</code>" text t))
-    (replace-regexp-in-string "\\*\\*\\([^*\n]+\\)\\*\\*" "<b>\\1</b>" text t)))
+    (setq text (replace-regexp-in-string "\\*\\*\\([^*\n]+\\)\\*\\*" "<b>\\1</b>" text t))
+    (if label
+        (concat "<b>" (+my/telegram-bot--escape label) "</b>" (if (string-empty-p text) "" "\n") text)
+      text)))
 
 (defun +my/telegram-bot--chunks (text size)
   "TEXT cut in pieces of SIZE characters at most, at a line's end where it
@@ -280,17 +288,20 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
 with (VALUE ABOUT) when a button is pressed, OPEN a function showing its
 subject in Emacs (back at Emacs: config/telegram/away.el), STILL a function
 saying whether what it asks still waits (/status: config/telegram/
-commands.el). A handle (for `+my/telegram-bot-edit')."
+commands.el), SESSION the agent's session it's from or about (its label in
+bold on top: config/telegram/sessions.el), else LABEL that line. A handle
+\(for `+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
+         (label (if (buffer-live-p session) (+my/telegram-session-label session) label))
          (keyboard (and buttons (+my/telegram-bot--keyboard key buttons)))
          (chat (plist-get (+my/telegram-bot-pairing) :chat-id))
          (attachment (or file photo))
@@ -299,15 +310,17 @@ commands.el). A handle (for `+my/telegram-bot-edit')."
                  (when attachment
                    (list (list (if photo "sendPhoto" "sendDocument")
                                (append (list :chat_id chat (if photo :photo :document) (list :file attachment))
-                                       (unless (string-empty-p (car chunks))
-                                         (list :caption (+my/telegram-bot-html (car chunks)) :parse_mode "HTML"))))))
-                 (mapcar (lambda (chunk)
-                           (list "sendMessage" (list :chat_id chat :text (+my/telegram-bot-html chunk)
-                                                     :parse_mode "HTML" :link_preview_options '(:is_disabled t))))
-                         (if attachment (cdr chunks) chunks))))
+                                       (unless (and (string-empty-p (car chunks)) (not label))
+                                         (list :caption (+my/telegram-bot-html (car chunks) label) :parse_mode "HTML"))))))
+                 (seq-map-indexed
+                  (lambda (chunk index)
+                    (list "sendMessage" (list :chat_id chat
+                                              :text (+my/telegram-bot-html chunk (and (= index 0) (not attachment) label))
+                                              :parse_mode "HTML" :link_preview_options '(:is_disabled t))))
+                  (if attachment (cdr chunks) chunks))))
          (last-call (car (last calls))))
-    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
-                       :time (float-time) :open open :answered nil :buttons buttons :still still)
+    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text :label label
+                       :session session :time (float-time) :open open :answered nil :buttons buttons :still still)
              +my/telegram-bot--handles)
     (when keyboard
       (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
@@ -343,7 +356,7 @@ gone). Not sent yet (no id from Telegram): changed once it is."
             (+my/telegram-bot--enqueue
              "editMessageText"
              (append (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id) :message_id id
-                           :text (+my/telegram-bot-html text) :parse_mode "HTML")
+                           :text (+my/telegram-bot-html text (plist-get entry :label)) :parse_mode "HTML")
                      (and keyboard (list :reply_markup (car keyboard))))
              #'ignore)))))))
 
@@ -358,12 +371,14 @@ on it as on the first."
       (+my/telegram-bot--enqueue
        "editMessageText"
        (list :chat_id chat :message_id old
-             :text (+my/telegram-bot-html (format "%s\n\n(asked again below)" (plist-get entry :text)))
+             :text (+my/telegram-bot-html (format "%s\n\n(asked again below)" (plist-get entry :text))
+                                          (plist-get entry :label))
              :parse_mode "HTML")
        #'ignore)
       (+my/telegram-bot--enqueue
        "sendMessage"
-       (append (list :chat_id chat :text (+my/telegram-bot-html (plist-get entry :text)) :parse_mode "HTML")
+       (append (list :chat_id chat :text (+my/telegram-bot-html (plist-get entry :text) (plist-get entry :label))
+                     :parse_mode "HTML")
                (and keyboard (list :reply_markup (car keyboard))))
        (lambda (answer)
          (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
@@ -385,7 +400,8 @@ handles, the oldest first."
     (mapcar #'cdr (sort waiting (lambda (a b) (< (car a) (car b)))))))
 
 (defun +my/telegram-bot-handle-text (handle)
-  "The text HANDLE's message was sent (or last edited) with."
+  "The text HANDLE's message was sent (or last edited) with (its label
+not in it: kept by edits)."
   (plist-get (gethash handle +my/telegram-bot--handles) :text))
 
 (defun +my/telegram-bot-answered (handle how)
@@ -402,8 +418,8 @@ under its text, its buttons gone, so it isn't answered twice."
 
 (defun +my/telegram-bot-sent-since (time)
   "What the bot sent since TIME (`float-time'): (HANDLE . ENTRY) each, the
-oldest first; ENTRY's :text, :time, :open, :answered (emacs, telegram, or
-nil), :values (its buttons')."
+oldest first; ENTRY's :text, :label (its session's), :time, :open,
+:answered (emacs, telegram, or nil), :values (its buttons')."
   (let (sent)
     (maphash (lambda (handle entry)
                (when (>= (plist-get entry :time) time)
