@@ -91,6 +91,30 @@ Set which kinds go in `config.el`, from [the notifications' kinds](notifications
 
 Turns done aren't sent by default: add `agent-shell-turn-done` to be told when each session finishes.
 
+## Answering from Telegram
+
+While you're away, a session waiting on you reaches you with buttons, and what you press answers it in Emacs, as at its
+pane:
+
+| It asks | On Telegram |
+|---|---|
+| Your permission | Its options: Allow, Always, Reject |
+| A question (AskUserQuestion) | One part at a time: its options as buttons, several picked then Done; Other or free text by replying to the message |
+| A choice or a confirm on its canvas | Its options; Proceed / Cancel. Other questions on a canvas: answer them in Emacs |
+
+Answered in Emacs first, the message says so and its buttons go. A run's agent's ask is titled by its run.
+
+What Telegram may do with your agents, in `config.el`:
+
+| `+my/telegram-control` | What |
+|---|---|
+| `tell` | Only tell you: permissions and questions come as plain messages |
+| `answer` | Also answer what asks you (the default) |
+| `prompt` | Also send a session a new prompt: your reply to one of its messages, queued while it works |
+
+Telegram is then a second way into the agents on this machine. Only your account is heard, so keep Telegram's
+two-step verification on.
+
 ## Logging in
 
 The first `M-x telega` logs you in, by either:
