@@ -54,7 +54,50 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 (defvar +my/telegram-connect-delay 5
   "Seconds of idleness after startup before telega starts (if it does).")
 
+;; CHATS (config/telegram/chats.el)
+;; SPC o m: the chat list, in a new pane (tiling's telegram application);
+;; telega started first if it isn't. RET on a chat opens it in a pane of its
+;; own beside the list; the next one you open takes that pane, the chats
+;; before it its tabs. SPC o M: a chat picked by name.
+;; Vim's keys, evil-collection's: in the list j / k, RET opens, s filters, ga
+;; telega's menu; in a chat, on a message r replies, i edits, dd deletes, R
+;; forwards, Zy copies its text, S saves its file; i / A write at the prompt
+;; (A from anywhere in the chat), RET there sends; C-j / C-k the next /
+;; previous message; Za attaches a file, Zf a photo or video; q closes the
+;; pane. telega's own keys on its menus: C-c, and ? in a buffer.
+;; A file saved from a message (S) goes to Downloads, as a browser's.
+(setq telega-msg-save-dir (expand-file-name "~/Downloads/"))
+
+;; Org links to a chat or a message (telega's ol-telega: SPC n l in a chat),
+;; once both telega and Org are loaded. Not telega's dired-dwim: it makes C in
+;; dired attach the files to any chat shown, instead of copying them.
+(with-eval-after-load 'telega
+  (with-eval-after-load 'org
+    (require 'ol-telega)))
+
+;; Where a chat shows: in the window showing a chat already, else the window
+;; you're in (with tiling: a new pane then). telega's own default takes the
+;; window you're in: the chat list's, replaced. Set before telega loads.
+(setq telega-chat--display-buffer-action
+      '((display-buffer-reuse-window display-buffer-reuse-mode-window display-buffer-same-window)
+        (mode . telega-chat-mode)))
+
+;; ====== KEY BINDINGS ======
+
+;; SPC o m: Telegram (messages); SPC o M: a chat by name.
+(map! :leader
+      :desc "Telegram"         "o m" #'+my/telegram-open
+      :desc "Telegram: a chat" "o M" #'+my/telegram-open-chat)
+
+;; A chat's keys besides evil-collection's (see CHATS above).
+(map! :after telega-chat
+      :map telega-chat-mode-map
+      :n "C-j" #'telega-msg-next
+      :n "C-k" #'telega-msg-previous
+      :n "A"   #'+my/telegram-write)
+
 ;; ====== CODE ======
 
 (load! "telegram/doctor")
 (load! "telegram/login")
+(load! "telegram/chats")
