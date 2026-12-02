@@ -212,6 +212,10 @@
 ;; and their steps, some an LLM in agent-shell; being built)
 (load! "config/agent-workflow")
 
+;; TELEGRAM (telega.el: Telegram in Emacs; its server, TDLib prebuilt, installed
+;; by scripts/telega.sh; M-x +my/telegram-doctor says what's missing)
+(load! "config/telegram")
+
 ;; NOTIFICATIONS (on the desktop while Emacs isn't in front: Claude Code
 ;; finished, or needs your permission; SPC t n)
 (load! "config/notify")
