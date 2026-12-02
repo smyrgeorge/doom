@@ -1525,6 +1525,39 @@ refresh 0.3 s later (the cooldown doesn't drop it)."
       ;; Its output buffers don't pile up.
       (should (= (length (+test-treemacs--poll-buffers)) buffers)))))
 
+(ert-deftest treemacs/poll-refreshes-a-tree-redrawn-while-hidden ()
+  "A tree redrawn while hidden (file events in another workspace's project):
+its project's last status forgotten, so the first poll once it's shown again
+refreshes it, git's status unchanged since (a commit made meanwhile changed
+only .git: doom-djc.61). Redrawn on screen, or nothing redrawn: the poll as
+before."
+  (+test-treemacs
+    (+test-treemacs-polling
+      (let* ((buffer (+test-treemacs--show-project (+test-treemacs--project "redrawn" "README.md")))
+             (project (with-current-buffer buffer
+                        (car (treemacs-workspace->projects (treemacs-current-workspace)))))
+             (root (treemacs-project->path project))
+             (redrew (lambda (&rest _) (list 'node)))
+             (nothing (lambda (&rest _) nil)))
+        (should (advice-member-p #'+my/treemacs-hidden-redrawn-a 'treemacs--recursive-refresh-descent))
+        (+test-treemacs--poll root)
+        ;; On screen: the tree shows what it redrew, the poll as before.
+        (with-current-buffer buffer (+my/treemacs-hidden-redrawn-a redrew nil project))
+        (+test-treemacs--poll root)
+        (should-not +my/treemacs--refresh-timer)
+        ;; Hidden, nothing redrawn: as before.
+        (delete-window (treemacs-get-local-window))
+        (should (buffer-live-p buffer))
+        (with-current-buffer buffer (+my/treemacs-hidden-redrawn-a nothing nil project))
+        (+test-treemacs--poll root)
+        (should-not +my/treemacs--refresh-timer)
+        ;; Hidden, redrawn: the next poll refreshes, git's status the same.
+        (with-current-buffer buffer
+          (should (equal (+my/treemacs-hidden-redrawn-a redrew nil project) (list 'node))))
+        (+test-treemacs--poll root)
+        (should (memq +my/treemacs--refresh-timer timer-list))
+        (should (stringp (gethash root +my/treemacs--git-poll-state)))))))
+
 (ert-deftest treemacs/poll-never-writes-to-git ()
   "A file touched (git's index out of date): the check leaves .git alone."
   (+test-treemacs-polling

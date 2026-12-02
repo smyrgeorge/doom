@@ -61,7 +61,8 @@
 (defun +my/treemacs-refresh-all ()
   "Refresh the trees on screen. Not the hidden ones (another workspace's):
 their git colours wait until they're shown, when the poll compares their
-projects' status with the last one it saw."
+projects' status with the last one it saw (forgotten if a hidden tree was
+redrawn meanwhile: A HIDDEN TREE REDRAWN)."
   (when (featurep 'treemacs)
     (setq +my/treemacs--last-refresh (float-time))
     ;; Quietly: no "[Treemacs] Refresh complete." on every focus / git change
@@ -164,6 +165,25 @@ if one is."
                            (run-with-timer 0.3 nil #'+my/treemacs-refresh-all))))))))
         (error (remhash root +my/treemacs--git-poll-running)
                (kill-buffer output))))))
+
+;; A HIDDEN TREE REDRAWN
+;; treemacs-filewatch-mode redraws every tree, hidden ones too (another
+;; workspace's): a file created or deleted in its project while it's hidden
+;; gives it that moment's git colours. The poll refreshes a tree shown again
+;; only if its projects' status differs from the last one the poll saw, from
+;; before it was hidden: a commit made meanwhile (only .git changed: no file
+;; event, no redraw) left it showing the files as modified, the repository
+;; clean, however often it was shown again (doom-djc.61). A hidden tree
+;; redrawn: its project's last status forgotten, so the first poll once it's
+;; shown again refreshes it, whatever git says then.
+(defadvice! +my/treemacs-hidden-redrawn-a (fn node project)
+  "`treemacs--recursive-refresh-descent' in a tree not on screen that redrew
+something: PROJECT's last status forgotten (see above)."
+  :around #'treemacs--recursive-refresh-descent
+  (let ((refreshed (funcall fn node project)))
+    (when (and refreshed (not (get-buffer-window (current-buffer) t)))
+      (puthash (treemacs-project->path project) 'redrawn-hidden +my/treemacs--git-poll-state))
+    refreshed))
 
 (defun +my/treemacs--git-poll ()
   (when (and (featurep 'treemacs)
