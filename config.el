@@ -220,6 +220,12 @@
 
 ;; TELEGRAM (telega.el: Telegram in Emacs; its server, TDLib prebuilt, installed
 ;; by scripts/telega.sh; M-x +my/telegram-doctor says what's missing)
+;;
+;; What Telegram may do with your agents while you're away: `prompt', your
+;; reply to a session's message is its next prompt (and answers what asks
+;; you); `answer' only answers; `tell' only tells you. Anyone in your
+;; Telegram account can then prompt them: keep its two-step verification on.
+(setq +my/telegram-control 'prompt)
 (load! "config/telegram")
 
 ;; NOTIFICATIONS (on the desktop while Emacs isn't in front: Claude Code
