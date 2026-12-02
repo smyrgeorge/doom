@@ -224,6 +224,8 @@ and paired (its commands registered: config/telegram/commands.el).")
           (progn (setq +my/telegram-bot--code nil)
                  (message "Telegram bot: the pairing's code expired: M-x +my/telegram-bot-setup"))
         (+my/telegram-bot--pair from (plist-get (plist-get message :chat) :id))))
+     ;; Its own (a topic made or renamed, with topics on): nothing to it.
+     ((and from (equal (plist-get from :id) (+my/telegram-bot-id))))
      ((not (+my/telegram-bot--you-p from))
       (+my/telegram-bot--ignore from text))
      (t

@@ -77,6 +77,19 @@ said, kept in its file (no secret)."
     (should-not (+test-telegram-bot-calls-of "sendMessage"))
     (should (equal (plist-get (car +my/telegram-bot-ignored) :text) "let me in"))))
 
+(ert-deftest telegram-bot/its-own-messages-nothing ()
+  "Its own messages coming back (with topics on, a topic made): nothing
+done, nothing kept, nothing said."
+  (+test-telegram-with
+    (+test-telegram-bot-paired)
+    (let (said)
+      (cl-letf (((symbol-function 'message) (lambda (&rest args) (push args said))))
+        (+test-telegram-bot-message nil :from +test-telegram-bot-me)
+        (+test-telegram-settle 0.1))
+      (should-not said))
+    (should-not (+test-telegram-bot-calls-of "sendMessage"))
+    (should-not +my/telegram-bot-ignored)))
+
 ;; ====== RECEIVING ======
 
 (ert-deftest telegram-bot/polls-again-at-once ()
