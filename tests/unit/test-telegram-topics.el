@@ -5,10 +5,14 @@
 ;; prompt (a 👀 on it) or a waiting question's answer; the bot answering in
 ;; the topic you wrote in; a session ended, its topic renamed; a topic not
 ;; known, said; refused, back to the chat itself; topics left by an Emacs
-;; gone, renamed; M-x +my/telegram-topics-enable.
+;; gone, renamed. Turned on by the bot itself (started, or paired; out of
+;; reach, asked again; refused, said), M-x +my/telegram-topics-enable.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
+
+;; The bot's topics on, as by default (the other files keep them off).
+(setq +test-telegram-topics-on t)
 
 (defmacro +test-telegram-topics (names &rest body)
   "BODY on the stand-in Telegram, the bot's topics on and known, paired;
@@ -53,40 +57,107 @@ first."
 
 ;; ====== ON OR OFF ======
 
-(ert-deftest telegram-topics/on-as-getme-says ()
-  "getMe saying has_topics_enabled (asked when the bot starts): on. Not
-saying it, or +my/telegram-topics nil: off, a session's message in the
-chat itself, labelled."
+(defun +test-telegram-topics--labelled-in-the-chat ()
+  "A session's message sent: in the chat itself, labelled, no topic made."
+  (let ((session (+test-buffer "Claude")))
+    (unwind-protect
+        (progn
+          (with-current-buffer session (setq major-mode 'agent-shell-mode))
+          (+my/telegram-bot-send "hello" :session session)
+          (+test-telegram-topics--wait-sent 1)
+          (should-not (+test-telegram-topics--made))
+          (should (string-prefix-p "<b>🟣 Claude" (plist-get (+test-telegram-bot-last-sent) :text))))
+      (kill-buffer session))))
+
+(ert-deftest telegram-topics/on-by-itself ()
+  "The bot started, its topics off on Telegram: it turns them on
+\(setMySettings, listed on the side); a session's first message makes its
+topic, unlabelled there. On already: not turned on again.
++my/telegram-topics nil: nothing asked, a session's message in the chat
+itself, labelled."
   (+test-telegram-with
     (+test-telegram-bot-paired)
-    (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "getMe")) "getMe asked")
-    (+test-telegram-settle 0.05)
-    (should-not (+my/telegram-topics-p))
+    (+test-telegram-wait #'+my/telegram-topics-p "topics on")
+    (should (equal (+test-telegram-bot-calls-of "setMySettings") '((:has_topics_enabled t :has_topic_sidebar t))))
     (let ((session (+test-buffer "Claude")))
       (unwind-protect
           (progn
             (with-current-buffer session (setq major-mode 'agent-shell-mode))
             (+my/telegram-bot-send "hello" :session session)
             (+test-telegram-topics--wait-sent 1)
-            (should-not (+test-telegram-topics--made))
-            (should (string-prefix-p "<b>🟣 Claude" (plist-get (+test-telegram-bot-last-sent) :text))))
+            (should (= (length (+test-telegram-topics--made)) 1))
+            (should (equal (+test-telegram-topics--sent-to (gethash session +my/telegram-topics--threads))
+                           '("hello"))))
         (kill-buffer session))))
   (+test-telegram-with
     (setq +test-telegram-bot-topics t)
+    (+test-telegram-bot-paired)
+    (+test-telegram-wait #'+my/telegram-topics-p "topics on")
+    (+test-telegram-settle 0.05)
+    (should-not (+test-telegram-bot-calls-of "setMySettings")))
+  (+test-telegram-with
     (let ((+my/telegram-topics nil))
       (+test-telegram-bot-paired)
       (+test-telegram-settle 0.1)
-      (should-not (+my/telegram-topics-p)))))
+      (should-not (+test-telegram-bot-calls-of "getMe"))
+      (should-not (+test-telegram-bot-calls-of "setMySettings"))
+      (should-not (+my/telegram-topics-p))
+      (+test-telegram-topics--labelled-in-the-chat))))
 
-(ert-deftest telegram-topics/enable ()
-  "M-x +my/telegram-topics-enable: setMySettings, then getMe: on."
+(ert-deftest telegram-topics/on-once-paired ()
+  "The bot just set up: its topics off until you've paired, then turned
+on."
   (+test-telegram-with
-    (+test-telegram-bot-paired)
-    (+test-telegram-settle 0.05)
-    (should-not (+my/telegram-topics-p))
-    (let ((inhibit-message t)) (+my/telegram-topics-enable))
-    (+test-telegram-wait #'+my/telegram-topics-p "topics on")
-    (should (equal (car (+test-telegram-bot-calls-of "setMySettings")) '(:has_topics_enabled t :has_topic_sidebar t)))))
+    (let (code)
+      (cl-letf (((symbol-function 'pop-to-buffer)
+                 (lambda (buffer &rest _)
+                   (with-current-buffer buffer
+                     (goto-char (point-min))
+                     (re-search-forward "/start \\([0-9]\\{6\\}\\)")
+                     (setq code (match-string 1))))))
+        (+my/telegram-bot-setup +test-telegram-bot-token)
+        (+test-telegram-wait (lambda () code) "the code shown"))
+      (+test-telegram-wait #'+test-telegram-bot-polling-p "polling")
+      (+test-telegram-settle 0.05)
+      (should-not (+test-telegram-bot-calls-of "setMySettings"))
+      (let ((inhibit-message t))
+        (+test-telegram-bot-message (concat "/start " code))
+        (+test-telegram-wait #'+my/telegram-topics-p "topics on"))
+      (should (+my/telegram-bot-paired-p))
+      (should (equal (+test-telegram-bot-calls-of "setMySettings") '((:has_topics_enabled t :has_topic_sidebar t)))))))
+
+(ert-deftest telegram-topics/out-of-reach-asked-again ()
+  "Telegram out of reach when the bot starts (getMe unanswered): asked
+again later, the topics turned on once it answers."
+  (+test-telegram-with
+    (push '("getMe" . network-error) +test-telegram-bot-replies)
+    (let ((+my/telegram-topics-retry 0.1))
+      (+test-telegram-bot-paired)
+      (+test-telegram-wait #'+my/telegram-topics-p "topics on")
+      (should-not (assoc "getMe" +test-telegram-bot-replies))
+      (should (>= (length (+test-telegram-bot-calls-of "getMe")) 2))
+      (should (+test-telegram-bot-calls-of "setMySettings")))))
+
+(ert-deftest telegram-topics/refused-turning-on ()
+  "Telegram refusing to turn the bot's topics on: said in Emacs, a
+session's message in the chat itself, labelled. M-x
++my/telegram-topics-enable later: on."
+  (+test-telegram-with
+    (push '("setMySettings" . (:ok nil :error_code 400 :description "Bad Request: not allowed"))
+          +test-telegram-bot-replies)
+    (let (said)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (fmt &rest args) (when fmt (push (apply #'format fmt args) said)))))
+        (+test-telegram-bot-paired)
+        (+test-telegram-wait (lambda ()
+                               (seq-find (lambda (m) (string-prefix-p "Telegram bot: topics not turned on (Bad Request: not allowed)" m))
+                                         said))
+                             "said")
+        (should-not (+my/telegram-topics-p))
+        (+test-telegram-topics--labelled-in-the-chat)
+        (+my/telegram-topics-enable)
+        (+test-telegram-wait #'+my/telegram-topics-p "topics on")
+        (should (member "Telegram bot: topics on: each session's messages in a topic of their own" said))))))
 
 ;; ====== A SESSION'S TOPIC ======
 
