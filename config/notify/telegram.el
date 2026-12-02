@@ -6,7 +6,8 @@
 ;; looking at), of the kind its chat is: a private chat's, a mention of you
 ;; (or a reply to you) in a group, any other in a group or channel you haven't
 ;; muted. Never one of yours, nor one older than a minute (Emacs waking up
-;; with a backlog). Who, where, what (the preview only if the chat shows
+;; with a backlog), nor one in the bot's chat (config/telegram/bot.el: what
+;; it says is Emacs's own, shown in Emacs already). Who, where, what (the preview only if the chat shows
 ;; previews); a click shows the message in its chat.
 ;;
 ;; telega's own notifications (telega-notifications-mode: D-Bus, Linux only)
@@ -66,6 +67,9 @@ chat), what (or that there's a message, when its chat shows no previews)."
   "A message came in (in `telega-chat-post-message-hook'): notified, after
 telega's delay (read on another device meanwhile: not), if it's one to."
   (unless (or (plist-get msg :is_outgoing)
+              ;; The bot's chat: what it says is Emacs's own (config/telegram/bot.el).
+              (and (fboundp '+my/telegram-bot-id) (+my/telegram-bot-id)
+                   (equal (plist-get msg :chat_id) (+my/telegram-bot-id)))
               (telega-msg-match-p msg 'ignored)
               (> (- (telega-time-seconds) (plist-get msg :date)) 60))
     (if (> telega-notifications-delay 0)

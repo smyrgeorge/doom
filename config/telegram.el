@@ -95,6 +95,37 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 (defvar +my/telegram-mode-line t
   "Non-nil: Telegram's unread count in the mode line (see above).")
 
+;; THE BOT (config/telegram/bot.el, config/telegram/bot-http.el)
+;; Emacs's line to you on Telegram, for your agents: a bot you make, not your
+;; account. Telegram notifies your phone of a bot's messages (not of your
+;; own, to Saved Messages), they can carry buttons, and your agents stay
+;; apart from your account; it works without telega running. Its chat shows
+;; in telega too (never notified there: its messages are Emacs's own).
+;; M-x +my/telegram-bot-setup: make a bot in Telegram (@BotFather, /newbot),
+;; give its token (checked, kept in the keyring, never in a file), then send
+;; the bot the code shown, from your account: you're paired, the only one it
+;; talks to (anyone else ignored, never answered). It runs while Emacs does
+;; (polling Telegram: one call waiting at a time). M-x +my/telegram-bot-forget
+;; undoes it (revoke the token in Telegram too).
+;; Its calls go through curl, the token on no command line (its stdin) and
+;; in nothing said ([redacted]).
+(defvar +my/telegram-bot-file (expand-file-name "telegram-bot.eld" doom-data-dir)
+  "Who the bot talks to (you, paired), and its name: no secret.")
+
+(defvar +my/telegram-bot-poll-timeout 50
+  "Seconds a call for the bot's updates waits for one (long polling).")
+
+(defvar +my/telegram-bot-retries '(5 10 30 60)
+  "Telegram out of reach: seconds before each new try, the last one again
+and again.")
+
+(defvar +my/telegram-bot-rate 20
+  "Messages the bot sends at most in `+my/telegram-bot-rate-window' seconds;
+more wait their turn.")
+
+(defvar +my/telegram-bot-rate-window 60
+  "Seconds `+my/telegram-bot-rate' counts over.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -115,3 +146,5 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 (load! "telegram/login")
 (load! "telegram/chats")
 (load! "telegram/modeline")
+(load! "telegram/bot-http")
+(load! "telegram/bot")
