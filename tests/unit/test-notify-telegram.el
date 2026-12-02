@@ -144,3 +144,18 @@ when nothing is, nor once it stops; off with +my/telegram-mode-line."
     (+test-telega--stop)
     (+my/telegram-update-mode-line)
     (should (equal +my/telegram--mode-line ""))))
+
+(ert-deftest notify-telegram/a-photo-without-a-caption ()
+  "What isn't text said as telega shows it; the sender once."
+  (+test-notify-telegram
+    (let ((msg (+test-telega-new-message -1001 "" :sender 102)))
+      (setq msg (plist-put msg :content '(:@type "messagePhoto"
+                                                 :photo (:@type "photo" :has_stickers nil :minithumbnail nil :sizes [])
+                                                 :caption (:@type "formattedText" :text "" :entities [])
+                                                 :show_caption_above_media nil :has_spoiler nil :is_secret nil)))
+      (push msg (alist-get -1001 +test-telega-messages))
+      (+test-telega-event (list :@type "updateNewMessage" :message msg))
+      (let ((body (+test-notify-telegram--body)))
+        (should (string-prefix-p "Bob in Emacs people: " body))
+        (should-not (string-search "Bob: " body))
+        (should (equal body "Bob in Emacs people: a photo"))))))
