@@ -10,7 +10,9 @@
 ;; answers at once (send, presence), or once you answered (ask): out (what
 ;; it prints), err (why not), then status (last: cmd/telegram waits for it).
 ;; The bot's token never leaves Emacs. Sessions are told about it while the
-;; bot is set up.
+;; bot is set up. From a session: its label on top (config/telegram/
+;; sessions.el), your reply to it its next prompt; from a script: its
+;; project's name.
 
 (defvar +my/telegram--agent-sent nil
   "When cmd/telegram sent its last messages (`float-time'), the latest first.")
@@ -56,6 +58,13 @@ another agent."
                         (equal (buffer-local-value 'agent-ui-session buffer) name)))
                  (buffer-list))))
 
+(defun +my/telegram--agent-from (session cwd)
+  "Who a cmd/telegram message says it's from: SESSION's label (its buffer,
+`:session'), else CWD's project as a script's (`:label')."
+  (if session
+      (list :session session)
+    (list :label (format "%s (a script)" (+my/telegram-project-name cwd)))))
+
 (defun +my/telegram--agent-refusal (op)
   "Why cmd/telegram's OP isn't done now, or nil."
   (cond ((not (+my/telegram-bot-paired-p))
@@ -95,24 +104,26 @@ user's answer. Returns at once."
             (if (and (not (string-empty-p path)) (not allowed))
                 (+my/telegram--agent-done dir 1 nil (format "%s: only a file of this project or of the temp folder" path))
               (push (float-time) +my/telegram--agent-sent)
-              (+my/telegram-bot-send text
-                                     :about (when-let* ((buffer (+my/telegram--agent-session session)))
-                                              (list :session buffer))
-                                     :file (and allowed (string-empty-p photo) allowed)
-                                     :photo (and allowed (not (string-empty-p photo)) allowed))
+              (let ((buffer (+my/telegram--agent-session session)))
+                (apply #'+my/telegram-bot-send text
+                       :about (and buffer (list :session buffer))
+                       :file (and allowed (string-empty-p photo) allowed)
+                       :photo (and allowed (not (string-empty-p photo)) allowed)
+                       (+my/telegram--agent-from buffer cwd)))
               (+my/telegram--agent-done dir 0 "sent\n"))))
          ((eq op 'ask)
           (push (float-time) +my/telegram--agent-sent)
-          (+my/telegram--agent-ask dir text options (equal multiple "multiple") (string-to-number timeout)))
+          (+my/telegram--agent-ask dir text options (equal multiple "multiple") (string-to-number timeout)
+                                   (+my/telegram--agent-from (+my/telegram--agent-session session) cwd)))
          (t (+my/telegram--agent-done dir 2 nil (format "No command %s" op)))))
     (error (+my/telegram--agent-done dir 1 nil (error-message-string err))))
   t)
 
 ;; ASK
-(defun +my/telegram--agent-ask (dir question options multiple timeout)
+(defun +my/telegram--agent-ask (dir question options multiple timeout from)
   "Ask QUESTION with OPTIONS (several with MULTIPLE), or for your reply's
-text: the answer into DIR once given; none in TIMEOUT seconds, the message
-says so."
+text, FROM who asks (`+my/telegram--agent-from'): the answer into DIR once
+given; none in TIMEOUT seconds, the message says so."
   (let* ((picked nil)
          (answered nil)
          (handle nil)
@@ -122,7 +133,8 @@ says so."
                      (+my/telegram--settled handle shown)
                      (+my/telegram--agent-done dir 0 (concat (string-join lines "\n") "\n"))))))
     (setq handle
-          (+my/telegram-bot-send
+          (apply
+           #'+my/telegram-bot-send
            (concat question
                    (cond ((not options) "\n\nReply to this message with your answer.")
                          (multiple "\n\nPick, then Done.")
@@ -137,7 +149,8 @@ says so."
                               (if picked (funcall answer picked (string-join picked ", "))
                                 (+my/telegram-bot-say "Pick one first.")))
                              (t (setq picked (if (member value picked) (delete value picked)
-                                               (append picked (list value)))))))))
+                                               (append picked (list value)))))))
+           from))
     (run-at-time timeout nil
                  (lambda ()
                    (unless answered
