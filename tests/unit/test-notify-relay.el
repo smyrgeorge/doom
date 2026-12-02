@@ -64,8 +64,7 @@ Telegram answers itself, nor with the bot not set up."
     (+my/presence-set 'away)
     (+my/notify 'agent-shell-turn-done "doom finished")
     (+my/notify 'database-query-done "42 rows")
-    (let ((+my/telegram-answered-kinds '(agent-shell-permission)))
-      (+my/notify 'agent-shell-permission "doom needs your permission"))
+    (+my/notify 'agent-shell-permission "doom needs your permission")
     (cl-letf (((symbol-function '+my/telegram-bot-paired-p) #'ignore))
       (+my/notify 'agent-shell-message "unpaired"))
     (+test-telegram-settle 0.1)
@@ -129,3 +128,13 @@ Telegram while you're away; not without it."
     (should-not (string-search "Telegram" (+my/agent-shell-presence-context)))
     (+test-telegram-bot-paired)
     (should (string-search "reach them on Telegram" (+my/agent-shell-presence-context)))))
+
+(ert-deftest notify-relay/telegram-only-told ()
+  "+my/telegram-control tell: what Telegram would answer goes as the rest,
+told."
+  (+test-notify-relay
+    (+my/presence-set 'away)
+    (let ((+my/telegram-control 'tell))
+      (+my/notify 'agent-shell-permission "doom needs your permission: Bash" :title "Claude"))
+    (+test-telegram-wait #'+test-notify-relay--texts "sent")
+    (should (equal (+test-notify-relay--texts) '("Claude: doom needs your permission: Bash")))))

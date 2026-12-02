@@ -134,6 +134,25 @@ more wait their turn.")
 ;; answered on Telegram, what still waits; "Show" lists them, each opening
 ;; what it's about (M-x +my/telegram-away-show, again later).
 
+;; ANSWERING FROM TELEGRAM (config/telegram/answers.el)
+;; While you're away, a session waiting on you reaches you with buttons: its
+;; permission (the request's own options: Allow, Always, Reject), its
+;; question (AskUserQuestion: a field at a time, its options as buttons, a
+;; reply's text for Other or free text), a choice or a confirm on its Agent
+;; UI canvas (other questions: "answer it in Emacs"). What you press answers
+;; it in Emacs, as at its pane; answered in Emacs first, the message says
+;; so, its buttons gone. What Telegram may do with your agents:
+;; - tell: only tell you (permissions and questions as plain lines);
+;; - answer: answer what asks you (the default);
+;; - prompt: also send a session a new prompt, your reply to one of its
+;;   messages (queued while its turn runs).
+;; Telegram is then a second way into the agents on this machine: only your
+;; account is heard (the bot's pairing); keep Telegram's two-step
+;; verification on.
+(defvar +my/telegram-control 'answer
+  "What Telegram may do with your agents: tell, answer or prompt (see
+above).")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -157,3 +176,4 @@ more wait their turn.")
 (load! "telegram/bot-http")
 (load! "telegram/bot")
 (load! "telegram/away")
+(load! "telegram/answers")

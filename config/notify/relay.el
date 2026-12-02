@@ -6,8 +6,8 @@
 ;; `+my/notify-relay-kinds', while you're away (config/presence.el) and the
 ;; bot has you (config/telegram/bot.el), goes to Telegram: titled by its
 ;; agent, a press on it (in Emacs, once back) opening what it's about. Not
-;; a kind Telegram answers itself, with buttons (`+my/telegram-answered-
-;; kinds', config/telegram/answers.el). The first at once; more within
+;; a kind Telegram answers itself, with buttons (`+my/telegram-answers-p',
+;; config/telegram/answers.el). The first at once; more within
 ;; `+my/notify-relay-batch' seconds wait, then go together, one line each.
 
 (defvar +my/notify-relay--pending nil "Waiting to go together: (TEXT . OPEN), the latest first.")
@@ -16,7 +16,7 @@
 (defun +my/notify-relay-p (kind)
   "Non-nil if a notification of KIND goes to Telegram now."
   (and (memq kind +my/notify-relay-kinds)
-       (not (memq kind (bound-and-true-p +my/telegram-answered-kinds)))
+       (not (and (fboundp '+my/telegram-answers-p) (+my/telegram-answers-p kind)))
        (fboundp '+my/presence) (eq (+my/presence) 'away)
        (fboundp '+my/telegram-bot-paired-p) (+my/telegram-bot-paired-p)))
 
