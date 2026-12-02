@@ -188,7 +188,7 @@ time, if you're away."
                                  (list (list (cons "Done" '(:done))))))
                         ('boolean (list (list (cons "Yes" '(:pick t)) (cons "No" '(:pick nil)))))))
              (handle (+my/telegram-bot-send
-                      text :buttons buttons :session buffer
+                      text :buttons buttons :session buffer :takes-text (memq type '(string number integer))
                       :about (list :question (cons buffer id) :field (map-elt field :key) :type type
                                    :session buffer)
                       :open (+my/telegram--open buffer)
@@ -248,7 +248,8 @@ form too."
       (+my/telegram--question-next buffer id))
      ((eq (car value) :other)
       (+my/telegram-bot-send "Your own answer: reply to this message with it."
-                             :session buffer
+                             :session buffer :takes-text t
+                             :still (lambda () (+my/telegram--question-waits-p buffer id))
                              :about (list :question key :field (map-elt field :custom-key) :type 'string
                                           :session buffer))))))
 
@@ -376,7 +377,10 @@ prompt. Non-nil if taken."
       (let ((buffer (plist-get about :session)))
         (if (eq +my/telegram-control 'prompt)
             (progn (+my/telegram--prompt buffer text)
-                   (+my/telegram-bot-say (format "→ %s" (+my/telegram-session-label buffer))))
+                   ;; In its topic, a reaction says it went: the topic says where.
+                   (if (plist-get message :message_thread_id)
+                       (+my/telegram-bot-react message "👀")
+                     (+my/telegram-bot-say (format "→ %s" (+my/telegram-session-label buffer)))))
           (+my/telegram-bot-say "Telegram may answer your agents here, not prompt them: (setq +my/telegram-control 'prompt) in config.el."))
         t)))))
 

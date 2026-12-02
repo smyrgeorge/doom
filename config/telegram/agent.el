@@ -142,6 +142,7 @@ given; none in TIMEOUT seconds, the message says so."
            :buttons (and options (append (mapcar (lambda (option) (list (cons option option))) options)
                                          (and multiple (list (list (cons "Done" :done))))))
            :about (list :agent-ask (lambda (text) (funcall answer (list text) text)))
+           :takes-text (not options)
            :still (lambda () (not answered))
            :callback (lambda (value _about)
                        (cond ((not multiple) (funcall answer (list value) value))

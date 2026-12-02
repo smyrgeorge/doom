@@ -8,7 +8,10 @@
 ;; later (as curl would): getMe, getUpdates (held until an update is fed:
 ;; long polling), sendMessage, editMessageText, editMessageReplyMarkup,
 ;; answerCallbackQuery, sendDocument, sendPhoto, setMyCommands, getFile,
-;; deleteMessage; each call recorded. Updates fed by the test: a message from
+;; deleteMessage, createForumTopic, editForumTopic, setMessageReaction,
+;; setMySettings; each call recorded. Topics in the bot's chat
+;; (`+test-telegram-bot-topics'): getMe says so, messages sent to one carry
+;; it, and yours in one (`+test-telegram-bot-message' :thread) too. Updates fed by the test: a message from
 ;; you (`+test-telegram-bot-message'), a button pressed
 ;; (`+test-telegram-bot-press'). Errors on demand (`+test-telegram-bot-replies':
 ;; 401 a revoked token, 429 with retry_after, the network down). A method it
@@ -62,6 +65,9 @@
   "The messages the bot sent (sendMessage, sendDocument, sendPhoto), the
 latest first: their PARAMS, with :message_id the one given.")
 
+(defvar +test-telegram-bot-topics nil
+  "Non-nil: the bot has topics on (getMe's has_topics_enabled).")
+
 (defvar +test-telegram-bot-updates nil
   "Updates fed, not taken by a getUpdates yet: oldest first.")
 
@@ -102,6 +108,8 @@ once each, unless REPLY is a function.")
                 :chat (+test-telegram-bot--chat params)
                 :date (cl-incf +test-telegram-bot--date))
           extra
+          (and (plist-get params :message_thread_id)
+               (list :message_thread_id (plist-get params :message_thread_id) :is_topic_message t))
           (and (plist-get params :text) (list :text (plist-get params :text)))
           (and (plist-get params :caption) (list :caption (plist-get params :caption)))
           (and (plist-get params :reply_markup) (list :reply_markup (plist-get params :reply_markup)))))
@@ -118,7 +126,15 @@ once each, unless REPLY is a function.")
   "The stand-in's own answer to METHOD with PARAMS: a response plist, or
 `hold' (getUpdates with nothing to give: long polling)."
   (pcase method
-    ("getMe" (+test-telegram-bot--ok +test-telegram-bot-me))
+    ("getMe" (+test-telegram-bot--ok (append +test-telegram-bot-me
+                                             (and +test-telegram-bot-topics (list :has_topics_enabled t)))))
+    ("createForumTopic"
+     (+test-telegram-bot--ok (list :message_thread_id (cl-incf +test-telegram-bot--message-id)
+                                   :name (plist-get params :name) :icon_color (or (plist-get params :icon_color) 7322096))))
+    ("setMySettings"
+     (when (plist-member params :has_topics_enabled)
+       (setq +test-telegram-bot-topics (plist-get params :has_topics_enabled)))
+     (+test-telegram-bot--ok t))
     ("getUpdates"
      (let ((updates (+test-telegram-bot--take-updates (plist-get params :offset))))
        (if updates (+test-telegram-bot--ok updates) 'hold)))
@@ -133,7 +149,7 @@ once each, unless REPLY is a function.")
        (+test-telegram-bot--ok message)))
     ((or "editMessageText" "editMessageReplyMarkup")
      (+test-telegram-bot--ok (+test-telegram-bot--message params)))
-    ((or "answerCallbackQuery" "setMyCommands" "deleteMessage")
+    ((or "answerCallbackQuery" "setMyCommands" "deleteMessage" "editForumTopic" "setMessageReaction")
      (+test-telegram-bot--ok t))
     ("getFile"
      (+test-telegram-bot--ok (list :file_id (plist-get params :file_id) :file_unique_id "u"
@@ -165,9 +181,11 @@ once each, unless REPLY is a function.")
                                    (+test-telegram-bot--ok (+test-telegram-bot--take-updates (car polling)))))
     update))
 
-(cl-defun +test-telegram-bot-message (text &key (from +test-telegram-you) reply-to voice)
+(cl-defun +test-telegram-bot-message (text &key (from +test-telegram-you) reply-to voice thread)
   "Feed a message TEXT to the bot from FROM (you): a reply to REPLY-TO (a
-message's id the bot sent), a voice note when VOICE (its seconds). The update."
+message's id the bot sent), a voice note when VOICE (its seconds), in topic
+THREAD (not a reply: as Telegram's apps send it, a reply to the topic's
+first message). The update."
   (+test-telegram-bot-feed
    (list :message
          (append (list :message_id (cl-incf +test-telegram-bot--message-id)
@@ -175,6 +193,12 @@ message's id the bot sent), a voice note when VOICE (its seconds). The update."
                        :chat (list :id (plist-get from :id) :type "private" :first_name (plist-get from :first_name))
                        :date (cl-incf +test-telegram-bot--date))
                  (and text (list :text text))
+                 (and thread (list :message_thread_id thread :is_topic_message t))
+                 (and thread (not reply-to)
+                      (list :reply_to_message
+                            (list :message_id thread :from from :chat (list :id (plist-get from :id) :type "private")
+                                  :message_thread_id thread
+                                  :forum_topic_created (list :name "topic" :icon_color 7322096))))
                  (and voice (list :voice (list :file_id (format "voice%d" +test-telegram-bot--message-id)
                                                :file_unique_id "v" :duration voice :mime_type "audio/ogg")))
                  (and reply-to
@@ -217,6 +241,7 @@ message's id the bot sent), a voice note when VOICE (its seconds). The update."
         +test-telegram-bot-updates nil
         +test-telegram-bot-replies nil
         +test-telegram-bot-unknown nil
+        +test-telegram-bot-topics nil
         +test-telegram-bot--polling nil
         +test-telegram-bot--update-id 100
         +test-telegram-bot--message-id 1000))
@@ -261,6 +286,13 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 ;; ====== THE BOT, SET UP ======
 
 (defvar +my/telegram-bot-file)
+(defvar +my/telegram-topics-file)
+(defvar +my/telegram-topics--enabled)
+(defvar +my/telegram-topics--off)
+(defvar +my/telegram-topics--refused)
+(defvar +my/telegram-topics--threads)
+(defvar +my/telegram-topics--sessions)
+(defvar +my/telegram-topics--waiting)
 (defvar +my/telegram-bot--token)
 (defvar +my/telegram-bot--pairing)
 (defvar +my/telegram-bot--pairing-read)
@@ -302,7 +334,15 @@ not polling, no pairing (its file gone), no message sent."
           +my/telegram-bot--queue-timer nil
           +my/telegram-bot-ignored nil)
     (clrhash +my/telegram-bot--handles)
-    (clrhash +my/telegram-bot--by-message)))
+    (clrhash +my/telegram-bot--by-message))
+  (when (boundp '+my/telegram-topics--threads)
+    (setq +my/telegram-topics--enabled nil
+          +my/telegram-topics--off nil
+          +my/telegram-topics--refused 0)
+    (clrhash +my/telegram-topics--threads)
+    (clrhash +my/telegram-topics--sessions)
+    (clrhash +my/telegram-topics--waiting)
+    (when (file-exists-p +my/telegram-topics-file) (delete-file +my/telegram-topics-file))))
 
 ;; ====== BOTH ======
 

@@ -21,6 +21,12 @@
 ;; retry_after, waited for). It returns a handle: `+my/telegram-bot-edit'
 ;; changes the message later (a question answered in Emacs meanwhile: its
 ;; buttons gone).
+;;
+;; TOPICS (config/telegram/topics.el): a message from a session may go to
+;; that session's topic (`+my/telegram-bot-thread-function'), without its
+;; label (the topic's name says it); your message in a topic is about what
+;; the topic is (`+my/telegram-bot-thread-about-function'); what the bot
+;; says while handling it goes to that topic too.
 
 (defvar +my/telegram-bot--pairing nil
   "Who the bot talks to: (:bot NAME :bot-id ID :user-id ID :chat-id ID
@@ -59,6 +65,25 @@ bot: MESSAGE Telegram's (a plist: :text, :voice, :reply_to_message...),
 ABOUT what the message it replies to was about (nil: no reply, or one to a
 message sent before Emacs started). The first returning non-nil took it;
 none did: the bot says how to answer.")
+
+(defvar +my/telegram-bot-thread-function nil
+  "Function called with (SESSION DELIVER): DELIVER called, at once or once
+SESSION's topic is made, with the topic SESSION's messages go to (its
+message_thread_id), or nil (the chat itself). nil: the chat itself.")
+
+(defvar +my/telegram-bot-thread-about-function nil
+  "Function called with a topic's message_thread_id: what your message
+there, not a reply, is about (as `+my/telegram-bot-message-functions' get
+it), or nil.")
+
+(defvar +my/telegram-bot-thread-failed-functions nil
+  "Functions called with (SESSION THREAD DESCRIPTION) when Telegram refused
+a message to SESSION's topic THREAD (DESCRIPTION its reason). The message
+is sent again to the chat itself.")
+
+(defvar +my/telegram-bot--reply-thread nil
+  "The topic of your message (or button) being handled: what the bot says
+meanwhile goes there.")
 
 (defvar +my/telegram-bot-paired-functions nil
   "Functions called with no argument once you're paired.")
@@ -202,9 +227,14 @@ and paired (its commands registered: config/telegram/commands.el).")
      ((not (+my/telegram-bot--you-p from))
       (+my/telegram-bot--ignore from text))
      (t
-      (let* ((replied (plist-get (plist-get message :reply_to_message) :message_id))
+      (let* ((thread (plist-get message :message_thread_id))
+             (replied (+my/telegram-bot--replied message))
              (handle (and replied (gethash replied +my/telegram-bot--by-message)))
-             (about (and handle (plist-get (gethash handle +my/telegram-bot--handles) :about))))
+             (about (if handle
+                        (plist-get (gethash handle +my/telegram-bot--handles) :about)
+                      (and thread (not replied) +my/telegram-bot-thread-about-function
+                           (funcall +my/telegram-bot-thread-about-function thread))))
+             (+my/telegram-bot--reply-thread thread))
         (unless (run-hook-with-args-until-success '+my/telegram-bot-message-functions message about)
           (+my/telegram-bot-say
            (cond ((and (not replied) (string-prefix-p "/" text)) "Emacs doesn't know that command.")
@@ -213,6 +243,14 @@ and paired (its commands registered: config/telegram/commands.el).")
                  ((not handle)
                   "That message is from before Emacs started: its agent can't get your reply.")
                  (t "That message takes no answer: it only told you something.")))))))))
+
+(defun +my/telegram-bot--replied (message)
+  "The id of the message MESSAGE replies to, or nil. In a topic, the topic's
+own first message (Telegram's way of saying which topic) isn't one."
+  (when-let* ((reply (plist-get message :reply_to_message)))
+    (unless (or (plist-get reply :forum_topic_created)
+                (equal (plist-get reply :message_id) (plist-get message :message_thread_id)))
+      (plist-get reply :message_id))))
 
 (defun +my/telegram-bot--pair (from chat-id)
   "You (FROM, in CHAT-ID) sent the pairing's code: paired."
@@ -243,7 +281,8 @@ is about. A message from before Emacs started: said, its buttons gone."
                                          :message_id message-id)))
         (+my/telegram-bot-call "answerCallbackQuery" (list :callback_query_id (plist-get query :id)))
         (when-let* ((callback (plist-get entry :callback)))
-          (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about)))))))
+          (let ((+my/telegram-bot--reply-thread (plist-get entry :thread)))
+            (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about))))))))
 
 ;; SENDING
 (defun +my/telegram-bot--escape (text)
@@ -288,7 +327,7 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
@@ -296,47 +335,101 @@ with (VALUE ABOUT) when a button is pressed, OPEN a function showing its
 subject in Emacs (back at Emacs: config/telegram/away.el), STILL a function
 saying whether what it asks still waits (/status: config/telegram/
 commands.el), SESSION the agent's session it's from or about (its label in
-bold on top: config/telegram/sessions.el), else LABEL that line. A handle
-\(for `+my/telegram-bot-edit')."
+bold on top: config/telegram/sessions.el), else LABEL that line, TAKES-TEXT
+non-nil if a reply's text answers it (in a topic, what you write there
+does, while it waits). A handle (for `+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
-         (label (if (buffer-live-p session) (+my/telegram-session-label session) label))
+         (session (and (buffer-live-p session) session))
          (keyboard (and buttons (+my/telegram-bot--keyboard key buttons)))
-         (chat (plist-get (+my/telegram-bot-pairing) :chat-id))
-         (attachment (or file photo))
-         (chunks (+my/telegram-bot--chunks (or text "") (if attachment 1000 4000)))
-         (calls (append
-                 (when attachment
-                   (list (list (if photo "sendPhoto" "sendDocument")
-                               (append (list :chat_id chat (if photo :photo :document) (list :file attachment))
-                                       (unless (and (string-empty-p (car chunks)) (not label))
-                                         (list :caption (+my/telegram-bot-html (car chunks) label) :parse_mode "HTML"))))))
-                 (seq-map-indexed
-                  (lambda (chunk index)
-                    (list "sendMessage" (list :chat_id chat
-                                              :text (+my/telegram-bot-html chunk (and (= index 0) (not attachment) label))
-                                              :parse_mode "HTML" :link_preview_options '(:is_disabled t))))
-                  (if attachment (cdr chunks) chunks))))
-         (last-call (car (last calls))))
-    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text :label label
-                       :session session :time (float-time) :open open :answered nil :buttons buttons :still still)
+         (deliver (lambda (thread)
+                    (+my/telegram-bot--deliver key thread (or text "") (or file photo) (and photo t) keyboard))))
+    (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
+                       :label (if session (+my/telegram-session-label session) label)
+                       :session session :time (float-time) :open open :answered nil :buttons buttons :still still
+                       :takes-text takes-text)
              +my/telegram-bot--handles)
-    (when keyboard
-      (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
-    (dolist (call calls)
-      (+my/telegram-bot--enqueue
-       (car call) (cadr call)
-       (lambda (answer)
-         (when-let* ((id (plist-get (plist-get answer :result) :message_id))
-                     (entry (gethash key +my/telegram-bot--handles)))
-           (puthash id key +my/telegram-bot--by-message)
-           (plist-put entry :message-id id)
-           ;; An edit asked before it had its id: now.
-           (when-let* ((pending (plist-get entry :pending)))
-             (plist-put entry :pending nil)
-             (apply #'+my/telegram-bot-edit key pending))))))
+    (if (and session +my/telegram-bot-thread-function)
+        (funcall +my/telegram-bot-thread-function session deliver)
+      (funcall deliver +my/telegram-bot--reply-thread))
     key))
+
+(defun +my/telegram-bot--shown-label (entry)
+  "The label ENTRY's message shows on top: its own, unless it's in a topic
+\(whose name says it)."
+  (and (not (plist-get entry :thread)) (plist-get entry :label)))
+
+(defun +my/telegram-bot--thread-refused-p (answer)
+  "Non-nil if ANSWER (Telegram's, an error) refuses a message's topic."
+  (and answer (not (plist-get answer :ok))
+       (string-match-p "thread\\|topic" (downcase (or (plist-get answer :description) "")))))
+
+(defun +my/telegram-bot--deliver (key thread text attachment photo keyboard)
+  "KEY's message sent: TEXT, with ATTACHMENT (a PHOTO or a file), KEYBOARD
+on its last part; to THREAD (a topic), else the chat itself, its label on
+top. Refused in its topic: told (`+my/telegram-bot-thread-failed-functions'),
+then sent to the chat itself."
+  (when-let* ((entry (gethash key +my/telegram-bot--handles)))
+    (plist-put entry :thread thread)
+    (let* ((label (+my/telegram-bot--shown-label entry))
+           (where (append (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id))
+                          (and thread (list :message_thread_id thread))))
+           (chunks (+my/telegram-bot--chunks text (if attachment 1000 4000)))
+           (calls (append
+                   (when attachment
+                     (list (list (if photo "sendPhoto" "sendDocument")
+                                 (append where (list (if photo :photo :document) (list :file attachment))
+                                         (unless (and (string-empty-p (car chunks)) (not label))
+                                           (list :caption (+my/telegram-bot-html (car chunks) label) :parse_mode "HTML"))))))
+                   (seq-map-indexed
+                    (lambda (chunk index)
+                      (list "sendMessage" (append where
+                                                  (list :text (+my/telegram-bot-html chunk (and (= index 0) (not attachment) label))
+                                                        :parse_mode "HTML" :link_preview_options '(:is_disabled t)))))
+                    (if attachment (cdr chunks) chunks))))
+           (last-call (car (last calls)))
+           (again nil))
+      (when keyboard
+        (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
+      (dolist (call calls)
+        (+my/telegram-bot--enqueue
+         (car call) (cadr call)
+         (lambda (answer)
+           (if (and thread (+my/telegram-bot--thread-refused-p answer))
+               (unless again
+                 (setq again t)
+                 (run-hook-with-args '+my/telegram-bot-thread-failed-functions
+                                     (plist-get entry :session) thread (plist-get answer :description))
+                 (+my/telegram-bot--deliver key nil text attachment photo keyboard))
+             (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
+               (puthash id key +my/telegram-bot--by-message)
+               (plist-put entry :message-id id)
+               ;; An edit asked before it had its id: now.
+               (when-let* ((pending (plist-get entry :pending)))
+                 (plist-put entry :pending nil)
+                 (apply #'+my/telegram-bot-edit key pending))))))))))
+
+(defun +my/telegram-bot-react (message emoji)
+  "EMOJI (one of Telegram's reactions) on your MESSAGE."
+  (+my/telegram-bot--enqueue "setMessageReaction"
+                             (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id)
+                                   :message_id (plist-get message :message_id)
+                                   :reaction (list (list :type "emoji" :emoji emoji)))
+                             #'ignore))
+
+(defun +my/telegram-bot-waiting-text (thread)
+  "The latest message in topic THREAD whose reply's text answers it and that
+still waits (not answered, its :still saying so): its handle, or nil."
+  (let (found)
+    (maphash (lambda (handle entry)
+               (when (and (eql (plist-get entry :thread) thread) (plist-get entry :takes-text)
+                          (not (plist-get entry :answered))
+                          (or (not (plist-get entry :still)) (ignore-errors (funcall (plist-get entry :still))))
+                          (or (not found) (> handle found)))
+                 (setq found handle)))
+             +my/telegram-bot--handles)
+    found))
 
 (defun +my/telegram-bot-say (text)
   "Send TEXT to you, about nothing."
@@ -356,7 +449,7 @@ gone). Not sent yet (no id from Telegram): changed once it is."
             (+my/telegram-bot--enqueue
              "editMessageText"
              (append (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id) :message_id id
-                           :text (+my/telegram-bot-html text (plist-get entry :label)) :parse_mode "HTML")
+                           :text (+my/telegram-bot-html text (+my/telegram-bot--shown-label entry)) :parse_mode "HTML")
                      (and keyboard (list :reply_markup (car keyboard))))
              #'ignore)))))))
 
@@ -372,13 +465,14 @@ on it as on the first."
        "editMessageText"
        (list :chat_id chat :message_id old
              :text (+my/telegram-bot-html (format "%s\n\n(asked again below)" (plist-get entry :text))
-                                          (plist-get entry :label))
+                                          (+my/telegram-bot--shown-label entry))
              :parse_mode "HTML")
        #'ignore)
       (+my/telegram-bot--enqueue
        "sendMessage"
-       (append (list :chat_id chat :text (+my/telegram-bot-html (plist-get entry :text) (plist-get entry :label))
+       (append (list :chat_id chat :text (+my/telegram-bot-html (plist-get entry :text) (+my/telegram-bot--shown-label entry))
                      :parse_mode "HTML")
+               (and (plist-get entry :thread) (list :message_thread_id (plist-get entry :thread)))
                (and keyboard (list :reply_markup (car keyboard))))
        (lambda (answer)
          (when-let* ((id (plist-get (plist-get answer :result) :message_id)))

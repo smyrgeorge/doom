@@ -200,6 +200,22 @@ above).")
 (defvar +my/telegram-markers '("🟣" "🔵" "🟢" "🟡" "🟠" "🔴" "🟤" "⚫" "⚪")
   "The sessions' markers on Telegram, given in this order.")
 
+;; A TOPIC PER SESSION (config/telegram/topics.el)
+;; With the bot's topics on (M-x +my/telegram-topics-enable, or in
+;; @BotFather), each session's messages go to a topic of their own, named
+;; by its label, and what you write there goes to that session (its next
+;; prompt with prompt, a question's answer while one waits for a text). The
+;; bot's chat itself keeps the rest: the commands, what's from no session.
+;; A session ended: its topic says so. Telegram refusing topics: back to one
+;; chat, labelled, until Emacs restarts.
+(defvar +my/telegram-topics t
+  "Non-nil: each session's messages in a topic of their own, when the bot
+has topics on.")
+
+(defvar +my/telegram-topics-file (expand-file-name "telegram-topics.eld" doom-data-dir)
+  "The topics of sessions running (no secret): renamed as ended once Emacs
+starts again.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -223,6 +239,7 @@ above).")
 (load! "telegram/bot-http")
 (load! "telegram/bot")
 (load! "telegram/sessions")
+(load! "telegram/topics")
 (load! "telegram/away")
 (load! "telegram/answers")
 (load! "telegram/workflows")

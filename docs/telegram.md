@@ -162,6 +162,28 @@ Set the markers in `config.el`:
 (setq +my/telegram-markers '("🟣" "🔵" "🟢" "🟡" "🟠" "🔴" "🟤" "⚫" "⚪"))
 ```
 
+### A topic per session
+
+With topics on for your bot, each session gets a topic of its own in the bot's chat, named by its label:
+
+- Its messages go there, without the label.
+- What you write there goes to that session, no swipe-reply needed: as its next prompt with `prompt` (a 👀 on your
+  message says it went), or as the answer to its question while one waits for text.
+- The bot's chat itself keeps the commands and what comes from no session. The bot answers in the topic you wrote in.
+- A session that ends: its topic is renamed `🟣 Claude · doom (ended)`. Topics left when Emacs quit are renamed so the
+  next time it starts.
+
+| Command | What |
+|---|---|
+| `M-x +my/telegram-topics-enable` | Turn topics on for the bot, listed on the side of its chat. Refused: turn them on in @BotFather |
+
+If Telegram refuses a topic twice, messages go back to the bot's chat itself, labelled, until Emacs restarts. To keep one
+chat even with topics on:
+
+```emacs-lisp
+(setq +my/telegram-topics nil)
+```
+
 ## While you're away
 
 While you're [away](presence.md) (`SPC t a`, or by itself when you leave Emacs), what needs you reaches you through the
