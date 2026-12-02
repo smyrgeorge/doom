@@ -309,6 +309,10 @@ An entry overrides a mode's own (set in config.el).")
 ;; On Linux also Ctrl+Shift+W (Ctrl+W is Vim's windows), as Linux's terminals.
 (map! :unless (+my/macos-p) "C-S-w" #'+my/tabs-close-current)
 
+;; SPC b z (bury the buffer) on a window's last tab closes the window, as the
+;; tab's ✕ does, the buffer kept; with other tabs, back to the one before.
+(map! [remap bury-buffer] #'+my/tabs-bury)
+
 ;; The tab menu (right click, see above). A press on a tab's ✕ doesn't resize
 ;; its pane either (Emacs's map for it has only the click, which closes it).
 (after! tab-line

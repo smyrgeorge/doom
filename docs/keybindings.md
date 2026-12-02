@@ -21,6 +21,7 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `Option+Enter` | `Alt+Enter` | Spelling fixes, code actions and your agent |
 | `SPC c ~` | `SPC c ~` | Cycle the word's case style |
 | `Cmd+W` | `Ctrl+Shift+W` | Close the tab and its buffer |
+| `SPC b z` | `SPC b z` | Hide the tab's buffer (kept open); its window closes with its last tab |
 | `Cmd+1`..`Cmd+9` | `Ctrl+1`..`Ctrl+9` | Pick a tab (`9`: the last) |
 | `gt` / `gT` | `gt` / `gT` | Next / previous tab |
 | `M-[` / `M-]` | `Alt+[` / `Alt+]` | Previous / next buffer |

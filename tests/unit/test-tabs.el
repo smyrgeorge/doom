@@ -1117,6 +1117,55 @@ with no tabs from before."
       (should (eq (window-buffer) (doom-fallback-buffer)))
       (should (= (length (window-list)) 2)))))
 
+;; ====== BURYING A TAB (SPC b z) ======
+
+(ert-deftest tabs/bury-last-tab-closes-the-window ()
+  "SPC b z on a window's last tab closes the window, as its ✕ does; the
+buffer kept, buried."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (b (+test-tabs--file "b.txt")))
+      (+test-tabs--show a)
+      (let ((other (split-window nil nil 'right)))
+        (select-window other)
+        (+test-tabs--only other b)
+        (should (equal (+test-tabs--tabs) (list b)))
+        (+my/tabs-bury)
+        (should-not (window-live-p other))
+        (should (= (length (window-list)) 1))
+        (should (eq (window-buffer) a))
+        (should (buffer-live-p b))
+        (should (eq (car (last (buffer-list))) b))))))
+
+(ert-deftest tabs/bury-last-tab-of-the-only-window-shows-the-fallback ()
+  "The frame's only window stays, on Doom's fallback buffer (the dashboard),
+as the tab's ✕ does; the buffer kept."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (help (+test-tabs--plain "*Help*")))
+      (+test-tabs--show help a)
+      (should (equal (+test-tabs--tabs) (list a)))
+      (let ((window (selected-window)))
+        (+my/tabs-bury)
+        (should (eq (selected-window) window))
+        (should (= (length (window-list)) 1))
+        (should (eq (window-buffer) (doom-fallback-buffer)))
+        (should-not (window-prev-buffers))
+        (should (buffer-live-p a))))))
+
+(ert-deftest tabs/bury-goes-back-to-the-tab-before ()
+  "SPC b z with other tabs: back to the tab shown before, the window kept,
+the buffer too."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (b (+test-tabs--file "b.txt"))
+          (c (+test-tabs--file "c.txt")))
+      (+test-tabs--show a b c)
+      (+my/tabs-bury)
+      (should (eq (window-buffer) b))
+      (should (= (length (window-list)) 1))
+      (should (buffer-live-p c)))))
+
 (ert-deftest tabs/close-kills-any-buffer ()
   "Not only files: dired, *Help*, a session not running are killed with
 their tab, asking nothing, as SPC b k does."
@@ -1733,6 +1782,7 @@ closed: no pane."
       (should (eq (lookup-key global-map key) command))
       (should (eq (lookup-key evil-normal-state-map key) command))))
   (should (eq (lookup-key global-map (kbd "s-w")) #'+my/tabs-close-current))
+  (should (eq (command-remapping #'bury-buffer) #'+my/tabs-bury))
   (should (eq (keymap-lookup tab-line-tab-map "<tab-line> <down-mouse-3>")
               #'+my/tabs-context-menu)))
 
