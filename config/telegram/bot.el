@@ -327,7 +327,7 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text sent)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
@@ -337,7 +337,8 @@ saying whether what it asks still waits (/status: config/telegram/
 commands.el), SESSION the agent's session it's from or about (its label in
 bold on top: config/telegram/sessions.el), else LABEL that line, TAKES-TEXT
 non-nil if a reply's text answers it (in a topic, what you write there
-does, while it waits). A handle (for `+my/telegram-bot-edit')."
+does, while it waits), SENT called once Telegram answered: with nil (it
+has it all), or why not. A handle (for `+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
@@ -348,7 +349,7 @@ does, while it waits). A handle (for `+my/telegram-bot-edit')."
     (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
                        :label (if session (+my/telegram-session-label session) label)
                        :session session :time (float-time) :open open :answered nil :buttons buttons :still still
-                       :takes-text takes-text)
+                       :takes-text takes-text :sent sent)
              +my/telegram-bot--handles)
     (if (and session +my/telegram-bot-thread-function)
         (funcall +my/telegram-bot-thread-function session deliver)
@@ -389,6 +390,7 @@ then sent to the chat itself."
                                                         :parse_mode "HTML" :link_preview_options '(:is_disabled t)))))
                     (if attachment (cdr chunks) chunks))))
            (last-call (car (last calls)))
+           (left (length calls))
            (again nil))
       (when keyboard
         (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
@@ -396,19 +398,32 @@ then sent to the chat itself."
         (+my/telegram-bot--enqueue
          (car call) (cadr call)
          (lambda (answer)
-           (if (and thread (+my/telegram-bot--thread-refused-p answer))
-               (unless again
-                 (setq again t)
-                 (run-hook-with-args '+my/telegram-bot-thread-failed-functions
-                                     (plist-get entry :session) thread (plist-get answer :description))
-                 (+my/telegram-bot--deliver key nil text attachment photo keyboard))
+           (cond
+            ((and thread (+my/telegram-bot--thread-refused-p answer))
+             (unless again
+               (setq again t)
+               (run-hook-with-args '+my/telegram-bot-thread-failed-functions
+                                   (plist-get entry :session) thread (plist-get answer :description))
+               (+my/telegram-bot--deliver key nil text attachment photo keyboard)))
+            ((not (plist-get answer :ok))
+             (+my/telegram-bot--sent-said entry (+my/telegram-bot-redact
+                                                 (or (plist-get answer :description) "no answer from Telegram (the network?)"))))
+            (t
+             (when (= (cl-decf left) 0)
+               (+my/telegram-bot--sent-said entry nil))
              (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
                (puthash id key +my/telegram-bot--by-message)
                (plist-put entry :message-id id)
                ;; An edit asked before it had its id: now.
                (when-let* ((pending (plist-get entry :pending)))
                  (plist-put entry :pending nil)
-                 (apply #'+my/telegram-bot-edit key pending))))))))))
+                 (apply #'+my/telegram-bot-edit key pending)))))))))))
+
+(defun +my/telegram-bot--sent-said (entry why)
+  "ENTRY's message sent (WHY nil) or not (WHY): its :sent told, once."
+  (when-let* ((sent (plist-get entry :sent)))
+    (plist-put entry :sent nil)
+    (funcall sent why)))
 
 (defun +my/telegram-bot-react (message emoji)
   "EMOJI (one of Telegram's reactions) on your MESSAGE."

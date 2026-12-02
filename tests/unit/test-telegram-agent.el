@@ -58,6 +58,20 @@
                      (format "<b>%s (a script)</b>\nThe deploy is done"
                              (file-name-nondirectory (directory-file-name project))))))))
 
+(ert-deftest telegram-agent/send-answered-once-telegram-has-it ()
+  "send answers once Telegram took the message (its file read by then);
+refused, exit 1 with Telegram's reason."
+  (+test-telegram-agent
+    (let* ((photo (make-temp-file (+test-tmp-file "telegram/shot-") nil ".png"))
+           (dir (+test-telegram-agent--request "send" :text "The chart" :photo photo)))
+      (setq +test-telegram-bot-replies
+            (list (cons "sendPhoto" '(:ok nil :error_code 400 :description "Bad Request: IMAGE_PROCESS_FAILED"))))
+      (let ((inhibit-message t))
+        (+my/telegram-agent-request dir))
+      (should-not (file-exists-p (expand-file-name "status" dir)))
+      (should (equal (+test-telegram-agent--answer dir)
+                     '(1 "" "Telegram didn't take it: Bad Request: IMAGE_PROCESS_FAILED"))))))
+
 (ert-deftest telegram-agent/a-file-of-the-project-or-temp-only ()
   (+test-telegram-agent
     (let* ((project (file-name-as-directory (make-temp-file (+test-tmp-file "telegram/project-") t)))
