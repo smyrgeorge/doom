@@ -1,0 +1,100 @@
+#!/usr/bin/env bash
+# cmd/telegram: reach the user on Telegram, through their bot, from a coding
+# agent or a script (config/telegram.el, FOR YOUR AGENTS; docs/cmd.md).
+#
+#   cmd/telegram send [TEXT] [--file PATH] [--photo PATH]
+#                                   a message (TEXT, or on stdin), a file or a
+#                                   photo with it as its caption
+#   cmd/telegram ask QUESTION [--option A]... [--multiple] [--timeout SECONDS]
+#                                   a question, waiting for the user's answer
+#                                   (a button, several with --multiple, or
+#                                   their reply's text): printed
+#   cmd/telegram presence           here, away or quiet (and away's note)
+#
+# While the user is at Emacs (here), ask is refused: ask them the usual way
+# (AskUserQuestion, a question on your canvas). While quiet, nothing is sent.
+# --file and --photo: a file of this project's folder or of the temp folder.
+# At most a few messages a minute. --timeout: seconds to wait for the answer
+# (default 600); none by then: exit 1, nothing answered.
+#
+# Exit status: 0 done (ask: the answer on stdout, several a line each), 1 not
+# done (why on stderr), 2 a wrong use, 3 no Emacs to talk to (it runs as a
+# server: M-x server-start). EMACSCLIENT (default: emacsclient) is the client.
+set -u
+usage() { sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; }
+fail() { printf '%s\n' "$2" >&2; exit "$1"; }
+
+[ $# -eq 0 ] && { usage >&2; exit 2; }
+case "$1" in -h|--help|help) usage; exit 0 ;; esac
+op=$1; shift
+case "$op" in
+  send|ask|presence) ;;
+  *) fail 2 "cmd/telegram: no command $op (send, ask, presence)" ;;
+esac
+
+file="" photo="" multiple="" timeout=600 options=() args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --file) [ $# -lt 2 ] && fail 2 "--file: which? --file PATH"; file=$2; shift 2 ;;
+    --photo) [ $# -lt 2 ] && fail 2 "--photo: which? --photo PATH"; photo=$2; shift 2 ;;
+    --option) [ $# -lt 2 ] && fail 2 "--option: which? --option LABEL"; options+=("$2"); shift 2 ;;
+    --multiple) multiple=multiple; shift ;;
+    --timeout) [ $# -lt 2 ] && fail 2 "--timeout: how long? --timeout SECONDS"; timeout=$2; shift 2 ;;
+    --) shift; args+=("$@"); break ;;
+    -*) fail 2 "cmd/telegram: no option $1" ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+case "$timeout" in ""|*[!0-9]*) fail 2 "--timeout: a number of seconds" ;; esac
+
+text=""
+case "$op" in
+  presence)
+    [ ${#args[@]} -gt 0 ] && fail 2 "presence: takes no arguments" ;;
+  send)
+    [ ${#args[@]} -gt 1 ] && fail 2 "send: the text as one argument (quoted), or on stdin"
+    if [ ${#args[@]} -eq 1 ]; then text=${args[0]}
+    elif [ -z "$file" ] && [ -z "$photo" ]; then text=$(cat)
+    fi
+    [ -n "$file" ] && [ -n "$photo" ] && fail 2 "send: --file or --photo, not both"
+    [ -z "$text" ] && [ -z "$file" ] && [ -z "$photo" ] && fail 2 "send: what? cmd/telegram send TEXT" ;;
+  ask)
+    [ ${#args[@]} -ne 1 ] && fail 2 "ask: the question as one argument (quoted)"
+    text=${args[0]} ;;
+esac
+for value in "$file" "$photo" "${options[@]+"${options[@]}"}"; do
+  case "$value" in *$'\n'*) fail 2 "cmd/telegram: a path or an option on one line" ;; esac
+done
+
+dir=$(mktemp -d "${TMPDIR:-/tmp}/cmd-telegram.XXXXXXXXXX") || fail 3 "no temp folder"
+trap 'rm -rf "$dir"' EXIT
+printf '%s\n%s\n%s\n%s\n%s\n%s\n' "$op" "$PWD" "$file" "$photo" "$multiple" "$timeout" >"$dir/request"
+printf '%s' "$text" >"$dir/text"
+[ ${#options[@]} -gt 0 ] && printf '%s\n' "${options[@]}" >"$dir/options"
+
+# The folder as a Lisp string: nothing else is quoted into Lisp.
+lisp_dir=${dir//\\/\\\\}
+lisp_dir=${lisp_dir//\"/\\\"}
+out=$("${EMACSCLIENT:-emacsclient}" --timeout=30 --eval \
+        "(if (fboundp '+my/telegram-agent-request) (+my/telegram-agent-request \"$lisp_dir\") 'not-loaded)" 2>&1)
+status=$?
+case "$out" in
+  *not-loaded*) fail 3 "Emacs runs, but without this config's Telegram module (config/telegram.el)" ;;
+esac
+[ $status -ne 0 ] && fail 3 "no Emacs server answered (M-x server-start): ${out//$'\n'/ }"
+
+# Its answer: status, written last (ask: once the user answered).
+wait=30
+[ "$op" = ask ] && wait=$((timeout + 5))
+waited=0 limit=$(( wait * 10 ))
+while [ ! -f "$dir/status" ]; do
+  if [ $waited -ge $limit ]; then
+    [ "$op" = ask ] && fail 1 "No answer in $timeout s"
+    fail 1 "Emacs didn't answer in $wait s"
+  fi
+  sleep 0.1
+  waited=$((waited + 1))
+done
+[ -s "$dir/out" ] && cat "$dir/out"
+[ -s "$dir/err" ] && cat "$dir/err" >&2 && printf '\n' >&2
+exit "$(cat "$dir/status")"

@@ -165,6 +165,16 @@ above).")
 ;; presence), /away [note], /quiet [08:00 or 2h], /here, /to NAME TEXT (an
 ;; agent's next prompt, with prompt), /help.
 
+;; FOR YOUR AGENTS (config/telegram/agent.el)
+;; cmd/telegram, from your agent's shell or a script, through the bot: send
+;; a message (a file or a photo with it: of its project or the temp folder),
+;; ask a question and wait for your answer (while you're away: at Emacs,
+;; asked the usual way instead), your presence. Nothing while quiet; at most
+;; `+my/telegram-agent-rate' messages a minute. Sessions are told about it
+;; while the bot is set up.
+(defvar +my/telegram-agent-rate 5
+  "Messages cmd/telegram sends at most in a minute.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o m: Telegram (messages); SPC o M: a chat by name.
@@ -192,3 +202,4 @@ above).")
 (load! "telegram/workflows")
 (load! "telegram/crews")
 (load! "telegram/commands")
+(load! "telegram/agent")

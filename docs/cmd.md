@@ -160,3 +160,23 @@ cmd/agent-workflow check draft.yml                # one file: a workflow (.yml) 
 - `run` exits with 0 when all its runs are done, and 1 when one was cancelled.
 - Ctrl-C stops following the log, never the runs.
 - With `--json`, they print the reply, then the journals' lines, each with its `issue`.
+
+## cmd/telegram
+
+`cmd/telegram` lets your agent, or a script, reach you on [Telegram](telegram.md) through your bot. Its token stays in
+Emacs.
+
+```sh
+cmd/telegram send "The deploy is done"
+cmd/telegram send "What I see" --photo /tmp/shot.png     # a file of the project or the temp folder
+cmd/telegram ask "Deploy now?" --option yes --option later   # waits, prints your answer
+cmd/telegram ask "Which checks?" --option lint --option tests --multiple
+cmd/telegram ask "What should the release be called?"   # your reply's text
+cmd/telegram presence                                     # here, away or quiet
+```
+
+- `ask` works while you're [away](presence.md). At Emacs, it's refused: your agent asks you the usual way.
+- `ask` waits 10 minutes for your answer (`--timeout SECONDS`). Unanswered, it exits with 1, and the message says so.
+- Nothing goes while you're quiet, and at most 5 messages a minute.
+- Exit codes: 0 done, 1 not done (why on stderr), 2 a wrong use, 3 no Emacs.
+- Sessions are told about it while your bot is set up.
