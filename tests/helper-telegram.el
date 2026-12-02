@@ -264,7 +264,6 @@ getChatHistory gives them.")
 a function of the request returning one (nil: no answer).")
 
 (defvar +test-telega--message-id 5000 "The last message's id (TDLib's).")
-(defvar +test-telega--date 1800000000 "The last message's date.")
 (defvar +test-telega--server-script nil "The stand-in server's script.")
 
 (defun +test-telega-user (id first-name &optional username)
@@ -296,13 +295,13 @@ MENTIONS of you, MUTED or not."
         :is_marked_as_unread nil :has_scheduled_messages nil
         :can_be_deleted_only_for_self t :default_disable_notification nil))
 
-(cl-defun +test-telega-new-message (chat-id text &key (sender 4242) outgoing reply-to mention)
+(cl-defun +test-telega-new-message (chat-id text &key (sender 4242) outgoing reply-to mention date)
   "A TDLib message object in CHAT-ID: TEXT from SENDER (a user's id),
 OUTGOING if yours, replying to REPLY-TO (a message's id), MENTION: it
-mentions you. Its id new."
+mentions you; sent at DATE (default: now). Its id new."
   (list :@type "message" :id (cl-incf +test-telega--message-id) :chat_id chat-id
         :sender_id (list :@type "messageSenderUser" :user_id sender)
-        :is_outgoing (and outgoing t) :date (cl-incf +test-telega--date)
+        :is_outgoing (and outgoing t) :date (or date (truncate (float-time)))
         :contains_unread_mention (and mention t)
         :reply_to (and reply-to (list :@type "messageReplyToMessage" :chat_id chat-id :message_id reply-to))
         :content (list :@type "messageText"
@@ -352,6 +351,36 @@ whose callback says so."
                                      (when (equal state "WaitPassword")
                                        (list :password_hint "")))))
 
+(defun +test-telega--scope-settings (scope)
+  "TDLib's notification settings of SCOPE (private chats, groups, channels):
+not muted, previews shown."
+  (list :@type "updateScopeNotificationSettings"
+        :scope (list :@type scope)
+        :notification_settings (list :@type "scopeNotificationSettings" :mute_for 0 :sound_id "0"
+                                     :show_preview t :use_default_mute_stories t
+                                     :disable_pinned_message_notifications nil
+                                     :disable_mention_notifications nil)))
+
+(defun +test-telega--introduce (chat)
+  "CHAT as TDLib introduces it: a group's or channel's supergroup first
+\(you a member of it), then the chat."
+  (when-let* ((supergroup (plist-get (plist-get chat :type) :supergroup_id)))
+    (+test-telega--then
+     (list :@type "updateSupergroup"
+           :supergroup (list :@type "supergroup" :id supergroup :date 0
+                             :status (list :@type "chatMemberStatusMember")
+                             :member_count 10 :is_channel (plist-get (plist-get chat :type) :is_channel)))))
+  (+test-telega--then (list :@type "updateNewChat" :chat chat)))
+
+(defun +test-telega-add-chat (chat)
+  "Add CHAT to the account, introduced to telega as TDLib would."
+  (setq +test-telega-chats (append +test-telega-chats (list chat)))
+  (let ((+test-telega--then nil))
+    (+test-telega--introduce chat)
+    (dolist (event +test-telega--then)
+      (+test-telega--deliver event)))
+  (+test-telega--sync))
+
 (defun +test-telega--chat-history (request)
   (let* ((messages (alist-get (plist-get request :chat_id) +test-telega-messages))
          (from (plist-get request :from_message_id))
@@ -394,10 +423,13 @@ it causes, delivered later. Nil: no answer."
       ("loadChats"
        ;; The main list's chats, each as TDLib sends them, then: all loaded.
        (when (equal (plist-get (plist-get request :chat_list) :@type) "chatListMain")
+         (dolist (scope '("notificationSettingsScopePrivateChats" "notificationSettingsScopeGroupChats"
+                          "notificationSettingsScopeChannelChats"))
+           (+test-telega--then (+test-telega--scope-settings scope)))
          (dolist (user (cons +test-telega-me +test-telega-users))
            (+test-telega--then (list :@type "updateUser" :user user)))
          (dolist (chat +test-telega-chats)
-           (+test-telega--then (list :@type "updateNewChat" :chat chat))))
+           (+test-telega--introduce chat)))
        '(:@type "error" :code 404 :message "Not Found"))
       ("getChatHistory" (+test-telega--chat-history request))
       ("getMessage"
