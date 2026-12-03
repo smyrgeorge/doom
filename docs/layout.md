@@ -34,7 +34,7 @@ What each file and folder of this config is for.
 | `config/tiling.el`, `tiling/` | [Tiling](editor.md#tiling) |
 | `config/treemacs.el`, `treemacs/` | [Sidebar](sidebar.md) |
 | `config/webkit.el`, `webkit/` | Web pages in Emacs: PDFs, drawings, the Markdown preview |
-| `skills/` | [Agent skills](ai-agents.md): `emacs-profiling` reads a profile, `agent-ui` shows things on the canvas |
+| `skills/` | [Agent skills](ai-agents.md): `emacs-profiling` reads a profile, `brainstorm-board` keeps a brainstorm's notes |
 | `cmd/` | [Shell commands](cmd.md) |
 | `dict/tech.txt` | Programming words for spelling, built by `scripts/dict.sh` |
 | `scripts/` | Installers (`emacs.sh`; `tools.sh`: what `init.el` and this config need; `os.sh`: Homebrew, apt or dnf), `telega.sh` (Telegram's server: [TDLib prebuilt, telega-server built](telegram.md#installing)), `upgrade.sh` (Doom's packages, the pinned ones too, [tested](../README.md#keeping-it-up-to-date)), `dict.sh`, `screenshots.sh` |
