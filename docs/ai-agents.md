@@ -7,6 +7,7 @@ it needs them.
 | Skill | What it teaches |
 |---|---|
 | [`emacs-profiling`](../skills/emacs-profiling/SKILL.md) | Reading a profile recorded with `SPC h T`, to find what makes Emacs slow |
+| [`brainstorm-board`](../skills/brainstorm-board/SKILL.md) | Keeping a board of notes beside the conversation while you brainstorm |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |
@@ -39,6 +40,19 @@ ln -s ~/.config/doom/skills/emacs-profiling ~/.claude/skills/emacs-profiling
 
 When `SPC h T` stops the profiler, its message says where the profile and the skill are. The message is also copied.
 Paste it to any agent, and it reads the skill first ([Profiling Emacs](agent-shell.md#profiling-emacs)).
+
+## brainstorm-board
+
+`brainstorm-board` has the agent keep a board beside the conversation while you work an idea, a design or a plan out
+with it: your ideas, open questions and decisions as cards on a canvas of its own ([Agent UI](agent-ui.md)), updated
+every turn and saved in the project (`.agent-ui/boards/TOPIC.json`), so it comes back with the topic.
+
+- Lanes of cards: 💡 Ideas, ❓ Open questions, ✅ Decided (⚠ Risks and 🅿 Parked once they hold something). The cards
+  your last message added or changed are marked ✦. A card goes to Decided only once you decided it.
+- Each card has its buttons: Comment (Answer, on a question) puts it into your prompt for you to finish; Expand, Go
+  with it, Drop, Suggest one, Reopen and Bring back go at once.
+- Sessions aren't told about it yet: install it as above, with `brainstorm-board` instead of `emacs-profiling`, or tell
+  the agent to read `~/.config/doom/skills/brainstorm-board/SKILL.md`.
 
 ## agent-ui
 
