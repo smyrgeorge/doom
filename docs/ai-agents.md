@@ -12,6 +12,17 @@ it needs them.
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |
 
+## In a session's / menu
+
+This config's skills (`skills/`) are in the `/` menu of every [agent-shell](agent-shell.md) session, whatever its
+agent, after the agent's own commands. Each one's description ends with "(this config)".
+
+- `/brainstorm-board offline sync for the notes app` tells the agent to read the skill's `SKILL.md` first and follow
+  it, then gives it the rest of your message. The conversation keeps what you typed.
+- A skill the agent has a command of the same name for, such as one you installed in Claude Code, is the agent's. The
+  menu has it once.
+- A new skill folder in `skills/` is in the menu at once. You don't need to install anything.
+
 ## emacs-profiling
 
 `emacs-profiling` teaches an agent to read a profile recorded with `SPC h T`, and find what makes Emacs slow. Once it's
@@ -40,6 +51,7 @@ ln -s ~/.config/doom/skills/emacs-profiling ~/.claude/skills/emacs-profiling
 
 When `SPC h T` stops the profiler, its message says where the profile and the skill are. The message is also copied.
 Paste it to any agent, and it reads the skill first ([Profiling Emacs](agent-shell.md#profiling-emacs)).
+In a session, `/emacs-profiling` and the profile's folder does the same ([the / menu](#in-a-sessions--menu)).
 
 ## brainstorm-board
 
@@ -51,8 +63,8 @@ every turn and saved in the project (`.agent-ui/boards/TOPIC.json`), so it comes
   your last message added or changed are marked ✦. A card goes to Decided only once you decided it.
 - Each card has its buttons: Comment (Answer, on a question) puts it into your prompt for you to finish; Expand, Go
   with it, Drop, Suggest one, Reopen and Bring back go at once.
-- Sessions aren't told about it yet: install it as above, with `brainstorm-board` instead of `emacs-profiling`, or tell
-  the agent to read `~/.config/doom/skills/brainstorm-board/SKILL.md`.
+- Start it in a session with `/brainstorm-board` and the topic ([the / menu](#in-a-sessions--menu)). Outside Emacs,
+  install it as above, with `brainstorm-board` instead of `emacs-profiling`.
 
 ## agent-ui
 
