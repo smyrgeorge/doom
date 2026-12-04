@@ -66,6 +66,8 @@ every turn and saved in the project (`.agent-ui/boards/TOPIC.json`), so it comes
 
 - Lanes of cards: 💡 Ideas, ❓ Open questions, ✅ Decided (⚠ Risks and 🅿 Parked once they hold something). The cards
   your last message added or changed are marked ✦. A card goes to Decided only once you decided it.
+- An appendix at the end holds the detail a card has no room for, a numbered section each (A1, A2...): how a thing
+  would work, the reasons, the options weighed. A card's `→ A1` jumps to its section; Expand writes it.
 - Each card has its buttons: Comment (Answer, on a question) puts it into your prompt for you to finish; Expand, Go
   with it, Drop, Suggest one, Reopen and Bring back go at once.
 - Start it in a session with `/doom-brainstorming` and the topic ([the / menu](#in-a-sessions--menu)). Outside Emacs,
