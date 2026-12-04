@@ -31,6 +31,8 @@ The same ids on every board, so each turn changes it in place. Top to bottom:
 - What the talk has a shape for, each a component of its own under the lanes: options weighed, a `table` (an option a
   row, a criterion a column); a flow, an architecture, a `mermaid`; figures, a `chart`; an API, `code`.
 - `next`, a `steps` (`"close": false`): what's to do once it's settled.
+- `appendix`, last, a `panel` (`📎 Appendix`, `"dividers": true`) of sections: the detail a card has no room for, the
+  cards pointing to it ([Its appendix](#its-appendix)).
 
 Name the canvas after the topic: `agent-ui title --canvas board 'Board: offline sync'`.
 
@@ -46,6 +48,7 @@ One thing a card. Its id a word from it (`crdt`, `outbox`), kept when it moves t
 
 - **✦ before the title of each card this turn added or changed**; the next turn takes it off (an `update` of its
   `title`). The user sees at a glance what their last message changed.
+- **→ A1**: a card whose subject has a section in the appendix ends with its link ([Its appendix](#its-appendix)).
 - **Decided is the user's.** A card goes there when they decided it, or agreed to it; what you propose is an idea
   until then.
 - A question answered leaves `questions`: its answer becomes a card in `decided` (or `ideas`).
@@ -57,7 +60,7 @@ One thing a card. Its id a word from it (`crdt`, `outbox`), kept when it moves t
 
   | Lane | Its buttons |
   |---|---|
-  | `ideas` | Comment, Expand, Go with it (to `decided`), Drop (to `parked`) |
+  | `ideas` | Comment, Expand (its section in the appendix), Go with it (to `decided`), Drop (to `parked`) |
   | `questions` | Answer, Suggest one (your answer, on its card and in your reply, until they agree) |
   | `decided` | Comment, Reopen (back to `questions`, or `ideas`) |
   | `risks` | Comment, Mitigate ("How would we mitigate the risk ID (TITLE)?") |
@@ -66,11 +69,33 @@ One thing a card. Its id a word from it (`crdt`, `outbox`), kept when it moves t
 - Your reply carries the conversation, as ever, and says in a line what the board gained ("On the board: 2 ideas, the
   conflicts question settled"), not the cards again.
 
+## Its appendix
+
+The detail a card has no room for goes in the appendix, under everything else: how a thing would work, why one option
+over another, figures, commands, the options weighed. As long as it needs: bullets, `code`, a table inside.
+
+- A section is a `markdown` in the `appendix` panel: its id `a1`, `a2`... in the order written, its title `A1 · CRDTs
+  for notes` (✦ before it when this turn added or changed it, as on a card). Never renumbered: links point to it.
+- **A card links to its sections**: its `markdown` ends with `[→ A1](LINK#a1)`, LINK your board's, the `link` that
+  `show` replies with (`agent-ui://canvas/...`) without its `#...`. Clicking it puts the cursor on the section. A card
+  can point to several sections, a section serve several cards.
+- Write one as soon as the talk goes into the detail of something (how it would work, what it costs, why), and keep
+  it current as the talk goes on (an `update` of its `markdown`), rather than lengthening the card. Expand (an idea's
+  button) writes its section, or adds to it.
+- A section stays while a card points to it; one that no card needs any more goes.
+
+```sh
+agent-ui update --canvas board crdt '{"markdown":"Merge with no server round trip. [→ A1](agent-ui://canvas/Claude%20%2F%20board#a1)"}'
+agent-ui show --canvas board '{"id":"appendix","type":"panel","title":"📎 Appendix","dividers":true,"children":[{"id":"a1","type":"markdown","title":"✦ A1 · CRDTs for notes","markdown":"- Each phone keeps every note as a CRDT document (Automerge): edits merge in any order, with no server round trip.\n- Sync sends the changes the other side lacks, not the whole note.\n- The cost: a history that grows; compact it once every device has it."}]}'
+agent-ui append --canvas board appendix '{"children":[{"id":"a2","type":"markdown","title":"✦ A2 · An outbox","markdown":"- ..."}]}'
+```
+
 ## Each turn
 
 Update it before you reply, the turn's changes in one `batch`: cards added (`append` to a lane's `children`), changed
-(`update` one by its id), moved or dropped (`remove`, then `append` to its new lane), last turn's ✦ taken off, the
-`head`'s figures. Then save it (below), in the same command.
+(`update` one by its id), moved or dropped (`remove`, then `append` to its new lane), the appendix's sections written
+or changed, last turn's ✦ taken off (cards and sections), the `head`'s figures. Then save it (below), in the same
+command.
 
 ```sh
 agent-ui update --canvas board crdt '{"title":"CRDTs for notes"}'
@@ -89,6 +114,18 @@ agent-ui batch --canvas board <<'EOF'
                                             {"label": "Open questions", "value": 0, "change": "-1", "face": "accent"},
                                             {"label": "Decided", "value": 2, "change": "+1", "face": "success"}]}]
 EOF
+```
+
+A new component goes at the end of the canvas. One added under the lanes (a table, a diagram, `next` itself) once
+`next` or `appendix` is there: they go back after it, removed and shown again as `get` has them, in the same batch
+(`$new`, the turn's operations):
+
+```sh
+agent-ui get --canvas board \
+  | jq --argjson new '[{"op":"show","id":"options","type":"table","title":"Options","columns":["Option","Cost"],"rows":[["CRDTs","a history to compact"]]}]' \
+       '[.components[] | select(.id == "next" or .id == "appendix")] as $end
+        | [$end[] | {op: "remove", id}] + $new + [$end[] | {op: "show"} + .]' \
+  | agent-ui batch --canvas board
 ```
 
 ## Kept in a file
@@ -111,15 +148,23 @@ than start anew, and say so.
 agent-ui batch --canvas board < .agent-ui/boards/offline-sync.json
 ```
 
+Its cards' links name the canvas they were made in (another session's, maybe): point them at yours, with the `link`
+that batch replied with, and show it again.
+
+```sh
+link=$(agent-ui batch --canvas board < .agent-ui/boards/offline-sync.json | jq -r '.results[0].link | sub("#.*"; "")')
+sed "s|agent-ui://canvas/[^#\"]*#|$link#|g" .agent-ui/boards/offline-sync.json | agent-ui batch --canvas board
+```
+
 ## Talking about a card
 
-A card comes to you by its buttons (above), or the user sends you the card itself ("Agent UI component crdt
-(markdown), as it's shown: ..."): take it up (expand it, challenge it, weigh it against the others), and the board
-follows what comes of it.
+A card comes to you by its buttons (above), or the user sends you the card itself, or a section ("Agent UI component
+crdt (markdown), as it's shown: ..."): take it up (expand it, challenge it, weigh it against the others), and the
+board follows what comes of it.
 
 ## When it's settled
 
 The user says so, or picks it from the `head`'s actions: turn the board into what it was for. A write-up (the
-decisions with their reasons, the questions left, the next steps) where the project keeps its docs; the next steps as
-issues in its tracker, if it has one. Leave the board shown, `next`'s steps ticked as they're done; a new topic gets a
-board of its own (`agent-ui clear --canvas board`, after saving this one).
+decisions with their reasons, the questions left, the next steps; the appendix its body) where the project keeps its
+docs; the next steps as issues in its tracker, if it has one. Leave the board shown, `next`'s steps ticked as they're
+done; a new topic gets a board of its own (`agent-ui clear --canvas board`, after saving this one).
