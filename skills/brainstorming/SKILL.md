@@ -1,5 +1,5 @@
 ---
-name: brainstorm
+name: brainstorming
 description: >-
   Keep a board of notes beside the conversation while the user brainstorms with you: ideas, open questions, what's
   decided, next steps, as cards on an Agent UI canvas of its own, updated every turn, saved to a file per topic. Use

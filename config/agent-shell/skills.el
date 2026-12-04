@@ -5,11 +5,12 @@
 ;; The / menu is the agent's: the commands it sends as a session starts
 ;; (ACP's available_commands_update), and a message starting with one goes to
 ;; it as it is. This config's skills join that menu, after the agent's
-;; commands, each with its description (ending "(this config)"). A message
-;; starting with one, "/brainstorm offline sync", stays so in the
-;; session; the agent gets "Use this Emacs config's skill brainstorm:
-;; read SKILL.md's path first and follow it." and then "offline sync". A
-;; skill the agent has a command of the same name for (installed in Claude
+;; commands, each its name after `+my/agent-shell-skills-prefix' (doom-),
+;; with its description (ending "(this config)"). A message starting with
+;; one, "/doom-brainstorming offline sync", stays so in the session; the
+;; agent gets "Use this Emacs config's skill brainstorming: read SKILL.md's
+;; path first and follow it." and then "offline sync". A skill the agent has
+;; a command of the same name for (with no prefix, one installed in Claude
 ;; Code too) is left to the agent's: not in the menu twice, not rewritten.
 
 (defvar +my/agent-shell-skills-directory (expand-file-name "skills/" doom-user-dir)
@@ -67,6 +68,10 @@ else its folder's), :description (or nil) and :file, its SKILL.md."
                     skills))))))
     (sort skills (lambda (a b) (string< (plist-get a :name) (plist-get b :name))))))
 
+(defun +my/agent-shell--skill-command (skill)
+  "SKILL's name in the / menu: its name after `+my/agent-shell-skills-prefix'."
+  (concat +my/agent-shell-skills-prefix (plist-get skill :name)))
+
 (defun +my/agent-shell--agent-command-p (name &optional commands)
   "Whether the agent has a command NAME: in COMMANDS, else the current
 session's."
@@ -78,7 +83,7 @@ session's."
 has none of the same name for, as commands."
   (append commands
           (cl-loop for skill in (+my/agent-shell-skills)
-                   for name = (plist-get skill :name)
+                   for name = (+my/agent-shell--skill-command skill)
                    unless (+my/agent-shell--agent-command-p name commands)
                    collect `((name . ,name)
                              (description . ,(string-join
@@ -107,17 +112,17 @@ with a /, the agent's commands, then this config's skills."
     (funcall fn)))
 
 (defun +my/agent-shell-skill-prompt (prompt)
-  "PROMPT as the agent gets it: one starting with /NAME, NAME this config's
-skill (the agent has no command NAME), told to read its SKILL.md first,
-then the rest of PROMPT; else PROMPT."
+  "PROMPT as the agent gets it: one starting with /NAME, NAME a skill of this
+config's in the / menu (the agent has no command NAME), told to read its
+SKILL.md first, then the rest of PROMPT; else PROMPT."
   (if-let* (((string-match "\\`/\\([[:alnum:]_-]+\\)\\(?:[ \t\n]+\\|\\'\\)" prompt))
             (name (match-string 1 prompt))
             (rest (substring prompt (match-end 0)))
             ((not (+my/agent-shell--agent-command-p name)))
-            (skill (seq-find (lambda (skill) (equal (plist-get skill :name) name))
+            (skill (seq-find (lambda (skill) (equal (+my/agent-shell--skill-command skill) name))
                              (+my/agent-shell-skills))))
       (concat (format "Use this Emacs config's skill %s: read %s first and follow it."
-                      name (expand-file-name (plist-get skill :file)))
+                      (plist-get skill :name) (expand-file-name (plist-get skill :file)))
               (unless (string-match-p "\\`[ \t\n]*\\'" rest)
                 (concat "\n\n" rest)))
     prompt))
