@@ -145,6 +145,14 @@ DIAGRAMS IN REPLIES above).")
   "Nyan Cat's width in a session's mode line, in 8-pixel units (3 for the cat
 alone): half of nyan's own (`nyan-bar-length', 32).")
 
+;; THIS CONFIG'S SKILLS
+;; A session's / menu has this config's skills (skills/NAME/SKILL.md) after
+;; the agent's commands, each as /doom-NAME (config/agent-shell/skills.el).
+(defvar +my/agent-shell-skills-prefix "doom-"
+  "What this config's skills start with in a session's / menu:
+/doom-brainstorming for skills/brainstorming. nil or \"\": their names alone.
+Letters, digits, _ and - only: agent-shell completes no other after a /.")
+
 ;; EVIL KEYS
 ;; With Evil, RET sends the prompt in normal state too (it only moved down a
 ;; line there), and in insert state as before, S-RET a newline. Or, with
