@@ -91,10 +91,10 @@ without one, and hidden ones, left out."
                      ("quoted" "Says: it, quoted." "quoted"))))))
 
 (ert-deftest agent-shell-skills/this-config-s-own ()
-  "This config's skills folder: brainstorm-board and emacs-profiling, each
+  "This config's skills folder: brainstorm and emacs-profiling, each
 with its description."
   (let ((skills (+my/agent-shell-skills)))
-    (dolist (name '("brainstorm-board" "emacs-profiling"))
+    (dolist (name '("brainstorm" "emacs-profiling"))
       (let ((skill (seq-find (lambda (skill) (equal (plist-get skill :name) name)) skills)))
         (should skill)
         (should (> (length (plist-get skill :description)) 40))

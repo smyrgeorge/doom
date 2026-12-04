@@ -6,8 +6,8 @@
 ;; (ACP's available_commands_update), and a message starting with one goes to
 ;; it as it is. This config's skills join that menu, after the agent's
 ;; commands, each with its description (ending "(this config)"). A message
-;; starting with one, "/brainstorm-board offline sync", stays so in the
-;; session; the agent gets "Use this Emacs config's skill brainstorm-board:
+;; starting with one, "/brainstorm offline sync", stays so in the
+;; session; the agent gets "Use this Emacs config's skill brainstorm:
 ;; read SKILL.md's path first and follow it." and then "offline sync". A
 ;; skill the agent has a command of the same name for (installed in Claude
 ;; Code too) is left to the agent's: not in the menu twice, not rewritten.
