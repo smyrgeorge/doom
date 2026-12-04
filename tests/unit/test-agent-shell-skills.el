@@ -1,8 +1,9 @@
 ;;; tests/unit/test-agent-shell-skills.el -*- lexical-binding: t; -*-
 ;; config/agent-shell/skills.el: this config's skills (skills/NAME/SKILL.md)
-;; in a session's / menu, after the agent's commands; a message starting
-;; with one, sent as "read its SKILL.md first and follow it", then the rest.
-;; A skill the agent has a command of the same name for is the agent's.
+;; in a session's / menu as /doom-NAME, after the agent's commands; a message
+;; starting with one, sent as "read its SKILL.md first and follow it", then
+;; the rest. A skill the agent has a command of the same name for is the
+;; agent's.
 
 ;; Doom's `use-package!' reads it (Doom's package manager defines it).
 (defvar doom-disabled-packages nil)
@@ -91,10 +92,10 @@ without one, and hidden ones, left out."
                      ("quoted" "Says: it, quoted." "quoted"))))))
 
 (ert-deftest agent-shell-skills/this-config-s-own ()
-  "This config's skills folder: brainstorm and emacs-profiling, each
+  "This config's skills folder: brainstorming and emacs-profiling, each
 with its description."
   (let ((skills (+my/agent-shell-skills)))
-    (dolist (name '("brainstorm" "emacs-profiling"))
+    (dolist (name '("brainstorming" "emacs-profiling"))
       (let ((skill (seq-find (lambda (skill) (equal (plist-get skill :name) name)) skills)))
         (should skill)
         (should (> (length (plist-get skill :description)) 40))
@@ -102,28 +103,48 @@ with its description."
                               (expand-file-name (format "skills/%s/SKILL.md" name) +test-root)))))))
 
 (ert-deftest agent-shell-skills/in-the-slash-menu ()
-  "/ at the input's start: the agent's commands, then this config's skills,
-their description ending (this config); one the agent has a command of the
-same name for, the agent's only. The session's own list unchanged."
+  "/ at the input's start: the agent's commands, then this config's skills
+as /doom-NAME, their description ending (this config); one the agent has
+a command of that name for, the agent's only (its bare name isn't). The
+session's own list unchanged."
   (+test-ask--with-skills `(("board" . ,+test-ask--board)
                             ("review" . "---\nname: review\ndescription: Ours.\n---\n"))
-    (+test-ask--in-session (vector '((name . "review") (description . "Review a diff. (user)"))
+    (+test-ask--in-session (vector '((name . "doom-review") (description . "Its own. (user)"))
+                                   '((name . "board") (description . "A board. (user)"))
                                    '((name . "init") (description . "Write CLAUDE.md.")))
+      (should (equal +my/agent-shell-skills-prefix "doom-"))
       (should (equal (+test-ask--complete "/" (current-buffer))
-                     '(("review" . "  Review a diff. (user)")
+                     '(("doom-review" . "  Its own. (user)")
+                       ("board" . "  A board. (user)")
                        ("init" . "  Write CLAUDE.md.")
-                       ("board" . "  Keep a board of notes beside the conversation: ideas, open questions. (this config)"))))
-      (should (= (length (map-elt agent-shell--state :available-commands)) 2)))))
+                       ("doom-board" . "  Keep a board of notes beside the conversation: ideas, open questions. (this config)"))))
+      (should (= (length (map-elt agent-shell--state :available-commands)) 3)))))
 
 (ert-deftest agent-shell-skills/in-the-menu-when-the-agent-has-none ()
   "An agent sending no commands (yet): the menu, this config's skills; a
 skill without a description, (this config) alone."
   (+test-ask--with-skills `(("board" . ,+test-ask--board) ("bare" . "# Bare\n"))
     (+test-ask--in-session nil
-      (should (equal (+test-ask--complete "/b" (current-buffer))
-                     '(("bare" . "  (this config)")
-                       ("board" . "  Keep a board of notes beside the conversation: ideas, open questions. (this config)"))))
+      (should (equal (+test-ask--complete "/doom-b" (current-buffer))
+                     '(("doom-bare" . "  (this config)")
+                       ("doom-board" . "  Keep a board of notes beside the conversation: ideas, open questions. (this config)"))))
       (should-not (map-elt agent-shell--state :available-commands)))))
+
+(ert-deftest agent-shell-skills/another-prefix-or-none ()
+  "`+my/agent-shell-skills-prefix' another (my-): the skills as /my-NAME;
+nil or \"\": their names alone, in the menu and sent."
+  (+test-ask--with-skills `(("board" . ,+test-ask--board))
+    (+test-ask--in-session nil
+      (dolist (case '(("my-" "my-board") (nil "board") ("" "board")))
+        (let ((+my/agent-shell-skills-prefix (car case))
+              (command (cadr case)))
+          (ert-info ((format "%S" case))
+            (should (equal (mapcar #'car (+test-ask--complete "/" (current-buffer)))
+                           (list command)))
+            (should (string-prefix-p "Use this Emacs config's skill board: read "
+                                     (+my/agent-shell-skill-prompt (concat "/" command " x"))))
+            (unless (equal command "board")
+              (should (equal (+my/agent-shell-skill-prompt "/board x") "/board x")))))))))
 
 (ert-deftest agent-shell-skills/not-in-the-middle-of-a-message ()
   "A / after text isn't a command (agents read one only first): no menu,
@@ -134,43 +155,48 @@ the skills folder not even read."
         (cl-letf* ((skills (symbol-function '+my/agent-shell-skills))
                    ((symbol-function '+my/agent-shell-skills)
                     (lambda () (cl-incf read) (funcall skills))))
-          (should-not (+test-ask--complete "hello /b" (current-buffer)))
+          (should-not (+test-ask--complete "hello /doom-b" (current-buffer)))
           (should (= read 0)))))))
 
 (ert-deftest agent-shell-skills/sent-as-read-its-skill-md ()
-  "A message starting with /NAME, NAME this config's skill: the agent told
-to read its SKILL.md (its absolute path) first and follow it, the rest of
-the message after; anything else as it is."
+  "A message starting with /doom-NAME, NAME this config's skill: the agent
+told to read its SKILL.md (its absolute path) first and follow it, the
+rest of the message after; anything else (the skill's bare name too) as
+it is."
   (+test-ask--with-skills `(("board" . ,+test-ask--board))
     (let ((told (format "Use this Emacs config's skill board: read %s first and follow it."
                         (expand-file-name "board/SKILL.md" +my/agent-shell-skills-directory))))
       (should (file-name-absolute-p (expand-file-name "board/SKILL.md" +my/agent-shell-skills-directory)))
       (+test-ask--in-session (vector '((name . "init") (description . "Write CLAUDE.md.")))
         (pcase-dolist (`(,prompt ,sent)
-                       `(("/board offline sync" ,(concat told "\n\noffline sync"))
-                         ("/board" ,told)
-                         ("/board  \n" ,told)
-                         ("/board\nfirst line\nsecond" ,(concat told "\n\nfirst line\nsecond"))
-                         ("/boards x" "/boards x")
-                         (" /board x" " /board x")
-                         ("about /board" "about /board")
+                       `(("/doom-board offline sync" ,(concat told "\n\noffline sync"))
+                         ("/doom-board" ,told)
+                         ("/doom-board  \n" ,told)
+                         ("/doom-board\nfirst line\nsecond" ,(concat told "\n\nfirst line\nsecond"))
+                         ("/board x" "/board x")
+                         ("/doom-boards x" "/doom-boards x")
+                         (" /doom-board x" " /doom-board x")
+                         ("about /doom-board" "about /doom-board")
                          ("/init" "/init")))
           (ert-info (prompt)
             (should (equal (+my/agent-shell-skill-prompt prompt) sent))))))))
 
 (ert-deftest agent-shell-skills/the-agent-s-command-sent-as-it-is ()
-  "The agent having a command of a skill's name: /NAME is the agent's,
-sent as typed."
+  "The agent having a command of a skill's name in the menu (doom-board):
+it's the agent's, sent as typed. Of its bare name (board): the skill's."
   (+test-ask--with-skills `(("board" . ,+test-ask--board))
+    (+test-ask--in-session (vector '((name . "doom-board") (description . "Its own. (user)")))
+      (should (equal (+my/agent-shell-skill-prompt "/doom-board x") "/doom-board x")))
     (+test-ask--in-session (vector '((name . "board") (description . "Its own. (user)")))
-      (should (equal (+my/agent-shell-skill-prompt "/board x") "/board x")))))
+      (should (string-prefix-p "Use this Emacs config's skill board: read "
+                               (+my/agent-shell-skill-prompt "/doom-board x"))))))
 
 (ert-deftest agent-shell-skills/what-the-agent-gets ()
   "agent-shell's content blocks for a message starting with a skill: the
 text the agent gets is the rewritten one."
   (+test-ask--with-skills `(("board" . ,+test-ask--board))
     (+test-ask--in-session nil
-      (let ((blocks (agent-shell--prompt-content-blocks "/board notes app")))
+      (let ((blocks (agent-shell--prompt-content-blocks "/doom-board notes app")))
         (should (string-prefix-p "Use this Emacs config's skill board: read "
                                  (map-elt (seq-first blocks) 'text)))
         (should (string-suffix-p "\n\nnotes app"
