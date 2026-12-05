@@ -320,4 +320,6 @@ file; its password (if any) saved in the keyring, never in the file."
                         :port (plist-get connection :port) :secret password))
     (when (fboundp '+my/database-notices-update)
       (+my/database-notices-update root))
+    (when (fboundp '+my/database-explorer-update)
+      (+my/database-explorer-update root))
     (message "%s added to %s" name (abbreviate-file-name file))))

@@ -1,7 +1,8 @@
 # Databases
 
-PostgreSQL, MySQL and SQLite in Emacs, through [usql](https://github.com/xo/usql): a session per connection, and
-statements sent to it from `.sql` files. A project lists its connections in `.databases.eld`.
+PostgreSQL, MySQL and SQLite in Emacs, through [usql](https://github.com/xo/usql): a session per connection,
+statements sent to it from `.sql` files, and an [explorer](#explorer) of the schemas and tables, which opens a table's
+rows a page at a time. A project lists its connections in `.databases.eld`.
 
 Try it: `M-x +my/example-database`.
 
@@ -31,6 +32,7 @@ A project's connections are in `.databases.eld` at its root. It's safe to commit
 | `:params` | The driver's own settings, e.g. TLS: PostgreSQL's `sslmode`, MySQL's `tls` |
 | `:agent nil` | Keep it from your agent (production) |
 | `:agent-write t` | Your agent may change its data, each change after you confirm it (default: read only) |
+| `:browse-limit` | The rows a table opened in the [explorer](#explorer) shows at a time (default: 500) |
 
 - `M-x +my/database-new-connection` adds one to the project's file, or makes the file. It asks for its name, database,
   host, port, database name and user, or a SQLite file. It asks for the password unseen and saves it in the system's
@@ -148,13 +150,77 @@ on the mode line after the mode's name, and the file's SQL is coloured as its da
 - Sent to the session, it shows there as if you typed it, and goes into its history. The session starts if it isn't
   running, and shows in its pane.
 
+## Explorer
+
+`SPC o Q` shows the project's databases in a side window on the right: a tree of its connections, their schemas, tables
+and views, and a table's columns, indexes and foreign keys. `SPC o Q` again closes it.
+
+```text
+▾ ● dev  postgres · localhost:5432/app
+  ▾ public
+    ▾ Tables 12
+      ▾ orders                        ~48,210
+          PK id           bigint
+             customer_id  bigint → customers.id
+             status       text not null
+        ▸ Indexes 3
+        ▸ Foreign keys 1
+    ▸ Views 2
+▸ ● local  sqlite · db/app.sqlite
+```
+
+| Key | Action |
+|---|---|
+| `RET`, a click | On a table or view: its rows ([below](#a-tables-rows)). Elsewhere: open or close |
+| `TAB` | Open or close |
+| `C-u RET` | A table's rows, asking how many a page shows |
+| `g r` | Read the node at point again, and what's under it |
+| `q` | Close the explorer |
+
+- It shows the connections `.databases.eld` lists, then the global ones: the same as the sessions and `.sql` files. A
+  project with one connection opens it at once.
+- Each level is read from the database when you open it, with a spinner meanwhile. Emacs doesn't wait. A connection
+  opens on the schema it's in (PostgreSQL's `public`, MySQL's database), its tables listed.
+- A table's count is the database's estimate (PostgreSQL's `reltuples`, MySQL's `table_rows`): counting the rows would
+  read them all. SQLite has none.
+- It only reads, and the database enforces it, as for [your agent](#your-agent): its own connection, opened read only,
+  a statement stopped after 30 seconds (`+my/database-browse-statement-seconds`).
+- Save `.databases.eld` and the tree follows: a connection added, changed or removed. Written outside Emacs (by your
+  agent): `g r`.
+- With no connections, it says so, with **Create .databases.eld** and **New connection…**.
+- `+my/database-explorer-width` sets its width (46 columns).
+
+### A table's rows
+
+`RET` on a table opens its rows in the window of your work, in the [results grid](#results): `RET` on a value, `SPC m c`
+/ `SPC m m` to copy them, `C-c C-a` into your agent's prompt. `M-x +my/database-open-table` opens one by name, without
+the tree.
+
+Its `SELECT *` has a `LIMIT`, sent to the database: only a page of rows is read, however big the table. A page is 500
+rows (`+my/database-browse-limit`), a connection's `:browse-limit`, or what `C-u RET` asked for.
+
+| Key | Action |
+|---|---|
+| `]` / `[` | The next / previous page |
+| `S` | Sort by the column at point, in the database (`ORDER BY`). Again: the other way. A third time: as it was |
+| `/` | Only the rows a condition keeps (a `WHERE`, typed). Empty: all of them |
+| `e` | Its `SELECT` in a `.sql` buffer, to change and run there |
+| `g r` | Read the page again |
+
+- Its mode line says which rows it shows, of about how many, the page, its sort and condition: `rows 1–500 of ~48,210
+  · page 1 of ~97 · by created_at ↓`. It reads one row past the page, to know whether there's a next one.
+- Sorting the page alone would mislead: the database sorts the whole table, then sends the first page.
+- A condition is one: no `;`, no `\`.
+- It doesn't edit rows. Change them with SQL, in a `.sql` file.
+- Only the explorer limits its rows. A statement you run from a `.sql` file runs as you wrote it.
+
 ## Notices
 
 A `.sql` file shows a notice at its top, which changes as things do:
 
 | When | It says | Its buttons |
 |---|---|---|
-| The file has a connection | Its name, its database and where it is, its session running or not | **Open session** / **Show session**, **Choose another** (with several) |
+| The file has a connection | Its name, its database and where it is, its session running or not | **Open session** / **Show session**, **Explore**, **Choose another** (with several) |
 | Several connections, none chosen for the file | Which there are | **Choose connection** |
 | No `.databases.eld` | The project has no connections | **Create .databases.eld** |
 | A `.databases.eld` without connections | It has none yet | **New connection…**, **Open .databases.eld** |

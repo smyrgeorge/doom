@@ -263,10 +263,68 @@ statement_timeout, MySQL's max_execution_time).")
 (defvar +my/database-agent-timeout 60
   "Seconds an agent's run may take before it's stopped.")
 
+;; THE EXPLORER
+;; SPC o Q: the project's databases in a side window on the right, a tree
+;; (config/database/explorer.el), its connections as the sessions and .sql
+;; files have them (.databases.eld's, then config.el's):
+;;   ▾ ● dev  postgres · localhost:5432/app
+;;     ▾ public
+;;       ▾ Tables 12
+;;         ▾ orders                       ~48,210
+;;             PK id          bigint
+;;                customer_id bigint → customers.id
+;;           ▸ Indexes 3
+;;           ▸ Foreign keys 1
+;;       ▸ Views 2
+;;   ▸ ● local  sqlite · db/app.sqlite
+;; Each level read from the database's catalog when you open it
+;; (config/database/catalog.el: a usql -J of its own, read only by the
+;; database as the agent's are, Emacs not waiting), a spinner while it
+;; comes; the schema a connection is in opened with it. A table's count is
+;; the catalog's estimate (PostgreSQL's reltuples, MySQL's table_rows):
+;; counting would read it all. Read again: g r (the node at point, what's
+;; under it too). Its .databases.eld saved: the tree as the file says now.
+;; None: it says so, with Create .databases.eld and New connection…; a
+;; .sql file's notice has an Explore button.
+;;   RET, a click   a table or view: its rows (below); else open / close
+;;   TAB            open / close
+;;   C-u RET        a table's rows, its limit asked for once
+;;   g r            read again
+;;   q              closed
+;; TABLES
+;; A table or view opened: its rows in a buffer of its own (in the window
+;; of your work), a results grid as a .sql file's (config/database/
+;; table.el): RET a value, copied as CSV / Markdown, C-c C-a into the
+;; agent's prompt. Its SELECT * has a LIMIT, sent to the server (not rows
+;; cut after reading them all): `+my/database-browse-limit', a connection's
+;; :browse-limit in .databases.eld, C-u RET's. Read only, as the tree.
+;;   ] / [   the next / previous page (OFFSET)
+;;   S       sorted by the column at point, on the server (ORDER BY): again
+;;           the other way, a third time as it was
+;;   /       a WHERE (one condition, typed: empty for none)
+;;   e       its SELECT in a .sql buffer, to change and run there
+;;   g r     read again
+;; Its mode line: the rows shown (1–500), of about how many (the catalog's
+;; estimate, without a WHERE), the page, its sort and WHERE, the time it
+;; took. It reads a row past its limit: whether a next page is there.
+;; Only the explorer's queries are limited: a .sql file's run as written.
+(defvar +my/database-browse-limit 500
+  "The rows a table opened in the explorer shows at a time (a page), unless
+its connection's :browse-limit says otherwise.")
+
+(defvar +my/database-browse-statement-seconds 30
+  "How long the database runs one of the explorer's statements (its
+catalog's, a table's rows): PostgreSQL's statement_timeout, MySQL's
+max_execution_time.")
+
+(defvar +my/database-explorer-width 46
+  "The explorer's side window's width, in columns.")
+
 ;; ====== KEY BINDINGS ======
 
 (map! :leader
-      :desc "Database session" "o q" #'+my/database-console)
+      :desc "Database session" "o q" #'+my/database-console
+      :desc "Database explorer" "o Q" #'+my/database-explorer)
 
 (map! :after sql
       :map sql-interactive-mode-map
@@ -324,9 +382,47 @@ statement_timeout, MySQL's max_execution_time).")
       "q"    #'+my/database-pin-attach
       :n "q" #'+my/database-pin-attach)
 
+;; The explorer's (config/database/explorer.el).
+(defvar +my/database-explorer-mode-map (make-sparse-keymap)
+  "Keys of the explorer (see THE EXPLORER above).")
+
+(map! :map +my/database-explorer-mode-map
+      "RET"       #'+my/database-explorer-open
+      "TAB"       #'+my/database-explorer-toggle
+      [tab]       #'+my/database-explorer-toggle
+      [mouse-1]   #'+my/database-explorer-click
+      "q"         #'+my/database-explorer-quit
+      :n "RET"    #'+my/database-explorer-open
+      :n "TAB"    #'+my/database-explorer-toggle
+      :n [tab]    #'+my/database-explorer-toggle
+      :n "gr"     #'+my/database-explorer-reload
+      :n "q"      #'+my/database-explorer-quit)
+
+;; A table's rows (config/database/table.el): a results grid's keys, and
+;; its pages'.
+(defvar +my/database-table-mode-map (make-sparse-keymap)
+  "Keys of a table's rows (see TABLES above).")
+
+(map! :map +my/database-table-mode-map
+      :n "]"    #'+my/database-table-next-page
+      :n "["    #'+my/database-table-previous-page
+      :n "S"    #'+my/database-table-sort
+      :n "/"    #'+my/database-table-filter
+      :n "e"    #'+my/database-table-edit
+      :n "gr"   #'+my/database-table-reload
+      :n "p"    #'+my/database-table-no-pins
+      :n "x"    #'+my/database-table-no-pins
+      :n "gt"   #'+my/database-table-no-pins
+      :n "gT"   #'+my/database-table-no-pins
+      :n "D"    #'+my/database-table-no-pins
+      :localleader
+      :desc "Run again"            "r" #'+my/database-table-reload)
+
 (after! evil
   (evil-set-initial-state '+my/database-results-mode 'normal)
-  (evil-set-initial-state '+my/database-pin-mode 'normal))
+  (evil-set-initial-state '+my/database-pin-mode 'normal)
+  (evil-set-initial-state '+my/database-explorer-mode 'normal)
+  (evil-set-initial-state '+my/database-table-mode 'normal))
 
 ;; ====== CODE ======
 
@@ -342,3 +438,6 @@ statement_timeout, MySQL's max_execution_time).")
 (load! "database/pins")
 (load! "database/agent")
 (load! "database/exec")
+(load! "database/catalog")
+(load! "database/explorer")
+(load! "database/table")
