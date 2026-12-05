@@ -175,14 +175,17 @@ Try it: `M-x +my/example-database-explorer`.
 
 | Key | Action |
 |---|---|
-| `RET`, a click | On a table or view: its rows ([below](#a-tables-rows)). Elsewhere: open or close |
-| `TAB` | Open or close |
+| `TAB`, `za`, a click on `▸` | Expand or collapse. A table expands to its columns, indexes and foreign keys |
+| `l`, `zo`, `→` | Expand |
+| `h`, `zc`, `←` | Collapse. On a column, go up to its table |
+| `RET`, a click | On a table or view: its rows ([below](#a-tables-rows)), and the table expanded in the tree. Elsewhere: expand or collapse |
 | `C-u RET` | A table's rows, asking how many a page shows |
 | `g r` | Read the node at point again, and what's under it |
 | `q` | Close the explorer and kill it (`SPC o Q` reads it again) |
 
 - It shows the connections `.databases.eld` lists, then the global ones: the same as the sessions and `.sql` files. A
   project with one connection opens it at once.
+- Opening it, the echo area shows its keys. Its mode line reminds you: `TAB expand · RET rows · h/l`.
 - Each level is read from the database when you open it, with a spinner meanwhile. Emacs doesn't wait. A connection
   opens on the schema it's in (PostgreSQL's `public`, MySQL's database), its tables listed.
 - A table's count is the database's estimate (PostgreSQL's `reltuples`, MySQL's `table_rows`): counting the rows would
