@@ -676,7 +676,11 @@
     }
     markCurrent();
     markThumb();
-    publish();
+    // Once PDF.js has scrolled to the page (J, K, a page typed: it says the
+    // page first, then scrolls), the place with it: said now, it'd be the
+    // page left, kept as that if the PDF closes before the scroll's event
+    // (later, in an animation frame WebKit may hold back) says it anew.
+    queueMicrotask(publish);
   });
 
   // The zoom is part of the place (kept on close, a new pane's): said anew,
