@@ -292,6 +292,9 @@ built again when asked for.")
 ;;           ▸ Indexes 3
 ;;           ▸ Foreign keys 1
 ;;       ▸ Views 2
+;;       ▾ Functions 1
+;;           order_total(p_customer bigint) → numeric
+;;       ▸ Triggers 1
 ;;   ▸ ● local  sqlite · db/app.sqlite
 ;; Each level read from the database's catalog when you open it
 ;; (config/database/catalog.el: a usql -J of its own, read only by the
@@ -301,16 +304,37 @@ built again when asked for.")
 ;; counting would read it all. Read again: g r (the node at point, what's
 ;; under it too). Its .databases.eld saved: the tree as the file says now.
 ;; None: it says so, with Create .databases.eld and New connection…; a
-;; .sql file's notice has an Explore button.
+;; .sql file's notice has an Explore button. A schema's functions,
+;; procedures, sequences and triggers are read with its tables (one query):
+;; a branch each kind it has (PostgreSQL's extensions' functions left out;
+;; MySQL has no sequences, SQLite only triggers). Their definitions (RET,
+;; d; a view's: d) read from the database (pg_get_*def, SHOW CREATE,
+;; sqlite_master.sql) into a buffer of their own: sql-mode, read only, q
+;; kills it.
 ;;   TAB, za        expand / collapse (a table: its columns, indexes and
 ;;                  foreign keys); a click on its arrow (▸ ▾) too
 ;;   l, zo, →       expand
 ;;   h, zc, ←       collapse; on a line in a node (a column), up to it
 ;;   RET, a click   a table or view: its rows (below), it expanded too;
-;;                  else expand / collapse
+;;                  a function, procedure, sequence, trigger: its
+;;                  definition; else expand / collapse
 ;;   C-u RET        a table's rows, its limit asked for once
+;;   d              a view's definition (a function's... too)
+;;   E              an ER diagram (below): a table and its neighbours, a
+;;                  schema's tables, a connection's current schema's
 ;;   g r            read again
 ;;   q              closed, killed (SPC o Q again: hidden, kept)
+;; ER DIAGRAMS
+;; E in the explorer, M-x +my/database-er-diagram (a connection's current
+;; schema; C-u: a table and its neighbours, asked for): an erDiagram read
+;; from the catalog (`+my/database-catalog-everything', read only), in a
+;; mermaid-mode buffer of its own with its preview beside it
+;; (config/database/diagram.el, config/mermaid.el): a table an entity, its
+;; columns' types and names, PK / FK; a foreign key a relationship, its
+;; parent's side one (zero or one when its columns may be null), its
+;; child's many (zero or one when they're unique). Views left out. Over
+;; Mermaid's 50000 characters: only the keys' columns
+;; (`+my/database-er-max-size'); still over, a table's neighbours it is.
 ;; TABLES
 ;; A table or view opened: its rows in a buffer of its own (in the window
 ;; of your work), a results grid as a .sql file's (config/database/
@@ -444,6 +468,8 @@ count): PostgreSQL's statement_timeout, MySQL's max_execution_time.")
       :n "zo"     #'+my/database-explorer-expand
       :n "zc"     #'+my/database-explorer-collapse
       :n "gr"     #'+my/database-explorer-reload
+      :n "d"      #'+my/database-explorer-definition
+      :n "E"      #'+my/database-explorer-er-diagram
       :n "q"      #'+my/database-explorer-quit)
 
 ;; A table's rows (config/database/table.el): a results grid's keys, and
@@ -494,3 +520,4 @@ count): PostgreSQL's statement_timeout, MySQL's max_execution_time.")
 (load! "database/table")
 (load! "database/schema")
 (load! "database/export")
+(load! "database/diagram")

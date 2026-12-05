@@ -542,3 +542,148 @@ expands it too. Its keys: in normal state, the fold keys too."
         (with-current-buffer explorer
           (should (member '("local" "main" "orders") +my/database-explorer--open)))
         (should (+test-explorer--wait (lambda () (string-search "PK id" (+test-explorer--text explorer)))))))))
+
+;; ====== A SCHEMA'S OTHER OBJECTS ======
+
+(defun +test-explorer--sqlite-with-trigger ()
+  "The SQLite project (`+test-explorer--sqlite-project') with a trigger on
+orders; its root."
+  (let ((root (+test-explorer--sqlite-project)))
+    (call-process "sqlite3" nil nil nil (expand-file-name "app.db" root)
+                  (concat "create table audit (id integer primary key, order_id integer);"
+                          "create trigger orders_audit after insert on orders"
+                          " begin insert into audit (order_id) values (new.id); end;"))
+    root))
+
+(ert-deftest database-explorer/each-backend-s-other-objects ()
+  "A schema's functions, procedures, sequences and triggers: PostgreSQL's
+from pg_proc (its extensions' left out), pg_class, pg_trigger; MySQL's
+routines and triggers; SQLite's triggers. Their columns aliased alike."
+  (let ((pg (+my/database--catalog-objects-sql 'postgres "public"))
+        (my (+my/database--catalog-objects-sql 'mysql "shop"))
+        (lite (+my/database--catalog-objects-sql 'sqlite "main")))
+    (should (string-search "pg_proc" pg))
+    (should (string-search "d.deptype = 'e'" pg))
+    (should (string-search "c.relkind = 'S'" pg))
+    (should (string-search "not t.tgisinternal" pg))
+    (should (string-search "n.nspname = 'public'" pg))
+    (should (string-search "information_schema.routines" my))
+    (should (string-search "information_schema.triggers" my))
+    (should (string-search "trigger_schema = 'shop'" my))
+    (should (string-search "type = 'trigger'" lite))
+    (dolist (sql (list pg my lite))
+      (dolist (alias '("as kind" "as name" "as arguments" "as detail" "as ident"))
+        (should (string-search alias sql)))))
+  ;; Usql's commands start with a backslash: none in them.
+  (dolist (backend '(postgres mysql sqlite))
+    (should-not (string-search "\\" (+my/database--catalog-objects-sql backend "s")))))
+
+(ert-deftest database-explorer/when-a-trigger-fires ()
+  "A trigger's short line: when it fires and on what, from PostgreSQL's
+and SQLite's CREATE TRIGGER (schema names left out) and MySQL's columns."
+  (should (equal (+my/database--trigger-detail
+                  "CREATE TRIGGER t BEFORE INSERT OR UPDATE ON public.orders FOR EACH ROW EXECUTE FUNCTION f()")
+                 "before insert or update on orders"))
+  (should (equal (+my/database--trigger-detail
+                  "CREATE TRIGGER orders_audit after insert on orders begin select 1; end")
+                 "after insert on orders"))
+  (should (equal (+my/database--trigger-detail "CREATE TRIGGER v INSTEAD OF DELETE ON v_items BEGIN END")
+                 "instead of delete on v_items"))
+  (should (equal (+my/database--trigger-detail "AFTER UPDATE ON orders") "after update on orders"))
+  (should-not (+my/database--trigger-detail "something else")))
+
+(ert-deftest database-explorer/each-backend-s-definitions ()
+  "An object's definition read: PostgreSQL's pg_get_*def (a function's by
+its oid, a trigger's with its function's), MySQL's SHOW CREATE, SQLite's
+stored SQL; no backslash; an oid that isn't one refused."
+  (let ((pg '(:backend postgres)) (my '(:backend mysql)) (lite '(:backend sqlite)))
+    (should (string-search "pg_get_functiondef(16384::oid)"
+                           (+my/database--catalog-definition-sql pg "public" '(:kind function :name "f" :ident "16384"))))
+    (should (string-search "pg_get_triggerdef(t.oid, true)"
+                           (+my/database--catalog-definition-sql pg "public" '(:kind trigger :name "t" :ident "9"))))
+    (should (string-search "pg_get_viewdef(c.oid, true)"
+                           (+my/database--catalog-definition-sql pg "public" '(:kind view :name "big"))))
+    (should (string-search "from pg_sequences where schemaname = 'public' and sequencename = 's'"
+                           (+my/database--catalog-definition-sql pg "public" '(:kind sequence :name "s"))))
+    (should-error (+my/database--catalog-definition-sql pg "public" '(:kind function :name "f" :ident "1; drop"))
+                  :type 'user-error)
+    (should (equal (+my/database--catalog-definition-sql my "shop" '(:kind procedure :name "p"))
+                   "show create procedure `shop`.`p`;"))
+    (should (equal (+my/database--catalog-definition-sql my "shop" '(:kind trigger :name "t"))
+                   "show create trigger `shop`.`t`;"))
+    (should (string-search "type = 'view'" (+my/database--catalog-definition-sql lite "main" '(:kind view :name "big"))))
+    (should-not (+my/database--catalog-definition-sql lite "main" '(:kind trigger :name "t" :definition "CREATE TRIGGER t")))
+    (dolist (kind '(view function trigger sequence))
+      (should-not (string-search "\\" (+my/database--catalog-definition-sql pg "public" (list :kind kind :name "x" :ident "1"))))))
+  ;; MySQL's SHOW CREATE: its text column, not its name's.
+  (should (equal (+my/database--definition-text '((View . "big") (Create\ View . "CREATE VIEW big AS select 1")))
+                 "CREATE VIEW big AS select 1;"))
+  (should (equal (+my/database--definition-text '((definition . "select 1;  "))) "select 1;"))
+  (should-not (+my/database--definition-text '((definition . :null)))))
+
+(ert-deftest database-explorer/a-sqlite-schema-s-objects-read ()
+  "The real usql on a SQLite file: a schema's contents, its tables and its
+trigger (when it fires, its CREATE TRIGGER), in one run; a view's
+definition read."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (let* ((root (+test-explorer--sqlite-with-trigger))
+         (connection (car (+my/database-list root)))
+         (contents (+test-explorer--call #'+my/database-catalog-schema-contents connection "main"))
+         (trigger (car (plist-get contents :objects))))
+    (should (equal (mapcar (lambda (table) (plist-get table :name)) (plist-get contents :tables))
+                   '("audit" "big" "customers" "orders")))
+    (should (= (length (plist-get contents :objects)) 1))
+    (should (eq (plist-get trigger :kind) 'trigger))
+    (should (equal (plist-get trigger :name) "orders_audit"))
+    (should (equal (plist-get trigger :detail) "after insert on orders"))
+    (should (string-prefix-p "CREATE TRIGGER orders_audit" (plist-get trigger :definition)))
+    (should (equal (+test-explorer--call #'+my/database-catalog-definition connection "main" trigger)
+                   (list :text (concat (plist-get trigger :definition) ";"))))
+    (should (string-match-p "\\`CREATE VIEW big AS select \\* from orders where total > 100;\\'"
+                            (plist-get (+test-explorer--call #'+my/database-catalog-definition connection "main"
+                                                             '(:kind view :name "big"))
+                                       :text)))))
+
+(ert-deftest database-explorer/objects-in-the-tree ()
+  "A schema's triggers under a line of their own, with their count; opened:
+each with when it fires. RET on one: its definition in a buffer of its own
+\(sql-mode, read only, q kills it); d on a view: its; d on a table: a user
+error saying what TAB and RET do."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (+test-explorer--cleanly
+    (save-window-excursion
+      (delete-other-windows)
+      (let* ((root (+test-explorer--sqlite-with-trigger))
+             (explorer (+my/database-explorer-buffer root)))
+        (should (+test-explorer--wait (lambda () (string-search "Tables 3" (+test-explorer--text explorer)))))
+        (should (string-search "    ▸ Triggers 1\n" (+test-explorer--text explorer)))
+        (should-not (string-search "Functions" (+test-explorer--text explorer)))
+        (select-window (display-buffer-in-side-window explorer '((side . right))))
+        (+test-explorer--goto explorer "▸ Triggers 1")
+        (with-current-buffer explorer (+my/database-explorer-toggle))
+        (should (string-search "orders_audit  after insert on orders" (+test-explorer--text explorer)))
+        (with-current-buffer explorer
+          (should (lookup-key (evil-get-auxiliary-keymap +my/database-explorer-mode-map 'normal) "d"))
+          (should (lookup-key (evil-get-auxiliary-keymap +my/database-explorer-mode-map 'normal) "E")))
+        ;; RET on it: its definition.
+        (+test-explorer--goto explorer "orders_audit")
+        (+my/database-explorer-open)
+        (should (+test-explorer--wait (lambda () (get-buffer "*Definition: orders_audit (local)*"))))
+        (with-current-buffer "*Definition: orders_audit (local)*"
+          (should (derived-mode-p 'sql-mode))
+          (should (string-prefix-p "CREATE TRIGGER orders_audit" (buffer-string)))
+          (should buffer-read-only)
+          (should (eq view-exit-action #'kill-buffer))
+          (kill-buffer))
+        ;; d on the view: its definition; on a table: what to do instead.
+        (select-window (get-buffer-window explorer))
+        (+test-explorer--goto explorer "▸ Views 1")
+        (+my/database-explorer-toggle)
+        (+test-explorer--goto explorer "▸ big")
+        (+my/database-explorer-definition)
+        (should (+test-explorer--wait (lambda () (get-buffer "*Definition: big (local)*"))))
+        (should (string-prefix-p "CREATE VIEW big" (+test-explorer--text "*Definition: big (local)*")))
+        (kill-buffer "*Definition: big (local)*")
+        (select-window (get-buffer-window explorer))
+        (+test-explorer--goto explorer "▸ orders")
+        (should-error (+my/database-explorer-definition) :type 'user-error)))))

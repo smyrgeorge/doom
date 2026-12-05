@@ -135,13 +135,13 @@ one file. Slow queries load on their own without freezing Emacs. Your agent can 
 ### Databases
 
 PostgreSQL, MySQL and SQLite in Emacs, through [usql](https://github.com/xo/usql). A project lists its connections in
-`.databases.eld`, passwords in the system's keyring. An explorer shows the schemas and tables and opens a table's rows a
-page at a time; `.sql` files run their statements into a results grid, beside a session. Your agent reads the databases
+`.databases.eld`, passwords in the system's keyring. An explorer shows the schemas, tables, functions and triggers, opens a table's
+rows a page at a time and draws an ER diagram; `.sql` files run their statements into a results grid, beside a session. Your agent reads the databases
 too, read only, its schema cached ([more](docs/database.md)).
 
 | Key | Action |
 |---|---|
-| `SPC o Q` | The explorer: schemas, tables, a table's columns; `RET` a table's rows |
+| `SPC o Q` | The explorer: schemas, tables, a table's columns; `RET` a table's rows, `E` an ER diagram |
 | `SPC o q` | A usql session on one of the project's connections |
 | `C-c C-c` (in a `.sql` file) | Run the statement at point: its rows in the grid |
 | `SPC m e` (in a grid) | Export its rows: CSV, JSON or INSERT statements |
