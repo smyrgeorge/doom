@@ -210,7 +210,7 @@ columns, indexes and foreign keys."
                                          (+my/database--explorer-loading state))
                                  (and estimate (propertize (concat "~" (+my/database--thousands estimate)) 'face 'shadow))
                                  (list '+my/database-table table
-                                       'help-echo (format "%s %s\nRET: its rows · TAB: its columns"
+                                       'help-echo (format "%s %s\nRET: its rows · TAB, l or a click on ▸: its columns"
                                                           (plist-get table :kind) (plist-get table :name))))
     (+my/database--explorer-failed path 4 state)
     (when (eq (car state) :value)
@@ -341,7 +341,7 @@ the right (the project's name cut to fit)."
               revert-buffer-function (lambda (&rest _) (+my/database-explorer-reload t))
               header-line-format '(:eval (+my/database-explorer--header))
               mode-line-format (list " " (propertize "Explorer" 'face 'bold)
-                                     (propertize "  RET open · TAB fold · gr" 'face 'shadow)))
+                                     (propertize "  TAB expand · RET rows · h/l" 'face 'shadow)))
   ;; A side panel: no tabs (config/editor/tabs.el), as treemacs has none.
   (setq-local tab-line-exclude t)
   (when (bound-and-true-p tab-line-mode)
@@ -399,7 +399,16 @@ treemacs's), not a dedicated one; else the selected one."
                                (window-parameters . ((no-delete-other-windows . t))))))))
     (with-current-buffer buffer (+my/database-explorer--draw))
     (select-window window)
+    (message "%s" (+my/database--explorer-keys))
     window))
+
+(defun +my/database--explorer-keys ()
+  "The explorer's keys, for the echo area."
+  (mapconcat (lambda (key)
+               (concat (propertize (car key) 'face 'help-key-binding) " " (propertize (cdr key) 'face 'shadow)))
+             '(("TAB" . "expand / collapse (a table: its columns)") ("RET" . "a table's rows")
+               ("l / h" . "expand / collapse") ("g r" . "read again") ("q" . "close"))
+             "   "))
 
 (defun +my/database-explorer ()
   "SPC o Q: the explorer of the project's databases shown, or closed if
@@ -440,16 +449,46 @@ again."
   (when-let* ((path (get-text-property (line-beginning-position) '+my/database-node)))
     (cons path (get-text-property (line-beginning-position) '+my/database-kind))))
 
+(defconst +my/database--explorer-folding '(connection schema group table)
+  "The kinds of nodes that open (expand) and close.")
+
+(defun +my/database--explorer-set (path open)
+  "PATH's node OPEN (expanded) or not, the tree drawn again if it changed."
+  (unless (eq (and (member path +my/database-explorer--open) t) (and open t))
+    (setq +my/database-explorer--open
+          (if open (cons path +my/database-explorer--open) (delete path +my/database-explorer--open)))
+    (+my/database-explorer--draw)))
+
 (defun +my/database-explorer-toggle ()
-  "TAB: the node at point opened, or closed."
+  "TAB, za: the node at point expanded, or collapsed."
   (interactive)
   (pcase (+my/database--explorer-at)
-    (`(,path . ,(or 'connection 'schema 'group 'table))
-     (setq +my/database-explorer--open
-           (if (member path +my/database-explorer--open)
-               (delete path +my/database-explorer--open)
-             (cons path +my/database-explorer--open)))
-     (+my/database-explorer--draw))))
+    (`(,path . ,(pred (lambda (kind) (memq kind +my/database--explorer-folding))))
+     (+my/database--explorer-set path (not (member path +my/database-explorer--open))))))
+
+(defun +my/database-explorer-expand ()
+  "l, zo: the node at point expanded (a table: its columns, indexes and
+foreign keys)."
+  (interactive)
+  (pcase (+my/database--explorer-at)
+    (`(,path . ,(pred (lambda (kind) (memq kind +my/database--explorer-folding))))
+     (+my/database--explorer-set path t))))
+
+(defun +my/database-explorer-collapse ()
+  "h, zc: the node at point collapsed; collapsed already, or a line in it
+\(a column, an index), point to the node above it."
+  (interactive)
+  (pcase-let ((`(,path . ,kind) (+my/database--explorer-at)))
+    (if (and path (memq kind +my/database--explorer-folding) (member path +my/database-explorer--open))
+        (+my/database--explorer-set path nil)
+      ;; The node holding this line: the nearest one above it less indented
+      ;; that expands (not a column's line: PK ones are less indented).
+      (let ((indent (current-indentation)))
+        (while (and (> indent 0) (zerop (forward-line -1))
+                    (or (>= (current-indentation) indent)
+                        (not (memq (get-text-property (point) '+my/database-kind)
+                                   +my/database--explorer-folding)))))
+        (back-to-indentation)))))
 
 (defun +my/database-explorer-open (&optional ask)
   "RET: a table or view at point, its rows in a grid of its own (ASK, C-u:
@@ -465,16 +504,22 @@ how many a page has, asked for); another node opened or closed."
                                          (+my/database-browse-limit connection)))))
        (when (and limit (not (and (natnump limit) (> limit 0))))
          (user-error "A page has 1 row or more"))
+       ;; Its columns shown in the tree too, beside its rows.
+       (+my/database--explorer-set path t)
        (+my/database-open-table-view connection (nth 1 path) (nth 2 path)
                                      :limit limit :estimate (plist-get table :estimate)
                                      :current (plist-get schemas :current))))
     (_ (+my/database-explorer-toggle))))
 
 (defun +my/database-explorer-click (event)
-  "A click (EVENT): point there, then as RET."
+  "A click (EVENT): on a node's arrow (▸ ▾), it expanded or collapsed; else
+as RET (a table: its rows)."
   (interactive "e")
   (mouse-set-point event)
-  (+my/database-explorer-open))
+  (if (and (memq (char-after) '(?▸ ?▾))
+           (memq (cdr (+my/database--explorer-at)) +my/database--explorer-folding))
+      (+my/database-explorer-toggle)
+    (+my/database-explorer-open)))
 
 (defun +my/database-explorer-reload (&optional all)
   "g r: what's under the node at point read again (ALL, or on no node:

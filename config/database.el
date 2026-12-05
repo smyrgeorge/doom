@@ -287,8 +287,12 @@ statement_timeout, MySQL's max_execution_time).")
 ;; under it too). Its .databases.eld saved: the tree as the file says now.
 ;; None: it says so, with Create .databases.eld and New connection…; a
 ;; .sql file's notice has an Explore button.
-;;   RET, a click   a table or view: its rows (below); else open / close
-;;   TAB            open / close
+;;   TAB, za        expand / collapse (a table: its columns, indexes and
+;;                  foreign keys); a click on its arrow (▸ ▾) too
+;;   l, zo, →       expand
+;;   h, zc, ←       collapse; on a line in a node (a column), up to it
+;;   RET, a click   a table or view: its rows (below), it expanded too;
+;;                  else expand / collapse
 ;;   C-u RET        a table's rows, its limit asked for once
 ;;   g r            read again
 ;;   q              closed, killed (SPC o Q again: hidden, kept)
@@ -401,6 +405,13 @@ max_execution_time.")
       :n "RET"    #'+my/database-explorer-open
       :n "TAB"    #'+my/database-explorer-toggle
       :n [tab]    #'+my/database-explorer-toggle
+      :n "l"      #'+my/database-explorer-expand
+      :n "h"      #'+my/database-explorer-collapse
+      :n [right]  #'+my/database-explorer-expand
+      :n [left]   #'+my/database-explorer-collapse
+      :n "za"     #'+my/database-explorer-toggle
+      :n "zo"     #'+my/database-explorer-expand
+      :n "zc"     #'+my/database-explorer-collapse
       :n "gr"     #'+my/database-explorer-reload
       :n "q"      #'+my/database-explorer-quit)
 
