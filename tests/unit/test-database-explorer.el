@@ -201,8 +201,8 @@ its indexes and foreign keys; g r reads it again; its line kept."
       (with-current-buffer explorer (+my/database-explorer-toggle))
       (should (+test-explorer--wait (lambda () (string-search "Indexes 1" (+test-explorer--text explorer)))))
       (let ((text (+test-explorer--text explorer)))
-        (should (string-match-p "        PK id +INTEGER" text))
-        (should (string-match-p "           customer_id +INTEGER → customers\\.id" text))
+        (should (string-match-p "        PK id +integer" text))
+        (should (string-match-p "           customer_id +integer → customers\\.id" text))
         (should (string-search "        ▸ Foreign keys 1" text)))
       ;; Its line kept as it's drawn again.
       (with-current-buffer explorer
@@ -327,12 +327,17 @@ peeked at. e: its SELECT in a .sql buffer on its connection."
           (should (equal (buffer-name) "orders · local"))
           (should (plist-get +my/database-table--spec :more))
           (should (string-search "limit 2;" (plist-get (car +my/database-results--history) :statement))))
-        (should (string-match-p "\\` rows 1–2 · page 1, more · " (summary)))
+        (should (string-match-p "\\` rows 1–2  page 1, more  [0-9]+ ms\\'" (summary)))
+        ;; Its notice: the table, its connection, its page; its buttons.
+        (with-current-buffer grid
+          (should (+my/banner-shown-p 'database-table))
+          (should (equal (nth 1 (assq 'database-table +my/banner--list)) "orders on local"))
+          (should (equal (mapcar #'car (nth 2 (assq 'database-table +my/banner--list))) '("2 a page…" "Edit as SQL"))))
         (with-current-buffer grid (+my/database-table-next-page))
         (should (equal (rows) '("3" "4")))
         (with-current-buffer grid (+my/database-table-next-page))
         (should (equal (rows) '("5")))
-        (should (string-match-p "\\` rows 5–5 · page 3, the last" (summary)))
+        (should (string-match-p "\\` rows 5–5  page 3, the last" (summary)))
         (with-current-buffer grid (+my/database-table-next-page))
         (should (equal (rows) '("5")))
         (with-current-buffer grid (+my/database-table-previous-page))
@@ -345,6 +350,12 @@ peeked at. e: its SELECT in a .sql buffer on its connection."
           (+my/database-table-sort))
         (should (equal (rows) '("5" "1")))
         (should (string-search "by total ↑" (summary)))
+        ;; Its header marks it.
+        (with-current-buffer grid
+          (let ((header (car (last header-line-format 1))))
+            (setq header (if (stringp header) header (car (last header 1))))
+            (should (string-search "total ↑" header))
+            (should (eq (get-text-property (string-search "total ↑" header) 'face header) '+my/database-results-marked))))
         (with-current-buffer grid
           (goto-char (point-min))
           (text-property-search-forward 'tabulated-list-column-name "total" #'equal)
@@ -356,6 +367,10 @@ peeked at. e: its SELECT in a .sql buffer on its connection."
         (with-current-buffer grid (+my/database-table-filter "note is not null"))
         (should (equal (rows) '("2" "5")))
         (should (string-search "where note is not null" (summary)))
+        ;; Its notice: the WHERE, Clear filter.
+        (with-current-buffer grid
+          (should (string-search "where note is not null" (nth 1 (assq 'database-table +my/banner--list))))
+          (should (equal (car (car (nth 2 (assq 'database-table +my/banner--list)))) "Clear filter")))
         (with-current-buffer grid
           (should (string-search "where note is not null order by \"total\" desc limit 2;"
                                  (plist-get (car +my/database-results--history) :statement))))
@@ -387,3 +402,50 @@ asked for."
         (should (= (plist-get +my/database-table--spec :limit) 1))
         (should (+test-explorer--wait (lambda () (null +my/database--run))))
         (should (equal (mapcar (lambda (entry) (aref (cadr entry) 1)) tabulated-list-entries) '("ada")))))))
+
+(ert-deftest database-explorer/q-kills ()
+  "q in the explorer: closed and killed; in a value's buffer (RET on a cell):
+killed too."
+  (+test-explorer--cleanly
+    (let* ((root (+test-explorer--project "((:name \"a\" :backend sqlite :file \"a.db\"))")))
+      (save-window-excursion
+        (delete-other-windows)
+        (cl-letf (((symbol-function '+my/database--explorer-ensure) #'ignore))
+          (with-temp-buffer
+            (setq default-directory root)
+            (+my/database-explorer-show)
+            (let ((buffer (current-buffer)) (window (selected-window)))
+              (+my/database-explorer-quit)
+              (should-not (buffer-live-p buffer))
+              (should-not (window-live-p window)))))))))
+
+(ert-deftest database-explorer/a-value-s-buffer-killed-by-q ()
+  "RET on a cell: its value in a buffer of its own, which q kills."
+  (with-temp-buffer
+    (+my/database-results-mode)
+    (setq +my/database-results--history (list (list :items (list (list :rows (list '((name . "ada")))))))
+          +my/database-results--index 0)
+    (+my/database-results--display)
+    (goto-char (point-min))
+    (text-property-search-forward 'tabulated-list-column-name "name" #'equal)
+    (backward-char)
+    (save-window-excursion
+      (+my/database-results-value)
+      (should (equal (buffer-string) "ada"))
+      (should (eq view-exit-action #'kill-buffer)))
+    (kill-buffer "*Database value*")))
+
+(ert-deftest database-explorer/the-cell-at-point-highlighted ()
+  "In a grid, the cell at point highlighted: its value, not its padding."
+  (with-temp-buffer
+    (+my/database-results-mode)
+    (setq +my/database-results--history (list (list :items (list (list :rows (list '((id . 1) (name . "ada")))))))
+          +my/database-results--index 0)
+    (+my/database-results--display)
+    (goto-char (point-min))
+    (text-property-search-forward 'tabulated-list-column-name "name" #'equal)
+    (backward-char)
+    (+my/database-results--cell-h)
+    (should (overlayp +my/database-results--cell))
+    (should (equal (buffer-substring (overlay-start +my/database-results--cell) (overlay-end +my/database-results--cell))
+                   "ada"))))

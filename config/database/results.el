@@ -273,6 +273,27 @@ words underlined, MESSAGE on hover, a mark on the error stripe."
   "In a results grid: what it shows, (:columns NAMES :rows ROWS), ROWS
 lists of values as JSON gave them, at most `+my/database-results-max-rows'.")
 
+(defface +my/database-results-cell
+  '((((background dark)) :background "#2c4058" :extend nil)
+    (t :background "#d6e6f5" :extend nil))
+  "The cell at point in a results grid.")
+
+(defface +my/database-results-marked
+  '((t :inherit font-lock-keyword-face :weight bold))
+  "A results grid's column its rows are sorted by (a table's, by the
+database: config/database/table.el).")
+
+(defvar-local +my/database-results--marked nil
+  "In a results grid: the column its header marks, (NAME . ARROW): a
+table's sort (config/database/table.el); nil for none.")
+
+(defvar-local +my/database-results--cell nil
+  "In a results grid: the cell at point's highlight, an overlay.")
+
+(defvar +my/database-results-display-hook nil
+  "Run in a results grid once it shows a result (its rows, its header):
+a table's notice (config/database/table.el), buffer-locally.")
+
 (define-derived-mode +my/database-results-mode tabulated-list-mode "Results"
   "A statement's rows (see RESULTS in config/database.el).
 \\{+my/database-results-mode-map}"
@@ -281,6 +302,7 @@ lists of values as JSON gave them, at most `+my/database-results-max-rows'.")
               mode-line-process '(:eval (+my/database-results--summary))
               truncate-lines t)
   (setq-local tabulated-list-sort-key nil)
+  (add-hook 'post-command-hook #'+my/database-results--cell-h nil t)
   ;; Its tab line its pins' (config/database/pins.el), not the file tabs'
   ;; (config/editor/tabs.el); kept in its attached pane.
   (setq-local tab-line-exclude t
@@ -367,7 +389,11 @@ right and sorted as numbers."
              (numeric (and values (seq-every-p (lambda (v) (or (eq v :null) (+my/database--numeric-p v))) values)
                            (seq-some #'+my/database--numeric-p values)))
              (width (min +my/database-results-cell-width
-                         (apply #'max (string-width name)
+                         (apply #'max (+ (string-width name)
+                                         ;; The marked column's arrow (a table's sort).
+                                         (if (equal name (car +my/database-results--marked))
+                                             (1+ (string-width (cdr +my/database-results--marked)))
+                                           0))
                                 (mapcar (lambda (v) (string-width (+my/database--cell v))) values)))))
         (append (list name width
                       (if numeric
@@ -377,6 +403,8 @@ right and sorted as numbers."
                               (< (if (+my/database--numeric-p x) (string-to-number (format "%s" x)) -1.0e+INF)
                                  (if (+my/database--numeric-p y) (string-to-number (format "%s" y)) -1.0e+INF))))
                         t))
+                ;; Two spaces apart: a column read as one.
+                (list :pad-right 2)
                 (and numeric (list :right-align t)))))
     columns)))
 
@@ -397,11 +425,59 @@ right and sorted as numbers."
           (seq-map-indexed (lambda (row i) (list (cons row i) (vconcat (mapcar #'+my/database--cell row))))
                            rows))
     (tabulated-list-init-header)
+    (+my/database-results--style-header)
     (tabulated-list-print)
     (goto-char (point-min))
+    (when (overlayp +my/database-results--cell)
+      (delete-overlay +my/database-results--cell)
+      (setq +my/database-results--cell nil))
     ;; As tall as these rows, if it's shown.
     (when (fboundp '+my/attached-fit)
-      (+my/attached-fit (current-buffer) (+my/database-results--min-lines)))))
+      (+my/attached-fit (current-buffer) (+my/database-results--min-lines)))
+    (run-hooks '+my/database-results-display-hook)))
+
+(defun +my/database-results--style-header ()
+  "The grid's header line: its columns' names bold, the marked one's
+\(`+my/database-results--marked') in its face, its arrow after it."
+  (when-let* (((consp header-line-format))
+              (cols (car (last header-line-format)))
+              ((stringp cols)))
+    (let ((cols (copy-sequence cols))
+          (marked (car +my/database-results--marked))
+          (end nil))
+      (dotimes (i (length cols))
+        (when-let* ((name (get-text-property i 'tabulated-list-column-name cols)))
+          (add-face-text-property i (1+ i) (if (equal name marked) '+my/database-results-marked 'bold) t cols)
+          (when (equal name marked) (setq end (1+ i)))))
+      (when end
+        (setq cols (concat (substring cols 0 end)
+                           (propertize (concat " " (cdr +my/database-results--marked)) 'face '+my/database-results-marked)
+                           (substring cols end))))
+      (setcar (last header-line-format) cols))))
+
+(defun +my/database-results--cell-h ()
+  "The cell at point highlighted (`post-command-hook', in a grid)."
+  (let ((name (get-text-property (point) 'tabulated-list-column-name)))
+    (if (not (and name (tabulated-list-get-id)))
+        (when (overlayp +my/database-results--cell)
+          (delete-overlay +my/database-results--cell))
+      (let ((start (point)) (end (point)))
+        (while (and (> start (line-beginning-position))
+                    (equal (get-text-property (1- start) 'tabulated-list-column-name) name))
+          (cl-decf start))
+        (while (and (< end (line-end-position))
+                    (equal (get-text-property end 'tabulated-list-column-name) name))
+          (cl-incf end))
+        ;; Its value, not the spaces padding it.
+        (save-excursion
+          (goto-char start) (skip-chars-forward " " end) (setq start (point))
+          (goto-char end) (skip-chars-backward " " start) (setq end (point)))
+        (unless (overlayp +my/database-results--cell)
+          (setq +my/database-results--cell (make-overlay start end))
+          (overlay-put +my/database-results--cell 'face '+my/database-results-cell)
+          ;; Over the current line's highlight.
+          (overlay-put +my/database-results--cell 'priority 10))
+        (move-overlay +my/database-results--cell start end)))))
 
 (defun +my/database-results--current ()
   "The result the grid shows: its tab's pin's, else Latest's."
@@ -559,7 +635,8 @@ table's): left where it is."
             (fundamental-mode))
           (goto-char (point-min))
           (setq header-line-format (format " %s" column))
-          (view-mode 1)))
+          ;; q: closed, killed.
+          (view-mode-enter nil #'kill-buffer)))
       (pop-to-buffer buffer))))
 
 (defun +my/database-results-previous ()

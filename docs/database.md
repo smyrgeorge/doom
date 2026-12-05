@@ -153,7 +153,11 @@ on the mode line after the mode's name, and the file's SQL is coloured as its da
 ## Explorer
 
 `SPC o Q` shows the project's databases in a side window on the right: a tree of its connections, their schemas, tables
-and views, and a table's columns, indexes and foreign keys. `SPC o Q` again closes it.
+and views, and a table's columns, indexes and foreign keys. `SPC o Q` again hides it.
+
+Try it: `M-x +my/example-database-explorer`.
+
+![The explorer on the right, orders opened to its columns; orders' paid rows on the left, the latest first, its notice above them](../examples/database-explorer.png)
 
 ```text
 ▾ ● dev  postgres · localhost:5432/app
@@ -175,7 +179,7 @@ and views, and a table's columns, indexes and foreign keys. `SPC o Q` again clos
 | `TAB` | Open or close |
 | `C-u RET` | A table's rows, asking how many a page shows |
 | `g r` | Read the node at point again, and what's under it |
-| `q` | Close the explorer |
+| `q` | Close the explorer and kill it (`SPC o Q` reads it again) |
 
 - It shows the connections `.databases.eld` lists, then the global ones: the same as the sessions and `.sql` files. A
   project with one connection opens it at once.
@@ -206,9 +210,14 @@ rows (`+my/database-browse-limit`), a connection's `:browse-limit`, or what `C-u
 | `/` | Only the rows a condition keeps (a `WHERE`, typed). Empty: all of them |
 | `e` | Its `SELECT` in a `.sql` buffer, to change and run there |
 | `g r` | Read the page again |
+| `q` | Close it (kill it) |
 
+- A notice at its top names the table, its connection and its condition, with buttons: **Clear filter** (with a
+  condition), **500 a page…** (its page's size: click to change it) and **Edit as SQL**. Its `✕` closes it for good in
+  that buffer.
+- Its header marks the column it's sorted by, with an arrow.
 - Its mode line says which rows it shows, of about how many, the page, its sort and condition: `rows 1–500 of ~48,210
-  · page 1 of ~97 · by created_at ↓`. It reads one row past the page, to know whether there's a next one.
+  page 1/~97  by created_at ↓`. It reads one row past the page, to know whether there's a next one.
 - Sorting the page alone would mislead: the database sorts the whole table, then sends the first page.
 - A condition is one: no `;`, no `\`.
 - It doesn't edit rows. Change them with SQL, in a `.sql` file.
@@ -252,7 +261,8 @@ The cursor stays in the file.
 | `C-c C-k` | Cancel the run |
 | `q` | Close it |
 
-- Numbers sit on the right and sort as numbers. NULL is dimmed. A long value is cut at 40 columns.
+- Numbers sit on the right and sort as numbers. NULL is dimmed. A long value is cut at 40 columns. The cell under the
+  cursor is highlighted.
 - The mode line says how many rows, how long the query took and on which connection.
 - It shows at most 1000 rows (`+my/database-results-max-rows`), and says when it cut some. A run printing more than 50
   MB is stopped: add a `LIMIT`.

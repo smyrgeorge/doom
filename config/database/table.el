@@ -59,7 +59,38 @@ one."
   ;; attached below it, has none: config/editor/tabs.el turns it on again).
   (kill-local-variable 'tab-line-exclude)
   (kill-local-variable '+my/attached-tab-line)
+  ;; Its notice, again once a page is shown (the grid's header line made
+  ;; anew: config/banner.el makes room in it again).
+  (add-hook '+my/database-results-display-hook #'+my/database-table--notice nil t)
   (add-hook 'kill-buffer-hook #'+my/database--table-kill-h nil t))
+
+(defvar-local +my/database-table--notice-shown nil
+  "In a table's grid: its notice shown (config/banner.el); its ✕ closes it
+for good.")
+
+(defun +my/database-table--notice ()
+  "The grid's notice at its top: its table, connection and WHERE, with
+Clear filter (a WHERE), N a page… (its page's size, changed) and Edit as
+SQL. None once its ✕ closed it."
+  (when (and (fboundp '+my/banner-show) +my/database-table--spec
+             (not (eq +my/database-table--notice-shown 'closed)))
+    (if (and +my/database-table--notice-shown (not (+my/banner-shown-p 'database-table)))
+        (setq +my/database-table--notice-shown 'closed)
+      (let* ((spec +my/database-table--spec)
+             (connection (plist-get spec :connection)))
+        (+my/banner-show
+         'database-table
+         (concat (if (or (eq (plist-get connection :backend) 'sqlite) (null (plist-get spec :schema)))
+                     (plist-get spec :table)
+                   (concat (plist-get spec :schema) "." (plist-get spec :table)))
+                 " on " (plist-get connection :name)
+                 (and (plist-get spec :where) (concat " · where " (plist-get spec :where))))
+         :type 'info
+         ;; Its page's size the button changing it.
+         :actions (append (and (plist-get spec :where) '(("Clear filter" . +my/database-table-clear-filter)))
+                          (list (cons (format "%d a page…" (plist-get spec :limit)) #'+my/database-table-limit)
+                                '("Edit as SQL" . +my/database-table-edit))))
+        (setq +my/database-table--notice-shown t)))))
 
 (defun +my/database--table-kill-h ()
   "A table's grid killed: its run with it."
@@ -105,7 +136,17 @@ its page read again."
     (let ((window (+my/database--work-window)))
       (set-window-buffer window buffer)
       (select-window window))
+    (unless existing
+      (message "%s" (+my/database-table--keys)))
     buffer))
+
+(defun +my/database-table--keys ()
+  "The table's keys, for the echo area: ] next page  [ previous..."
+  (mapconcat (lambda (key)
+               (concat (propertize (car key) 'face 'help-key-binding) " " (propertize (cdr key) 'face 'shadow)))
+             '(("]" . "next page") ("[" . "previous") ("S" . "sort by column") ("/" . "filter")
+               ("e" . "edit as SQL") ("RET" . "whole value") ("C-c C-a" . "to your agent") ("q" . "close"))
+             "   "))
 
 (defun +my/database-table--run ()
   "The grid's page read (its spec's SELECT, a row past its limit), read
@@ -141,6 +182,9 @@ whether it was there kept (:more); its statement SHOWN (without it)."
                (rows (and (eq (car last) :rows) (plist-get last :rows))))
           (setq +my/database-table--spec
                 (plist-put +my/database-table--spec :more (and rows (> (length rows) limit) t)))
+          ;; Its sort marked in its header.
+          (let ((order (plist-get +my/database-table--spec :order)))
+            (setq +my/database-results--marked (and order (cons (car order) (if (cdr order) "↓" "↑")))))
           (when (and rows (> (length rows) limit))
             (setq result (plist-put result :items
                                     (append (butlast items) (list (list :rows (seq-take rows limit))))))))))
@@ -164,22 +208,27 @@ sort and WHERE, the time it took, its connection; running, said."
              (limit (plist-get spec :limit))
              (estimate (and (null (plist-get spec :where)) (plist-get spec :estimate)))
              (order (plist-get spec :order)))
-        (concat
-         " "
-         (cond ((zerop count) (if (zerop offset) "no rows" "no more rows"))
-               ((and (zerop offset) (not (plist-get spec :more)))
-                (format "%d row%s" count (if (= count 1) "" "s")))
-               (t (format "rows %d–%d" (1+ offset) (+ offset count))))
-         (cond ((and estimate (or (plist-get spec :more) (> offset 0)))
-                (format " of ~%s · page %d of ~%d"
-                        (+my/database--thousands estimate) (1+ (/ offset limit))
-                        (max (1+ (/ offset limit)) (ceiling estimate (float limit)))))
-               ((plist-get spec :more) (format " · page %d, more" (1+ (/ offset limit))))
-               ((> offset 0) (format " · page %d, the last" (1+ (/ offset limit)))))
-         (and order (format " · by %s %s" (car order) (if (cdr order) "↓" "↑")))
-         (and (plist-get spec :where)
-              (concat " · where " (truncate-string-to-width (plist-get spec :where) 40 nil nil "…")))
-         (format " · %.2f s · %s" (plist-get result :seconds) connection)))))))
+        (cl-flet ((dim (text) (propertize text 'face 'shadow)))
+          (concat
+           " "
+           (cond ((zerop count) (if (zerop offset) "no rows" "no more rows"))
+                 ((and (zerop offset) (not (plist-get spec :more)))
+                  (concat (propertize (number-to-string count) 'face 'bold) (dim (if (= count 1) " row" " rows"))))
+                 (t (concat (dim "rows ") (propertize (format "%d–%d" (1+ offset) (+ offset count)) 'face 'bold))))
+           (cond ((and estimate (or (plist-get spec :more) (> offset 0)))
+                  (concat (dim (format " of ~%s  page " (+my/database--thousands estimate)))
+                          (format "%d/~%d" (1+ (/ offset limit))
+                                  (max (1+ (/ offset limit)) (ceiling estimate (float limit))))))
+                 ((plist-get spec :more) (concat (dim "  page ") (format "%d" (1+ (/ offset limit))) (dim ", more")))
+                 ((> offset 0) (concat (dim "  page ") (format "%d" (1+ (/ offset limit))) (dim ", the last"))))
+           (and order (concat (dim "  by ")
+                              (propertize (format "%s %s" (car order) (if (cdr order) "↓" "↑"))
+                                          'face '+my/database-results-marked)))
+           (and (plist-get spec :where)
+                (concat (dim "  where ")
+                        (propertize (truncate-string-to-width (plist-get spec :where) 30 nil nil "…") 'face 'warning)))
+           ;; Its connection is in its name (orders · dev).
+           (dim (format "  %d ms" (round (* 1000 (plist-get result :seconds))))))))))))
 
 (defun +my/database--thousands (n)
   "N with its thousands separated: 48,210."
@@ -248,6 +297,22 @@ first page."
   (setq +my/database-table--spec
         (plist-put (plist-put +my/database-table--spec :where (+my/database--table-where where)) :offset 0))
   (+my/database-table--run))
+
+(defun +my/database-table-limit (limit)
+  "The rows a page shows: LIMIT (asked for). Back to the first page."
+  (interactive (progn (+my/database-table--check)
+                      (list (read-number "Rows a page: " (plist-get +my/database-table--spec :limit)))))
+  (+my/database-table--check)
+  (unless (and (natnump limit) (> limit 0))
+    (user-error "A page has 1 row or more"))
+  (setq +my/database-table--spec
+        (plist-put (plist-put +my/database-table--spec :limit limit) :offset 0))
+  (+my/database-table--run))
+
+(defun +my/database-table-clear-filter ()
+  "All the rows again: the WHERE dropped. Back to the first page."
+  (interactive)
+  (+my/database-table-filter ""))
 
 (defun +my/database-table-edit ()
   "e: the page's SELECT in a .sql buffer of its own, on its connection, to

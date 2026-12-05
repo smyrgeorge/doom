@@ -66,7 +66,7 @@ on orders: its first 3 rows in the window of your work (left), ] the next
         (should (equal (+test-e2e-explorer--first-ids) '("1" "2" "3")))
         (should (window-live-p explorer-window))
         (redisplay t)
-        (should (string-match-p "rows 1–3 · page 1, more" (format-mode-line mode-line-process)))
+        (should (string-match-p "rows 1–3  page 1, more" (format-mode-line mode-line-process)))
         (+my/database-table-next-page)
         (should (+test-e2e-explorer--wait (lambda () (null +my/database--run))))
         (should (equal (+test-e2e-explorer--first-ids) '("4" "5" "6")))

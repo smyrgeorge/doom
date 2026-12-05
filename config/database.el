@@ -145,7 +145,8 @@ config.el.")
 ;; with it; closed with its window. The cursor stays in the .sql buffer.
 ;; In the table: columns as wide as their widest cell (at most
 ;; `+my/database-results-cell-width', a longer value cut: RET shows it
-;; whole, JSON indented), numbers on the right, NULL dimmed; S sorts by
+;; whole, JSON indented, q kills it), two spaces apart, their names bold,
+;; numbers on the right, NULL dimmed, the cell at point highlighted; S sorts by
 ;; the column at point (numbers as numbers), again the other way; M-p /
 ;; M-n the previous / next results (`+my/database-results-history' kept);
 ;; g r runs it again; SPC m c / SPC m m copy its rows as CSV / a Markdown
@@ -290,7 +291,7 @@ statement_timeout, MySQL's max_execution_time).")
 ;;   TAB            open / close
 ;;   C-u RET        a table's rows, its limit asked for once
 ;;   g r            read again
-;;   q              closed
+;;   q              closed, killed (SPC o Q again: hidden, kept)
 ;; TABLES
 ;; A table or view opened: its rows in a buffer of its own (in the window
 ;; of your work), a results grid as a .sql file's (config/database/
@@ -304,9 +305,12 @@ statement_timeout, MySQL's max_execution_time).")
 ;;   /       a WHERE (one condition, typed: empty for none)
 ;;   e       its SELECT in a .sql buffer, to change and run there
 ;;   g r     read again
-;; Its mode line: the rows shown (1–500), of about how many (the catalog's
-;; estimate, without a WHERE), the page, its sort and WHERE, the time it
-;; took. It reads a row past its limit: whether a next page is there.
+;; A notice at its top (config/banner.el): its table, connection and WHERE,
+;; Clear filter (a WHERE), 500 a page… (its page's size, changed), Edit as
+;; SQL. Its header marks its sort (an arrow). Its mode line: the rows shown
+;; (1–500), of about how many (the catalog's estimate, without a WHERE),
+;; the page, its sort and WHERE, the time it took. It reads a row past its
+;; limit: whether a next page is there. q closes it, killed.
 ;; Only the explorer's queries are limited: a .sql file's run as written.
 (defvar +my/database-browse-limit 500
   "The rows a table opened in the explorer shows at a time (a page), unless
@@ -317,7 +321,7 @@ its connection's :browse-limit says otherwise.")
 catalog's, a table's rows): PostgreSQL's statement_timeout, MySQL's
 max_execution_time.")
 
-(defvar +my/database-explorer-width 46
+(defvar +my/database-explorer-width 50
   "The explorer's side window's width, in columns.")
 
 ;; ====== KEY BINDINGS ======
