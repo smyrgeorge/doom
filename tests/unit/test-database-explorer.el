@@ -7,7 +7,7 @@
 ;; and a table's rows a page at a time (a LIMIT sent to the server, a row
 ;; past it telling a next page; sorted, filtered on the server; read only).
 
-(+test-load "config/emacs" "config/banner" "config/lsp/sql" "config/agent-shell" "config/database"
+(+test-load "config/emacs" "config/editor" "config/banner" "config/lsp/sql" "config/agent-shell" "config/database"
             "config/notify")
 
 ;; ====== HELPERS ======
@@ -449,3 +449,45 @@ killed too."
     (should (overlayp +my/database-results--cell))
     (should (equal (buffer-substring (overlay-start +my/database-results--cell) (overlay-end +my/database-results--cell))
                    "ada"))))
+
+(ert-deftest database-explorer/tables-keep-their-tabs ()
+  "Tables opened one after the other in the window of your work: each a tab
+of it, kept when another is shown (a mode of `+my/tabs-real-modes': real
+for Doom, no file though); q closes one, killed, the other's tab kept. Its
+SELECT's .sql buffer (e) keeps its tab too."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (+test-explorer--cleanly
+    (save-window-excursion
+      (delete-other-windows)
+      (let* ((root (+test-explorer--sqlite-project))
+             (connection (car (+my/database-list root)))
+             (predicate (frame-parameter nil 'buffer-predicate))
+             (file (find-file-noselect (expand-file-name ".databases.eld" root))))
+        (set-frame-parameter nil 'buffer-predicate #'doom-buffer-frame-predicate)
+        (unwind-protect
+            (progn
+              (switch-to-buffer file)
+              (with-current-buffer file (tab-line-mode 1))
+              (let* ((orders (+my/database-open-table-view connection "main" "orders"))
+                     (customers (progn (with-current-buffer orders (tab-line-mode 1))
+                                       (+my/database-open-table-view connection "main" "customers"))))
+                (with-current-buffer customers (tab-line-mode 1))
+                (should (doom-real-buffer-p orders))
+                (should-not (doom-unreal-buffer-p orders))
+                (should (equal (+my/tabs-window-buffers) (list file orders customers)))
+                ;; Back to the file: both tables still its tabs.
+                (switch-to-buffer file)
+                (should (equal (+my/tabs-window-buffers) (list file orders customers)))
+                ;; q on one: killed, the other kept.
+                (switch-to-buffer orders)
+                (should (eq (lookup-key (evil-get-auxiliary-keymap +my/database-table-mode-map 'normal) "q")
+                            #'quit-window))
+                (quit-window)
+                (should-not (buffer-live-p orders))
+                (should (memq customers (+my/tabs-window-buffers)))
+                ;; Its SELECT in a .sql buffer: a tab too.
+                (switch-to-buffer customers)
+                (should (+test-explorer--wait (lambda () (null (buffer-local-value '+my/database--run customers)))))
+                (let ((sql (with-current-buffer customers (+my/database-table-edit) (current-buffer))))
+                  (should (doom-real-buffer-p sql)))))
+          (set-frame-parameter nil 'buffer-predicate predicate))))))

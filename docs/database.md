@@ -198,7 +198,8 @@ Try it: `M-x +my/example-database-explorer`.
 
 `RET` on a table opens its rows in the window of your work, in the [results grid](#results): `RET` on a value, `SPC m c`
 / `SPC m m` to copy them, `C-c C-a` into your agent's prompt. `M-x +my/database-open-table` opens one by name, without
-the tree.
+the tree. Each table you open is a [tab](editor.md) of that window, kept as a file's is while you open others; so is
+its `SELECT` opened with `e`.
 
 Its `SELECT *` has a `LIMIT`, sent to the database: only a page of rows is read, however big the table. A page is 500
 rows (`+my/database-browse-limit`), a connection's `:browse-limit`, or what `C-u RET` asked for.
@@ -210,7 +211,7 @@ rows (`+my/database-browse-limit`), a connection's `:browse-limit`, or what `C-u
 | `/` | Only the rows a condition keeps (a `WHERE`, typed). Empty: all of them |
 | `e` | Its `SELECT` in a `.sql` buffer, to change and run there |
 | `g r` | Read the page again |
-| `q` | Close it (kill it) |
+| `q` | Close it: killed once no window has it as a tab |
 
 - A notice at its top names the table, its connection and its condition, with buttons: **Clear filter** (with a
   condition), **500 a page…** (its page's size: click to change it) and **Edit as SQL**. Its `✕` closes it for good in
