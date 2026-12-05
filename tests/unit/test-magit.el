@@ -506,3 +506,39 @@ TERM allows colours (terminal Emacs: rg runs on a pty)."
       (should (+test-magit--wait (lambda () (string-match-p "^TODOs (2)" (buffer-string))) 30))
       (should (string-match-p "a\\.kt.*TODO.*handle errors" (buffer-string)))
       (should (string-match-p "b\\.py.*FIXME.*wrong value" (buffer-string))))))
+
+;; ====== IN THE WINDOW YOU'RE IN ======
+
+(ert-deftest magit/opens-in-the-window-you-re-in ()
+  "Magit's display: its status, a log, a diff, a commit, a stash in the
+selected window (from a file, from the status alike); its process log, a
+buffer shown from a commit message or over a rebase's log, below it."
+  (should (eq magit-display-buffer-function #'+my/magit-display-buffer-fn))
+  (save-window-excursion
+    (delete-other-windows)
+    (let ((made nil))
+      (unwind-protect
+          (let ((window (selected-window))
+                (buffer (lambda (name mode)
+                          (with-current-buffer (get-buffer-create name)
+                            (setq-local major-mode mode)
+                            (push (current-buffer) made)
+                            (current-buffer)))))
+            (switch-to-buffer (funcall buffer "a file" 'fundamental-mode))
+            (dolist (mode '(magit-status-mode magit-log-mode magit-diff-mode magit-revision-mode magit-stash-mode))
+              (should (eq (+my/magit-display-buffer-fn (funcall buffer (format "magit %s" mode) mode)) window))
+              (should (eq (window-buffer window) (car made)))
+              (should (= (length (window-list)) 1)))
+            ;; Its process log: below.
+            (let ((process (+my/magit-display-buffer-fn (funcall buffer "magit-process" 'magit-process-mode))))
+              (should-not (eq process window))
+              (should (eq (window-in-direction 'below window) process))
+              (delete-window process))
+            ;; From a commit message: below it.
+            (with-current-buffer (window-buffer window)
+              (setq-local git-commit-mode t)
+              (let ((diff (+my/magit-display-buffer-fn (funcall buffer "magit-diff staged" 'magit-diff-mode))))
+                (should-not (eq diff window))
+                (delete-window diff))
+              (kill-local-variable 'git-commit-mode)))
+        (mapc #'kill-buffer made)))))

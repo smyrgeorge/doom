@@ -49,19 +49,17 @@
 ;; neighbour).
 ;; TILING FIRST (config/tiling/apps.el)
 ;; - Applications (`+my/tiling-known-apps': your agent's sessions, the terminal,
-;;   magit, drawings, Agent UI's canvas, a page in WebKit, a database's
-;;   session, Telegram; those chosen in config.el, `+my/tiling-apps') open in
+;;   drawings, Agent UI's canvas, a page in WebKit, a database's session,
+;;   Telegram; those chosen in config.el, `+my/tiling-apps') open in
 ;;   a new pane where the strategy puts it, whatever their own setting or
 ;;   Doom's popup rules say; one shown already, or a tab of a pane (a file
 ;;   over it): that pane. But from a
 ;;   command opening one in the window you're in (`+my/tiling-here-commands':
 ;;   Doom's SPC o T, a new terminal there): where it asks, as without tiling;
 ;;   from a popup or a side panel, in the pane used last, as files are.
-;;   Magit's status (SPC g g), and any magit buffer opened
-;;   from outside magit (SPC g d's diff, a log from a file), open so; inside
-;;   magit, a log or a diff from the status stays in its pane as magit has it,
-;;   a commit or a stash (Doom: beside) opens in a new pane, its process log
-;;   below as Doom has it.
+;;   Magit isn't one: it opens in the window you're in (config/git/magit.el),
+;;   but SPC g d's diff, which asks for a pane of its own (`pane-of-its-own'
+;;   in its display action): the strategy places it, as an application's.
 ;; - Applications then behave as any buffer: a file opened in their pane is a
 ;;   tab there, they keep theirs (shown again when its tab closes).
 ;; - Files open as a tab in the current pane, always: an application's too (a
@@ -158,7 +156,7 @@ which they call, returning its value (see WINDOWS ATTACHED TO A PANE above).")
 
 ;; APPLICATIONS, by name (see TILING FIRST above). Which are is chosen in
 ;; config.el: (setq +my/tiling-apps 'all), every one of them (the default), or
-;; a list of names, '(agent-shell magit); M-x customize-variable +my/tiling-apps
+;; a list of names, '(agent-shell terminal); M-x customize-variable +my/tiling-apps
 ;; ticks them. One left out opens as it would without tiling (the terminal as
 ;; Doom's popup...) and isn't one otherwise either (no tab kept under a file,
 ;; not added to the workspace). A name unknown: a warning at startup; an old
@@ -167,7 +165,6 @@ which they call, returning its value (see WINDOWS ATTACHED TO A PANE above).")
   '((agent-shell agent-shell-mode)                  ; your agent's sessions (SPC o c, SPC o C)
     (terminal ghostel-mode)                         ; the terminal (SPC o t)
     (drawings +my/excalidraw-mode)                  ; drawings (Option+Enter, C-c C-d)
-    (magit (magit-mode . +my/tiling-magit-new-pane-p)) ; magit (SPC g g, SPC g d...)
     (agent-ui agent-ui-canvas-mode                  ; Agent UI's canvas (config/agent-ui.el)
               agent-ui-form-mode)                   ; a form of it, filled in (Fill in)
     (html +my/html-page-mode)                       ; a page in WebKit (config/html.el)
