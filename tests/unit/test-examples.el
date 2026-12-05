@@ -158,7 +158,7 @@ images/, always that name."
 config/examples.el's list and docs/examples.md's table; the docs name the
 picker (M-x +my/example) too."
   (should (equal (sort (+my/examples) #'string<)
-                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "dashboard" "database" "excalidraw" "image" "issues" "markdown" "merge"
+                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "dashboard" "database" "database-explorer" "excalidraw" "image" "issues" "markdown" "merge"
                    "mermaid" "pdf" "stripe" "telegram" "tiling")))
   (let ((listed (with-temp-buffer
                   (insert-file-contents (expand-file-name "config/examples.el" +test-root))
