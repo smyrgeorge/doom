@@ -332,7 +332,7 @@ peeked at. e: its SELECT in a .sql buffer on its connection."
         (with-current-buffer grid
           (should (+my/banner-shown-p 'database-table))
           (should (equal (nth 1 (assq 'database-table +my/banner--list)) "orders on local"))
-          (should (equal (mapcar #'car (nth 2 (assq 'database-table +my/banner--list))) '("2 a page…" "Edit as SQL"))))
+          (should (equal (mapcar #'car (nth 2 (assq 'database-table +my/banner--list))) '("2 rows a page" "Edit as SQL"))))
         (with-current-buffer grid (+my/database-table-next-page))
         (should (equal (rows) '("3" "4")))
         (with-current-buffer grid (+my/database-table-next-page))

@@ -214,7 +214,7 @@ rows (`+my/database-browse-limit`), a connection's `:browse-limit`, or what `C-u
 | `q` | Close it: killed once no window has it as a tab |
 
 - A notice at its top names the table, its connection and its condition, with buttons: **Clear filter** (with a
-  condition), **500 a page…** (its page's size: click to change it) and **Edit as SQL**. Its `✕` closes it for good in
+  condition), **500 rows a page** (its page's size: click to change it) and **Edit as SQL**. Its `✕` closes it for good in
   that buffer.
 - Its header marks the column it's sorted by, with an arrow.
 - Its mode line says which rows it shows, of about how many, the page, its sort and condition: `rows 1–500 of ~48,210
