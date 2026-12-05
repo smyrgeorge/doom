@@ -326,6 +326,8 @@ change and run there (C-c C-c)."
     (with-current-buffer buffer
       (setq default-directory root)
       (sql-mode)
+      ;; A tab kept as SPC b N's new buffer is (config/editor/tabs.el).
+      (setq-local +my/tabs--new-buffer t)
       (insert (+my/database-table-statement spec) "\n")
       (goto-char (point-min))
       (+my/database-use connection))

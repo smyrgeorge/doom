@@ -310,7 +310,9 @@ statement_timeout, MySQL's max_execution_time).")
 ;; SQL. Its header marks its sort (an arrow). Its mode line: the rows shown
 ;; (1–500), of about how many (the catalog's estimate, without a WHERE),
 ;; the page, its sort and WHERE, the time it took. It reads a row past its
-;; limit: whether a next page is there. q closes it, killed.
+;; limit: whether a next page is there. A tab of the window (config/editor/
+;; tabs.el, `+my/tabs-real-modes'), kept as a file's is while others are
+;; opened; q closes it, killed once no window has it as a tab.
 ;; Only the explorer's queries are limited: a .sql file's run as written.
 (defvar +my/database-browse-limit 500
   "The rows a table opened in the explorer shows at a time (a page), unless
@@ -414,6 +416,9 @@ max_execution_time.")
       :n "/"    #'+my/database-table-filter
       :n "e"    #'+my/database-table-edit
       :n "gr"   #'+my/database-table-reload
+      ;; A tab of the window of your work (config/editor/tabs.el): killed
+      ;; once no window has it as a tab.
+      :n "q"    #'quit-window
       :n "p"    #'+my/database-table-no-pins
       :n "x"    #'+my/database-table-no-pins
       :n "gt"   #'+my/database-table-no-pins
