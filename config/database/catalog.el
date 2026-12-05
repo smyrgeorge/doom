@@ -1,6 +1,7 @@
 ;;; $DOOMDIR/config/database/catalog.el -*- lexical-binding: t; -*-
 ;; What a connection holds, read from its database's catalog: its schemas,
-;; their tables and views, a table's columns, indexes and foreign keys (see
+;; their tables and views, functions, procedures, sequences and triggers, a
+;; table's columns, indexes and foreign keys, an object's definition (see
 ;; THE EXPLORER in config/database.el). Loaded from config/database.el.
 ;; Each a usql -J of its own, read only (`+my/database-read-only-url'),
 ;; Emacs not waiting.
@@ -251,6 +252,194 @@ an index (:name :unique :columns); a foreign key (:name :columns :ref)."
                                                                    rows ", ")))))
                                  (nreverse keys)))))))))
 
+;; ====== A SCHEMA'S OTHER OBJECTS ======
+;; Its functions, procedures, sequences and triggers: a statement of their
+;; own (kind, name, arguments, detail: a function's result, a trigger's
+;; definition; ident: what reads its definition, PostgreSQL's oid), run
+;; with its tables (`+my/database-catalog-schema-contents'). PostgreSQL's
+;; extensions' functions left out; MySQL has no sequences, SQLite only
+;; triggers.
+
+(defconst +my/database-object-kinds
+  '((function . "Functions") (procedure . "Procedures") (sequence . "Sequences") (trigger . "Triggers"))
+  "The kinds of a schema's other objects, in the explorer's order, and
+their branches' names.")
+
+(defun +my/database--catalog-objects-sql (backend schema)
+  "SCHEMA's functions, procedures, sequences and triggers on BACKEND: one
+statement (see above)."
+  (let ((schema-l (+my/database--literal schema)))
+    (pcase backend
+      ('postgres
+       (concat
+        "select case p.prokind when 'p' then 'procedure' else 'function' end as kind, p.proname as name,"
+        " pg_get_function_identity_arguments(p.oid) as arguments,"
+        " case when p.prokind = 'p' then null else pg_get_function_result(p.oid) end as detail, p.oid::text as ident"
+        " from pg_proc p join pg_namespace n on n.oid = p.pronamespace"
+        " where n.nspname = " schema-l " and p.prokind in ('f', 'p')"
+        " and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid"
+        " and d.deptype = 'e')"
+        " union all select 'sequence', c.relname, null, null, c.oid::text"
+        " from pg_class c join pg_namespace n on n.oid = c.relnamespace"
+        " where n.nspname = " schema-l " and c.relkind = 'S'"
+        " union all select 'trigger', t.tgname, null, pg_get_triggerdef(t.oid), t.oid::text"
+        " from pg_trigger t join pg_class c on c.oid = t.tgrelid join pg_namespace n on n.oid = c.relnamespace"
+        " where n.nspname = " schema-l " and not t.tgisinternal"
+        " order by 1, 2, 3;"))
+      ('mysql
+       (concat
+        "select lower(r.routine_type) as kind, r.routine_name as name,"
+        " (select group_concat(concat_ws(' ', if(r.routine_type = 'PROCEDURE', p.parameter_mode, null),"
+        " p.parameter_name, p.dtd_identifier) order by p.ordinal_position separator ', ')"
+        " from information_schema.parameters p where p.specific_schema = r.routine_schema"
+        " and p.specific_name = r.specific_name and p.ordinal_position > 0) as arguments,"
+        " r.dtd_identifier as detail, null as ident"
+        " from information_schema.routines r where r.routine_schema = " schema-l
+        " union all select 'trigger', trigger_name, null,"
+        " concat(action_timing, ' ', event_manipulation, ' ON ', event_object_table), null"
+        " from information_schema.triggers where trigger_schema = " schema-l
+        " order by 1, 2;"))
+      ('sqlite
+       (concat
+        "select 'trigger' as kind, name as name, null as arguments, sql as detail, null as ident"
+        " from sqlite_master where type = 'trigger' order by name;")))))
+
+(defun +my/database--trigger-detail (definition)
+  "A trigger's DEFINITION (its CREATE TRIGGER, or MySQL's \='BEFORE INSERT
+ON orders\=') as a short line: \='before insert on orders\=', schema
+names left out; else nil."
+  (let ((case-fold-search t))
+    (when (and definition
+               (string-match (concat "\\(?:\\`\\|[ \t\n]\\)\\(before\\|after\\|instead[ \t\n]+of\\)[ \t\n]+"
+                                     "\\(.+?\\)[ \t\n]+on[ \t\n]+\\(?:[^ \t\n.]+\\.\\)?\\([^ \t\n(]+\\)")
+                             definition))
+      (concat (downcase (replace-regexp-in-string "[ \t\n]+" " " (match-string 1 definition))) " "
+              (downcase (replace-regexp-in-string "[ \t\n]+" " " (match-string 2 definition)))
+              " on " (string-trim (match-string 3 definition) "[\"`]" "[\"`]")))))
+
+(defun +my/database--catalog-object-rows (rows)
+  "ROWS of an objects query as plists (:kind :name :arguments :detail
+:ident :definition), kind a symbol; a trigger's :detail its short line,
+its :definition its CREATE TRIGGER when the row had it and no id to read
+it by (SQLite's)."
+  (mapcar (lambda (row)
+            (let ((kind (intern (+my/database--value row 'kind)))
+                  (detail (+my/database--value row 'detail))
+                  (ident (+my/database--value row 'ident)))
+              (list :kind kind
+                    :name (+my/database--value row 'name)
+                    :arguments (+my/database--value row 'arguments)
+                    :detail (if (eq kind 'trigger) (or (+my/database--trigger-detail detail) detail) detail)
+                    :ident (if (numberp ident) (number-to-string ident) ident)
+                    ;; Read again by its id where it has one (PostgreSQL's:
+                    ;; with its function's).
+                    :definition (and (eq kind 'trigger) detail (null ident)
+                                     (string-match-p "\\`[ \t\n]*create[ \t\n]" (downcase detail))
+                                     detail))))
+          rows))
+
+(defun +my/database-catalog-schema-contents (connection schema done)
+  "SCHEMA's contents on CONNECTION, read in one run: DONE called with
+\(:tables TABLES :objects OBJECTS) (as `+my/database-catalog-tables' and
+`+my/database--catalog-object-rows' have them), or with (:error MESSAGE)."
+  (let ((backend (plist-get connection :backend)))
+    (+my/database--catalog-run
+     connection (concat (+my/database--catalog-tables-sql backend schema) "\n"
+                        (+my/database--catalog-objects-sql backend schema))
+     (lambda (results)
+       (funcall done (if (plist-get results :error) results
+                       (list :tables (+my/database--catalog-table-rows (nth 0 results))
+                             :objects (+my/database--catalog-object-rows (nth 1 results)))))))))
+
+;; ====== DEFINITIONS ======
+;; An object's source: a view's SELECT, a function's or procedure's CREATE,
+;; a trigger's (PostgreSQL's with its function's), a sequence's, as its
+;; database prints it. PostgreSQL's pg_get_*def, MySQL's SHOW CREATE,
+;; SQLite's sqlite_master.sql. No backslash in the SQL (usql's commands):
+;; chr(10) for a newline.
+
+(defun +my/database--catalog-definition-sql (connection schema object)
+  "The statement reading OBJECT's definition (a plist: :kind (view,
+function, procedure, trigger, sequence), :name, :ident), SCHEMA's on
+CONNECTION: a row, its first column the text; nil if it has none to read
+\(OBJECT's :definition is it)."
+  (let* ((kind (plist-get object :kind))
+         (name (plist-get object :name))
+         (ident (plist-get object :ident))
+         (oid (lambda ()
+                (unless (and ident (string-match-p "\\`[0-9]+\\'" ident))
+                  (user-error "%s: no catalog id to read its definition" name))
+                ident)))
+    (pcase (plist-get connection :backend)
+      ('postgres
+       (pcase kind
+         ('view
+          (let ((relation (format "(quote_ident(%s) || '.' || quote_ident(%s))::regclass"
+                                  (+my/database--literal schema) (+my/database--literal name))))
+            (concat "select case c.relkind when 'm' then 'create materialized view ' else 'create or replace view ' end"
+                    " || c.oid::regclass::text || ' as' || chr(10) || pg_get_viewdef(c.oid, true) as definition"
+                    " from pg_class c where c.oid = " relation ";")))
+         ((or 'function 'procedure)
+          (concat "select rtrim(pg_get_functiondef(" (funcall oid) "::oid), chr(10)) || ';' as definition;"))
+         ('trigger
+          (concat "select pg_get_triggerdef(t.oid, true) || ';' || chr(10) || chr(10)"
+                  " || rtrim(pg_get_functiondef(t.tgfoid), chr(10)) || ';' as definition from pg_trigger t where t.oid = "
+                  (funcall oid) "::oid;"))
+         ('sequence
+          (concat "select format('create sequence %s as %s' || chr(10) || '  increment by %s minvalue %s maxvalue %s"
+                  " start with %s cache %s%s;%s', quote_ident(schemaname) || '.' || quote_ident(sequencename),"
+                  " data_type, increment_by, min_value, max_value, start_value, cache_size,"
+                  " case when cycle then ' cycle' else '' end,"
+                  " case when last_value is null then '' else chr(10) || '-- last value: ' || last_value end)"
+                  " as definition from pg_sequences where schemaname = " (+my/database--literal schema)
+                  " and sequencename = " (+my/database--literal name) ";"))))
+      ('mysql
+       (let ((qualified (+my/database-qualified connection schema name)))
+         (pcase kind
+           ('view (concat "show create view " qualified ";"))
+           ('function (concat "show create function " qualified ";"))
+           ('procedure (concat "show create procedure " qualified ";"))
+           ('trigger (concat "show create trigger " qualified ";")))))
+      ('sqlite
+       (unless (plist-get object :definition)
+         (concat "select sql as definition from sqlite_master where name = " (+my/database--literal name)
+                 " and type = " (+my/database--literal (symbol-name kind)) ";"))))))
+
+(defconst +my/database--show-create-columns
+  '("Create View" "Create Function" "Create Procedure" "SQL Original Statement" "Create Table")
+  "The columns of MySQL's SHOW CREATE holding the text.")
+
+(defun +my/database--definition-text (row)
+  "The definition in ROW (a definition statement's): MySQL's SHOW CREATE
+column, else its first column's value."
+  (let ((value (or (seq-some (lambda (column) (+my/database--value row (intern column)))
+                             +my/database--show-create-columns)
+                   (+my/database--value row 'definition)
+                   (let ((first (cdr (car row)))) (unless (eq first :null) first)))))
+    (and (stringp value) (not (string-empty-p (string-trim value)))
+         (let ((text (string-trim value)))
+           (if (string-match-p ";\\'" text) text (concat text ";"))))))
+
+(defun +my/database-catalog-definition (connection schema object done)
+  "OBJECT's definition (see `+my/database--catalog-definition-sql'),
+SCHEMA's on CONNECTION: DONE called with (:text TEXT), or with
+\(:error MESSAGE)."
+  (if-let* ((known (plist-get object :definition)))
+      (funcall done (list :text (let ((text (string-trim known)))
+                                  (if (string-match-p ";\\'" text) text (concat text ";")))))
+    (let ((sql (+my/database--catalog-definition-sql connection schema object)))
+      (if (null sql)
+          (funcall done (list :error (format "%s: no definition to read" (plist-get object :name))))
+        (+my/database--catalog-run
+         connection sql
+         (lambda (results)
+           (funcall done
+                    (cond ((plist-get results :error) results)
+                          ((+my/database--definition-text (car (car (last results))))
+                           (list :text (+my/database--definition-text (car (car (last results))))))
+                          (t (list :error (format "%s: its definition isn't readable (privileges?)"
+                                                  (plist-get object :name))))))))))))
+
 ;; ====== EVERYTHING AT ONCE ======
 ;; A connection's every table with its columns, keys and indexes: one run
 ;; of six statements (schemas, the current one, tables, columns, foreign
@@ -330,7 +519,8 @@ order."
   "CONNECTION's every table: DONE called with (:current SCHEMA :tables
 TABLES), each table a plist (:schema :name :kind :estimate :columns
 :indexes :foreign-keys) as `+my/database-catalog-table' has them (an
-index's :primary too), or with (:error MESSAGE)."
+index's :primary too; a foreign key's :column-list, :ref-schema and
+:ref-table too), or with (:error MESSAGE)."
   (+my/database--catalog-run
    connection (+my/database--catalog-all-sql (plist-get connection :backend))
    (lambda (results)
@@ -381,6 +571,10 @@ index's :primary too), or with (:error MESSAGE)."
                                           (let ((rows (cdr entry)))
                                             (list :name (car entry)
                                                   :columns (mapconcat (lambda (row) (+my/database--value row 'column_name)) rows ", ")
+                                                  ;; For the ER diagram (config/database/diagram.el).
+                                                  :column-list (mapcar (lambda (row) (+my/database--value row 'column_name)) rows)
+                                                  :ref-schema (or (+my/database--value (car rows) 'ref_schema) (car key))
+                                                  :ref-table (+my/database--value (car rows) 'ref_table)
                                                   :ref (format "%s(%s)" (+my/database--value (car rows) 'ref_table)
                                                                (mapconcat (lambda (row) (+my/database--value row 'ref_column)) rows ", ")))))
                                         (nreverse keys))))))

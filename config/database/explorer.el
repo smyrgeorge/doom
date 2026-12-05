@@ -1,21 +1,25 @@
 ;;; $DOOMDIR/config/database/explorer.el -*- lexical-binding: t; -*-
 ;; The project's databases in a side window: a tree of its connections,
-;; schemas, tables, a table's columns, indexes and foreign keys, each read
-;; when opened (see THE EXPLORER in config/database.el). Loaded from
-;; config/database.el.
+;; schemas, tables, functions, procedures, sequences, triggers, a table's
+;; columns, indexes and foreign keys, read when opened; a definition (see
+;; THE EXPLORER in config/database.el). Loaded from config/database.el.
 ;; Drawn again whole from what's open and what's read (a few lines:
 ;; quick), its line at point kept.
 
 (declare-function +my/database-open-table-view "table")
 (declare-function +my/database-browse-limit "table")
+(declare-function sql-set-product "sql")
 
 ;; ====== ITS STATE ======
 ;; A node is a path: ("dev") a connection, ("dev" "public") a schema,
-;; ("dev" "public" :tables) its tables (:views its views), ("dev" "public"
+;; ("dev" "public" :tables) its tables (:views its views, :functions,
+;; :procedures, :sequences, :triggers its other objects, an object's line
+;; ("dev" "public" :functions "name(arguments)")), ("dev" "public"
 ;; "orders") a table, then :indexes, :foreign-keys under it. What's read
 ;; is kept by the path it was read for: a connection's schemas at (NAME),
-;; a schema's tables at (NAME SCHEMA), a table's columns... at (NAME SCHEMA
-;; TABLE), each (:loading TIME), (:error MESSAGE) or (:value VALUE).
+;; a schema's tables and other objects at (NAME SCHEMA) (:tables :objects),
+;; a table's columns... at (NAME SCHEMA TABLE), each (:loading TIME),
+;; (:error MESSAGE) or (:value VALUE).
 
 (defvar-local +my/database-explorer--root nil
   "In the explorer: its project's root.")
@@ -62,7 +66,7 @@ table's columns...), started if it isn't: drawn again once it comes."
                           (+my/database-explorer--draw)))))))
         (pcase (length path)
           (1 (+my/database-catalog-schemas connection done))
-          (2 (+my/database-catalog-tables connection (nth 1 path) done))
+          (2 (+my/database-catalog-schema-contents connection (nth 1 path) done))
           (3 (+my/database-catalog-table connection (nth 1 path) (nth 2 path) done)))))))
 
 (defun +my/database--explorer-open-current (path value)
@@ -171,7 +175,8 @@ the seconds; nil once it's read."
 
 (defun +my/database--explorer-draw-schema (connection schema)
   "SCHEMA's lines (CONNECTION's): its own, then (open) its tables and
-views, each kind under a line of its own."
+views, functions, procedures, sequences and triggers, each kind under a
+line of its own (none: no line)."
   (let* ((name (plist-get connection :name))
          (path (list name schema))
          (open (member path +my/database-explorer--open))
@@ -182,9 +187,11 @@ views, each kind under a line of its own."
                                          (+my/database--explorer-loading state)))
     (+my/database--explorer-failed path 2 state)
     (when (eq (car state) :value)
-      (let ((tables (seq-filter (lambda (table) (eq (plist-get table :kind) 'table)) (plist-get state :value)))
-            (views (seq-filter (lambda (table) (eq (plist-get table :kind) 'view)) (plist-get state :value))))
-        (unless (or tables views)
+      (let* ((value (plist-get state :value))
+             (tables (seq-filter (lambda (table) (eq (plist-get table :kind) 'table)) (plist-get value :tables)))
+             (views (seq-filter (lambda (table) (eq (plist-get table :kind) 'view)) (plist-get value :tables)))
+             (objects (plist-get value :objects)))
+        (unless (or tables views objects)
           (+my/database--explorer-line path 'empty 2 (propertize "no tables" 'face 'shadow)))
         (dolist (group (list (list :tables "Tables" tables) (list :views "Views" views)))
           (when (nth 2 group)
@@ -194,7 +201,34 @@ views, each kind under a line of its own."
                                                    (propertize (number-to-string (length (nth 2 group))) 'face 'shadow)))
               (when (member group-path +my/database-explorer--open)
                 (dolist (table (nth 2 group))
-                  (+my/database--explorer-draw-table connection schema table))))))))))
+                  (+my/database--explorer-draw-table connection schema table))))))
+        (dolist (kind +my/database-object-kinds)
+          (when-let* ((items (seq-filter (lambda (object) (eq (plist-get object :kind) (car kind))) objects)))
+            (let ((group-path (append path (list (intern (format ":%ss" (car kind)))))))
+              (+my/database--explorer-line group-path 'group 2
+                                           (concat (+my/database--explorer-arrow group-path) " " (cdr kind) " "
+                                                   (propertize (number-to-string (length items)) 'face 'shadow)))
+              (when (member group-path +my/database-explorer--open)
+                (dolist (object items)
+                  (+my/database--explorer-draw-object group-path object))))))))))
+
+(defun +my/database--explorer-draw-object (group-path object)
+  "OBJECT's line (a function, procedure, sequence or trigger: a plist, see
+`+my/database--catalog-object-rows') under GROUP-PATH: its name, its
+arguments and result (a trigger: when it fires) in grey."
+  (let ((arguments (plist-get object :arguments))
+        (detail (plist-get object :detail)))
+    (+my/database--explorer-line
+     (append group-path (list (concat (plist-get object :name) "(" (or arguments "") ")")))
+     'object 3
+     (concat "  " (plist-get object :name)
+             (pcase (plist-get object :kind)
+               ((or 'function 'procedure)
+                (concat (propertize (concat "(" (or arguments "") ")") 'face 'shadow)
+                        (and detail (propertize (concat " → " (downcase detail)) 'face 'font-lock-type-face))))
+               ('trigger (and detail (propertize (concat "  " detail) 'face 'shadow)))))
+     nil (list '+my/database-object object
+               'help-echo (format "%s %s\nRET: its definition" (plist-get object :kind) (plist-get object :name))))))
 
 (defun +my/database--explorer-draw-table (connection schema table)
   "TABLE's lines (a plist: :name :kind :estimate; SCHEMA's on
@@ -341,7 +375,7 @@ the right (the project's name cut to fit)."
               revert-buffer-function (lambda (&rest _) (+my/database-explorer-reload t))
               header-line-format '(:eval (+my/database-explorer--header))
               mode-line-format (list " " (propertize "Explorer" 'face 'bold)
-                                     (propertize "  TAB expand · RET rows · h/l" 'face 'shadow)))
+                                     (propertize "  TAB expand · RET open · E diagram" 'face 'shadow)))
   ;; A side panel: no tabs (config/editor/tabs.el), as treemacs has none.
   (setq-local tab-line-exclude t)
   (when (bound-and-true-p tab-line-mode)
@@ -406,8 +440,8 @@ treemacs's), not a dedicated one; else the selected one."
   "The explorer's keys, for the echo area."
   (mapconcat (lambda (key)
                (concat (propertize (car key) 'face 'help-key-binding) " " (propertize (cdr key) 'face 'shadow)))
-             '(("TAB" . "expand / collapse (a table: its columns)") ("RET" . "a table's rows")
-               ("l / h" . "expand / collapse") ("g r" . "read again") ("q" . "close"))
+             '(("TAB" . "expand / collapse (a table: its columns)") ("RET" . "a table's rows, a function's source")
+               ("d" . "a view's source") ("E" . "ER diagram") ("g r" . "read again") ("q" . "close"))
              "   "))
 
 (defun +my/database-explorer ()
@@ -509,7 +543,76 @@ how many a page has, asked for); another node opened or closed."
        (+my/database-open-table-view connection (nth 1 path) (nth 2 path)
                                      :limit limit :estimate (plist-get table :estimate)
                                      :current (plist-get schemas :current))))
+    (`(,_ . object) (+my/database-explorer-definition))
     (_ (+my/database-explorer-toggle))))
+
+;; ====== DEFINITIONS ======
+
+(defun +my/database--definition-product (connection)
+  "sql-mode's product for CONNECTION's SQL: its keywords coloured."
+  (pcase (plist-get connection :backend)
+    ('postgres 'postgres) ('mysql 'mysql) ('sqlite 'sqlite) (_ 'ansi)))
+
+(defun +my/database-show-definition (connection schema object text)
+  "TEXT, OBJECT's definition (SCHEMA's on CONNECTION), in a buffer of its
+own, read only, in sql-mode; q kills it. In the window of your work."
+  (let ((buffer (get-buffer-create (format "*Definition: %s (%s)*" (plist-get object :name)
+                                           (plist-get connection :name)))))
+    (with-current-buffer buffer
+      (let ((inhibit-read-only t))
+        (when view-mode (view-mode -1))
+        (erase-buffer)
+        (insert text "\n")
+        (delay-mode-hooks (sql-mode))
+        (ignore-errors (sql-set-product (+my/database--definition-product connection)))
+        (font-lock-mode 1)
+        (font-lock-ensure)
+        (goto-char (point-min))
+        (setq header-line-format
+              (format " %s %s · %s%s" (plist-get object :kind) (plist-get object :name)
+                      (plist-get connection :name) (if schema (concat " · " schema) "")))
+        ;; q: closed, killed.
+        (view-mode-enter nil #'kill-buffer)))
+    (select-window (+my/database--work-window))
+    (switch-to-buffer buffer)
+    buffer))
+
+(defun +my/database-explorer-definition ()
+  "RET on a function, procedure, sequence or trigger, d on one or on a
+view: its definition read from the database, in a buffer of its own (see
+`+my/database-show-definition')."
+  (interactive)
+  (pcase-let* ((`(,path . ,kind) (or (+my/database--explorer-at) (user-error "No object here")))
+               (object (pcase kind
+                         ('object (get-text-property (line-beginning-position) '+my/database-object))
+                         ('table (let ((table (get-text-property (line-beginning-position) '+my/database-table)))
+                                   (unless (eq (plist-get table :kind) 'view)
+                                     (user-error "%s is a table: TAB shows its columns, RET its rows"
+                                                 (plist-get table :name)))
+                                   table))
+                         (_ (user-error "d: a view's, function's, procedure's, trigger's or sequence's definition"))))
+               (connection (or (+my/database--explorer-connection (car path))
+                               (user-error "No connection %s here any more" (car path))))
+               (schema (nth 1 path)))
+    (message "Reading %s's definition…" (plist-get object :name))
+    (+my/database-catalog-definition
+     connection schema object
+     (lambda (answer)
+       (if (plist-get answer :error)
+           (message "%s" (plist-get answer :error))
+         (+my/database-show-definition connection schema object (plist-get answer :text))
+         (message nil))))))
+
+(defun +my/database-explorer-er-diagram ()
+  "E: an ER diagram (config/database/diagram.el) of the node at point: a
+table (or a line in it) and its neighbours, a schema's (or a line in it)
+every table, a connection's current schema."
+  (interactive)
+  (pcase-let* ((`(,path . ,_) (or (+my/database--explorer-at) (user-error "No connection here")))
+               (connection (or (+my/database--explorer-connection (car path))
+                               (user-error "No connection %s here any more" (car path))))
+               (names (seq-take-while #'stringp path)))
+    (+my/database-er-diagram connection (nth 1 names) (nth 2 names))))
 
 (defun +my/database-explorer-click (event)
   "A click (EVENT): on a node's arrow (▸ ▾), it expanded or collapsed; else

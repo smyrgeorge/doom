@@ -15,7 +15,8 @@ A project lists its databases in `.databases.eld` at its root. Everything that r
 - a usql session per connection (`SPC o q`);
 - `.sql` files, which run their statements on a connection and show the rows in a grid;
 - the SQL language server (sqls), for completion of tables and columns;
-- the explorer (`SPC o Q`), a tree of the schemas and tables that opens a table's rows a page at a time;
+- the explorer (`SPC o Q`), a tree of the schemas, tables, functions and triggers that opens a table's rows a page at
+  a time, shows a function's or view's definition and draws an ER diagram (`E`);
 - your own `cmd/database` (`~/.config/doom/cmd/database`), which reads the databases for an agent.
 
 Your job here is to write that file: find the project's databases, describe each as a connection, and check that the

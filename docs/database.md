@@ -1,8 +1,8 @@
 # Databases
 
 PostgreSQL, MySQL and SQLite in Emacs, through [usql](https://github.com/xo/usql): a session per connection,
-statements sent to it from `.sql` files, and an [explorer](#explorer) of the schemas and tables, which opens a table's
-rows a page at a time. A project lists its connections in `.databases.eld`.
+statements sent to it from `.sql` files, and an [explorer](#explorer) of the schemas, tables, functions and triggers, which opens a
+table's rows a page at a time and draws [ER diagrams](#er-diagrams). A project lists its connections in `.databases.eld`.
 
 Try it: `M-x +my/example-database`.
 
@@ -174,7 +174,8 @@ on the mode line after the mode's name, and the file's SQL is coloured as its da
 ## Explorer
 
 `SPC o Q` shows the project's databases in a side window on the right: a tree of its connections, their schemas, tables
-and views, and a table's columns, indexes and foreign keys. `SPC o Q` again hides it.
+and views, functions, procedures, sequences and triggers, and a table's columns, indexes and foreign keys. `SPC o Q`
+again hides it.
 
 Try it: `M-x +my/example-database-explorer`.
 
@@ -191,6 +192,11 @@ Try it: `M-x +my/example-database-explorer`.
         ▸ Indexes 3
         ▸ Foreign keys 1
     ▸ Views 2
+    ▾ Functions 1
+        order_total(p_customer bigint) → numeric
+    ▸ Sequences 4
+    ▾ Triggers 1
+        orders_touch  before insert or update on orders
 ▸ ● local  sqlite · db/app.sqlite
 ```
 
@@ -199,16 +205,21 @@ Try it: `M-x +my/example-database-explorer`.
 | `TAB`, `za`, a click on `▸` | Expand or collapse. A table expands to its columns, indexes and foreign keys |
 | `l`, `zo`, `→` | Expand |
 | `h`, `zc`, `←` | Collapse. On a column, go up to its table |
-| `RET`, a click | On a table or view: its rows ([below](#a-tables-rows)), and the table expanded in the tree. Elsewhere: expand or collapse |
+| `RET`, a click | On a table or view: its rows ([below](#a-tables-rows)), and the table expanded in the tree. On a function, procedure, sequence or trigger: its [definition](#definitions). Elsewhere: expand or collapse |
 | `C-u RET` | A table's rows, asking how many a page shows |
+| `d` | A view's definition, or a function's, procedure's, sequence's or trigger's |
+| `E` | An [ER diagram](#er-diagrams): on a table, it and its neighbours; on a schema (or a line in it), its every table; on a connection, the schema it's in |
 | `g r` | Read the node at point again, and what's under it |
 | `q` | Close the explorer and kill it (`SPC o Q` reads it again) |
 
 - It shows the connections `.databases.eld` lists, then the global ones: the same as the sessions and `.sql` files. A
   project with one connection opens it at once.
-- Opening it, the echo area shows its keys. Its mode line reminds you: `TAB expand · RET rows · h/l`.
+- Opening it, the echo area shows its keys. Its mode line reminds you: `TAB expand · RET open · E diagram`.
 - Each level is read from the database when you open it, with a spinner meanwhile. Emacs doesn't wait. A connection
   opens on the schema it's in (PostgreSQL's `public`, MySQL's database), its tables listed.
+- A schema's functions, procedures, sequences and triggers are read with its tables, in the same query: a branch each,
+  only when it has some. A function shows its arguments and what it returns, a trigger when it fires. PostgreSQL's
+  extensions' functions (pgcrypto's...) are left out. MySQL has no sequences; SQLite has only triggers.
 - A table's count is the database's estimate (PostgreSQL's `reltuples`, MySQL's `table_rows`): counting the rows would
   read them all. SQLite has none.
 - It only reads, and the database enforces it, as for [your agent](#your-agent): its own connection, opened read only,
@@ -216,7 +227,53 @@ Try it: `M-x +my/example-database-explorer`.
 - Save `.databases.eld` and the tree follows: a connection added, changed or removed. Written outside Emacs (by your
   agent): `g r`.
 - With no connections, it says so, with **Create .databases.eld** and **New connection…**.
-- `+my/database-explorer-width` sets its width (46 columns).
+- `+my/database-explorer-width` sets its width (50 columns).
+
+### Definitions
+
+`RET` on a function, procedure, sequence or trigger, or `d` on one or on a view, reads its definition from the database
+and shows it in a buffer of its own, in the window of your work: `sql-mode`, read only, `q` kills it.
+
+| Backend | What it shows |
+|---|---|
+| PostgreSQL | `pg_get_functiondef`, `pg_get_viewdef` (a materialized view's too), a trigger's `CREATE TRIGGER` followed by its function's, a sequence's `CREATE SEQUENCE` built from `pg_sequences` (its last value as a comment) |
+| MySQL | `SHOW CREATE VIEW`, `FUNCTION`, `PROCEDURE`, `TRIGGER` |
+| SQLite | The SQL it stored for the view or trigger |
+
+A definition you may not read (MySQL without the privilege on a routine) says so.
+
+### ER diagrams
+
+`E` in the explorer draws an entity-relationship diagram from the catalog: on a table, that table and its neighbours
+(the tables it refers to and those referring to it, in any schema); on a schema, or a line in it, its every table; on a
+connection, the schema it's in. `M-x +my/database-er-diagram` asks for a connection and draws the schema it's in;
+`C-u` asks for a table too.
+
+It's a [Mermaid](mermaid.md) `erDiagram` in a buffer of its own (`*ER: dev · public*`), in `mermaid-mode`, its preview
+beside it, in the theme's colours: `SPC m p` closes the preview or shows it, zoom as in any preview. The text is yours:
+edit it and the preview follows, save it as a `.mmd`, paste it in a Markdown file.
+
+```mermaid
+erDiagram
+  customers {
+    bigint id PK
+    varchar(80) name
+  }
+  orders {
+    bigint id PK
+    bigint customer_id FK
+    numeric(10,2) total
+  }
+  customers |o--o{ orders : "customer_id"
+```
+
+- An entity is a table (views are left out), its columns with their types, `PK` and `FK` marked.
+- A relationship is a foreign key, labelled with its columns. The parent's side is one, or zero or one when the key's
+  columns may be null; the child's is many, or zero or one when they're its primary key or a unique index.
+- A table of another schema is named `schema.table`.
+- Mermaid draws up to 50,000 characters: a larger schema shows only its keys' columns (its first line says so). Larger
+  still, `E` on a table draws its neighbourhood.
+- It's read from the catalog as [your agent's schema](#its-schema) is, read only, every table at once.
 
 ### A table's rows
 

@@ -100,7 +100,9 @@ marked) and foreign keys."
     (should (plist-get (car (plist-get orders :columns)) :pk))
     (should (equal (plist-get (nth 1 (plist-get orders :columns)) :ref) "customers.id"))
     (should (equal (plist-get orders :indexes) '((:name "orders_customer" :unique nil :primary nil :columns "customer_id"))))
-    (should (equal (plist-get orders :foreign-keys) '((:name "fk0" :columns "customer_id" :ref "customers(id)"))))))
+    (should (equal (plist-get orders :foreign-keys)
+                   '((:name "fk0" :columns "customer_id" :column-list ("customer_id") :ref-schema "main"
+                            :ref-table "customers" :ref "customers(id)"))))))
 
 ;; ====== THE SCHEMA'S TEXT ======
 
