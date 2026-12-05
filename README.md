@@ -285,13 +285,14 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
   (`XWIDGETS=no` builds without it).
 - **`tools.sh`** installs the language servers, formatters and linters of the modules `init.el` enables, the fonts, and
   your agent's adapter (Claude Code; `AGENTS="codex gemini-cli"` for others). It stops on a module it doesn't know, so
-  no language goes without its tools. `--check` only reports what's missing. Run `emacs.sh` first.
+  no language goes without its tools. `--check` only reports what's missing, and what's broken: a tool whose shared
+  library is gone, because Homebrew upgraded the library but not what was built against it. Run `emacs.sh` first.
 
 ### Keeping it up to date
 
 | After | Run |
 |---|---|
-| Any time | `scripts/emacs.sh` and `scripts/tools.sh`: each updates what it installs |
+| Any time | `scripts/emacs.sh` and `scripts/tools.sh`: each updates what it installs (`tools.sh`: on macOS, the Homebrew libraries its tools use too) |
 | Doom's packages | `scripts/upgrade.sh`, then restart Emacs |
 | Changing `init.el` or `packages.el` | `~/.config/emacs/bin/doom sync`, then restart (and `tools.sh` for a new module) |
 | Changing `config.el` or `config/*.el` | Restart Emacs |
