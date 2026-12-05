@@ -89,6 +89,14 @@ or nil."
 
 ;; ====== DRAWING ======
 
+(defface +my/database-explorer-connection
+  '((t :inherit font-lock-keyword-face :weight bold))
+  "An open connection's name and dot in the explorer.")
+
+(defface +my/database-explorer-schema
+  '((t :inherit font-lock-function-name-face))
+  "A schema's name in the explorer.")
+
 (defun +my/database--explorer-spinner ()
   "The spinner's frame now."
   (propertize (aref +my/database--spinner-frames (mod (floor (* 8 (float-time))) (length +my/database--spinner-frames)))
@@ -144,12 +152,18 @@ the seconds; nil once it's read."
          (state (and open (progn (+my/database--explorer-ensure path) (+my/database--explorer-state path)))))
     (+my/database--explorer-line
      path 'connection 0
-     (concat (+my/database--explorer-arrow path) " "
-             (propertize "●" 'face (pcase (car state) (:value 'success) (:error 'error) (_ 'shadow)))
-             " " (propertize name 'face 'bold)
+     (concat (propertize (+my/database--explorer-arrow path) 'face (if open '+my/database-explorer-connection 'default))
+             " "
+             (propertize "●" 'face (pcase (car state)
+                                     (:value '+my/database-explorer-connection)
+                                     (:error 'error)
+                                     (_ 'shadow)))
+             " " (propertize name 'face (if open '+my/database-explorer-connection 'bold))
              "  " (propertize (+my/database--explorer-where connection) 'face 'shadow)
              (+my/database--explorer-loading state))
-     nil (list 'help-echo (format "%s\nRET or TAB: open / close" (+my/database--explorer-where connection))))
+     nil (list 'help-echo (format "%s\nRET or TAB: open / close" (+my/database--explorer-where connection))
+               ;; A little room above each connection.
+               'line-height 1.45))
     (+my/database--explorer-failed path 1 state)
     (when (eq (car state) :value)
       (dolist (schema (plist-get (plist-get state :value) :schemas))
@@ -164,7 +178,7 @@ views, each kind under a line of its own."
          (state (and open (progn (+my/database--explorer-ensure path) (+my/database--explorer-state path)))))
     (+my/database--explorer-line path 'schema 1
                                  (concat (+my/database--explorer-arrow path) " "
-                                         (propertize schema 'face 'font-lock-keyword-face)
+                                         (propertize schema 'face '+my/database-explorer-schema)
                                          (+my/database--explorer-loading state)))
     (+my/database--explorer-failed path 2 state)
     (when (eq (car state) :value)
@@ -208,9 +222,7 @@ columns, indexes and foreign keys."
            path 'column 4
            (concat (if (plist-get column :pk) (propertize "PK " 'face 'warning) "   ")
                    (string-pad (plist-get column :name) (+ width 2))
-                   (propertize (or (plist-get column :type) "") 'face 'shadow)
-                   (and (not (plist-get column :nullable)) (not (plist-get column :pk))
-                        (propertize " not null" 'face 'shadow))
+                   (propertize (downcase (or (plist-get column :type) "")) 'face 'shadow)
                    (and (plist-get column :ref)
                         (propertize (concat " → " (plist-get column :ref)) 'face 'font-lock-constant-face)))
            nil (list 'help-echo (format "%s %s%s%s" (plist-get column :name) (plist-get column :type)
@@ -307,9 +319,13 @@ again soon while something's being read."
 
 (defun +my/database-explorer--header ()
   "The explorer's header line: DATABASES, its project and connections at
-the right."
-  (let ((right (format "%s · %d " (file-name-nondirectory (directory-file-name (or +my/database-explorer--root "")))
-                       (length +my/database-explorer--connections))))
+the right (the project's name cut to fit)."
+  (let* ((count (format " · %d " (length +my/database-explorer--connections)))
+         (room (max 4 (- (window-total-width) 12 (string-width count))))
+         (right (concat (truncate-string-to-width
+                         (file-name-nondirectory (directory-file-name (or +my/database-explorer--root "")))
+                         room nil nil "…")
+                        count)))
     (concat " " (propertize "DATABASES" 'face 'bold)
             (propertize " " 'display `(space :align-to (- right ,(string-width right))))
             (propertize right 'face 'shadow))))
@@ -325,9 +341,19 @@ the right."
               revert-buffer-function (lambda (&rest _) (+my/database-explorer-reload t))
               header-line-format '(:eval (+my/database-explorer--header))
               mode-line-format (list " " (propertize "Explorer" 'face 'bold)
-                                     (propertize "   RET open · TAB fold · C-u RET limit · g r reload" 'face 'shadow)))
+                                     (propertize "  RET open · TAB fold · gr" 'face 'shadow)))
+  ;; A side panel: no tabs (config/editor/tabs.el), as treemacs has none.
+  (setq-local tab-line-exclude t)
+  (when (bound-and-true-p tab-line-mode)
+    (tab-line-mode -1))
   (setq +my/database-explorer--read (make-hash-table :test #'equal))
+  (add-hook 'kill-buffer-hook #'+my/database--explorer-kill-h nil t)
   (hl-line-mode 1))
+
+(defun +my/database--explorer-kill-h ()
+  "The explorer killed: its next drawing with it."
+  (when (timerp +my/database-explorer--timer)
+    (cancel-timer +my/database-explorer--timer)))
 
 (defun +my/database--work-window ()
   "The window of your work used last: not a side window (the explorer's,
@@ -463,7 +489,11 @@ everything)."
     (+my/database-explorer--draw)))
 
 (defun +my/database-explorer-quit ()
-  "q: the explorer closed."
+  "q: the explorer closed, killed (what it read with it; SPC o Q reads it
+again)."
   (interactive)
-  (let ((window (selected-window)))
-    (if (window-parameter window 'window-side) (delete-window window) (quit-window))))
+  (let ((buffer (current-buffer))
+        (window (selected-window)))
+    (when (window-parameter window 'window-side)
+      (delete-window window))
+    (kill-buffer buffer)))

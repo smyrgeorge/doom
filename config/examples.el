@@ -36,6 +36,8 @@
 ;;               flow, its jobs, its live boxes, its Log, from its journal
 ;;   database    a SQLite database (config/database.el): its queries' file,
 ;;               a usql session, a query's rows in the results grid
+;;   database-explorer  the database explorer (config/database.el): a shop's
+;;               tables in its tree, a table's rows a page at a time
 ;;   telegram    Telegram (config/telegram.el) on a made-up account, offline:
 ;;               the chat list, the bot's chat with an agent's permission
 ;; An example may define `+my/example-NAME-ready': non-nil once it's drawn
