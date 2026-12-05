@@ -453,7 +453,36 @@ right and sorted as numbers."
         (setq cols (concat (substring cols 0 end)
                            (propertize (concat " " (cdr +my/database-results--marked)) 'face '+my/database-results-marked)
                            (substring cols end))))
-      (setcar (last header-line-format) cols))))
+      ;; Scrolled sideways with the rows (a header line isn't).
+      (setcar (last header-line-format) `(:eval (+my/database-results--scrolled-header ,cols))))))
+
+(defun +my/database-results--scrolled-header (cols)
+  "COLS, the grid's header line's columns, scrolled as far left as the
+window's rows are (`window-hscroll'): Emacs scrolls no header line, and
+tabulated-list's puts each column at its place with `:align-to', which a
+scroll doesn't move. Scrolled, those places become spaces, the columns
+scrolled past are cut off, and what's left starts where the rows do (an
+`:align-to' too: a header line's own text starts at the window's edge, over
+its left fringe, a column further left)."
+  (let ((hscroll (window-hscroll)))
+    (if (zerop hscroll)
+        cols
+      (let ((flat "") (i 0) (len (length cols)))
+        (while (< i len)
+          (let* ((next (next-single-property-change i 'display cols len))
+                 (column (pcase (get-text-property i 'display cols)
+                           (`(space :align-to (+ header-line-indent-width ,(and (pred numberp) x))) x)
+                           (`(space :align-to ,(and (pred numberp) x)) x))))
+            (setq flat (concat flat
+                               (if column
+                                   (propertize (make-string (max 0 (- column (string-width flat))) ?\s)
+                                               'face (get-text-property i 'face cols))
+                                 (substring cols i next)))
+                  i next)))
+        (if (<= (string-width flat) hscroll)
+            ""
+          (concat (propertize " " 'display '(space :align-to (+ header-line-indent-width 0)))
+                  (truncate-string-to-width flat (string-width flat) hscroll)))))))
 
 (defun +my/database-results--cell-h ()
   "The cell at point highlighted (`post-command-hook', in a grid)."
