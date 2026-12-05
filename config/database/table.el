@@ -22,8 +22,8 @@
 
 (defun +my/database-table-statement (spec &optional peek)
   "SPEC's SELECT (see `+my/database-table--spec'): its WHERE, ORDER BY,
-LIMIT and OFFSET; PEEK: a row past its limit (whether there's a next
-page)."
+LIMIT and OFFSET (no :limit: every row, an export's); PEEK: a row past its
+limit (whether there's a next page)."
   (let* ((connection (plist-get spec :connection))
          (order (plist-get spec :order))
          (offset (or (plist-get spec :offset) 0)))
@@ -31,9 +31,16 @@ page)."
             (and (plist-get spec :where) (concat " where " (plist-get spec :where)))
             (and order (concat " order by " (+my/database--identifier connection (car order))
                                (if (cdr order) " desc" " asc")))
-            (format " limit %d" (+ (plist-get spec :limit) (if peek 1 0)))
+            (and (plist-get spec :limit) (format " limit %d" (+ (plist-get spec :limit) (if peek 1 0))))
             (and (> offset 0) (format " offset %d" offset))
             ";")))
+
+(defun +my/database-table-count-statement (spec)
+  "SPEC's rows counted: its table's, its WHERE's."
+  (concat "select count(*) as n from "
+          (+my/database-qualified (plist-get spec :connection) (plist-get spec :schema) (plist-get spec :table))
+          (and (plist-get spec :where) (concat " where " (plist-get spec :where)))
+          ";"))
 
 (defun +my/database--table-where (text)
   "TEXT, a WHERE typed, checked: one condition, no ; and no \\ (another

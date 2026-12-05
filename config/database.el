@@ -264,6 +264,21 @@ statement_timeout, MySQL's max_execution_time).")
 (defvar +my/database-agent-timeout 60
   "Seconds an agent's run may take before it's stopped.")
 
+;; THE AGENT'S SCHEMA
+;; cmd/database schema: a connection's every table, its columns (type, PK,
+;; not null, a foreign key's target) and indexes, as compact text, so the
+;; agent writes SQL right the first time (config/database/schema.el). Read
+;; from the catalog in one run (config/database/catalog.el, read only, Emacs
+;; not waiting), then cached: in Emacs and on disk (Doom's cache folder, by
+;; project and connection), across restarts. Built again when: the
+;; connection changed in .databases.eld; the agent's cmd/database exec ran a
+;; DDL on it; the explorer's g r on it; --refresh; it's older than
+;; `+my/database-schema-max-age'. M-x +my/database-show-schema shows it as
+;; the agent gets it (C-u: built again).
+(defvar +my/database-schema-max-age (* 24 60 60)
+  "Seconds the agent's cached schema of a connection is kept: older, it's
+built again when asked for.")
+
 ;; THE EXPLORER
 ;; SPC o Q: the project's databases in a side window on the right, a tree
 ;; (config/database/explorer.el), its connections as the sessions and .sql
@@ -327,6 +342,20 @@ its connection's :browse-limit says otherwise.")
 catalog's, a table's rows): PostgreSQL's statement_timeout, MySQL's
 max_execution_time.")
 
+;; EXPORT
+;; SPC m e (C-c C-e) in a results grid, a .sql file's or a table's
+;; (config/database/export.el): its rows written to a file, in the project
+;; (named after its table, else the one its statement reads FROM), as CSV,
+;; JSON (an array of objects) or INSERT statements (its connection's
+;; quoting; into its table, else one asked for). A table's grid can write
+;; all its rows (its WHERE and sort, no LIMIT): usql writes the CSV or JSON
+;; straight to the file, read only, Emacs not waiting, then they're counted
+;; and said. INSERT statements: the rows shown only (all of them would go
+;; through Emacs).
+(defvar +my/database-export-statement-seconds 600
+  "How long the database runs a table's export of all its rows (and its
+count): PostgreSQL's statement_timeout, MySQL's max_execution_time.")
+
 (defvar +my/database-explorer-width 50
   "The explorer's side window's width, in columns.")
 
@@ -367,6 +396,7 @@ max_execution_time.")
       "M-n"     #'+my/database-results-next
       "C-c C-k" #'+my/database-cancel
       "C-c C-a" #'+my/database-to-agent
+      "C-c C-e" #'+my/database-results-export
       :n "RET"  #'+my/database-results-value
       :n "M-p"  #'+my/database-results-previous
       :n "M-n"  #'+my/database-results-next
@@ -382,6 +412,7 @@ max_execution_time.")
       :desc "Into the agent's prompt" "a" #'+my/database-to-agent
       :desc "Copy as CSV"          "c" #'+my/database-results-copy-csv
       :desc "Copy as Markdown"     "m" #'+my/database-results-copy-markdown
+      :desc "Export to a file…"    "e" #'+my/database-results-export
       :desc "Run again"            "r" #'+my/database-results-rerun)
 
 ;; A pin in a pane of its own: q puts it back as a tab.
@@ -461,3 +492,5 @@ max_execution_time.")
 (load! "database/catalog")
 (load! "database/explorer")
 (load! "database/table")
+(load! "database/schema")
+(load! "database/export")
