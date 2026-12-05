@@ -168,7 +168,7 @@ for a burst; index.lock, FETCH_HEAD: none; the watch stopped: forgotten."
   (skip-unless (executable-find "git"))
   (let* ((root (+test-gutter--repo))
          (tree (file-name-as-directory (concat (directory-file-name root) "-tree"))))
-    (+test-gutter--git root "worktree" "add" "-q" tree)
+    (+test-gutter--git root "worktree" "add" "-q" (directory-file-name tree))
     (should (equal (+my/git-gutter--git-dir root) (expand-file-name ".git/" root)))
     (should (string-prefix-p (file-truename (expand-file-name ".git/worktrees/" root))
                              (file-truename (+my/git-gutter--git-dir tree))))
