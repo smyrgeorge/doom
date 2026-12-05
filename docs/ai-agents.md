@@ -8,6 +8,7 @@ it needs them.
 |---|---|
 | [`emacs-profiling`](../skills/emacs-profiling/SKILL.md) | Reading a profile recorded with `SPC h T`, to find what makes Emacs slow |
 | [`brainstorming`](../skills/brainstorming/SKILL.md) | Keeping a board of notes beside the conversation while you brainstorm |
+| [`databases`](../skills/databases/SKILL.md) | Writing a project's `.databases.eld`, the connections of the [database client](database.md) |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |
@@ -72,6 +73,21 @@ every turn and saved in the project (`.agent-ui/boards/TOPIC.json`), so it comes
   with it, Drop, Suggest one, Reopen and Bring back go at once.
 - Start it in a session with `/doom-brainstorming` and the topic ([the / menu](#in-a-sessions--menu)). Outside Emacs,
   install it as above, with `brainstorming` instead of `emacs-profiling`.
+
+## databases
+
+`databases` teaches an agent to write a project's `.databases.eld`, the connections the [database client](database.md)
+reads: its format, where the passwords go, how much an agent may do on each.
+
+- It finds the project's databases itself: compose files, `.env`, the framework's settings (Spring Boot, Rails,
+  Django, Prisma...), SQLite files. It asks you what it can't find out, and which databases are production.
+- It never writes, reads or passes a password. It tells you which connections need one, for you to save with `M-x
+  +my/database-set-password`.
+- Production gets `:agent nil` unless you say otherwise. `:agent-write t` only if you ask.
+- It checks the file: the names the client kept, and `cmd/database` connecting.
+- Start it in a session with `/doom-databases`, and what you want: `/doom-databases add the staging database, it's
+  reached through a tunnel on port 6543` ([the / menu](#in-a-sessions--menu)). Outside Emacs, install it as above, with
+  `databases` instead of `emacs-profiling`.
 
 ## agent-ui
 
