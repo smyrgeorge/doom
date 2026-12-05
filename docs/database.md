@@ -35,6 +35,8 @@ A project's connections are in `.databases.eld` at its root. It's safe to commit
 - `M-x +my/database-new-connection` adds one to the project's file, or makes the file. It asks for its name, database,
   host, port, database name and user, or a SQLite file. It asks for the password unseen and saves it in the system's
   keyring, by host, user and port.
+- Your agent can write the file: `/doom-databases` in a session ([the `databases` skill](ai-agents.md#databases)) finds
+  the project's databases and describes them. It leaves the passwords to you.
 - Connections every project has go in `config.el`: `(setq +my/database-connections '(...))`, the same plists. A SQLite
   `:file` there is relative to your home folder. A project's own come first, and one with the same name wins.
 - The file is read again when it changes.
