@@ -354,6 +354,9 @@ peeked at. e: its SELECT in a .sql buffer on its connection."
         (with-current-buffer grid
           (let ((header (car (last header-line-format 1))))
             (setq header (if (stringp header) header (car (last header 1))))
+            ;; (:eval (+my/database-results--scrolled-header COLS)): scrolled sideways.
+            (when (eq (car-safe header) :eval)
+              (setq header (nth 1 (nth 1 header))))
             (should (string-search "total ↑" header))
             (should (eq (get-text-property (string-search "total ↑" header) 'face header) '+my/database-results-marked))))
         (with-current-buffer grid

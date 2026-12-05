@@ -76,3 +76,53 @@ on orders: its first 3 rows in the window of your work (left), ] the next
         ;; SPC o Q again: closed.
         (+my/database-explorer)
         (should-not (window-live-p explorer-window))))))
+
+(defun +test-e2e-explorer--header-x (window column)
+  "The x (pixels) where COLUMN's name starts in WINDOW's header line; nil
+if it isn't shown."
+  (let ((y (- (window-header-line-height window) 3)))
+    (catch 'x
+      (dotimes (x (window-pixel-width window))
+        (let* ((posn (posn-at-x-y x y window))
+               (string (posn-string posn)))
+          (when (and string (eq (posn-area posn) 'header-line)
+                     (equal (get-text-property (cdr string) 'tabulated-list-column-name (car string)) column))
+            (throw 'x x)))))))
+
+(ert-deftest e2e-database-explorer/a-grid-s-header-scrolled-with-its-rows ()
+  "A grid wider than its window (its left fringe shown), scrolled
+sideways: each column's name drawn where its cells start, to the pixel,
+as when not scrolled."
+  (delete-other-windows)
+  (let ((buffer (generate-new-buffer "*grid-hscroll*")))
+    (unwind-protect
+        (progn
+          (switch-to-buffer buffer)
+          (+my/database-results-mode)
+          (set-window-fringes nil 8 8)
+          (setq tabulated-list-format [("id" 4 t :right-align t :pad-right 2) ("name" 30 t :pad-right 2)
+                                       ("note" 60 t :pad-right 2) ("summary" 60 t :pad-right 2)
+                                       ("last" 10 t :pad-right 2)]
+                tabulated-list-entries `((1 ["7" "ada" ,(make-string 60 ?x) ,(make-string 60 ?y) "end"])))
+          (tabulated-list-init-header)
+          (+my/database-results--style-header)
+          (tabulated-list-print)
+          (dolist (hscroll '(0 3 20 50 120))
+            (set-window-hscroll nil hscroll)
+            (redisplay t)
+            (dolist (column '("name" "note" "summary" "last"))
+              (let ((cell (save-excursion
+                            (goto-char (point-min))
+                            (when-let* ((match (text-property-search-forward 'tabulated-list-column-name column #'equal)))
+                              (posn-at-point (prop-match-beginning match))))))
+                ;; Its cells' start shown: its name there.
+                (when (and cell (< (+ (car (posn-x-y cell)) (* 8 (frame-char-width)))
+                                   (window-body-width nil t))
+                           (> (- (prop-match-beginning
+                                  (save-excursion (goto-char (point-min))
+                                                  (text-property-search-forward 'tabulated-list-column-name column #'equal)))
+                                 (line-beginning-position 1))
+                              hscroll))
+                  (should (equal (list hscroll column (+test-e2e-explorer--header-x (selected-window) column))
+                                 (list hscroll column (car (posn-x-y cell))))))))))
+      (kill-buffer buffer))))

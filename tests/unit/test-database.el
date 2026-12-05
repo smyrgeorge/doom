@@ -705,6 +705,55 @@ numbers), a value on one line; its mode line: rows, time, connection."
         (tabulated-list-print)
         (should (equal (mapcar #'car (+test-database--grid-rows grid)) '("10" "3" "2" "1")))))))
 
+(ert-deftest database/grid-header-scrolls-sideways ()
+  "Rows wider than the window, scrolled sideways: the header line's
+column names scrolled as far, each over its column (right-aligned ones
+too); not scrolled, the header as tabulated-list made it."
+  (with-temp-buffer
+    (+my/database-results-mode)
+    (setq tabulated-list-format [("id" 4 t :right-align t :pad-right 2) ("name" 30 t :pad-right 2)
+                                 ("note" 40 t :pad-right 2) ("score" 6 t :right-align t :pad-right 2)]
+          tabulated-list-entries `((1 ["7" "ada" ,(make-string 40 ?x) "12"])))
+    (tabulated-list-init-header)
+    (+my/database-results--style-header)
+    (tabulated-list-print)
+    (save-window-excursion
+      (set-window-buffer nil (current-buffer))
+      ;; The header line's columns: (:eval (+my/database-results--scrolled-header COLS)).
+      (let* ((form (car (last header-line-format)))
+             (cols (progn (should (eq (car form) :eval))
+                          (should (eq (car (nth 1 form)) '+my/database-results--scrolled-header))
+                          (nth 1 (nth 1 form))))
+             ;; (format-mode-line shows no header line in batch Emacs.)
+             (header (lambda () (substring-no-properties (eval (nth 1 form) t))))
+             (row (save-excursion (goto-char (point-min))
+                                  (buffer-substring-no-properties (point) (line-end-position)))))
+        (should (eq (eval (nth 1 form) t) cols))
+        (dolist (hscroll '(3 20 40 80))
+          (set-window-hscroll nil hscroll)
+          (let* ((header-string (eval (nth 1 form) t))
+                 ;; Its first a space to where the rows start (past the left fringe).
+                 (shown (progn (should (equal (get-text-property 0 'display header-string)
+                                              '(space :align-to (+ header-line-indent-width 0))))
+                               (substring (funcall header) 1)))
+                 (rest (substring row hscroll)))
+            ;; Each name where its column's cell ends (right-aligned) or starts.
+            (dolist (pair '(("name" . "ada") ("note" . "xxxx") ("score" . "12")))
+              ;; (A column begun before the scroll: its name cut too.)
+              (when-let* ((at (string-search (cdr pair) rest))
+                          ((or (> at 0) (equal (car pair) "score"))))
+                (should (string-search (car pair) shown))
+                (should (= (if (equal (car pair) "score")
+                               (+ (string-search "score" shown) 5)
+                             (string-search (car pair) shown))
+                           (if (equal (car pair) "score") (+ at 2) at)))))
+            ;; Right-aligned, over its 7 (its column cols 1 to 4).
+            (if (< hscroll 5)
+                (should (= (string-search "id" shown) (- 3 hscroll)))
+              (should-not (string-search "id" shown)))))
+        (set-window-hscroll nil 200)
+        (should (string-empty-p (string-trim (funcall header))))))))
+
 (ert-deftest database/run-error-marked ()
   "An error: shown in the grid, its line in the .sql buffer underlined
 \(the word it quotes), on the error stripe; cleared by an edit there."
