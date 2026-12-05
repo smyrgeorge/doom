@@ -491,3 +491,54 @@ SELECT's .sql buffer (e) keeps its tab too."
                 (let ((sql (with-current-buffer customers (+my/database-table-edit) (current-buffer))))
                   (should (doom-real-buffer-p sql)))))
           (set-frame-parameter nil 'buffer-predicate predicate))))))
+
+(ert-deftest database-explorer/expanding-a-table ()
+  "A table expanded to its columns: l (and zo, →), TAB, a click on its
+arrow; h collapses it, and on a column goes up to its table; RET on a table
+expands it too. Its keys: in normal state, the fold keys too."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (+test-explorer--cleanly
+    (let* ((root (+test-explorer--sqlite-project))
+           (explorer (+my/database-explorer-buffer root))
+           (columns (lambda () (string-search "PK id" (+test-explorer--text explorer)))))
+      (should (+test-explorer--wait (lambda () (string-search "Tables 2" (+test-explorer--text explorer)))))
+      (with-current-buffer explorer
+        (dolist (key '("l" "h" "za" "zo" "zc" "TAB"))
+          (should (lookup-key (evil-get-auxiliary-keymap +my/database-explorer-mode-map 'normal) (kbd key))))
+        ;; l: expanded.
+        (+test-explorer--goto explorer "▸ orders")
+        (+my/database-explorer-expand)
+        (should (+test-explorer--wait columns))
+        ;; l again: still expanded.
+        (+my/database-explorer-expand)
+        (should (funcall columns))
+        ;; h on a column: up to its table; h there: collapsed.
+        (+test-explorer--goto explorer "customer_id")
+        (+my/database-explorer-collapse)
+        (should (equal (get-text-property (point) '+my/database-node) '("local" "main" "orders")))
+        (should (eq (get-text-property (point) '+my/database-kind) 'table))
+        (+my/database-explorer-collapse)
+        (should-not (funcall columns))
+        ;; A click on its arrow: expanded.
+        (+test-explorer--goto explorer "▸ orders")
+        (search-forward "▸")
+        (backward-char)
+        (cl-letf (((symbol-function 'mouse-set-point) #'ignore))
+          (+my/database-explorer-click nil))
+        (should (funcall columns))))))
+
+(ert-deftest database-explorer/ret-on-a-table-expands-it-too ()
+  "RET on a table: its rows, and its columns shown in the tree beside them."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (+test-explorer--cleanly
+    (save-window-excursion
+      (delete-other-windows)
+      (let* ((root (+test-explorer--sqlite-project))
+             (explorer (+my/database-explorer-buffer root)))
+        (should (+test-explorer--wait (lambda () (string-search "Tables 2" (+test-explorer--text explorer)))))
+        (select-window (display-buffer-in-side-window explorer '((side . right))))
+        (+test-explorer--goto explorer "▸ orders")
+        (+my/database-explorer-open)
+        (with-current-buffer explorer
+          (should (member '("local" "main" "orders") +my/database-explorer--open)))
+        (should (+test-explorer--wait (lambda () (string-search "PK id" (+test-explorer--text explorer)))))))))
