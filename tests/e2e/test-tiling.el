@@ -5,7 +5,8 @@
 ;; columns), Claude Code's sessions (agent-shell's own display, a stand-in
 ;; session: no agent) and the files its links open, the Markdown preview in
 ;; its file's pane (pandoc, WebKit), drawings (Excalidraw) and the drawing for Claude, a
-;; file's diff (magit) and RET in it, files opened from an application's
+;; file's diff (magit, a pane of its own) and RET in it, magit's status in
+;; the window you're in, files opened from an application's
 ;; pane, a popup's links, tabs closing their pane, popups left alone.
 ;; run.sh: slow (~20 s beside the others: started first).
 
@@ -22,6 +23,14 @@
 (require 'markdown-mode)
 (require 'agent-shell)
 (global-tab-line-mode 1)
+
+;; Doom's magit module: magit's buffers are real (`+magit-buffer-p'), their
+;; tabs kept under a file (magit isn't tiling's application: nothing else
+;; makes them so).
+(defun +test-tiling--magit-buffer-p (buffer)
+  "Doom's `+magit-buffer-p'."
+  (provided-mode-derived-p (buffer-local-value 'major-mode buffer) 'magit-mode))
+(add-hook 'doom-real-buffer-functions #'+test-tiling--magit-buffer-p)
 
 ;; Doom's SPC o t (its term/ghostel module).
 (load (expand-file-name "sources/doom+/modules/term/ghostel/autoload.el" +test-doom-emacs-dir) nil t)
@@ -612,9 +621,10 @@ the first pane: that pane shows its diff, the file's tab kept; no third pane."
                                  (list "f.txt" (buffer-name (window-buffer pane)))))))))
 
 (ert-deftest e2e-tiling/magit-status-and-its-buffers ()
-  "SPC g g from a file: magit's status in a new pane; its log in that pane; a
-commit from the log in a new pane, q closes it; RET on a file in the status:
-the file there, a tab; SPC g g again: the status's tab there."
+  "SPC g g from a file: magit's status in that window, no new pane; its log
+there; a commit from the log there too, q back to the log, q back to the
+status; RET on a file in the status: the file there, a tab; SPC g g again:
+the status there."
   (+test-tiling
     (let* ((dir (+test-tiling--dir))
            (default-directory dir)
@@ -626,41 +636,36 @@ the file there, a tab; SPC g g again: the status's tab there."
       (with-temp-file (expand-file-name "f.txt" dir) (insert "one\ntwo\n"))
       (find-file (expand-file-name "f.txt" dir))
       (revert-buffer t t)
-      (let ((file (current-buffer)))
+      (let ((file (current-buffer))
+            (panes (length (+my/tiling--panes))))
         (magit-status-setup-buffer dir)
-        (let ((status (selected-window)))
-          (should-not (eq status left))
-          (should (with-current-buffer (window-buffer status) (derived-mode-p 'magit-status-mode)))
-          (should (= (length (+my/tiling--panes)) 2))
-          ;; Its log: in its pane.
-          (magit-log-setup-buffer (list "HEAD") nil nil)
-          (should (eq (selected-window) status))
-          (should (with-current-buffer (window-buffer status) (derived-mode-p 'magit-log-mode)))
-          (should (= (length (+my/tiling--panes)) 2))
-          ;; A commit from it: a new pane; q closes it.
-          (magit-show-commit "HEAD")
-          (let ((revision (get-buffer-window (magit-get-mode-buffer 'magit-revision-mode))))
-            (should (window-live-p revision))
-            (should-not (memq revision (list left status)))
-            (should (= (length (+my/tiling--panes)) 3))
-            (with-selected-window revision
-              (magit-mode-bury-buffer))
-            (should-not (window-live-p revision)))
-          (should (= (length (+my/tiling--panes)) 2))
-          ;; Back to the status; RET on its file.
-          (select-window status)
-          (magit-mode-bury-buffer)
-          (should (eq (window-buffer status) (magit-get-mode-buffer 'magit-status-mode)))
-          (goto-char (point-min))
-          (should (re-search-forward "^modified +f\\.txt" nil t))
-          (call-interactively #'magit-diff-visit-file)
-          (should (eq (selected-window) status))
-          (should (eq (window-buffer status) file))
-          ;; SPC g g again, from the file over it: the status's tab there.
-          (magit-status-setup-buffer dir)
-          (should (eq (selected-window) status))
-          (should (with-current-buffer (window-buffer status) (derived-mode-p 'magit-status-mode)))
-          (should (= (length (+my/tiling--panes)) 2)))))))
+        (should (eq (selected-window) left))
+        (should (with-current-buffer (window-buffer left) (derived-mode-p 'magit-status-mode)))
+        (should (= (length (+my/tiling--panes)) panes))
+        ;; Its log: there.
+        (magit-log-setup-buffer (list "HEAD") nil nil)
+        (should (eq (selected-window) left))
+        (should (with-current-buffer (window-buffer left) (derived-mode-p 'magit-log-mode)))
+        ;; A commit from it: there too; q back to the log.
+        (magit-show-commit "HEAD")
+        (should (eq (selected-window) left))
+        (should (with-current-buffer (window-buffer left) (derived-mode-p 'magit-revision-mode)))
+        (should (= (length (+my/tiling--panes)) panes))
+        (magit-mode-bury-buffer)
+        (should (with-current-buffer (window-buffer left) (derived-mode-p 'magit-log-mode)))
+        ;; Back to the status; RET on its file.
+        (magit-mode-bury-buffer)
+        (should (eq (window-buffer left) (magit-get-mode-buffer 'magit-status-mode)))
+        (goto-char (point-min))
+        (should (re-search-forward "^modified +f\\.txt" nil t))
+        (call-interactively #'magit-diff-visit-file)
+        (should (eq (selected-window) left))
+        (should (eq (window-buffer left) file))
+        ;; SPC g g again, from the file: the status there.
+        (magit-status-setup-buffer dir)
+        (should (eq (selected-window) left))
+        (should (with-current-buffer (window-buffer left) (derived-mode-p 'magit-status-mode)))
+        (should (= (length (+my/tiling--panes)) panes))))))
 
 ;; ====== POPUPS, TABS ======
 
@@ -911,11 +916,11 @@ a hidden pane still has as a tab stays open."
 
 ;; ====== MAGIT'S Q ======
 
-(ert-deftest e2e-tiling/magit-s-q-keeps-a-pane-with-a-file-tab ()
-  "q in magit's status (Doom's: `magit-mode-quit-window'), a file opened in
-its pane too (a tab): the pane kept, showing the file, in tall and
-fullscreen; no file left in no tab. Magit's pane with no other tab: q
-closes it."
+(ert-deftest e2e-tiling/magit-s-q-shows-what-the-window-showed ()
+  "q in magit's status (Doom's: `magit-mode-quit-window'), opened over a file
+in the window you're in: the file again, the window kept, no pane closed,
+in tall and fullscreen; a file opened over the status, then SPC g g and q:
+that file."
   (dolist (strategy '(tall fullscreen))
     (+test-tiling
       (set-frame-parameter nil '+my/tiling-hidden nil)
@@ -924,40 +929,29 @@ closes it."
                  (magit-bury-buffer-function #'magit-mode-quit-window)
                  (dir (+test-tiling--dir))
                  (default-directory dir)
-                 (main (selected-window)))
+                 (main (selected-window))
+                 (a (window-buffer main))
+                 (panes (mapcar #'window-buffer (+my/tiling--panes))))
             (+test-tiling--repo dir "f.txt")
             (magit-status-setup-buffer dir)
-            (let ((pane (selected-window))
-                  (status (current-buffer))
+            (let ((status (current-buffer))
                   (b (+test-tiling--file "b.txt")))
               (should (derived-mode-p 'magit-status-mode))
-              (should (equal (mapcar #'buffer-name (mapcar #'window-buffer (+my/tiling--panes)))
-                             (if (eq strategy 'tall) (list "a.txt" (buffer-name status))
-                               (list (buffer-name status)))))
-              (find-file (buffer-file-name b))
-              (should (eq (selected-window) pane))
-              (magit-status-setup-buffer dir)
-              (should (eq (selected-window) pane))
-              (should (eq (window-buffer pane) status))
-              (should (member "b.txt" (+test-tiling--tabs pane)))
+              (should (eq (selected-window) main))
               (magit-mode-bury-buffer)
-              (should (window-live-p pane))
-              (should (eq (window-buffer pane) b))
-              (should (member "b.txt" (+test-tiling--tabs pane)))
-              (should (equal (mapcar #'buffer-name (mapcar #'window-buffer (+my/tiling--panes)))
-                             (if (eq strategy 'tall) '("a.txt" "b.txt") '("b.txt"))))
-              ;; Its only tab: q closes the pane (fullscreen: the next shown).
+              (should (window-live-p main))
+              (should (eq (window-buffer main) a))
+              (should (equal (mapcar #'window-buffer (+my/tiling--panes)) panes))
+              ;; b.txt over the status, then SPC g g, q: b.txt.
               (magit-status-setup-buffer dir)
-              (let ((only (selected-window)))
-                ;; Fullscreen: in the window on the screen, b.txt's pane hidden.
-                (should (eq (eq only pane) (eq strategy 'fullscreen)))
-                (should (equal (+test-tiling--tabs only) (list (buffer-name status))))
-                (magit-mode-bury-buffer)
-                (should (equal (mapcar #'buffer-name (mapcar #'window-buffer (+my/tiling--panes)))
-                               (if (eq strategy 'tall) '("a.txt" "b.txt") '("b.txt"))))
-                (when (eq strategy 'tall)
-                  (should-not (window-live-p only))
-                  (should (window-live-p main))))))
+              (find-file (buffer-file-name b))
+              (should (eq (selected-window) main))
+              (magit-status-setup-buffer dir)
+              (should (eq (window-buffer main) status))
+              (magit-mode-bury-buffer)
+              (should (window-live-p main))
+              (should (eq (window-buffer main) b))
+              (should (member "b.txt" (+test-tiling--tabs main)))))
         (set-frame-parameter nil '+my/tiling-hidden nil)))))
 
 ;; ====== BSP ======
