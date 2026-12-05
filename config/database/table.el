@@ -70,7 +70,7 @@ for good.")
 
 (defun +my/database-table--notice ()
   "The grid's notice at its top: its table, connection and WHERE, with
-Clear filter (a WHERE), N a page… (its page's size, changed) and Edit as
+Clear filter (a WHERE), N rows a page (its page's size, changed) and Edit as
 SQL. None once its ✕ closed it."
   (when (and (fboundp '+my/banner-show) +my/database-table--spec
              (not (eq +my/database-table--notice-shown 'closed)))
@@ -88,7 +88,7 @@ SQL. None once its ✕ closed it."
          :type 'info
          ;; Its page's size the button changing it.
          :actions (append (and (plist-get spec :where) '(("Clear filter" . +my/database-table-clear-filter)))
-                          (list (cons (format "%d a page…" (plist-get spec :limit)) #'+my/database-table-limit)
+                          (list (cons (format "%d rows a page" (plist-get spec :limit)) #'+my/database-table-limit)
                                 '("Edit as SQL" . +my/database-table-edit))))
         (setq +my/database-table--notice-shown t)))))
 
