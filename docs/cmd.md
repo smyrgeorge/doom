@@ -48,6 +48,7 @@ Then `git mergetool -t doom` runs it.
 rows, as CSV. The project is the folder it runs in, with its `.databases.eld`.
 
 ```sh
+cmd/database schema --connection dev            # every table's columns, keys, indexes (cached)
 cmd/database connections                        # name, backend, access
 cmd/database tables --connection dev
 cmd/database describe users
@@ -61,9 +62,12 @@ cmd/database exec --connection dev "update users set plan = 'pro' where id = 42"
 | `--connection NAME` | Which connection. The project's only one needs none |
 | `--max N` | The most rows, 200 by default. When it cuts some, it says so on stderr |
 | `--show` | Also show the rows on the agent's [Agent UI](agent-ui.md) canvas, as a table |
+| `--refresh` | `schema`: read it from the database again, not the cache |
 
 - It only reads, and the database enforces it: a connection of its own, opened read only. It runs one statement at a
   time: a `;` only at its end, and no `\`.
+- `schema` is the connection's every table at once, as text: columns (type, primary key, `not null`, a foreign key's
+  target) and indexes. It's cached, and read again when it may have changed ([its schema](database.md#its-schema)).
 - `exec` changes data, only on a connection with `:agent-write t`, and only once you confirm it in Emacs. It waits for
   your answer, 5 minutes at most. Unanswered or cancelled, nothing runs.
 - A connection with `:agent nil` isn't there for it.
