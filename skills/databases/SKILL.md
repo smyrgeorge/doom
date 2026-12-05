@@ -50,7 +50,7 @@ It's Emacs Lisp data: **read, never evaluated**. One list, a plist per connectio
 | `:user` | Who connects. With `:host` and `:port`, the key of its password in the keyring |
 | `:file` | SQLite only, and required there: the file, relative to the folder holding `.databases.eld` |
 | `:params` | The driver's own settings, a plist of strings: PostgreSQL's `(:sslmode "require")`, MySQL's `(:tls "true")` |
-| `:agent nil` | Keeps the connection from coding agents: `cmd/database` doesn't list it. For production |
+| `:agent nil` | Keeps the connection from coding agents: `cmd/database` doesn't list it. For production. The user still has it: in sessions, `.sql` files and the explorer |
 | `:agent-write t` | An agent may change its data with `cmd/database exec`, each change after the user confirms it in Emacs. Default: read only |
 | `:browse-limit` | The rows a table opened in the explorer shows at a time, a number. Default: 500 (`+my/database-browse-limit`). Set it only when the user asks |
 
@@ -88,6 +88,9 @@ the agent's own, opened read only, one statement at a time.
   agents a database user that can only read (`docs/database.md`, "Your agent and the keyring", has the SQL).
 - `:agent-write t` only when the user asks for it, and only on a database of their own (local, a dev container).
 - Unsure whether a database is production: ask.
+- `:agent nil` only keeps a connection from agents. The user still sees it in the explorer (`SPC o Q`) and in sessions.
+  The explorer only reads, on a read-only connection of its own (production too), so it's no reason to leave a
+  database out of the file.
 
 ## Writing it
 
