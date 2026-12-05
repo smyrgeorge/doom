@@ -69,6 +69,7 @@ for none."
               (append (if running
                           '(("Show session" . +my/database-session-show))
                         '(("Open session" . +my/database-session-show)))
+                      '(("Explore" . +my/database-explorer-show))
                       (and (cdr connections)
                            '(("Choose another" . +my/database-choose-connection))))))))))
 
@@ -140,6 +141,8 @@ notices updated."
 ;;   :agent nil      keep it from your coding agent (production)
 ;;   :agent-write t  your agent may change its data, each change after you
 ;;                   confirm it (default: read only)
+;;   :browse-limit N the rows a table opened in the explorer (SPC o Q)
+;;                   shows at a time (default: 500)
 ;;
 ;; Passwords: never in this file. Each goes in your system's keyring (macOS's
 ;; Keychain, Linux's Secret Service) by its connection's :host, :user and
@@ -166,6 +169,8 @@ opened."
       (let ((coding-system-for-write 'utf-8-unix))
         (write-region +my/database-connections-template nil file nil 'silent)))
     (+my/database-notices-update root)
+    (when (fboundp '+my/database-explorer-update)
+      (+my/database-explorer-update root))
     (find-file file)
     (goto-char (point-min))
     (when (re-search-forward "^;; ((:name" nil t)

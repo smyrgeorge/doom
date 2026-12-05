@@ -19,12 +19,12 @@
 how the database cancels that connection's query (usql interrupted only
 stops waiting: PostgreSQL's query ran on).")
 
-(defun +my/database--run-command (connection)
-  "usql's command line for a run on CONNECTION: JSON, its statements on
-stdin, stopping at the first error (as a script, usql would go on and
-exit 0)."
+(defun +my/database--run-command (connection &optional url)
+  "usql's command line for a run on CONNECTION (at URL, if given: a read
+only one): JSON, its statements on stdin, stopping at the first error (as
+a script, usql would go on and exit 0)."
   (append (list +my/database-usql) (+my/database-usql-options)
-          (list "-J" "-P" "pager=off" "-U" "on_error_stop=on" "-f" "-" (+my/database-url connection))))
+          (list "-J" "-P" "pager=off" "-U" "on_error_stop=on" "-f" "-" (or url (+my/database-url connection)))))
 
 (defun +my/database-run (&optional begin end)
   "Run the statement at point (the region, BEGIN to END) once with usql,
@@ -46,10 +46,12 @@ config/database.el). Emacs doesn't wait; C-c C-k cancels."
     (+my/database--results-running (current-buffer) connection text)
     (+my/database--running-start +my/database--run (car bounds) (cdr bounds))))
 
-(defun +my/database--start (source connection text begin)
-  "A usql process running TEXT on CONNECTION for SOURCE (a .sql buffer),
-from BEGIN there: its id query first (PostgreSQL, MySQL), its output
-collected (at most `+my/database-results-max-bytes'), shown once it ends."
+(defun +my/database--start (source connection text begin &optional url)
+  "A usql process running TEXT on CONNECTION (at URL, if given) for SOURCE
+\(a .sql buffer, or a table's grid: config/database/table.el), from BEGIN
+there: its id query first (PostgreSQL, MySQL), its output collected (at
+most `+my/database-results-max-bytes'), shown once it ends. Its `transform'
+property, if set, a function given its result before it's shown."
   (let* ((backend (plist-get connection :backend))
          (id-query (nth 1 (assq backend +my/database--backend-queries)))
          (stdout (generate-new-buffer " *usql run*"))
@@ -57,7 +59,7 @@ collected (at most `+my/database-results-max-bytes'), shown once it ends."
          (errors (make-pipe-process :name "usql-run-errors" :buffer stderr :noquery t
                                     :sentinel #'ignore))
          (process (make-process :name "usql-run" :buffer stdout :noquery t
-                                :command (+my/database--run-command connection)
+                                :command (+my/database--run-command connection url)
                                 :connection-type 'pipe :stderr errors
                                 :coding 'utf-8
                                 :filter #'+my/database--run-filter
@@ -170,6 +172,8 @@ name taken out."
                                  ((and (not (eql status 0)) (not (string-empty-p error-text)))
                                   (+my/database--error-message error-text))
                                  ((not (eql status 0)) (format "usql failed (status %s)" status)))))
+        (when-let* ((transform (process-get process 'transform)))
+          (setq result (funcall transform result)))
         (when (buffer-live-p stdout) (kill-buffer stdout))
         (when (buffer-live-p (process-buffer errors)) (kill-buffer (process-buffer errors)))
         (delete-process errors)
@@ -286,9 +290,12 @@ lists of values as JSON gave them, at most `+my/database-results-max-rows'.")
 
 (defun +my/database-results-buffer (source &optional create)
   "SOURCE's results grid (a .sql buffer's); CREATE: made if there's none,
-killed with SOURCE."
+killed with SOURCE. SOURCE a grid itself (a table's: config/database/
+table.el): SOURCE."
   (let ((name (format "*Results: %s*" (buffer-name source))))
-    (or (get-buffer name)
+    (or (and (provided-mode-derived-p (buffer-local-value 'major-mode source) '+my/database-results-mode)
+             source)
+        (get-buffer name)
         (and create
              (prog1 (with-current-buffer (get-buffer-create name)
                       (+my/database-results-mode)
@@ -515,8 +522,9 @@ connection (a pin's: when it ran); running, said."
 (defun +my/database--results-attach (grid source)
   "GRID shown attached to SOURCE's pane (config/emacs/attached.el), at its
 bottom, as tall as its rows (at most half the pane), if SOURCE is on
-screen; else left for its pane to show it."
-  (when (and (fboundp '+my/attached-show) (get-buffer-window source))
+screen; else left for its pane to show it. GRID its own source (a
+table's): left where it is."
+  (when (and (fboundp '+my/attached-show) (not (eq grid source)) (get-buffer-window source))
     (let ((window (selected-window)))
       (+my/attached-show grid source 'below)
       (+my/attached-fit grid (with-current-buffer grid (+my/database-results--min-lines)))

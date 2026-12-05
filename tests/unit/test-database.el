@@ -1557,10 +1557,10 @@ gone again; no Choose another with one connection."
         (+test-database--in root
           (pcase-let ((`(,text ,_ ,actions) (+test-database--notice)))
             (should (equal text "Database local (SQLite, db/app.db): no session."))
-            (should (equal actions '("Open session"))))
+            (should (equal actions '("Open session" "Explore"))))
           (let ((session (+my/database-session (+my/database-connection))))
             (should (string-search "session open" (car (+test-database--notice))))
-            (should (equal (nth 2 (+test-database--notice)) '("Show session")))
+            (should (equal (nth 2 (+test-database--notice)) '("Show session" "Explore")))
             (set-process-query-on-exit-flag (get-buffer-process session) nil)
             (kill-buffer session)
             (should (+test-database--wait (lambda () (string-search "no session" (car (+test-database--notice))))))))
@@ -1580,7 +1580,7 @@ database and where it is said."
         (+my/database-choose-connection))
       (pcase-let ((`(,text ,_ ,actions) (+test-database--notice)))
         (should (equal text "Database shop (MySQL, shop on db.example.com:3307): no session."))
-        (should (equal actions '("Open session" "Choose another")))))))
+        (should (equal actions '("Open session" "Explore" "Choose another")))))))
 
 (ert-deftest database/notice-no-usql ()
   "No usql: an error notice saying nothing reaches a database."

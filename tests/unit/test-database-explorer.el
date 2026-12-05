@@ -1,0 +1,389 @@
+;;; tests/unit/test-database-explorer.el -*- lexical-binding: t; -*-
+;; config/database/catalog.el, explorer.el and table.el: what a connection
+;; holds read from its catalog (each backend's SQL; the real usql on a
+;; SQLite file when it's installed), the explorer's tree (a connection's
+;; schemas, tables and views, a table's columns, indexes and foreign keys,
+;; read when opened; no connections said; .databases.eld saved, followed),
+;; and a table's rows a page at a time (a LIMIT sent to the server, a row
+;; past it telling a next page; sorted, filtered on the server; read only).
+
+(+test-load "config/emacs" "config/banner" "config/lsp/sql" "config/agent-shell" "config/database"
+            "config/notify")
+
+;; ====== HELPERS ======
+
+(defun +test-explorer--project (contents)
+  "A project folder whose .databases.eld holds CONTENTS (nil: none); its
+root (a directory name)."
+  (let ((root (file-name-as-directory (make-temp-file (+test-tmp-file "explorer/project-") t))))
+    (when contents
+      (with-temp-file (expand-file-name ".databases.eld" root) (insert contents)))
+    root))
+
+(defun +test-explorer--sqlite-project (&optional more)
+  "A project with one SQLite connection (MORE: its other keys, a string),
+its file holding customers, orders (a foreign key, an index) and a view;
+its root."
+  (let ((root (+test-explorer--project
+               (format "((:name \"local\" :backend sqlite :file \"app.db\"%s))" (or more "")))))
+    (with-temp-buffer
+      (call-process "sqlite3" nil t nil (expand-file-name "app.db" root)
+                    (concat "create table customers (id integer primary key, name text not null);"
+                            "create table orders (id integer primary key, customer_id integer references customers(id),"
+                            " total numeric(10,2) default 0, note text);"
+                            "create index orders_customer on orders (customer_id);"
+                            "create view big as select * from orders where total > 100;"
+                            "insert into customers values (1, 'ada'), (2, 'linus');"
+                            "insert into orders values (1, 1, 10, null), (2, 2, 250, 'gift'), (3, 1, 30, null),"
+                            " (4, 2, 120, null), (5, 1, 5, 'x');")))
+    root))
+
+(defun +test-explorer--wait (predicate &optional seconds)
+  "Wait up to SECONDS (15) for PREDICATE, processes' output and timers
+run meanwhile."
+  (let ((end (+ (float-time) (or seconds 15))))
+    (while (and (not (funcall predicate)) (< (float-time) end))
+      (accept-process-output nil 0.05))
+    (funcall predicate)))
+
+(defun +test-explorer--call (function &rest args)
+  "FUNCTION called with ARGS and a callback, waited for: what the callback
+got."
+  (let ((got 'waiting))
+    (apply function (append args (list (lambda (value) (setq got value)))))
+    (should (+test-explorer--wait (lambda () (not (eq got 'waiting)))))
+    got))
+
+(defun +test-explorer--text (buffer)
+  "BUFFER's text, without properties."
+  (with-current-buffer buffer (buffer-substring-no-properties (point-min) (point-max))))
+
+(defun +test-explorer--goto (buffer text)
+  "Point in BUFFER on the line with TEXT."
+  (with-current-buffer buffer
+    (goto-char (point-min))
+    (should (search-forward text nil t))
+    (beginning-of-line)))
+
+(defmacro +test-explorer--cleanly (&rest body)
+  "BODY, then every explorer, table and .sql buffer made killed."
+  (declare (indent 0))
+  `(unwind-protect (progn ,@body)
+     (dolist (buffer (buffer-list))
+       (when (memq (buffer-local-value 'major-mode buffer)
+                   '(+my/database-explorer-mode +my/database-table-mode sql-mode))
+         (with-current-buffer buffer (set-buffer-modified-p nil))
+         (let ((kill-buffer-query-functions nil)) (kill-buffer buffer))))))
+
+;; ====== THE CATALOG'S SQL ======
+
+(ert-deftest database-explorer/names-quoted-for-each-backend ()
+  "A name in SQL: a string in single quotes (its own doubled); an
+identifier in double quotes (PostgreSQL, SQLite) or backticks (MySQL);
+schema.table, SQLite's main the table alone. A backslash refused (MySQL's
+escape, usql's commands)."
+  (should (equal (+my/database--literal "o'neil") "'o''neil'"))
+  (should (equal (+my/database--identifier '(:backend postgres) "my \"t\"") "\"my \"\"t\"\"\""))
+  (should (equal (+my/database--identifier '(:backend mysql) "a`b") "`a``b`"))
+  (should (equal (+my/database-qualified '(:backend postgres) "public" "orders") "\"public\".\"orders\""))
+  (should (equal (+my/database-qualified '(:backend mysql) "shop" "orders") "`shop`.`orders`"))
+  (should (equal (+my/database-qualified '(:backend sqlite) "main" "orders") "\"orders\""))
+  (should-error (+my/database--literal "a\\b") :type 'user-error)
+  (should-error (+my/database--identifier '(:backend postgres) "a\\b") :type 'user-error))
+
+(ert-deftest database-explorer/each-backend-s-catalog ()
+  "Each backend's catalog queries: their own schemas left out, every
+column aliased alike (MySQL's information_schema answers COLUMN_NAME
+otherwise), a table's three statements (columns, indexes, foreign keys)."
+  (let ((pg (+my/database--catalog-schemas-sql 'postgres))
+        (my (+my/database--catalog-schemas-sql 'mysql)))
+    (should (string-search "nspname !~ '^pg_'" pg))
+    (should (string-search "current_schema()" pg))
+    (should (string-search "'performance_schema'" my))
+    (should (string-search "database()" my)))
+  (should (string-search "n.nspname = 'public'" (+my/database--catalog-tables-sql 'postgres "public")))
+  (should (string-search "c.reltuples" (+my/database--catalog-tables-sql 'postgres "public")))
+  (should (string-search "table_schema = 'shop'" (+my/database--catalog-tables-sql 'mysql "shop")))
+  (should (string-search "table_schema not in" (+my/database--catalog-tables-sql 'mysql nil)))
+  (should (string-search "sqlite_master" (+my/database--catalog-tables-sql 'sqlite)))
+  (dolist (backend '(postgres mysql sqlite))
+    (let ((sql (+my/database--catalog-table-sql (list :backend backend) "s" "o'rders")))
+      (should (= (length (split-string sql ";\n")) 3))
+      (should (string-search "'o''rders'" sql))
+      (dolist (alias '("as name" "as type" "as nullable" "as default_value" "as pk" "as is_unique"
+                       "as columns" "as column_name" "as ref_table" "as ref_column"))
+        (should (string-search alias sql))))))
+
+(ert-deftest database-explorer/an-index-s-columns ()
+  "An index's columns: PostgreSQL's definition cut to what follows its
+method (its parentheses dropped when it's them alone); MySQL's and
+SQLite's lists as they are."
+  (should (equal (+my/database--index-columns "CREATE UNIQUE INDEX orders_pkey ON public.orders USING btree (id)") "id"))
+  (should (equal (+my/database--index-columns "CREATE INDEX o ON public.orders USING btree (created_at DESC, id)")
+                 "created_at DESC, id"))
+  (should (equal (+my/database--index-columns "CREATE INDEX o ON t USING btree (a) WHERE (b > 0)") "(a) WHERE (b > 0)"))
+  (should (equal (+my/database--index-columns "status, total") "status, total")))
+
+;; ====== THE CATALOG, READ ======
+
+(ert-deftest database-explorer/a-sqlite-catalog-read ()
+  "The real usql on a SQLite file, read only: its one schema (main), its
+tables and views, a table's columns (its primary key, a foreign key's
+target), indexes and foreign keys."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (let* ((root (+test-explorer--sqlite-project))
+         (connection (car (+my/database-list root))))
+    (should (equal (+test-explorer--call #'+my/database-catalog-schemas connection)
+                   '(:schemas ("main") :current "main")))
+    (should (equal (mapcar (lambda (table) (list (plist-get table :name) (plist-get table :kind)))
+                           (+test-explorer--call #'+my/database-catalog-tables connection "main"))
+                   '(("big" view) ("customers" table) ("orders" table))))
+    (let* ((table (+test-explorer--call #'+my/database-catalog-table connection "main" "orders"))
+           (columns (plist-get table :columns)))
+      (should (equal (mapcar (lambda (c) (plist-get c :name)) columns) '("id" "customer_id" "total" "note")))
+      (should (plist-get (nth 0 columns) :pk))
+      (should-not (plist-get (nth 1 columns) :pk))
+      (should (equal (plist-get (nth 1 columns) :ref) "customers.id"))
+      (should (equal (plist-get (nth 2 columns) :default) "0"))
+      (should (equal (plist-get table :indexes) '((:name "orders_customer" :unique nil :columns "customer_id"))))
+      (should (equal (plist-get table :foreign-keys)
+                     '((:name "fk0" :columns "customer_id" :ref "customers(id)")))))))
+
+(ert-deftest database-explorer/a-catalog-that-fails-says-why ()
+  "A connection that can't be read: its error, not an exception."
+  (skip-unless (executable-find "usql"))
+  (let* ((root (+test-explorer--project "((:name \"gone\" :backend sqlite :file \"nowhere/x.db\"))"))
+         (got (+test-explorer--call #'+my/database-catalog-schemas (car (+my/database-list root)))))
+    (should (string-match-p "unable to open database file" (plist-get got :error)))))
+
+(ert-deftest database-explorer/read-only-with-a-time-limit ()
+  "The catalog read on a read only URL, a statement's time limited:
+PostgreSQL's default_transaction_read_only and statement_timeout, MySQL's
+transaction_read_only and max_execution_time, SQLite's file read only."
+  (let ((+my/database-browse-statement-seconds 7)
+        urls)
+    (cl-letf (((symbol-function '+my/database--usql)
+               (lambda (url _sql _done &optional timeout) (push (cons url timeout) urls))))
+      (dolist (connection '((:name "p" :backend postgres :host "h" :database "d" :user "u")
+                            (:name "m" :backend mysql :host "h" :database "d" :user "u")
+                            (:name "s" :backend sqlite :file "/tmp/a.db")))
+        (+my/database-catalog-schemas connection #'ignore)))
+    (pcase-let ((`((,sqlite . ,_) (,mysql . ,_) (,postgres . ,timeout)) urls))
+      (should (string-search "default_transaction_read_only=on" postgres))
+      (should (string-search "statement_timeout=7000" postgres))
+      (should (string-search "transaction_read_only=1" mysql))
+      (should (string-search "max_execution_time=7000" mysql))
+      (should (string-search "mode=ro" sqlite))
+      (should (= timeout 22)))))
+
+;; ====== THE TREE ======
+
+(ert-deftest database-explorer/the-tree-read-as-it-opens ()
+  "The explorer of a project with one connection: it opened, its schema
+and tables read (a spinner meanwhile), the schema it's in and its tables
+open; a table opened (TAB): its columns (PK, a foreign key's target),
+its indexes and foreign keys; g r reads it again; its line kept."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (+test-explorer--cleanly
+    (let* ((root (+test-explorer--sqlite-project))
+           (explorer (+my/database-explorer-buffer root)))
+      ;; Being read: a spinner on its line.
+      (should (string-match-p "▾ ● local  sqlite · app\\.db  . loading… [0-9]+ s" (+test-explorer--text explorer)))
+      (should (+test-explorer--wait (lambda () (string-search "Tables 2" (+test-explorer--text explorer)))))
+      (let ((text (+test-explorer--text explorer)))
+        (should (string-search "▾ ● local  sqlite · app.db\n" text))
+        (should (string-search "  ▾ main\n" text))
+        (should (string-search "    ▾ Tables 2\n" text))
+        (should (string-search "      ▸ customers" text))
+        (should (string-search "      ▸ orders" text))
+        (should (string-search "    ▸ Views 1\n" text)))
+      (+test-explorer--goto explorer "▸ orders")
+      (with-current-buffer explorer (+my/database-explorer-toggle))
+      (should (+test-explorer--wait (lambda () (string-search "Indexes 1" (+test-explorer--text explorer)))))
+      (let ((text (+test-explorer--text explorer)))
+        (should (string-match-p "        PK id +INTEGER" text))
+        (should (string-match-p "           customer_id +INTEGER → customers\\.id" text))
+        (should (string-search "        ▸ Foreign keys 1" text)))
+      ;; Its line kept as it's drawn again.
+      (with-current-buffer explorer
+        (should (equal (get-text-property (line-beginning-position) '+my/database-node) '("local" "main" "orders"))))
+      ;; Its indexes opened.
+      (+test-explorer--goto explorer "▸ Indexes 1")
+      (with-current-buffer explorer (+my/database-explorer-toggle))
+      (should (string-search "orders_customer  (customer_id)" (+test-explorer--text explorer)))
+      ;; Read again: forgotten, read again.
+      (+test-explorer--goto explorer "▾ orders")
+      (with-current-buffer explorer
+        (+my/database-explorer-reload)
+        (should (eq (car (gethash '("local" "main" "orders") +my/database-explorer--read)) :loading)))
+      (should (+test-explorer--wait (lambda () (string-search "Indexes 1" (+test-explorer--text explorer))))))))
+
+(ert-deftest database-explorer/its-connections-as-the-file-says ()
+  "No connections: said, with Create .databases.eld and New connection…;
+the file made with none yet: Open .databases.eld. A connection saved in
+it: in the tree; one gone: gone, what was read of it forgotten."
+  (+test-explorer--cleanly
+    (let* ((root (+test-explorer--project nil))
+           (+my/database-connections nil)
+           (explorer (+my/database-explorer-buffer root)))
+      (should (string-search "No database connections in this project." (+test-explorer--text explorer)))
+      (should (string-search "Create .databases.eld" (+test-explorer--text explorer)))
+      (should (string-search "New connection…" (+test-explorer--text explorer)))
+      (with-temp-file (expand-file-name ".databases.eld" root) (insert ";; none yet\n"))
+      (+my/database-explorer-update root)
+      (should (string-search "No connections in .databases.eld yet." (+test-explorer--text explorer)))
+      (should (string-search "Open .databases.eld" (+test-explorer--text explorer)))
+      ;; Saved from Emacs: followed.
+      (with-current-buffer (find-file-noselect (expand-file-name ".databases.eld" root))
+        (erase-buffer)
+        (insert "((:name \"a\" :backend sqlite :file \"a.db\") (:name \"b\" :backend postgres :host \"h\"))")
+        (save-buffer))
+      (let ((text (+test-explorer--text explorer)))
+        (should (string-search "▸ ● a  sqlite · a.db" text))
+        (should (string-search "▸ ● b  postgres · h" text)))
+      (with-current-buffer explorer
+        (puthash '("b") '(:value (:schemas ("public"))) +my/database-explorer--read))
+      (with-current-buffer (find-buffer-visiting (expand-file-name ".databases.eld" root))
+        (erase-buffer)
+        (insert "((:name \"a\" :backend sqlite :file \"a.db\"))")
+        (save-buffer))
+      (should-not (string-search "● b" (+test-explorer--text explorer)))
+      (with-current-buffer explorer
+        (should-not (gethash '("b") +my/database-explorer--read))))))
+
+(ert-deftest database-explorer/spc-o-capital-q-toggles-it ()
+  "SPC o Q: the explorer of the project on the right, selected; again,
+closed. q closes it too."
+  (+test-explorer--cleanly
+    (let* ((root (+test-explorer--project "((:name \"a\" :backend sqlite :file \"a.db\"))"))
+           (default-directory root))
+      (should (eq (lookup-key doom-leader-map (kbd "o Q")) #'+my/database-explorer))
+      (save-window-excursion
+        (delete-other-windows)
+        (cl-letf (((symbol-function '+my/database--explorer-ensure) #'ignore))
+          (with-temp-buffer
+            (setq default-directory root)
+            (+my/database-explorer)
+            (let ((window (selected-window)))
+              (should (eq (buffer-local-value 'major-mode (window-buffer window)) '+my/database-explorer-mode))
+              (should (eq (window-parameter window 'window-side) 'right))
+              (+my/database-explorer)
+              (should-not (window-live-p window)))))))))
+
+;; ====== A TABLE'S ROWS ======
+
+(ert-deftest database-explorer/a-table-s-select ()
+  "A table's SELECT: its WHERE, ORDER BY, LIMIT and OFFSET, quoted for its
+backend; a row past its limit when peeking. A WHERE typed: one condition
+(no ;, no \\), a leading WHERE dropped."
+  (let ((spec (list :connection '(:backend postgres) :schema "public" :table "orders" :limit 500 :offset 1000
+                    :order '("created_at" . t) :where "status = 'paid'")))
+    (should (equal (+my/database-table-statement spec)
+                   "select * from \"public\".\"orders\" where status = 'paid' order by \"created_at\" desc limit 500 offset 1000;"))
+    (should (string-search "limit 501 offset 1000;" (+my/database-table-statement spec t))))
+  (should (equal (+my/database-table-statement (list :connection '(:backend mysql) :schema "shop" :table "orders"
+                                                     :limit 10 :offset 0 :order '("id"))
+                                               t)
+                 "select * from `shop`.`orders` order by `id` asc limit 11;"))
+  (should (equal (+my/database--table-where "  WHERE a > 1 ") "a > 1"))
+  (should-not (+my/database--table-where "   "))
+  (should-error (+my/database--table-where "1=1; drop table t") :type 'user-error)
+  (should-error (+my/database--table-where "\\! ls") :type 'user-error))
+
+(ert-deftest database-explorer/the-limit ()
+  "A page's rows: the connection's :browse-limit, else
+`+my/database-browse-limit' (500); not a number of rows: said."
+  (should (= (default-value '+my/database-browse-limit) 500))
+  (should (= (+my/database-browse-limit '(:name "a")) 500))
+  (should (= (+my/database-browse-limit '(:name "a" :browse-limit 50)) 50))
+  (should-error (+my/database-browse-limit '(:name "a" :browse-limit "many")) :type 'user-error))
+
+(ert-deftest database-explorer/a-table-a-page-at-a-time ()
+  "A table opened: its first page (the limit's rows) in a grid of its own,
+read only; a row past it telling a next page; ] the next, [ back; S sorts
+on the server (again the other way, a third time as it was); / a WHERE;
+its mode line saying which rows; the statement shown without the row
+peeked at. e: its SELECT in a .sql buffer on its connection."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (+test-explorer--cleanly
+    (let* ((root (+test-explorer--sqlite-project " :browse-limit 2"))
+           (connection (car (+my/database-list root)))
+           (urls nil)
+           (grid (save-window-excursion
+                   (cl-letf* ((start (symbol-function '+my/database--start))
+                              ((symbol-function '+my/database--start)
+                               (lambda (source connection text begin &optional url)
+                                 (push url urls)
+                                 (funcall start source connection text begin url))))
+                     (+my/database-open-table-view connection "main" "orders")))))
+      (cl-flet ((rows () (with-current-buffer grid
+                           (should (+test-explorer--wait (lambda () (null +my/database--run))))
+                           (mapcar (lambda (entry) (aref (cadr entry) 0)) tabulated-list-entries)))
+                (summary () (with-current-buffer grid (substring-no-properties (+my/database-table--summary)))))
+        (should (equal (rows) '("1" "2")))
+        (should (string-match-p "mode=ro" (car urls)))
+        (with-current-buffer grid
+          (should (derived-mode-p '+my/database-table-mode))
+          (should (equal (buffer-name) "orders · local"))
+          (should (plist-get +my/database-table--spec :more))
+          (should (string-search "limit 2;" (plist-get (car +my/database-results--history) :statement))))
+        (should (string-match-p "\\` rows 1–2 · page 1, more · " (summary)))
+        (with-current-buffer grid (+my/database-table-next-page))
+        (should (equal (rows) '("3" "4")))
+        (with-current-buffer grid (+my/database-table-next-page))
+        (should (equal (rows) '("5")))
+        (should (string-match-p "\\` rows 5–5 · page 3, the last" (summary)))
+        (with-current-buffer grid (+my/database-table-next-page))
+        (should (equal (rows) '("5")))
+        (with-current-buffer grid (+my/database-table-previous-page))
+        (should (equal (rows) '("3" "4")))
+        ;; Sorted on the server, by the column at point: back to page 1.
+        (with-current-buffer grid
+          (goto-char (point-min))
+          (should (text-property-search-forward 'tabulated-list-column-name "total" #'equal))
+          (backward-char)
+          (+my/database-table-sort))
+        (should (equal (rows) '("5" "1")))
+        (should (string-search "by total ↑" (summary)))
+        (with-current-buffer grid
+          (goto-char (point-min))
+          (text-property-search-forward 'tabulated-list-column-name "total" #'equal)
+          (backward-char)
+          (+my/database-table-sort))
+        (should (equal (rows) '("2" "4")))
+        (should (string-search "by total ↓" (summary)))
+        ;; A WHERE.
+        (with-current-buffer grid (+my/database-table-filter "note is not null"))
+        (should (equal (rows) '("2" "5")))
+        (should (string-search "where note is not null" (summary)))
+        (with-current-buffer grid
+          (should (string-search "where note is not null order by \"total\" desc limit 2;"
+                                 (plist-get (car +my/database-results--history) :statement))))
+        ;; Into a .sql buffer.
+        (save-window-excursion
+          (with-current-buffer (with-current-buffer grid (+my/database-table-edit) (current-buffer))
+            (should (derived-mode-p 'sql-mode))
+            (should (equal +my/database-buffer-connection "local"))
+            (should (string-prefix-p "select * from \"orders\" where note is not null" (buffer-string)))))))))
+
+(ert-deftest database-explorer/a-table-from-the-tree ()
+  "RET on a table in the explorer: its rows in a grid of its own, in the
+window of your work (not the explorer's), selected; C-u RET: its limit
+asked for."
+  (skip-unless (and (executable-find "usql") (executable-find "sqlite3")))
+  (+test-explorer--cleanly
+    (save-window-excursion
+      (delete-other-windows)
+      (let* ((root (+test-explorer--sqlite-project))
+             (work (selected-window))
+             (explorer (+my/database-explorer-buffer root)))
+        (should (+test-explorer--wait (lambda () (string-search "Tables 2" (+test-explorer--text explorer)))))
+        (select-window (display-buffer-in-side-window explorer '((side . right))))
+        (+test-explorer--goto explorer "▸ customers")
+        (cl-letf (((symbol-function 'read-number) (lambda (&rest _) 1)))
+          (+my/database-explorer-open '(4)))
+        (should (eq (selected-window) work))
+        (should (derived-mode-p '+my/database-table-mode))
+        (should (= (plist-get +my/database-table--spec :limit) 1))
+        (should (+test-explorer--wait (lambda () (null +my/database--run))))
+        (should (equal (mapcar (lambda (entry) (aref (cadr entry) 1)) tabulated-list-entries) '("ada")))))))
