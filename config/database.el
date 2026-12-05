@@ -306,7 +306,7 @@ statement_timeout, MySQL's max_execution_time).")
 ;;   e       its SELECT in a .sql buffer, to change and run there
 ;;   g r     read again
 ;; A notice at its top (config/banner.el): its table, connection and WHERE,
-;; Clear filter (a WHERE), 500 a page… (its page's size, changed), Edit as
+;; Clear filter (a WHERE), 500 rows a page (its page's size, changed), Edit as
 ;; SQL. Its header marks its sort (an arrow). Its mode line: the rows shown
 ;; (1–500), of about how many (the catalog's estimate, without a WHERE),
 ;; the page, its sort and WHERE, the time it took. It reads a row past its
