@@ -18,7 +18,7 @@ What each file and folder of this config is for.
 | `config/emacs.el`, `emacs/` | Emacs itself: what differs between macOS and Linux ([the keys](keybindings.md), other apps, the clipboard's images, notifications), the frame, focus of new windows, previews attached to their file's pane, frames laid over a window (notices, the error stripe), Emacs [in a terminal](terminal.md), garbage collection, [profiling](agent-shell.md#profiling-emacs), secrets in the system's keyring, this config byte-compiled when Emacs is idle |
 | `config/examples.el`, `examples/` | [Examples](examples.md) and their screenshots |
 | `config/excalidraw.el`, `excalidraw/` | [Drawings](drawings.md) |
-| `config/git.el`, `git/` | [Magit](git.md#magit), [a file's diff](git.md#file-diff) |
+| `config/git.el`, `git/` | [Magit](git.md#magit), [a file's diff](git.md#file-diff), [the gutter following git outside Emacs](git.md#the-gutter) |
 | `config/lsp.el`, `lsp/` | [Language servers](editor.md#language-servers) (each language's settings: `lsp/LANGUAGE.el`), the usages peek |
 | `config/markdown.el`, `markdown/` | [Live preview](markdown.md), its toolbar, export to PDF |
 | `config/mermaid.el`, `mermaid/` | [Mermaid](mermaid.md): mermaid-mode, diagrams in the theme's colours |

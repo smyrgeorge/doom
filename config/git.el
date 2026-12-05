@@ -1,7 +1,8 @@
 ;;; $DOOMDIR/config/git.el -*- lexical-binding: t; -*-
 ;; Git: Magit's additions (the commit graph like tig, git-delta diffs, TODOs in
-;; the status buffer) and SPC g d (the current file's diff in a pane).
-;; Loaded from config.el; its code is in config/git/.
+;; the status buffer), SPC g d (the current file's diff in a pane), the gutter
+;; following git outside Emacs. Loaded from config.el; its code is in
+;; config/git/.
 
 ;; ====== VARIABLES ======
 
@@ -45,6 +46,18 @@
 (after! magit-diff
   (setq magit-diff-extra-stat-arguments #'magit-diff-use-window-width-as-stat-width))
 
+;; GIT OUTSIDE EMACS
+;; A commit, git add, a reset or a checkout made outside Emacs (your agent, a
+;; terminal) changes a file's diff, not the file: nothing was reverted, and
+;; Doom's vc-gutter redraws only on ESC, a window or frame switch. Each
+;; repository a file is open in has its git folder watched (file-notify: its
+;; index, HEAD, ORIG_HEAD, packed-refs; config/git/gutter.el): changed, its
+;; buffers' git state is read again (the mode line's branch and state) and
+;; their gutter (diff-hl) redrawn, and with it the stripe's changes (config/
+;; stripe.el). Those shown at once; the others once shown (a workspace
+;; switched to). A buffer with unsaved changes is left alone. Magit's own
+;; refreshes do it already (diff-hl-magit-post-refresh).
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC g d: the current file's diff in a pane (config/git/diff-pane.el).
@@ -59,3 +72,4 @@
 
 (load! "git/magit")                     ; delta, TODOs, the graph drawn
 (load! "git/diff-pane")                 ; SPC g d
+(load! "git/gutter")                    ; the gutter following git outside Emacs

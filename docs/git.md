@@ -1,6 +1,7 @@
 # Git
 
-Magit with a few additions, a file's diff in a pane of its own, and a three-way merge for conflicts.
+Magit with a few additions, a file's diff in a pane of its own, a gutter that follows git outside Emacs, and a
+three-way merge for conflicts.
 
 ## Magit
 
@@ -20,6 +21,20 @@ the pane shows that file's changes. It refreshes when the file is saved.
 | `s` / `u` / `x` | Stage, unstage or discard the hunk |
 | `RET` | Go to the line |
 | `SPC g d` / `q` / `Esc` | Close the diff, and its pane unless it has other tabs |
+
+## The gutter
+
+The fringe marks a file's lines added, changed and deleted since its last commit (diff-hl), and the [error
+stripe](editor.md#error-stripe) shows them too. They follow git when it changes outside Emacs: a commit, `git add`, a
+reset or a checkout made by your agent or in a terminal, the file itself unchanged.
+
+- Each repository a file is open in has its git folder watched (its index, `HEAD`, `ORIG_HEAD`, `packed-refs`). When
+  one changes, its buffers read their git state again (the mode line's branch and state too) and redraw their marks.
+- A buffer on screen is redrawn at once. A hidden one waits until it's shown (a workspace switched to), so no git runs
+  for buffers you can't see.
+- A buffer with unsaved changes is left alone: its marks follow its text.
+- Without it, Doom redraws the gutter only on `Esc` or when you switch windows: a commit made outside left the marks
+  of changes already committed.
 
 ## Resolving conflicts
 
