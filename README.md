@@ -132,6 +132,26 @@ one file. Slow queries load on their own without freezing Emacs. Your agent can 
 
 ![A project dashboard: this Mac's CPU, every second](examples/dashboard.png)
 
+### Databases
+
+PostgreSQL, MySQL and SQLite in Emacs, through [usql](https://github.com/xo/usql). A project lists its connections in
+`.databases.eld`, passwords in the system's keyring. An explorer shows the schemas and tables and opens a table's rows a
+page at a time; `.sql` files run their statements into a results grid, beside a session. Your agent reads the databases
+too, read only, its schema cached ([more](docs/database.md)).
+
+| Key | Action |
+|---|---|
+| `SPC o Q` | The explorer: schemas, tables, a table's columns; `RET` a table's rows |
+| `SPC o q` | A usql session on one of the project's connections |
+| `C-c C-c` (in a `.sql` file) | Run the statement at point: its rows in the grid |
+| `SPC m e` (in a grid) | Export its rows: CSV, JSON or INSERT statements |
+| `M-x +my/example-database-explorer` | Try the explorer on a shop's database |
+| `M-x +my/example-database` | Try a `.sql` file, its session and the grid |
+
+![The explorer on the right, orders opened to its columns; orders' paid rows on the left, the latest first](examples/database-explorer.png)
+
+![A query's rows in the results grid at the bottom of its file's pane, a usql session beside them](examples/database.png)
+
 ### Tiling window management
 
 Applications (your agent, the terminal, Magit, drawings) open in a new pane: the main one on the left, the others
