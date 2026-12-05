@@ -17,12 +17,18 @@ those with :agent nil."
                            "=" (url-hexify-string (format "%s" value)))))
 
 (defun +my/database-agent-url (connection)
-  "CONNECTION's usql URL for the agent: read only by the database (and a
-statement's time limited): PostgreSQL's default_transaction_read_only and
+  "CONNECTION's usql URL for the agent: read only by the database, a
+statement's time limited (`+my/database-read-only-url')."
+  (+my/database-read-only-url connection +my/database-agent-statement-seconds))
+
+(defun +my/database-read-only-url (connection seconds)
+  "CONNECTION's usql URL read only by the database, a statement's time
+limited to SECONDS: PostgreSQL's default_transaction_read_only and
 statement_timeout, MySQL's transaction_read_only and max_execution_time
 \(sent as the session's), SQLite's file opened read only and query_only.
-Never a password."
-  (let ((timeout (* 1000 +my/database-agent-statement-seconds)))
+The agent's, the explorer's (config/database/explorer.el). Never a
+password."
+  (let ((timeout (* 1000 seconds)))
     (pcase (plist-get connection :backend)
       ('sqlite
        ;; A file: URI: a plain path's ?mode=ro is ignored (checked: an
@@ -177,11 +183,12 @@ the agent's canvas too."
        (+my/database--agent-done
         dir 1 nil (+my/database--error-message (if (string-empty-p err) (format "usql failed (%s)" status) err)))))))
 
-(defun +my/database--usql (url sql done)
+(defun +my/database--usql (url sql done &optional timeout)
   "Run SQL with usql on URL (JSON, stopping at an error), then call DONE
-with its exit status, its output and its errors. Stopped after
-`+my/database-agent-timeout' seconds."
-  (let* ((stdout (generate-new-buffer " *usql*"))
+with its exit status, its output and its errors. Stopped after TIMEOUT
+seconds (`+my/database-agent-timeout')."
+  (let* ((timeout (or timeout +my/database-agent-timeout))
+         (stdout (generate-new-buffer " *usql*"))
          (stderr (generate-new-buffer " *usql errors*"))
          (errors (make-pipe-process :name "usql-errors" :buffer stderr :noquery t :sentinel #'ignore))
          (process (make-process
@@ -202,10 +209,10 @@ with its exit status, its output and its errors. Stopped after
                          (funcall done (if (process-get process 'timed-out) 124 (process-exit-status process))
                                   out
                                   (if (process-get process 'timed-out)
-                                      (format "Stopped after %d seconds" +my/database-agent-timeout)
+                                      (format "Stopped after %d seconds" timeout)
                                     err))))))))
     (process-put process 'timer
-                 (run-at-time +my/database-agent-timeout nil
+                 (run-at-time timeout nil
                               (lambda ()
                                 (when (process-live-p process)
                                   (process-put process 'timed-out t)

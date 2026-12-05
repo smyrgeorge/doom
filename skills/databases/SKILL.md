@@ -15,6 +15,7 @@ A project lists its databases in `.databases.eld` at its root. Everything that r
 - a usql session per connection (`SPC o q`);
 - `.sql` files, which run their statements on a connection and show the rows in a grid;
 - the SQL language server (sqls), for completion of tables and columns;
+- the explorer (`SPC o Q`), a tree of the schemas and tables that opens a table's rows a page at a time;
 - your own `cmd/database` (`~/.config/doom/cmd/database`), which reads the databases for an agent.
 
 Your job here is to write that file: find the project's databases, describe each as a connection, and check that the
@@ -51,6 +52,7 @@ It's Emacs Lisp data: **read, never evaluated**. One list, a plist per connectio
 | `:params` | The driver's own settings, a plist of strings: PostgreSQL's `(:sslmode "require")`, MySQL's `(:tls "true")` |
 | `:agent nil` | Keeps the connection from coding agents: `cmd/database` doesn't list it. For production |
 | `:agent-write t` | An agent may change its data with `cmd/database exec`, each change after the user confirms it in Emacs. Default: read only |
+| `:browse-limit` | The rows a table opened in the explorer shows at a time, a number. Default: 500 (`+my/database-browse-limit`). Set it only when the user asks |
 
 Each connection becomes a usql URL, never with a password: `postgres://app@localhost:5432/app?sslmode=disable`,
 `mysql://me@db.internal:3306/shop?tls=true`, `sqlite:/abs/path/db/app.sqlite`. That tells you what `:params` can hold:
@@ -113,8 +115,9 @@ the agent's own, opened read only, one statement at a time.
    parenthesis or quote. Only connections with no `:agent nil` are in the second. The third fails with an
    authentication error until the user saves the password: that's expected, say so.
 5. **Tell the user** what you wrote: each connection in a line (name, what it is, the agent's access), which ones need
-   a password and the command to save it (`M-x +my/database-set-password`). The file is safe to commit; whether to
-   commit it is theirs.
+   a password and the command to save it (`M-x +my/database-set-password`), and that `SPC o Q` shows them in the
+   explorer (`g r` there if it was open: a file written outside Emacs isn't followed until then). The file is safe to
+   commit; whether to commit it is theirs.
 
 Supported: PostgreSQL, MySQL (MariaDB) and SQLite. For another database (SQL Server, Oracle, MongoDB...), say the client
 doesn't reach it, and leave it out.
