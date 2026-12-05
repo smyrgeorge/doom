@@ -644,10 +644,14 @@ var s = getSelection(); s.removeAllRanges(); s.addRange(r); String(s).trim()"
     (+test-pdf--open +test-pdf--book)
     (+my/pdf-next-page)
     (should (+test-pdf--wait-page 2))
-    (+test-sleep 0.3)
+    ;; Closed at once: the place kept is the page shown, not the one left
+    ;; (said before the scroll's event).
     (kill-buffer (current-buffer))
     (should (file-exists-p +my/pdf-places-file))
-    (should (assoc (abbreviate-file-name +test-pdf--book) (+my/pdf--read-places)))
+    (should (eql (plist-get (cdr (assoc (abbreviate-file-name +test-pdf--book)
+                                        (+my/pdf--read-places)))
+                            :p)
+                 2))
     (+test-pdf--open +test-pdf--book)
     (should (+test-pdf--wait-page 2))))
 
