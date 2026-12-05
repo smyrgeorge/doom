@@ -71,3 +71,24 @@ fewer than `+my/magit-margin-min-text' columns of text."
     (set-window-margins window (car (window-margins window)) nil)))
 
 (advice-add 'magit-set-window-margins :after #'+my/magit-margin-fit-a)
+
+;; Magit in the window you're in (see MAGIT IN THE WINDOW YOU'RE IN in
+;; config/git.el): its status, a log, a diff, a commit, a stash replace the
+;; buffer shown (q brings it back); magit's process log and what a commit
+;; message shows beside it (its diff), or a commit picked while rebasing, as
+;; Doom has them (below). SPC g d's diff: its own pane (config/git/diff-pane.el
+;; binds its own display).
+(defun +my/magit-display-buffer-fn (buffer)
+  "`magit-display-buffer-function': BUFFER in the selected window; magit's
+process log, a buffer shown from a commit message or over the log a rebase
+picks from, as Doom has them (`+magit-display-buffer-fn': below)."
+  (if (or (eq (buffer-local-value 'major-mode buffer) 'magit-process-mode)
+          (bound-and-true-p git-commit-mode)
+          (derived-mode-p 'magit-log-select-mode))
+      (if (fboundp '+magit-display-buffer-fn)
+          (+magit-display-buffer-fn buffer)
+        (display-buffer buffer '(display-buffer-below-selected)))
+    (display-buffer buffer '(display-buffer-same-window))))
+
+(after! magit
+  (setq magit-display-buffer-function #'+my/magit-display-buffer-fn))

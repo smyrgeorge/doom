@@ -5,6 +5,9 @@ three-way merge for conflicts.
 
 ## Magit
 
+- It opens in the window you're in, in place of what it shows: the status (`SPC g g`), a log, a diff, a commit. `q`
+  brings back what the window showed. It isn't one of tiling's applications, so it never gets a pane of its own. Its
+  process log, and the diff shown while you write a commit message, open below as in Doom.
 - Diffs are rendered by `git-delta`.
 - The status buffer lists the repository's TODO comments.
 - The log draws the branch graph with lines, a colour per lane. The author and date are in the margin, hidden in a pane

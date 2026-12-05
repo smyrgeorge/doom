@@ -2069,28 +2069,29 @@ selected; to fullscreen, the pane used last in front."
   (should (memq #'+my/tiling-close-pane-h (default-value 'kill-buffer-hook)))
   ;; The applications, by name; all of them chosen.
   (should (equal (mapcar #'car +my/tiling-known-apps)
-                 '(agent-shell terminal drawings magit agent-ui html database telegram)))
+                 '(agent-shell terminal drawings agent-ui html database telegram)))
   (should (eq (default-value '+my/tiling-apps) 'all))
   (let ((+my/tiling-apps 'all))
     (should (equal (mapcar (lambda (app) (if (consp app) (car app) app)) (+my/tiling--apps))
-                   '(agent-shell-mode ghostel-mode +my/excalidraw-mode magit-mode agent-ui-canvas-mode
+                   '(agent-shell-mode ghostel-mode +my/excalidraw-mode agent-ui-canvas-mode
                      agent-ui-form-mode +my/html-page-mode sql-interactive-mode +my/database-pin-mode
                      telega-root-mode telega-chat-mode)))))
 
 (ert-deftest tiling/apps-chosen-by-name ()
   "A list of names: those applications only, their modes as known (a
 predicate kept); all: every one."
-  (let ((+my/tiling-apps '(agent-shell magit)))
-    (should (equal (+my/tiling--apps) '(agent-shell-mode (magit-mode . +my/tiling-magit-new-pane-p)))))
+  (let ((+my/tiling-apps '(agent-shell telegram)))
+    (should (equal (+my/tiling--apps) '(agent-shell-mode telega-root-mode
+                                        (telega-chat-mode . +my/tiling-telegram-new-pane-p)))))
   ;; Its old name (claude): still agent-shell.
-  (let ((+my/tiling-apps '(claude magit)))
-    (should (equal (+my/tiling--apps) '(agent-shell-mode (magit-mode . +my/tiling-magit-new-pane-p)))))
+  (let ((+my/tiling-apps '(claude terminal)))
+    (should (equal (+my/tiling--apps) '(agent-shell-mode ghostel-mode))))
   (let ((+my/tiling-apps '(agent-ui)))
     (should (equal (+my/tiling--apps) '(agent-ui-canvas-mode agent-ui-form-mode))))
   (let ((+my/tiling-apps nil))
     (should-not (+my/tiling--apps)))
   (let ((+my/tiling-apps 'all))
-    (should (= (length (+my/tiling--apps)) 11)))
+    (should (= (length (+my/tiling--apps)) 10)))
   ;; Not mended by them: the list known stays whole.
   (let ((+my/tiling-apps '(agent-ui)))
     (setcar (+my/tiling--apps) 'changed)
@@ -2120,14 +2121,14 @@ ones it knows; all, or known names: none."
       (let ((+my/tiling-apps '(agent-shell termnal)))
         (+my/tiling--check-apps))
       (should (equal (car warned)
-                     '(tiling "+my/tiling-apps: no application termnal; it's all, or a list of: agent-shell, terminal, drawings, magit, agent-ui, html, database, telegram")))
+                     '(tiling "+my/tiling-apps: no application termnal; it's all, or a list of: agent-shell, terminal, drawings, agent-ui, html, database, telegram")))
       (let ((+my/tiling-apps 'default))
         (+my/tiling--check-apps))
       (should (string-match-p "no application default;" (cadr (car warned))))
       (setq warned nil)
       (let ((+my/tiling-apps 'all)) (+my/tiling--check-apps))
-      (let ((+my/tiling-apps '(claude magit))) (+my/tiling--check-apps))
-      (let ((+my/tiling-apps '(agent-shell magit))) (+my/tiling--check-apps))
+      (let ((+my/tiling-apps '(claude terminal))) (+my/tiling--check-apps))
+      (let ((+my/tiling-apps '(agent-shell terminal))) (+my/tiling--check-apps))
       (should-not warned))))
 
 (ert-deftest tiling/apps-in-customize ()
@@ -2135,8 +2136,7 @@ ones it knows; all, or known names: none."
   (should (equal (get '+my/tiling-apps 'custom-type)
                  '(choice (const :tag "All of them" all)
                           (set :tag "These" (const agent-shell) (const terminal) (const drawings)
-                               (const magit) (const agent-ui) (const html) (const database)
-                               (const telegram)))))
+                               (const agent-ui) (const html) (const database) (const telegram)))))
   (should (custom-variable-p '+my/tiling-apps)))
 
 (ert-deftest tiling/config-el-chooses-the-apps-before-loading ()
@@ -2614,75 +2614,57 @@ the bar a pane; aborted, the windows as they were."
            (+my/tiling-known-apps (default-value '+my/tiling-known-apps)))
        ,@body)))
 
-(ert-deftest tiling/magit-status-in-a-new-pane ()
-  "SPC g g from a file: magit's status in a new pane (Doom: the current
-window); shown, its pane."
+(ert-deftest tiling/magit-isn-t-an-app ()
+  "Magit's buffers aren't an application's: they open as magit asks (the
+window you're in: config/git/magit.el), no new pane, from a file or from
+the status (a log, a diff, a commit, a stash); its process log below."
   (+test-tiling-magit
-    (let* ((main (selected-window))
-           (status (+test-tiling--magit "magit: test" 'magit-status-mode))
-           (window (display-buffer status '(display-buffer-same-window))))
-      (should-not (eq window main))
-      (should (equal (mapcar #'car (+test-tiling--layout)) '("A" "magit: test")))
-      (select-window main)
-      (should (eq (display-buffer status '(display-buffer-same-window)) window)))))
-
-(ert-deftest tiling/magit-from-outside-in-a-new-pane ()
-  "A log, a file's diff (SPC g d) from a file: a new pane."
-  (+test-tiling-magit
-    (dolist (case '(("magit-log: test" . magit-log-mode) ("magit-diff: test" . magit-diff-mode)))
-      (delete-other-windows)
-      (switch-to-buffer "A")
-      (let* ((from (selected-window))
-             (window (display-buffer (+test-tiling--magit (car case) (cdr case)) '(display-buffer-same-window))))
-        (should-not (eq window from))
-        (should (equal (mapcar #'car (+test-tiling--layout)) (list "A" (car case))))))))
-
-(ert-deftest tiling/magit-inside-its-pane-as-magit-has-it ()
-  "From the status pane: a log, a diff in that pane (as magit and Doom have
-them); a commit, a stash in a new pane; the process log as Doom has it
-(below)."
-  (+test-tiling-magit
-    (let* ((status-window (display-buffer (+test-tiling--magit "magit: test" 'magit-status-mode) nil)))
-      (select-window status-window)
-      (let ((log (display-buffer (+test-tiling--magit "magit-log: test" 'magit-log-mode)
-                                 '(display-buffer-same-window))))
-        (should (eq log status-window)))
-      (let ((diff (display-buffer (+test-tiling--magit "magit-diff: test" 'magit-diff-mode)
-                                  '(display-buffer-same-window))))
-        (should (eq diff status-window)))
-      (let ((revision (display-buffer (+test-tiling--magit "magit-revision: test" 'magit-revision-mode)
-                                      '(display-buffer-same-window))))
-        (should-not (eq revision status-window))
-        (should (= (length (+my/tiling--panes)) 3)))
-      (select-window status-window)
+    (let ((main (selected-window)))
+      (dolist (mode '(magit-status-mode magit-log-mode magit-diff-mode magit-revision-mode magit-stash-mode))
+        (let ((buffer (+test-tiling--magit (format "magit %s: test" mode) mode)))
+          (should-not (+my/tiling-app-p buffer))
+          (should-not (+my/tiling--display buffer nil))
+          (should (eq (display-buffer buffer '(display-buffer-same-window)) main))
+          (should (= (length (+my/tiling--panes)) 1))))
       (let ((process (display-buffer (+test-tiling--magit "magit-process: test" 'magit-process-mode)
                                      '(display-buffer-below-selected))))
-        (should (eq (window-in-direction 'below status-window) process))))))
+        (should (eq (window-in-direction 'below main) process))))))
 
-(ert-deftest tiling/magit-s-panes-get-file-tabs ()
-  "RET on a file in magit (or SPC SPC there): the file in magit's pane, a tab."
+(ert-deftest tiling/a-pane-of-its-own-asked-for ()
+  "A buffer shown asking for a pane of its own (`pane-of-its-own' in its
+display action: SPC g d's diff, magit not an application): a new pane where
+the strategy puts it."
   (+test-tiling-magit
-    (let* ((left (selected-window))
+    (let* ((main (selected-window))
+           (diff (+test-tiling--magit "magit-diff: f.txt" 'magit-diff-mode))
+           (window (display-buffer diff '((display-buffer-in-direction) (direction . right)
+                                          (pane-of-its-own . t)))))
+      (should-not (eq window main))
+      (should (equal (mapcar #'car (+test-tiling--layout)) '("A" "magit-diff: f.txt"))))))
+
+(ert-deftest tiling/magit-s-window-gets-file-tabs ()
+  "RET on a file in magit (or SPC SPC there): the file in magit's window, a
+tab."
+  (+test-tiling-magit
+    (let* ((main (selected-window))
            (file (+test-tiling--file "f.txt"))
-           (status (+test-tiling--magit "magit: test" 'magit-status-mode))
-           (status-window (display-buffer status nil)))
-      (select-window status-window)
-      (should (eq (display-buffer file '(display-buffer-same-window)) status-window))
-      (should (assq status (window-prev-buffers status-window)))
-      (switch-to-buffer (+test-tiling--file "g.txt"))
-      (should (eq (selected-window) status-window))
-      (should (eq (window-buffer left) (get-buffer "A"))))))
+           (status (+test-tiling--magit "magit: test" 'magit-status-mode)))
+      (should (eq (display-buffer status '(display-buffer-same-window)) main))
+      (should (eq (display-buffer file '(display-buffer-same-window)) main))
+      (should (assq status (window-prev-buffers main)))
+      (should (= (length (+my/tiling--panes)) 1)))))
 
 (ert-deftest tiling/git-s-own-files-where-git-opens-them ()
   "A file in .git/ (git's: a commit message, the rebase todo), one edited for
-git (with-editor, git-commit-mode): in magit's pane, as git opens them."
+git (with-editor, git-commit-mode): in magit's window, as git opens them."
   (+test-tiling-magit
     (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "repo-") t)))
            ;; Not COMMIT_EDITMSG itself: git-commit-mode would hold it (only
            ;; a commit closes it).
            (git-file (progn (make-directory (expand-file-name ".git" dir) t)
                             (find-file-noselect (expand-file-name ".git/description" dir))))
-           (status-window (display-buffer (+test-tiling--magit "magit: test" 'magit-status-mode) nil)))
+           (status-window (display-buffer (+test-tiling--magit "magit: test" 'magit-status-mode)
+                                          '(display-buffer-same-window))))
       (should-not (+my/tiling--file-p git-file))
       (select-window status-window)
       (switch-to-buffer git-file)

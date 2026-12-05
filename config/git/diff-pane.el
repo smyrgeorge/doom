@@ -11,7 +11,9 @@
 ;; Opening it saves the buffer first (magit diffs the file on disk). The pane
 ;; takes half of the window it's opened from (the split does; a window-width
 ;; would be a share of the whole frame, taken from the windows beside it).
-;; With tiling (config/tiling), the strategy places it.
+;; With tiling (config/tiling), the strategy places it: it asks for a pane of
+;; its own (`pane-of-its-own' in its display action; magit opens in the window
+;; you're in otherwise).
 ;; Another file's diff takes the place of the one shown: the pane keeps one
 ;; diff, its only tab (magit makes a buffer per file), so q closes it.
 ;; The pane is found by that diff, marked as SPC g d's (a commit limited to a
@@ -75,9 +77,12 @@ quitting WINDOW closes it as before. Return WINDOW."
 one holding its diff, else a new one, on the right. Its window."
   (let* ((old (or (+my/git-diff-pane--buffer) buffer))
          (window (or (+my/git-diff-pane--holder old)
-                     ;; Hidden (brought to the front by tiling), or a new pane.
+                     ;; A pane of its own, asked for (tiling's strategy
+                     ;; places it, a hidden one brought to the front), else
+                     ;; on the right.
                      (display-buffer old '((display-buffer-in-direction)
-                                           (direction . right))))))
+                                           (direction . right)
+                                           (pane-of-its-own . t))))))
     (with-current-buffer buffer
       (setq +my/git-diff-pane--diff t))
     (if (eq old buffer)

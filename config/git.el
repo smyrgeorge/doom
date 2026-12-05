@@ -40,6 +40,14 @@
   (add-to-list 'magit-section-initial-visibility-alist '(recent . show))
   (add-to-list 'magit-section-initial-visibility-alist '(unpushed . show)))
 
+;; MAGIT IN THE WINDOW YOU'RE IN
+;; Magit's buffers (SPC g g's status, a log, a diff, a commit, a stash) open in
+;; the window you're in, in place of what it shows (q brings it back), and
+;; keep it: from the status, a log or a commit replaces it there too. Not an
+;; application of tiling's (config/tiling.el): no pane of its own. Magit's
+;; process log, and a commit message's diff, open below as Doom has them; SPC
+;; g d's diff is a pane of its own (below). (config/git/magit.el)
+
 ;; A diff's --stat summary (SPC g d's) as wide as its window, not git's 80
 ;; columns cut at a narrow pane's edge; fitted again on each refresh (a save,
 ;; g).

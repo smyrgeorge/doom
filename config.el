@@ -108,9 +108,9 @@
 
 ;; The applications tiling opens in a new pane (config/tiling.el): all of them,
 ;; or a list of: agent-shell (your agent's sessions), terminal, drawings,
-;; magit, agent-ui (Agent UI's canvas), html (a page in WebKit), database (a
+;; agent-ui (Agent UI's canvas), html (a page in WebKit), database (a
 ;; database's session), telegram (its chat list, its chats). One left out
-;; opens as it would without tiling.
+;; opens as it would without tiling. Magit opens in the window you're in.
 (setq +my/tiling-apps 'all)
 
 ;; Your agent: Claude Code. SPC o c / SPC o C start it, as new shells (the

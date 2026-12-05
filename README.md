@@ -154,7 +154,7 @@ too, read only, its schema cached ([more](docs/database.md)).
 
 ### Tiling window management
 
-Applications (your agent, the terminal, Magit, drawings) open in a new pane: the main one on the left, the others
+Applications (your agent, the terminal, drawings) open in a new pane: the main one on the left, the others
 stacked on the right. Files open as tabs in the current pane, and a pane closes with its last tab
 ([more](docs/editor.md#tiling)).
 

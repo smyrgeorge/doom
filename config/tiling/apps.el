@@ -4,21 +4,6 @@
 ;; config/tiling.el). Loaded from config/tiling.el.
 
 ;; WHAT A BUFFER IS
-(defun +my/tiling--in-magit-p (buffer)
-  "Non-nil if BUFFER is magit's, or a commit message (git's, edited for it)."
-  (with-current-buffer buffer
-    (or (derived-mode-p 'magit-mode)
-        (bound-and-true-p git-commit-mode)
-        (bound-and-true-p with-editor-mode))))
-
-(defun +my/tiling-magit-new-pane-p ()
-  "In a magit buffer being shown: non-nil if it opens in a new pane (see
-config/tiling.el): its status, any shown from outside magit, a commit or a
-stash; not its process log."
-  (and (not (derived-mode-p 'magit-process-mode))
-       (or (derived-mode-p 'magit-status-mode 'magit-revision-mode 'magit-stash-mode)
-           (not (+my/tiling--in-magit-p (window-buffer (selected-window)))))))
-
 (defun +my/tiling-telegram-new-pane-p ()
   "In a Telegram chat being shown: non-nil if it opens in a new pane, when no
 other chat is shown. Else it takes the pane of the one that is (telega's
@@ -189,7 +174,9 @@ puts it (config/tiling.el), its only tab; quitting it closes the pane. Nil
 of its tabs, or hidden: brought to the front), else a new one (as the
 strategy puts it; fullscreen, shown by Emacs on its own: behind the current
 one, `+my/tiling--behind'); a file in the current pane, as a tab, from a
-popup or a side panel in the pane used last (a new pane without one). Nil
+popup or a side panel in the pane used last (a new pane without one); a
+buffer asking for a pane of its own (ALIST's `pane-of-its-own'): a new
+one, a hidden one holding it brought to the front. Nil
 for anything else (popups, *Completions*, transient menus, git's own
 files...), for a buffer shown in no window (ALIST's `allow-no-window'), in a
 frame left alone (`+my/tiling-left-alone'),
@@ -201,6 +188,12 @@ in, a split made instead): in the pane used last, as a file."
    ((active-minibuffer-window) nil)
    ((alist-get 'allow-no-window alist) nil)
    ((+my/tiling--left-alone-p) nil)
+   ;; A pane of its own, asked for (SPC g d's diff: magit isn't an
+   ;; application): hidden, brought to the front; else a new one.
+   ((alist-get 'pane-of-its-own alist)
+    (or (when-let* ((window (+my/tiling--hidden-pane buffer)))
+          (window--display-buffer buffer window 'reuse (+my/tiling--alist alist)))
+        (+my/tiling-display-buffer buffer alist)))
    ((memq this-command +my/tiling-here-commands)
     (unless (memq (selected-window) (+my/tiling--panes))
       (when-let* ((pane (+my/tiling--last-pane)))
