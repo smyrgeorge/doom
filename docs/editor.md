@@ -5,8 +5,9 @@ files get an error stripe, notices and a sticky header.
 
 ## Tabs per window
 
-Each window has its own tabs: the files shown in it, new buffers (`SPC b N`), the buffer list (`SPC b i`), and the
-issue list and its issues (`SPC o i`). The tabs are the current workspace's buffers only.
+Each window has its own tabs: the files shown in it, new buffers (`SPC b N`), the buffer list (`SPC b i`), the
+issue list and its issues (`SPC o i`), and the tables opened from the [database explorer](database.md#explorer). The tabs
+are the current workspace's buffers only.
 
 | macOS | Linux | Action |
 |---|---|---|

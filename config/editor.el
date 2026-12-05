@@ -87,11 +87,13 @@ the tab's label instead of its buffer's name, or nil; the first label is
 used. An Agent UI canvas showing a lone panel: its title (config/agent-ui.el).")
 
 (defvar +my/tabs-real-modes '(ibuffer-mode
-                               beads-list-mode beads-detail-mode beads-detail-vui-mode)
+                               beads-list-mode beads-detail-mode beads-detail-vui-mode
+                               +my/database-table-mode)
   "Major modes whose buffers keep a tab though they visit no file, as files
 do: in the workspace, listed by SPC b b, killed once no window has them as
 a tab (q too). The buffer list (SPC b i); the issue list and its issues
-\(SPC o i, config/beads.el).")
+\(SPC o i, config/beads.el); a table's rows opened from the database
+explorer (config/database/table.el).")
 
 ;; A pane's tab line never resizes it (a pane below another: Emacs drags its
 ;; top edge from wherever its tab line has no keymap): every part of it has
