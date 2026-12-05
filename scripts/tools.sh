@@ -5,7 +5,8 @@
 # latest version when they are already (run it again to update).
 #
 #   scripts/tools.sh           install / update, then check
-#   scripts/tools.sh --check   only check: what's there, what's missing
+#   scripts/tools.sh --check   only check: what's there, what's missing, what's
+#                              broken (a shared library it needs gone)
 #
 # What it installs is TOOLS below, one row per tool, read against init.el's
 # doom! block (Emacs reads it, as Doom does): a row applies when its module is
@@ -592,9 +593,74 @@ found() {
   esac
 }
 
+# A tool found may still not start: a shared library it needs is gone.
+# Homebrew upgraded the library without what was built against it (llhttp
+# 9.5, libgit2 still wanting 9.4's: delta there, but dying as it starts,
+# magit's diffs empty). Read, never run (a tool run could wait, or do
+# something): macOS's otool -L, each Homebrew library followed for its own
+# (the system's are in dyld's cache, not on disk: skipped); Linux's ldd,
+# which follows them itself.
+#
+# libraries_missing PROGRAM: what PROGRAM (a command, a/b: the one found)
+# needs and isn't there, in BROKEN: "LIBRARY (FILE's)", comma separated.
+# Each library followed once a run: those seen (being followed, or done),
+# those with nothing missing under them, and those with something (a line
+# each: LIBRARY, a tab, what's missing under it, for another tool using it).
+LIBRARIES_SEEN=" " LIBRARIES_FINE=" " LIBRARIES_BAD=$'\n'
+libraries_missing() {
+  local alternative file=
+  BROKEN=
+  for alternative in ${1//\// }; do
+    file=$(command -v "$alternative" 2>/dev/null) && break
+  done
+  [ -n "$file" ] || return 0
+  if [ "$OS" = macos ]; then
+    command -v otool >/dev/null 2>&1 && dylibs_missing "$file"
+  elif command -v ldd >/dev/null 2>&1; then
+    local library
+    for library in $(ldd "$file" 2>/dev/null | awk '/not found/ {print $1}' || true); do
+      BROKEN="${BROKEN:+$BROKEN, }$library"
+    done
+  fi
+  return 0
+}
+
+# dylibs_missing FILE: FILE's libraries (macOS) missing, theirs too, added
+# to BROKEN.
+dylibs_missing() {
+  local file=$1 library before=$BROKEN known added
+  LIBRARIES_SEEN="$LIBRARIES_SEEN$file "
+  # Its first line names it; an architecture's ("FILE (architecture
+  # arm64):") ends with a colon. A library's first is its own name.
+  for library in $(otool -L "$file" 2>/dev/null | tail -n +2 | awk '!/:$/ {print $1}' || true); do
+    case "$library" in @*|/usr/lib/*|/System/*) continue ;; esac
+    case "$LIBRARIES_FINE" in *" $library "*) continue ;; esac
+    case "$LIBRARIES_BAD" in
+      *$'\n'"$library"$'\t'*)
+        known=${LIBRARIES_BAD#*$'\n'"$library"$'\t'}
+        BROKEN="${BROKEN:+$BROKEN, }${known%%$'\n'*}"
+        continue ;;
+    esac
+    # Being followed (its own name, a cycle): nothing more there.
+    case "$LIBRARIES_SEEN" in *" $library "*) continue ;; esac
+    if [ -e "$library" ]; then
+      dylibs_missing "$library"
+    else
+      BROKEN="${BROKEN:+$BROKEN, }${library##*/} (${file##*/}'s)"
+    fi
+  done
+  if [ "$BROKEN" = "$before" ]; then
+    LIBRARIES_FINE="$LIBRARIES_FINE$file "
+  else
+    added=${BROKEN#"$before"}
+    LIBRARIES_BAD="$LIBRARIES_BAD$file"$'\t'"${added#, }"$'\n'
+  fi
+  return 0
+}
+
 echo
 ui_step "Checking"
-missing=0 present=0
+missing=0 present=0 broken=0
 checked=" "
 for entry in "${APPLIES[@]}"; do
   IFS='|' read -r program cell why <<<"$entry"
@@ -602,7 +668,12 @@ for entry in "${APPLIES[@]}"; do
   case "$checked" in *" $program "*) continue ;; esac
   checked="$checked$program "
   printf -v padded '%-30s' "$program"
-  if found "$program"; then
+  BROKEN=
+  case "$program" in node:*|font:*) ;; *) found "$program" && libraries_missing "$program" ;; esac
+  if [ -n "$BROKEN" ]; then
+    broken=$((broken + 1))
+    ui_fail "$padded $why $(ui_red "broken: $BROKEN missing")"
+  elif found "$program"; then
     present=$((present + 1))
     ui_ok "$padded $(ui_dim "$why")"
   else
@@ -623,9 +694,24 @@ else
 fi
 
 os_summary
+if [ "$broken" -gt 0 ]; then
+  echo
+  ui_step "Broken tools"
+  if [ "$OS" = macos ]; then
+    ui_info "Homebrew upgraded a library they use, not what was built against it."
+    ui_info "scripts/tools.sh upgrades what's outdated, their dependencies too; else: brew reinstall FORMULA."
+  else
+    ui_info "A library they use is gone: reinstall their packages (or what provides the library)."
+  fi
+fi
 echo
-if [ "$missing" -gt 0 ]; then
-  ui_step "$(ui_yellow "⚠ $missing of $((present + missing)) tools missing") (see above)"
+total=$((present + missing + broken))
+if [ "$missing" -gt 0 ] && [ "$broken" -gt 0 ]; then
+  ui_step "$(ui_yellow "⚠ $missing of $total tools missing, $broken broken") (see above)"
+elif [ "$missing" -gt 0 ]; then
+  ui_step "$(ui_yellow "⚠ $missing of $total tools missing") (see above)"
+elif [ "$broken" -gt 0 ]; then
+  ui_step "$(ui_yellow "⚠ $broken of $total tools broken") (see above)"
 else
   ui_step "$(ui_green "✔ All $present tools are there")"
 fi

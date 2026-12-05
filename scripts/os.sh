@@ -53,9 +53,11 @@ quiet() {
 
 # brew_latest [--cask] NAME...: each installed if it isn't, upgraded if it's
 # outdated, else said to be up to date (Homebrew asked once what's installed
-# and what's outdated). A failure is noted (`os_summary'), not fatal.
+# and what's outdated). Formulae: first, their installed dependencies that
+# are outdated upgraded too, each said to be one. A failure is noted
+# (`os_summary'), not fatal.
 brew_latest() {
-  local cask=() name installed outdated padded
+  local cask=() name installed outdated padded installed_tools=() dependency
   if [ "${1:-}" = --cask ]; then
     cask=(--cask)
     shift
@@ -63,6 +65,32 @@ brew_latest() {
   # A line each, between newlines: a name matched without a grep each.
   installed=$'\n'$(brew list ${cask[@]+"${cask[@]}"} -1 2>/dev/null || true)$'\n'
   outdated=$'\n'$(brew outdated ${cask[@]+"${cask[@]}"} --quiet 2>/dev/null || true)$'\n'
+  # A tool up to date breaks when a library it uses moves on without it:
+  # llhttp upgraded, libgit2 still built against the old one, so delta
+  # didn't start (magit's diffs empty) though git-delta was "up to date".
+  # Homebrew upgrades a formula's dependencies only with the formula.
+  # Not `brew deps --installed': it leaves out a dependency whose latest
+  # version isn't installed, the outdated ones. What's outdated is
+  # installed already: the match with it is enough.
+  if [ ${#cask[@]} -eq 0 ]; then
+    for name in "$@"; do
+      [[ "$installed" == *$'\n'"$name"$'\n'* ]] && installed_tools+=("$name")
+    done
+    if [ ${#installed_tools[@]} -gt 0 ]; then
+      for dependency in $(brew deps --union --formula "${installed_tools[@]}" 2>/dev/null || true); do
+        [[ "$outdated" == *$'\n'"$dependency"$'\n'* ]] || continue
+        # One of the tools: upgraded below, as itself.
+        [[ " $* " == *" $dependency "* ]] && continue
+        printf -v padded '%-30s' "$dependency"
+        if run brew upgrade "$dependency"; then
+          ui_ok "$padded $(ui_green upgraded) $(ui_dim '(a dependency)')"
+        else
+          ui_fail "$dependency: couldn't upgrade it (a dependency)"
+          OS_SKIPPED+=("$dependency (brew upgrade)")
+        fi
+      done
+    fi
+  fi
   for name in "$@"; do
     printf -v padded '%-30s' "$name"
     if [[ "$installed" != *$'\n'"$name"$'\n'* ]]; then

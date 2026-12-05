@@ -19,10 +19,11 @@
       (insert ";;; init.el\n\n(doom! " modules ")\n"))
     file))
 
-(defun +test-tools-script--fake-bin (&optional installed outdated)
+(defun +test-tools-script--fake-bin (&optional installed outdated deps)
   "A folder of fake installers (brew, npm, uv, pipx, rustup) noting their
 arguments in calls.log there; its path. Homebrew has INSTALLED (names,
-formulae and casks), OUTDATED among them (`brew list', `brew outdated')."
+formulae and casks), OUTDATED among them (`brew list', `brew outdated'),
+DEPS the installed formulae's dependencies (`brew deps')."
   (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "tools-script/bin-") t))))
     (dolist (program '("brew" "npm" "uv" "pipx" "rustup"))
       (with-temp-file (expand-file-name program dir)
@@ -32,13 +33,27 @@ formulae and casks), OUTDATED among them (`brew list', `brew outdated')."
                     (format "case \"$1\" in
   list) printf '%%s\\n' %s ;;
   outdated) printf '%%s\\n' %s ;;
+  deps) printf '%%s\\n' %s ;;
 esac\n"
                             (mapconcat #'shell-quote-argument (or installed '("")) " ")
-                            (mapconcat #'shell-quote-argument (or outdated '("")) " "))
+                            (mapconcat #'shell-quote-argument (or outdated '("")) " ")
+                            (mapconcat #'shell-quote-argument (or deps '("")) " "))
                   "")
                 "exit 0\n"))
       (set-file-modes (expand-file-name program dir) #o755))
     dir))
+
+(defun +test-tools-script--fake-linker (dir)
+  "In DIR (a fake bin), otool and ldd saying git's library is gone: a
+library /gone/libgit2.1.9.dylib that /usr/lib/... git needs (otool -L, its
+first line its file's name, as macOS's), \"not found\" (ldd, as Linux's).
+Any other file: nothing missing."
+  (dolist (spec '(("otool" . "echo \"$2:\"
+case \"$2\" in */git) printf '\\t/gone/libgit2.1.9.dylib (compatibility version 1.9.0)\\n' ;; esac\n")
+                  ("ldd" . "case \"$1\" in */git) printf '\\tlibgit2.so.1.9 => not found\\n' ;; esac\n")))
+    (with-temp-file (expand-file-name (car spec) dir)
+      (insert "#!/bin/sh\n" (cdr spec) "exit 0\n"))
+    (set-file-modes (expand-file-name (car spec) dir) #o755)))
 
 (defconst +test-tools-script--unset
   '("EMACS_VERSION" "XWIDGETS" "NO_DOOM" "DRY_RUN" "OS" "ARCH" "EMACS" "DOOM_INIT" "AGENTS" "CONFIG_EL"
@@ -371,6 +386,56 @@ the others."
       (should (string-match-p "^  ✖ telega-server .* missing$" output)))))
 
 ;; ====== CHECK ======
+
+(ert-deftest tools-script/macos-upgrades-outdated-dependencies ()
+  "Homebrew: a tool up to date whose installed dependency is outdated (git-delta
+and its libgit2, left behind by llhttp's upgrade): the dependency upgraded,
+first, said to be one; a dependency that's a tool itself (node) upgraded
+once, as itself."
+  (let ((bin (+test-tools-script--fake-bin
+              '("git" "ripgrep" "fd" "fontconfig" "git-delta" "imagemagick" "node" "coreutils"
+                "uv" "shellcheck" "shfmt" "tidy-html5" "libgit2" "llhttp")
+              '("libgit2" "node")
+              '("libgit2" "llhttp" "node"))))
+    (pcase-let ((`(,status . ,output)
+                 (+test-tools-script--run "macos" (+test-tools-script--init +test-tools-script--small)
+                                          (concat "PATH=" bin ":" (getenv "PATH")))))
+      (should (= status 0))
+      (let ((calls (+test-tools-script--calls bin)))
+        ;; Asked about the installed tools' dependencies, formulae only. Not
+        ;; --installed: it leaves the outdated ones out.
+        (should (seq-some (lambda (call) (string-match-p "^brew deps --union --formula .*git-delta" call)) calls))
+        (should-not (seq-some (lambda (call) (string-match-p "^brew deps .*--installed" call)) calls))
+        (should (member "brew upgrade libgit2" calls))
+        ;; Up to date: left.
+        (should-not (member "brew upgrade llhttp" calls))
+        (should (= (seq-count (lambda (call) (equal call "brew upgrade node")) calls) 1))
+        ;; Before the tools.
+        (should (< (seq-position calls "brew upgrade libgit2") (seq-position calls "brew upgrade node"))))
+      (should (string-match-p "✔ libgit2 +upgraded (a dependency)" output))
+      (should (string-match-p "✔ node +upgraded$" output)))))
+
+(ert-deftest tools-script/check-finds-a-broken-tool ()
+  "--check: a tool there whose shared library is gone (Homebrew upgraded it,
+not what was built against it): broken (✖), what's missing said, how to
+mend it after the checks; counted apart from the missing ones. macOS's
+otool -L, Linux's ldd: read, the tool never run."
+  (dolist (os '("macos" "apt"))
+    (let ((bin (+test-tools-script--fake-bin)))
+      (+test-tools-script--fake-linker bin)
+      (pcase-let ((`(,status . ,output)
+                   (+test-tools-script--run os (+test-tools-script--init +test-tools-script--small)
+                                            (concat "PATH=" bin ":/usr/bin:/bin") "--check")))
+        (should (= status 0))
+        (should (string-match-p
+                 (if (equal os "macos")
+                     "^  ✖ git .* broken: libgit2\\.1\\.9\\.dylib (git's) missing$"
+                   "^  ✖ git .* broken: libgit2\\.so\\.1\\.9 missing$")
+                 output))
+        (should-not (string-match-p "^  ✔ git " output))
+        (should (string-match-p "==> Broken tools" output))
+        (should (string-match-p (if (equal os "macos") "brew reinstall FORMULA" "reinstall their packages") output))
+        (should (string-match-p "==> ⚠ [0-9]+ of [0-9]+ tools missing, 1 broken (see above)\\'" (string-trim output)))))))
 
 (ert-deftest tools-script/check-only-checks ()
   "--check: nothing installed; each tool that applies, there (✔) or missing
