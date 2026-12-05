@@ -531,6 +531,11 @@ everything)."
     (if path
         (+my/database--explorer-forget path)
       (clrhash +my/database-explorer--read))
+    ;; The agent's schema of it (them) built again when next asked for.
+    (dolist (connection (if path
+                            (delq nil (list (+my/database--explorer-connection (car path))))
+                          (+my/database-list +my/database-explorer--root)))
+      (+my/database-schema-forget connection))
     (+my/database-explorer--draw)))
 
 (defun +my/database-explorer-quit ()

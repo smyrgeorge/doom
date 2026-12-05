@@ -46,7 +46,10 @@
 ;; - a .sql file's database (info, config/database/notices.el): its
 ;;   connection and session ("Open session", "Choose another"), or what it
 ;;   lacks: a connection chosen, a .databases.eld ("Create .databases.eld"),
-;;   a connection in it; usql (error).
+;;   a connection in it; usql (error). "Explore" opens the explorer;
+;; - a table's rows (info, config/database/table.el), opened from the
+;;   database explorer: its table, connection and WHERE ("Clear filter",
+;;   "500 rows a page", "Edit as SQL");
 ;; - Telegram while you were away (info, config/telegram/away.el): back at
 ;;   Emacs, how much went there, was answered there, still waits (a warning
 ;;   while one does); "Show" lists them.

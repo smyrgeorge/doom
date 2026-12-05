@@ -250,3 +250,138 @@ an index (:name :unique :columns); a foreign key (:name :columns :ref)."
                                                         (mapconcat (lambda (row) (+my/database--value row 'ref_column))
                                                                    rows ", ")))))
                                  (nreverse keys)))))))))
+
+;; ====== EVERYTHING AT ONCE ======
+;; A connection's every table with its columns, keys and indexes: one run
+;; of six statements (schemas, the current one, tables, columns, foreign
+;; keys, indexes), not a run a table: hundreds of tables in a second. For
+;; the agent's schema (config/database/schema.el). Each statement's rows
+;; name their table (schema_name, table_name).
+
+(defun +my/database--catalog-all-sql (backend)
+  "BACKEND's catalog, every table's: six statements (see above)."
+  ;; The table's own namespace's (n): a foreign key's joins its target's too.
+  (let ((pg-schemas (string-replace "nspname" "n.nspname" (alist-get 'postgres +my/database--system-schemas)))
+        (my-schemas (string-replace "schema_name" "table_schema" (alist-get 'mysql +my/database--system-schemas))))
+    (concat
+     (+my/database--catalog-schemas-sql backend) "\n"
+     (+my/database--catalog-tables-sql backend) "\n"
+     (pcase backend
+       ('postgres
+        (concat
+         "select n.nspname as schema_name, c.relname as table_name, a.attname as name,"
+         " format_type(a.atttypid, a.atttypmod) as type, not a.attnotnull as nullable,"
+         " exists (select 1 from pg_index i where i.indrelid = c.oid and i.indisprimary and a.attnum = any(i.indkey)) as pk"
+         " from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace"
+         " where c.relkind in ('r', 'p', 'v', 'm', 'f') and a.attnum > 0 and not a.attisdropped and " pg-schemas
+         " order by n.nspname, c.relname, a.attnum;\n"
+         "select n.nspname as schema_name, c.relname as table_name, con.conname as name, a.attname as column_name,"
+         " nf.nspname as ref_schema, cf.relname as ref_table, af.attname as ref_column"
+         " from pg_constraint con join pg_class c on c.oid = con.conrelid join pg_namespace n on n.oid = c.relnamespace"
+         " cross join lateral unnest(con.conkey, con.confkey) as k(col, ref)"
+         " join pg_attribute a on a.attrelid = con.conrelid and a.attnum = k.col"
+         " join pg_class cf on cf.oid = con.confrelid join pg_namespace nf on nf.oid = cf.relnamespace"
+         " join pg_attribute af on af.attrelid = con.confrelid and af.attnum = k.ref"
+         " where con.contype = 'f' and " pg-schemas " order by n.nspname, c.relname, con.conname;\n"
+         "select n.nspname as schema_name, c.relname as table_name, ic.relname as name, i.indisunique as is_unique,"
+         " i.indisprimary as is_primary, pg_get_indexdef(i.indexrelid) as columns"
+         " from pg_index i join pg_class ic on ic.oid = i.indexrelid join pg_class c on c.oid = i.indrelid"
+         " join pg_namespace n on n.oid = c.relnamespace where " pg-schemas
+         " order by n.nspname, c.relname, ic.relname;"))
+       ('mysql
+        (concat
+         "select table_schema as schema_name, table_name as table_name, column_name as name, column_type as type,"
+         " is_nullable = 'YES' as nullable, column_key = 'PRI' as pk"
+         " from information_schema.columns where " my-schemas
+         " order by table_schema, table_name, ordinal_position;\n"
+         "select table_schema as schema_name, table_name as table_name, constraint_name as name,"
+         " column_name as column_name, referenced_table_schema as ref_schema, referenced_table_name as ref_table,"
+         " referenced_column_name as ref_column from information_schema.key_column_usage"
+         " where referenced_table_name is not null and " my-schemas
+         " order by table_schema, table_name, constraint_name, ordinal_position;\n"
+         "select table_schema as schema_name, table_name as table_name, index_name as name,"
+         " non_unique = 0 as is_unique, index_name = 'PRIMARY' as is_primary,"
+         " group_concat(column_name order by seq_in_index separator ', ') as columns"
+         " from information_schema.statistics where " my-schemas
+         " group by table_schema, table_name, index_name, non_unique order by table_schema, table_name, index_name;"))
+       ('sqlite
+        (let ((tables "from sqlite_master m join %s where m.type in ('table', 'view') and m.name not like 'sqlite!_%%' escape '!'"))
+          (concat
+           "select 'main' as schema_name, m.name as table_name, p.name as name, p.type as type,"
+           " p.\"notnull\" = 0 as nullable, p.pk > 0 as pk "
+           (format tables "pragma_table_info(m.name) p") " order by m.name, p.cid;\n"
+           "select 'main' as schema_name, m.name as table_name, 'fk' || f.id as name, f.\"from\" as column_name,"
+           " null as ref_schema, f.\"table\" as ref_table, f.\"to\" as ref_column "
+           (format tables "pragma_foreign_key_list(m.name) f") " order by m.name, f.id, f.seq;\n"
+           "select 'main' as schema_name, m.name as table_name, il.name as name, il.\"unique\" as is_unique,"
+           " il.origin = 'pk' as is_primary, group_concat(ii.name, ', ') as columns "
+           (format tables "pragma_index_list(m.name) il join pragma_index_info(il.name) ii")
+           " group by m.name, il.name, il.\"unique\", il.origin order by m.name, il.name;")))))))
+
+(defun +my/database--catalog-group (rows)
+  "ROWS by their table: a hash table, (SCHEMA . TABLE) -> its rows, in
+order."
+  (let ((groups (make-hash-table :test #'equal)))
+    (dolist (row (reverse rows))
+      (push row (gethash (cons (+my/database--value row 'schema_name) (+my/database--value row 'table_name)) groups)))
+    groups))
+
+(defun +my/database-catalog-everything (connection done)
+  "CONNECTION's every table: DONE called with (:current SCHEMA :tables
+TABLES), each table a plist (:schema :name :kind :estimate :columns
+:indexes :foreign-keys) as `+my/database-catalog-table' has them (an
+index's :primary too), or with (:error MESSAGE)."
+  (+my/database--catalog-run
+   connection (+my/database--catalog-all-sql (plist-get connection :backend))
+   (lambda (results)
+     (funcall
+      done
+      (if (plist-get results :error) results
+        (let ((columns (+my/database--catalog-group (nth 3 results)))
+              (fks (+my/database--catalog-group (nth 4 results)))
+              (indexes (+my/database--catalog-group (nth 5 results))))
+          (list
+           :current (+my/database--value (car (nth 1 results)) 'name)
+           :tables
+           (mapcar
+            (lambda (table)
+              (let* ((key (cons (plist-get table :schema) (plist-get table :name)))
+                     (fk-rows (gethash key fks))
+                     (refs (mapcar (lambda (row)
+                                     (cons (+my/database--value row 'column_name)
+                                           (concat (let ((ref-schema (+my/database--value row 'ref_schema)))
+                                                     (if (and ref-schema (not (equal ref-schema (car key))))
+                                                         (concat ref-schema ".") ""))
+                                                   (+my/database--value row 'ref_table)
+                                                   "." (+my/database--value row 'ref_column))))
+                                   fk-rows))
+                     (keys nil))
+                (dolist (row fk-rows)
+                  (let* ((name (+my/database--value row 'name))
+                         (entry (assoc name keys)))
+                    (if entry (setcdr entry (append (cdr entry) (list row))) (push (list name row) keys))))
+                (append
+                 table
+                 (list
+                  :columns (mapcar (lambda (row)
+                                     (let ((name (+my/database--value row 'name)))
+                                       (list :name name :type (+my/database--value row 'type)
+                                             :nullable (+my/database--true-p (alist-get 'nullable row))
+                                             :pk (+my/database--true-p (alist-get 'pk row))
+                                             :ref (cdr (assoc name refs)))))
+                                   (gethash key columns))
+                  :indexes (mapcar (lambda (row)
+                                     (list :name (+my/database--value row 'name)
+                                           :unique (+my/database--true-p (alist-get 'is_unique row))
+                                           :primary (+my/database--true-p (alist-get 'is_primary row))
+                                           :columns (+my/database--index-columns
+                                                     (or (+my/database--value row 'columns) ""))))
+                                   (gethash key indexes))
+                  :foreign-keys (mapcar (lambda (entry)
+                                          (let ((rows (cdr entry)))
+                                            (list :name (car entry)
+                                                  :columns (mapconcat (lambda (row) (+my/database--value row 'column_name)) rows ", ")
+                                                  :ref (format "%s(%s)" (+my/database--value (car rows) 'ref_table)
+                                                               (mapconcat (lambda (row) (+my/database--value row 'ref_column)) rows ", ")))))
+                                        (nreverse keys))))))
+            (+my/database--catalog-table-rows (nth 2 results))))))))))

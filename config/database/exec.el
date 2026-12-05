@@ -207,6 +207,10 @@ succeeded), the request in DIR answered with what the database said."
   (+my/database--usql
    (+my/database-url connection) (concat "begin;\n" statement "\ncommit;")
    (lambda (status out err)
+     ;; The schema changed: the agent's cached one built again when asked.
+     (when (and (eql status 0) (eq (car (+my/database--kind statement)) 'ddl)
+                (fboundp '+my/database-schema-forget))
+       (+my/database-schema-forget connection))
      (if (eql status 0)
          (+my/database--agent-done
           dir 0 (concat (string-join (seq-remove (lambda (line) (member line '("BEGIN" "COMMIT")))

@@ -48,8 +48,8 @@ A project's connections are in `.databases.eld` at its root. It's safe to commit
 
 ## Your agent
 
-Your agent reads the project's databases with [`cmd/database`](cmd.md#cmddatabase): the tables, a table's columns, a
-query's rows as CSV. Its sessions are told the connections' names, never a password.
+Your agent reads the project's databases with [`cmd/database`](cmd.md#cmddatabase): the schema, the tables, a table's
+columns, a query's rows as CSV. Its sessions are told the connections' names, never a password.
 
 - It only reads, and the database enforces it, on a connection of its own: PostgreSQL's
   `default_transaction_read_only`, MySQL's `transaction_read_only`, SQLite's file opened read only. A statement may run
@@ -59,6 +59,27 @@ query's rows as CSV. Its sessions are told the connections' names, never a passw
 - `:agent nil` keeps a connection from it. For production, also give the agent a database user that can only read (see
   below).
 - Your Emacs never waits for its queries.
+
+### Its schema
+
+`cmd/database schema` gives your agent a connection's every table at once, as compact text: its columns (type, primary
+key, `not null`, a foreign key's target) and indexes, views marked. Its sessions are told to read it before writing
+SQL, so its queries name the right tables and columns the first time.
+
+```text
+orders  ~48,210 rows
+  id bigint PK
+  customer_id bigint → customers.id
+  status text not null
+  index orders_created (created_at DESC)
+```
+
+- It's read from the database's catalog in one go, whatever the number of tables, then cached: in Emacs, and on disk in
+  Doom's cache folder, so it survives a restart.
+- It's read again when it may have changed: the connection changed in `.databases.eld`, your agent changed the schema
+  (`cmd/database exec` with a `CREATE`, `ALTER`, `DROP`...), `g r` on the connection in the [explorer](#explorer),
+  `--refresh`, or after a day (`+my/database-schema-max-age`).
+- `M-x +my/database-show-schema` shows it as your agent gets it (`C-u`: read it again first).
 
 ### Its changes
 
@@ -263,6 +284,7 @@ The cursor stays in the file.
 | `SPC m a`, `C-c C-a` | Put the statement, its connection and its rows into your agent's prompt |
 | `p` | Pin the result: the next runs leave it ([Pins](#pins)) |
 | `C-c C-k` | Cancel the run |
+| `SPC m e`, `C-c C-e` | Export its rows to a file ([below](#export)) |
 | `q` | Close it |
 
 - Numbers sit on the right and sort as numbers. NULL is dimmed. A long value is cut at 40 columns. The cell under the
@@ -277,6 +299,22 @@ The cursor stays in the file.
 - `C-c C-k` asks the database to cancel the query (PostgreSQL's `pg_cancel_backend`, MySQL's `KILL QUERY`), then stops
   usql. Stopping usql alone leaves a PostgreSQL query running on the server.
 - No row editing.
+
+### Export
+
+`SPC m e` (or `C-c C-e`) in a results grid writes its rows to a file. It asks the format, then the file: in the project,
+named after the table (in a `.sql` file's grid, the one its statement reads `FROM`).
+
+| Format | What |
+|---|---|
+| CSV | A header line, then a line a row. NULL is empty |
+| JSON | An array of objects, one a row, its columns in order. NULL is `null` |
+| INSERT statements | One a row, quoted for the connection's database. In a `.sql` file's grid, it asks which table they go into |
+
+In a [table's rows](#a-tables-rows), it also asks which rows: the page shown, or all of them (its condition and sort,
+no limit). All of them go as CSV or JSON, written by usql straight to the file: Emacs doesn't wait, nor hold them.
+Once done, it says how many rows and how big the file is. On its own read-only connection, the export may run for 10
+minutes (`+my/database-export-statement-seconds`).
 
 ## Pins
 

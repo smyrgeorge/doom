@@ -76,7 +76,7 @@ or quoted with \" (no \" inside); a user error if not."
 
 ;; cmd/database writes a folder: request (its lines: the operation, the
 ;; connection's name, the most rows, show, its folder, the agent's
-;; session), sql (the statement), and asks Emacs (emacsclient --eval
+;; session, refresh), sql (the statement), and asks Emacs (emacsclient --eval
 ;; "(+my/database-agent-request DIR)", nothing quoted but the folder).
 ;; Emacs answers at once, the work going on: a usql of its own, Emacs never
 ;; waiting; once done it writes out (the reply: CSV), err (what to say),
@@ -120,6 +120,7 @@ answer written there once done. Returns at once."
          (max (string-to-number (or (nth 2 lines) "")))
          (show (equal (nth 3 lines) "show"))
          (cwd (file-name-as-directory (or (nth 4 lines) default-directory)))
+         (refresh (equal (nth 6 lines) "refresh"))
          (sql (+my/database--agent-read (expand-file-name "sql" dir))))
     (condition-case err
         (let* ((default-directory cwd)
@@ -139,6 +140,15 @@ answer written there once done. Returns at once."
                                    connections)))
                "\n")
               (and (null connections) "No connections here for you (.databases.eld at the project's root, :agent nil keeps one out)")))
+            ("schema"
+             (let ((connection (+my/database--agent-connection connections name)))
+               (+my/database-schema
+                connection
+                (lambda (answer)
+                  (if (plist-get answer :error)
+                      (+my/database--agent-done dir 1 nil (plist-get answer :error))
+                    (+my/database--agent-done dir 0 (plist-get answer :text))))
+                refresh)))
             ("exec"
              (+my/database--agent-exec dir (+my/database--agent-connection connections name)
                                        (+my/database-agent-check-sql sql) (nth 5 lines) cwd))
@@ -257,7 +267,8 @@ names and cmd/database (never a credential); else nil."
   (let* ((cwd (if (fboundp 'agent-shell-cwd) (ignore-errors (agent-shell-cwd)) default-directory))
          (connections (ignore-errors (+my/database-agent-connections (or cwd default-directory)))))
     (when connections
-      (format "This project's databases: %s. Reach them with %s: `connections`, `tables [--connection NAME]`, \
+      (format "This project's databases: %s. Reach them with %s: `schema [--connection NAME] [--refresh]` (every \
+table's columns, keys and indexes, cached: read it before writing SQL), `connections`, `tables [--connection NAME]`, \
 `describe [--connection NAME] TABLE`, `query [--connection NAME] [--max N] [--show] SQL` (or SQL on stdin), \
 read only, one statement a run; CSV out, rows capped (said on stderr); --show also puts the rows on your canvas. \
 You never need a password: don't look for one."
