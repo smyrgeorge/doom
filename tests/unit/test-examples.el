@@ -13,9 +13,11 @@
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
 (+test-load "config/emacs" "config/banner" "config/tiling" "config/stripe"
-            "config/editor" "config/merge" "config/agent-ui" "config/beads" "config/webkit"
+            "config/editor" "config/merge" "config/commit" "config/agent-ui" "config/beads" "config/webkit"
             "config/mermaid" "config/agent-shell" "config/database" "config/agent-workspace"
             "config/agent-workflow" "config/presence" "config/notify" "config/telegram" "config/examples")
+(setq treemacs-persist-file (+test-tmp-file "treemacs/persist")
+      treemacs-last-error-persist-file (+test-tmp-file "treemacs/last-error"))
 ;; Agent UI's parts, loaded with agent-shell or when first used: before a
 ;; test binds their options (`let'), loaded inside it they'd be lexical.
 (require 'agent-ui-parts)
@@ -109,6 +111,32 @@ was saved."
 
 ;; ====== IMAGE ======
 
+(ert-deftest examples/commit-the-panel-on-a-repository ()
+  "The commit example: a temp repository with changes of each kind, the
+panel in the sidebar's place, Magit's diff of magit.el; magit.el closed,
+the repository, the panel and Magit's buffers on it gone."
+  (+test-examples
+    (+my/example-commit)
+    (let* ((diff (window-buffer (selected-window)))
+           (tree (window-buffer (+my/commit--sidebar-window)))
+           (root (buffer-local-value '+my/commit--root tree)))
+      (with-current-buffer diff
+        (should (derived-mode-p 'magit-diff-mode))
+        (should (equal magit-buffer-diff-files '("config/git/magit.el"))))
+      (with-current-buffer tree
+        (should (equal (mapcar (lambda (group) (mapcar #'+my/commit-file-path (+my/commit-group-files +my/commit--repo group)))
+                               '(staged unstaged untracked))
+                       '(("config/git/magit.el" "docs/commit.md")
+                         ("config/git/magit.el" "config/merge/panes.el" "old-notes.el")
+                         ("config/commit.el")))))
+      (should (+my/commit--message-window))
+      (kill-buffer (get-file-buffer (expand-file-name "config/git/magit.el" root)))
+      (should-not (file-exists-p root))
+      (should-not (+my/commit--sidebar-window))
+      (should-not (+my/commit--message-window))
+      (should-not (buffer-live-p tree))
+      (should-not (buffer-live-p diff)))))
+
 (ert-deftest examples/image-a-picture-changed-since-head ()
   "The image example's repository: landscape.png committed, then changed (a
 PNG of the same size, other bytes), two smaller pictures beside it; in
@@ -158,7 +186,7 @@ images/, always that name."
 config/examples.el's list and docs/examples.md's table; the docs name the
 picker (M-x +my/example) too."
   (should (equal (sort (+my/examples) #'string<)
-                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "dashboard" "database" "database-explorer" "excalidraw" "image" "issues" "markdown" "merge"
+                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "commit" "dashboard" "database" "database-explorer" "excalidraw" "image" "issues" "markdown" "merge"
                    "mermaid" "pdf" "stripe" "telegram" "tiling")))
   (let ((listed (with-temp-buffer
                   (insert-file-contents (expand-file-name "config/examples.el" +test-root))

@@ -12,6 +12,7 @@ The examples, and what to try in each:
 | Example | What it shows | Try |
 |---|---|---|
 | `merge` | [Resolving conflicts](git.md#resolving-conflicts) | The margins' `>>` `<<` `x`, the ✨ wands on `discount()` and `tax()`, the bar's buttons; Done or Abort |
+| `commit` | [The commit panel](git.md#committing): a repository with changes of each kind, Magit's diff of a file staged in part | `s` / `u` and the checkboxes in the tree, `RET` on a file for its diff (`s` / `u` / `x` on a hunk there), `c` then a message and `C-c C-c` |
 | `pdf` | [A PDF](pdf.md) with dark pages | `j` / `k`, `J` / `K` pages, `/` searches, `O` the outline, `SPC m d` light pages |
 | `image` | [The image viewer](images.md), a picture beside its version in git's HEAD | `J` / `K` the folder's images, `+` / `-` zoom, `r` rotates, `y` copies; `SPC m g` closes the diff |
 | `markdown` | [The live preview](markdown.md) | Type, move down the file, click a link in the preview; `SPC m p` closes it |

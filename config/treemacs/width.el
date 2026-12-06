@@ -27,9 +27,11 @@
            (max window-min-width (floor (* columns +my/treemacs-max-width)))))))
 
 (defun +my/treemacs--sidebar-window (frame)
-  "FRAME's window showing the sidebar, if there's one."
+  "FRAME's window showing the sidebar, if there's one: treemacs's, or a view
+in its place (the commit panel's tree: its window parameter `+my/sidebar')."
   (seq-find (lambda (window)
-              (with-current-buffer (window-buffer window) (+my/treemacs--sidebar-p)))
+              (or (window-parameter window '+my/sidebar)
+                  (with-current-buffer (window-buffer window) (+my/treemacs--sidebar-p))))
             (window-list frame 'nomini)))
 
 (defun +my/treemacs--keep-width (window)

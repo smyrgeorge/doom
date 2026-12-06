@@ -351,16 +351,21 @@ tab-line finds nowhere to scroll to."
 ;; tabs laid out for its old width, the current one off screen until the next
 ;; tab switch. Laid out for a new width, the tab line scrolls to the current
 ;; tab afresh (a pane widened showed only the tabs from where it had scrolled
-;; to); a scroll of your own (its arrows) stays.
+;; to); a scroll of your own (its arrows) stays. The texts tabs start with
+;; too: one that comes and goes is drawn at once.
 (defun +my/tabs-cache-key (tabs)
   "TABS' cache key (`tab-line-cache-key-function'): tab-line's own first (it
 reads them by place), which of them have unsaved changes, the labels given
-them (`+my/tabs-label-functions': a canvas's title), and the width the
-window's tabs are laid out for."
+them (`+my/tabs-label-functions': a canvas's title), the texts they start
+with (`+my/tabs-prefix-functions': one that comes and goes is drawn at once),
+and the width the window's tabs are laid out for."
   (append (tab-line-cache-key-default tabs)
           (list (mapcar (lambda (tab) (and (bufferp tab) (buffer-file-name tab) (buffer-modified-p tab)))
                         tabs)
                 (mapcar (lambda (tab) (and (bufferp tab) (+my/tabs--own-label tab))) tabs)
+                (mapcar (lambda (tab) (and (bufferp tab)
+                                           (run-hook-with-args-until-success '+my/tabs-prefix-functions tab)))
+                        tabs)
                 (window-body-width nil t))))
 
 (defun +my/tabs-resized-a (&rest _)

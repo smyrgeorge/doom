@@ -25,6 +25,7 @@ What each file and folder of this config is for.
 | `config/html.el` | HTML files: a [notice](editor.md#notices) to open them in the browser; a page in WebKit (`+my/html-open-in-emacs`) |
 | `config/image.el`, `image/` | [Images](images.md): the viewer, its toolbar, an image beside its version in Git's HEAD |
 | `config/merge.el`, `merge/` | [Resolving conflicts](git.md#resolving-conflicts) |
+| `config/commit.el`, `commit/` | [Committing](git.md#committing): the changed files in the sidebar's place, staged from there, a message box to commit them, a file's diff Magit's; loaded with Magit |
 | `config/pdf.el`, `pdf/` | [PDFs](pdf.md) |
 | `config/projectile.el`, `projectile/` | [Projects](search.md#projects) |
 | `config/search.el`, `search/` | [Search](search.md) |

@@ -43,6 +43,23 @@ order, theirs included: the `load!'s among its top-level forms."
       (cl-loop for part in (nreverse parts)
                append (append (+test-config--parts part) (list part))))))
 
+(defun +test-config--deferred-parts (name)
+  "The parts file NAME (\"config/commit\") loads once a package has
+\(\"config/commit/git\"...), in order: the `load!'s in its top-level
+`after!'s."
+  (with-temp-buffer
+    (insert-file-contents (+test-config--file name))
+    (let (parts)
+      (condition-case nil
+          (while t
+            (let ((form (read (current-buffer))))
+              (when (eq (car-safe form) 'after!)
+                (dolist (inner (cddr form))
+                  (when (eq (car-safe inner) 'load!)
+                    (push (concat (file-name-directory name) (cadr inner)) parts))))))
+        (end-of-file))
+      (nreverse parts))))
+
 (defvar +test-config--history-before
   (seq-difference (mapcar #'car load-history)
                   (mapcar (lambda (part) (expand-file-name (concat "config/emacs/" part ".el") +test-root))
@@ -167,13 +184,26 @@ config/NAME.el loads: none forgotten."
           (should (member entry loads))
           (dolist (file (+test-config--el-files (expand-file-name folder dir)))
             (should (member (concat entry "/" (file-name-sans-extension file))
-                            (+test-config--parts entry)))))))))
+                            (append (+test-config--parts entry)
+                                    (+test-config--deferred-parts entry))))))))))
+
+(ert-deftest config/deferred-parts-wait-for-their-package ()
+  "A feature's parts loaded in an `after!' (the commit panel's, with Magit)
+aren't loaded as Emacs starts, nor is their package: the feature's commands
+are autoloads from it."
+  (let ((deferred (cl-loop for name in (+test-config--loads)
+                           append (+test-config--deferred-parts name))))
+    (should (member "config/commit/git" deferred))
+    (dolist (part deferred)
+      (should-not (member (+test-config--file part) (+test-config--loaded)))))
+  (should-not (memq 'magit +test-config--features-after))
+  (should (autoloadp (symbol-function '+my/commit-read))))
 
 (ert-deftest config/files-are-lexical-and-say-so ()
   "Every config file uses lexical binding (compile.el relies on it) and its
 header says what loads it: config.el, or for a part its file (config/merge.el)."
   (dolist (name (+test-config--loads))
-    (dolist (file (cons name (+test-config--parts name)))
+    (dolist (file (cons name (append (+test-config--parts name) (+test-config--deferred-parts name))))
       (with-temp-buffer
         (insert-file-contents (+test-config--file file))
         (goto-char (point-min))

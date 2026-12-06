@@ -185,3 +185,23 @@ for a burst; index.lock, FETCH_HEAD: none; the watch stopped: forgotten."
       (kill-buffer buffer)
       (+my/git-gutter-refresh root git)
       (should-not (gethash git +my/git-gutter--watches)))))
+
+(ert-deftest git-gutter/others-told-and-watching ()
+  "`+my/git-changed-functions' told after the refresh; a repository with no
+buffer left stays watched while one of `+my/git-watch-wanted-functions'
+wants it (the commit panel's tree), and `+my/git-watch' watches one."
+  (skip-unless (and (executable-find "git") file-notify--library))
+  (+test-gutter--cleanly
+    (let* ((root (+test-gutter--repo))
+           (git (expand-file-name ".git/" root))
+           (told nil)
+           (+my/git-changed-functions (list (lambda (r) (push r told))))
+           (+my/git-watch-wanted-functions (list (lambda (r) (equal r root)))))
+      (+my/git-watch root)
+      (should (gethash git +my/git-gutter--watches))
+      (+my/git-gutter-refresh root git)
+      (should (equal told (list root)))
+      (should (gethash git +my/git-gutter--watches))
+      (let ((+my/git-watch-wanted-functions nil))
+        (+my/git-gutter-refresh root git))
+      (should-not (gethash git +my/git-gutter--watches)))))

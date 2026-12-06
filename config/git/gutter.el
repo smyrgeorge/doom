@@ -47,12 +47,11 @@ index (a commit, git add, reset, a checkout write it), the branch.")
                      (string-prefix-p root (expand-file-name (buffer-file-name buffer)))))
               (buffer-list)))
 
-(defun +my/git-gutter-watch-h ()
-  "diff-hl on in a file of a git repository: its git folder watched (once a
-repository), its gutter refreshed when it changes (see above)."
-  (when-let* (((bound-and-true-p diff-hl-mode))
-              (file buffer-file-name)
-              (root (+my/git-gutter--root file))
+(defun +my/git-watch (root)
+  "ROOT's (a repository's root) git folder watched, once: its buffers'
+gutters refreshed and `+my/git-changed-functions' told when it changes."
+  (when-let* ((root (file-name-as-directory (expand-file-name root)))
+              ((not (file-remote-p root)))
               (git (+my/git-gutter--git-dir root))
               ((not (gethash git +my/git-gutter--watches))))
     (condition-case err
@@ -61,6 +60,14 @@ repository), its gutter refreshed when it changes (see above)."
                       (lambda (event) (+my/git-gutter--changed root git event)))
                  +my/git-gutter--watches)
       (file-notify-error (message "Git gutter: %s not watched: %s" git (error-message-string err))))))
+
+(defun +my/git-gutter-watch-h ()
+  "diff-hl on in a file of a git repository: its git folder watched (once a
+repository), its gutter refreshed when it changes (see above)."
+  (when-let* (((bound-and-true-p diff-hl-mode))
+              (file buffer-file-name)
+              (root (+my/git-gutter--root file)))
+    (+my/git-watch root)))
 
 (defun +my/git-gutter--unwatch (git)
   "GIT's (a git folder's) watch removed."
@@ -95,17 +102,20 @@ its gutter redrawn."
 (defun +my/git-gutter-refresh (root &optional git)
   "ROOT's file buffers, its git changed: those shown refreshed now, the
 others once shown (not each one's git run now). A buffer with unsaved
-changes left alone: its gutter follows its text. None left: GIT's watch
-removed."
+changes left alone: its gutter follows its text. None left, and none of
+`+my/git-watch-wanted-functions' wanting it: GIT's watch removed. Then
+`+my/git-changed-functions' told."
   (remhash root +my/git-gutter--timers)
   (let ((buffers (+my/git-gutter--buffers root)))
     (if (null buffers)
-        (when git (+my/git-gutter--unwatch git))
+        (when (and git (not (run-hook-with-args-until-success '+my/git-watch-wanted-functions root)))
+          (+my/git-gutter--unwatch git))
       (dolist (buffer buffers)
         (unless (buffer-modified-p buffer)
           (if (get-buffer-window buffer t)
               (+my/git-gutter--refresh-buffer buffer)
-            (with-current-buffer buffer (setq +my/git-gutter--stale t))))))))
+            (with-current-buffer buffer (setq +my/git-gutter--stale t)))))))
+  (run-hook-with-args '+my/git-changed-functions root))
 
 (defun +my/git-gutter-shown-h (frame)
   "A window of FRAME shows another buffer (a workspace switched to, a
