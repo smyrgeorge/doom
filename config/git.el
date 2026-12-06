@@ -64,7 +64,17 @@
 ;; their gutter (diff-hl) redrawn, and with it the stripe's changes (config/
 ;; stripe.el). Those shown at once; the others once shown (a workspace
 ;; switched to). A buffer with unsaved changes is left alone. Magit's own
-;; refreshes do it already (diff-hl-magit-post-refresh).
+;; refreshes do it already (diff-hl-magit-post-refresh). Other features
+;; follow it too: `+my/git-changed-functions' are told (the commit panel),
+;; and a repository stays watched while one of
+;; `+my/git-watch-wanted-functions' wants it, though no file of it is open.
+(defvar +my/git-changed-functions nil
+  "Functions called with a repository's root once its git folder changed
+(after the gutter's own refresh, once for a burst).")
+
+(defvar +my/git-watch-wanted-functions nil
+  "Functions called with a repository's root: one returning non-nil keeps
+its git folder watched while no file of it is open.")
 
 ;; ====== KEY BINDINGS ======
 

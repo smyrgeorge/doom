@@ -40,6 +40,7 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `Cmd+C` (sidebar) | `Ctrl+Shift+C` (sidebar) | Copy the file itself, to paste into other apps |
 | `Option+Cmd+C` (sidebar) | `ya` (sidebar) | Copy the file's path |
 | `SPC g d` | `SPC g d` | The file's git diff in a pane |
+| `SPC o g` | `SPC o g` | The [commit panel](git.md#committing) in the sidebar's place; again, the project tree |
 | `e` (Magit, on a conflicted file) | the same | Resolve its conflicts |
 | `SPC m p` / `SPC m P` (Markdown) | the same | Live preview / in the browser |
 | `SPC m e` (Markdown), `e` (its preview) | the same | Export to PDF |

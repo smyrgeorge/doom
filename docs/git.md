@@ -1,7 +1,7 @@
 # Git
 
-Magit with a few additions, a file's diff in a pane of its own, a gutter that follows git outside Emacs, and a
-three-way merge for conflicts.
+Magit with a few additions, a file's diff in a pane of its own, a gutter that follows git outside Emacs, a commit
+panel to stage files from, and a three-way merge for conflicts.
 
 ## Magit
 
@@ -38,6 +38,40 @@ reset or a checkout made by your agent or in a terminal, the file itself unchang
 - A buffer with unsaved changes is left alone: its marks follow its text.
 - Without it, Doom redraws the gutter only on `Esc` or when you switch windows: a commit made outside left the marks
   of changes already committed.
+
+## Committing
+
+`SPC o g` shows the commit panel in the sidebar's place: the repository's changed files, by their state in git. It's a
+tree as the sidebar is, with its keys and clicks, as wide as its files need. `SPC o g` again, `q` or `SPC o p` brings
+the project tree back. Pressed in a changed file, the panel opens on that file. It follows the repository of the file
+you're in, and git's changes made outside Emacs, as the gutter does. Try it: `M-x +my/example-commit`.
+
+![The commit panel in the sidebar's place, Magit's diff of a file beside it](../examples/commit.png)
+
+- The groups are **Staged**, **Unstaged** and **Untracked** (and **Conflicts** during a merge or a rebase). A file
+  staged in part is in Staged and in Unstaged.
+- Each file shows its icon, its folder and its lines added and removed.
+- A checkbox says whether a file or a group is staged. Click it to stage or unstage.
+- `RET` on a file opens Magit's diff of it beside the panel, with Magit's keys: its changes not staged, or from Staged,
+  its staged ones.
+- Under the tree, the message box, with **Commit** and **Commit and Push**. The commit runs in the background, with git's
+  hooks; if it fails, Magit's log shows why and the message stays. The push goes to the branch's push remote, else its
+  upstream; with neither, it asks. A message you write stays in the box while the panel is closed.
+
+| Key | Action |
+|---|---|
+| `SPC o g` | The commit panel; in it, the project tree back |
+| `RET`, double click | Magit's diff of the file (an untracked file: the file) |
+| `s` / `u` | Stage / unstage the file, or the group's files |
+| `x` | Revert the file (asked first): an untracked file is deleted, a staged one goes back to its last commit |
+| `e` | Resolve a file in conflict, in three panes |
+| `gr` | Read the changes again |
+| `F` | The files under their folders, or not (kept for the repository) |
+| `Cmd+C` / `Option+Cmd+C` (Linux: `Ctrl+Shift+C` / `ya`) | Copy the file itself / its path |
+| `c` | Go to the message box |
+| `C-c C-c` / `C-c C-p` (message box) | Commit / commit and push |
+| `M-p` / `M-n` (message box) | The previous / next message |
+| `q` | The project tree back |
 
 ## Resolving conflicts
 

@@ -12,6 +12,8 @@
 ;; examples/NAME.png (scripts/screenshots.sh). So far:
 ;;   merge       conflicts resolved in three panes (config/merge.el): a temp
 ;;               repository merging a branch, in conflict every way
+;;   commit      the commit panel (config/commit.el): a temp repository with
+;;               changes of each kind, Magit's diff of a file staged in part
 ;;   pdf         a PDF in WebKit (config/pdf.el), its pages dark
 ;;   image       a picture in the image viewer (config/image.el), changed
 ;;               since git's HEAD, its version there beside it

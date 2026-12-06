@@ -188,6 +188,10 @@
 ;; MERGE (conflicts resolved in three panes: e on a conflicted file in Magit)
 (load! "config/merge")
 
+;; COMMIT (the changed files in the sidebar's place, a message box under them, a
+;; file opened from there with its changes drawn over it; loaded when first used)
+(load! "config/commit")
+
 ;; EXAMPLES (M-x +my/example: a feature shown on files of its own, e.g. a merge in conflict)
 (load! "config/examples")
 

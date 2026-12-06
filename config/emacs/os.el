@@ -274,7 +274,9 @@ a run, as the app starts.")
 preferences are Emacs.app's (`ns-set-resource')."
   (when (and (+my/macos-p) (fboundp 'ns-set-resource) (x-display-list))
     (let ((now (ns-get-resource nil +my/os--input-source-bubble-key)))
-      (if +my/macos-input-source-bubble
+      ;; Bound once config/emacs.el is loaded; os.el alone (the tests'
+      ;; Emacs) runs this on its window setup before: as its default (off).
+      (if (bound-and-true-p +my/macos-input-source-bubble)
           (when now (ns-set-resource nil +my/os--input-source-bubble-key nil))
         (unless (equal now "0")
           (ns-set-resource nil +my/os--input-source-bubble-key "0"))))))

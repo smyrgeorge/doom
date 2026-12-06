@@ -542,6 +542,15 @@ parent (not up to the hidden first line)."
     ;; On the hidden line, or off the buttons: nothing.
     (should-not (+test-treemacs-arrow #'+my/treemacs-left 0 hidden))))
 
+(ert-deftest treemacs/arrows-on-a-node-that-cannot-open ()
+  "A leaf of a tree of anything (treemacs-treelib's, the commit panel's
+files: its TAB does nothing): ← up and → down, as a file in the project view."
+  (let ((treemacs-TAB-actions-config (cons '(test-leaf-closed . ignore) treemacs-TAB-actions-config)))
+    (should (equal (mapcar #'car (+test-treemacs-arrow #'+my/treemacs-left 0 '("f" :state test-leaf-closed :depth 2)))
+                   '(treemacs-previous-line)))
+    (should (equal (mapcar #'car (+test-treemacs-arrow #'+my/treemacs-right 0 '("f" :state test-leaf-closed :depth 2)))
+                   '(treemacs-next-line)))))
+
 (ert-deftest treemacs/right ()
   "→: a file goes down (as ↓, not opened), an error (leaf) is jumped to, a closed node
 expands, an open one goes to its first child; others: RET."

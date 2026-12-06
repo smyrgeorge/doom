@@ -635,6 +635,8 @@ name; a file's tab never asks them."
         (should (equal (nth (length own) key) '(nil nil)))
         ;; The labels given to tabs visiting no file: none here.
         (should (equal (nth (1+ (length own)) key) '(nil nil)))
+        ;; The texts they start with: none here.
+        (should (equal (nth (+ 2 (length own)) key) '(nil nil)))
         ;; The width the tabs are laid out for.
         (should (equal (car (last key)) (window-body-width nil t)))
         (with-current-buffer a (insert "change"))
@@ -643,6 +645,10 @@ name; a file's tab never asks them."
         ;; it changes.
         (let ((+my/tabs-label-functions (list (lambda (buffer) (and (eq buffer notes) "Notes!")))))
           (should (equal (nth (1+ (length own)) (+my/tabs-cache-key (list notes a))) '("Notes!" nil))))
+        ;; A text a tab starts with (one may come and go): in the key
+        ;; too.
+        (let ((+my/tabs-prefix-functions (list (lambda (buffer) (and (eq buffer a) "± ")))))
+          (should (equal (nth (+ 2 (length own)) (+my/tabs-cache-key (list notes a))) '(nil "± "))))
         ;; Tabs of tab-line's other form (alists): no error.
         (let ((alists (list `((name . "a") (buffer . ,a)))))
           (should (equal (nth (length (tab-line-cache-key-default alists)) (+my/tabs-cache-key alists))

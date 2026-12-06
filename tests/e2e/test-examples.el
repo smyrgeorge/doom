@@ -15,7 +15,9 @@
 
 (+test-load "config/emacs" "config/banner" "config/editor"
             "config/webkit" "config/pdf" "config/image" "config/markdown" "config/excalidraw" "config/stripe"
-            "config/tiling" "config/merge" "config/agent-ui" "config/mermaid" "config/examples")
+            "config/tiling" "config/merge" "config/commit" "config/agent-ui" "config/mermaid" "config/examples")
+(setq treemacs-persist-file (+test-tmp-file "treemacs/persist")
+      treemacs-last-error-persist-file (+test-tmp-file "treemacs/last-error"))
 (require 'mermaid-mode)
 (global-tab-line-mode 1)
 (global-so-long-mode 1)
@@ -58,6 +60,31 @@
         (+my/merge-done)
         (should-not (file-exists-p repo))
         (should-not (buffer-live-p (+my/merge-result session)))))))
+
+(ert-deftest e2e-examples/commit ()
+  "The commit example in a GUI Emacs: the panel in the sidebar's place, its
+checkboxes images; Magit's diff of magit.el beside it; magit.el closed, the
+repository and the panel gone."
+  (+test-with-reset
+    (let* ((home (file-name-as-directory (make-temp-file (+test-tmp-file "examples-home-") t)))
+           (process-environment
+            (append (list (concat "HOME=" home) (concat "GIT_CONFIG_GLOBAL=" home ".gitconfig")
+                          "GIT_CONFIG_NOSYSTEM=1" "GIT_TERMINAL_PROMPT=0")
+                    process-environment)))
+      (with-temp-file (expand-file-name ".gitconfig" home))
+      (call-interactively #'+my/example-commit)
+      (+test-sleep 0.3)
+      (let* ((tree (+my/commit--sidebar-window))
+             (root (buffer-local-value '+my/commit--root (window-buffer tree))))
+        (should (eq (window-parameter tree 'window-side) 'left))
+        (should (derived-mode-p 'magit-diff-mode))
+        (with-current-buffer (window-buffer tree)
+          (goto-char (point-min))
+          (let ((box (text-property-search-forward '+my/commit-checkbox t t)))
+            (should (eq (car-safe (get-text-property (prop-match-beginning box) 'display)) 'image))))
+        (kill-buffer (get-file-buffer (expand-file-name "config/git/magit.el" root)))
+        (should-not (file-exists-p root))
+        (should-not (+my/commit--sidebar-window))))))
 
 (ert-deftest e2e-examples/pdf-dark ()
   "Opened in PDF.js, three pages, dark; closed: its file gone, its place not

@@ -16,13 +16,20 @@ those say closed too."
          (not (plist-get item :children))
          (not (plist-get item :children-async)))))
 
+(defun +my/treemacs--fixed-p (button)
+  "Non-nil if BUTTON's node can't open: a leaf of a tree of anything
+\(treemacs-treelib's: the commit panel's files)."
+  (eq (alist-get (treemacs-button-get button :state) treemacs-TAB-actions-config) #'ignore))
+
 (defun +my/treemacs-left ()
   "← in treemacs (see the key bindings above)."
   (interactive)
   (pcase-let ((`(,button ,name) (+my/treemacs--node)))
     (cond ((null button))
-          ;; A file: up, as ↑ (not to its folder).
-          ((equal name "file-node-closed") (treemacs-previous-line 1))
+          ;; A file: up, as ↑ (not to its folder). A node that can't open
+          ;; too (the commit panel's files).
+          ((or (equal name "file-node-closed") (+my/treemacs--fixed-p button))
+           (treemacs-previous-line 1))
           ;; treemacs' own nodes (the project view): collapse, or go to the
           ;; parent.
           ((string-match-p "\\`\\(root\\|dir\\|file\\|tag\\)-node" name)
@@ -39,8 +46,10 @@ those say closed too."
   (interactive)
   (pcase-let ((`(,button ,name) (+my/treemacs--node)))
     (cond ((null button) (treemacs-next-line 1))
-          ;; A file: down, as ↓ (RET or a double click opens it).
-          ((equal name "file-node-closed") (treemacs-next-line 1))
+          ;; A file: down, as ↓ (RET or a double click opens it). A node that
+          ;; can't open too.
+          ((or (equal name "file-node-closed") (+my/treemacs--fixed-p button))
+           (treemacs-next-line 1))
           ((+my/treemacs--leaf-p button) (treemacs-RET-action)) ; go to the error
           ((string-suffix-p "-closed" name) (treemacs-TAB-action))
           ((and (string-suffix-p "-open" name) (not (equal name "file-node-open")))

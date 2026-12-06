@@ -259,6 +259,22 @@ HEAD can be shown beside it ([more](docs/images.md)).
 
 ![A picture beside its version in git's HEAD](examples/image.png)
 
+### Commit panel
+
+The repository's changed files in the sidebar's place, as a tree: Staged, Unstaged and Untracked, with checkboxes to
+stage a file or a group. A file's diff opens in Magit, with its keys. Under the tree, a message box with Commit and
+Commit and Push. It follows git's changes made outside Emacs too ([more](docs/git.md#committing)).
+
+| Key | Action |
+|---|---|
+| `SPC o g` | The commit panel; again, the project tree |
+| `RET` | Magit's diff of the file |
+| `s` / `u` / `x` | Stage / unstage / revert the file, or the group's files |
+| `c`, then `C-c C-c` / `C-c C-p` | Write the message, then commit / commit and push |
+| `M-x +my/example-commit` | Try it |
+
+![The commit panel](examples/commit.png)
+
 ### Three-way merge
 
 Resolve Git conflicts with Yours, the Result and Theirs side by side, lined up and scrolling together. Take a change
