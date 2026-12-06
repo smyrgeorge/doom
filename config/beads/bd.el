@@ -92,6 +92,45 @@ reads them (bd 0.49 had them there); the rest kept."
       (append summary (assq-delete-all 'summary (copy-alist stats)))
     stats))
 
+;; BD'S WARNINGS
+;; beads.el waits for bd with its output and its warnings in one buffer
+;; (`beads-backend-cli-execute'): a warning of bd's before its JSON (beads.role
+;; not configured, GH#2950, in a project fetched with bd bootstrap) and
+;; beads.el couldn't read it ("CLI returned invalid JSON"): the list came
+;; empty, its bar and its closed issues' notice only with the next refresh
+;; in the background (config/beads/refresh.el, reading them apart). Apart
+;; here too: bd's warnings said with its failure only.
+(defun +my/beads-cli-execute-a (operation args &optional project-root)
+  "`beads-backend-cli-execute': bd run for OPERATION with ARGS in
+PROJECT-ROOT, its JSON read without its warnings (see above)."
+  (let* ((backend (beads-backend-for-project))
+         (program (beads-backend-cli-program-path backend))
+         (cmd-args (append (when-let* ((fn (beads-backend-cli-extra-flags backend)))
+                             (funcall fn operation))
+                           (funcall (beads-backend-op-to-cli-args backend) operation args)
+                           '("--json")))
+         (errors (make-temp-file "beads-errors-")))
+    (unwind-protect
+        (with-temp-buffer
+          (let* ((default-directory (or project-root default-directory))
+                 (code (apply #'call-process program nil (list t errors) nil cmd-args)))
+            (unless (zerop code)
+              (signal 'beads-backend-error
+                      (list (format "CLI failed with exit code %d: %s" code
+                                    (string-trim
+                                     (concat (buffer-string)
+                                             (with-temp-buffer
+                                               (insert-file-contents errors)
+                                               (buffer-string))))))))
+            (goto-char (point-min))
+            (condition-case nil
+                (let ((output (json-read)))
+                  (if (vectorp output) (append output nil) output))
+              (json-error
+               (signal 'beads-backend-error
+                       (list (format "CLI returned invalid JSON: %s" (buffer-string))))))))
+      (delete-file errors))))
+
 (defun +my/beads--gone (what)
   (user-error "Beads: bd %s has no %s (beads.el was written for bd 0.49)"
               (or (ignore-errors (car (process-lines "bd" "version"))) "1.x")
@@ -104,7 +143,9 @@ reads them (bd 0.49 had them there); the rest kept."
   (+my/beads--gone "merge conflicts view (bd conflicts, in a terminal)"))
 
 (after! beads-backend
-  (advice-add 'beads-backend-cli-execute :filter-args #'+my/beads--symbol-keys-a))
+  (advice-add 'beads-backend-cli-execute :filter-args #'+my/beads--symbol-keys-a)
+  ;; Innermost: the other advice around it.
+  (advice-add 'beads-backend-cli-execute :override #'+my/beads-cli-execute-a '((depth . 100))))
 (after! beads-backend-bd
   (advice-add 'beads-backend-bd--operation-to-cli-args :filter-return #'+my/beads--flags-a)
   (advice-add 'beads-backend-bd--cli-extra-flags :filter-return #'+my/beads--no-daemon-a))
