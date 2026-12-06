@@ -252,6 +252,24 @@ tools."
       (should (beads-client-stats))
       (should (member "bug" (beads-get-types))))))
 
+(ert-deftest beads/bd-its-warnings-kept-out-of-its-json ()
+  "bd's warning before its JSON (beads.role unset, as in a project fetched with
+bd bootstrap): the issues read all the same, the list's bar its counts; a
+failure says bd's error."
+  (+test-beads-with-project
+    (let ((id (+test-beads--create "Read through a warning")))
+      (call-process "git" nil nil nil "config" "--unset" "beads.role")
+      (let ((errors (make-temp-file "bd-errors-")))
+        (call-process "bd" nil (list nil errors) nil "list" "--json")
+        (unless (string-match-p "beads.role" (with-temp-buffer
+                                               (insert-file-contents errors)
+                                               (buffer-string)))
+          (ert-skip "This bd doesn't warn of beads.role")))
+      (should (equal (mapcar (lambda (issue) (alist-get 'id issue)) (beads-client-list)) (list id)))
+      (should (eql (alist-get 'total_issues (beads-client-stats)) 1))
+      (let ((err (should-error (beads-client-show "t-none"))))
+        (should (string-match-p "exit code" (format "%S" err)))))))
+
 (ert-deftest beads/bd-the-list-s-counts ()
   "The list's bar and the S view: bd's counts (open, in progress, blocked,
 closed), not 0s."
