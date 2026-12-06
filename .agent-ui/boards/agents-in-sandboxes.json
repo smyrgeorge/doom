@@ -1,0 +1,741 @@
+[
+  {
+    "op": "show",
+    "id": "head",
+    "type": "stats",
+    "title": "Agents in sandboxes, Emacs as the UI",
+    "figures": [
+      {
+        "label": "Ideas",
+        "value": 6,
+        "face": "warning"
+      },
+      {
+        "label": "Open questions",
+        "value": 5,
+        "face": "accent"
+      },
+      {
+        "label": "Decided",
+        "value": 6,
+        "face": "success"
+      },
+      {
+        "label": "Risks",
+        "value": 5,
+        "face": "error"
+      }
+    ],
+    "actions": [
+      {
+        "label": "Answer the questions",
+        "prompt": "On the open questions: "
+      },
+      {
+        "label": "Try agent-shell in the sandbox",
+        "prompt": "Try a real agent-shell session in the acp-spike sandbox."
+      },
+      {
+        "label": "Write it up",
+        "prompt": "It is settled enough: write the board up and file the next steps as issues."
+      }
+    ]
+  },
+  {
+    "op": "show",
+    "id": "lanes",
+    "type": "panel",
+    "layout": "row",
+    "border": false,
+    "children": [
+      {
+        "id": "ideas",
+        "type": "panel",
+        "title": "💡 Ideas",
+        "dividers": true,
+        "children": [
+          {
+            "id": "relay",
+            "type": "markdown",
+            "title": "agent-relay, in Rust",
+            "markdown": "One small binary in each sandbox. The agents' `emacsclient` calls (Agent UI, Telegram, notifications, presence) become JSON lines on the one pipe Emacs opened (`sbx exec -i … agent-relay serve`), answered from a fixed table in Emacs, never evaluated. Better than watching a folder: replies come back, nothing polls. [→ A2](agent-ui://canvas/Claude%20%2F%20board#a2) [→ A1](agent-ui://canvas/Claude%20%2F%20board#a1)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the idea relay (agent-relay, in Rust): "
+              },
+              {
+                "label": "Expand",
+                "prompt": "Expand the idea relay (agent-relay, in Rust).",
+                "submit": true
+              },
+              {
+                "label": "Go with it",
+                "prompt": "Go with the idea relay (agent-relay, in Rust).",
+                "submit": true
+              },
+              {
+                "label": "Drop",
+                "prompt": "Drop the idea relay (agent-relay, in Rust).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "template",
+            "type": "markdown",
+            "title": "A sandbox template",
+            "markdown": "`agents:v1` from Docker's Claude image: Node 22 and `claude-agent-acp` (the spike installed them by hand), bd, gh, `emacs-nox` for tests, agent-relay. [→ A3](agent-ui://canvas/Claude%20%2F%20board#a3)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the idea template (A sandbox template): "
+              },
+              {
+                "label": "Expand",
+                "prompt": "Expand the idea template (A sandbox template).",
+                "submit": true
+              },
+              {
+                "label": "Go with it",
+                "prompt": "Go with the idea template (A sandbox template).",
+                "submit": true
+              },
+              {
+                "label": "Drop",
+                "prompt": "Drop the idea template (A sandbox template).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "prefix",
+            "type": "markdown",
+            "title": "agent-shell's prefix, per project",
+            "markdown": "`agent-shell-command-prefix` a function: `sbx exec -i SANDBOX` for a project with a sandbox, nothing otherwise; `agent-shell-text-file-capabilities` nil, so files are read and written inside. No path mapping: the project is mounted at its own path. [→ A3](agent-ui://canvas/Claude%20%2F%20board#a3)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the idea prefix (agent-shell's prefix, per project): "
+              },
+              {
+                "label": "Expand",
+                "prompt": "Expand the idea prefix (agent-shell's prefix, per project).",
+                "submit": true
+              },
+              {
+                "label": "Go with it",
+                "prompt": "Go with the idea prefix (agent-shell's prefix, per project).",
+                "submit": true
+              },
+              {
+                "label": "Drop",
+                "prompt": "Drop the idea prefix (agent-shell's prefix, per project).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "dolt",
+            "type": "markdown",
+            "title": "Beads through a tunnel",
+            "markdown": "One Dolt server on the Mac (`bd dolt start`); `agent-relay tunnel` carries the sandbox's connections to it, like `ssh -R`. [→ A5](agent-ui://canvas/Claude%20%2F%20board#a5)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the idea dolt (Beads through a tunnel): "
+              },
+              {
+                "label": "Expand",
+                "prompt": "Expand the idea dolt (Beads through a tunnel).",
+                "submit": true
+              },
+              {
+                "label": "Go with it",
+                "prompt": "Go with the idea dolt (Beads through a tunnel).",
+                "submit": true
+              },
+              {
+                "label": "Drop",
+                "prompt": "Drop the idea dolt (Beads through a tunnel).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "tg-stream",
+            "type": "markdown",
+            "title": "Stream replies to Telegram",
+            "markdown": "`sendMessageDraft` / `sendRichMessageDraft`: a session's reply appears live in its topic; a stop button (Bot API 10.3) could cancel the turn. At most 20 updates per 5 s per chat, shared by all sessions. [→ A9](agent-ui://canvas/Claude%20%2F%20board#a9)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the idea tg-stream (Stream replies to Telegram): "
+              },
+              {
+                "label": "Expand",
+                "prompt": "Expand the idea tg-stream (Stream replies to Telegram).",
+                "submit": true
+              },
+              {
+                "label": "Go with it",
+                "prompt": "Go with the idea tg-stream (Stream replies to Telegram).",
+                "submit": true
+              },
+              {
+                "label": "Drop",
+                "prompt": "Drop the idea tg-stream (Stream replies to Telegram).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "tg-group",
+            "type": "markdown",
+            "title": "A group with topics, for a team",
+            "markdown": "For plan 2: a forum group, the bot an admin, a topic per session; colleagues watch the same factory. [→ A9](agent-ui://canvas/Claude%20%2F%20board#a9) [→ A7](agent-ui://canvas/Claude%20%2F%20board#a7)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the idea tg-group (A group with topics, for a team): "
+              },
+              {
+                "label": "Expand",
+                "prompt": "Expand the idea tg-group (A group with topics, for a team).",
+                "submit": true
+              },
+              {
+                "label": "Go with it",
+                "prompt": "Go with the idea tg-group (A group with topics, for a team).",
+                "submit": true
+              },
+              {
+                "label": "Drop",
+                "prompt": "Drop the idea tg-group (A group with topics, for a team).",
+                "submit": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "questions",
+        "type": "panel",
+        "title": "❓ Open questions",
+        "dividers": true,
+        "children": [
+          {
+            "id": "permissions",
+            "type": "markdown",
+            "title": "Permission prompts inside a sandbox?",
+            "markdown": "sbx starts sessions in `bypassPermissions` (its own settings). Keep it, since what the agent reaches is limited, or override it so agent-shell asks as today? [→ A8](agent-ui://canvas/Claude%20%2F%20board#a8)",
+            "actions": [
+              {
+                "label": "Answer",
+                "prompt": "On the question permissions (Permission prompts inside a sandbox?): "
+              },
+              {
+                "label": "Suggest one",
+                "prompt": "Suggest an answer to the question permissions (Permission prompts inside a sandbox?).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "which",
+            "type": "markdown",
+            "title": "Which projects get a sandbox?",
+            "markdown": "All, or some? Trusted ones mounted; the others in sbx's clone mode (their own copy, you pull their commits)? [→ A6](agent-ui://canvas/Claude%20%2F%20board#a6)",
+            "actions": [
+              {
+                "label": "Answer",
+                "prompt": "On the question which (Which projects get a sandbox?): "
+              },
+              {
+                "label": "Suggest one",
+                "prompt": "Suggest an answer to the question which (Which projects get a sandbox?).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "mcp",
+            "type": "markdown",
+            "title": "The Agent UI MCP server, in a sandbox?",
+            "markdown": "The agent starts its MCP servers inside the sandbox: Agent UI's (a batch Emacs running `bin/agent-ui`) would need Emacs and agent-ui in the template, its calls through the relay. [→ A2](agent-ui://canvas/Claude%20%2F%20board#a2)",
+            "actions": [
+              {
+                "label": "Answer",
+                "prompt": "On the question mcp (The Agent UI MCP server, in a sandbox?): "
+              },
+              {
+                "label": "Suggest one",
+                "prompt": "Suggest an answer to the question mcp (The Agent UI MCP server, in a sandbox?).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "robust",
+            "type": "markdown",
+            "title": "Sleep and flakes",
+            "markdown": "What a Mac sleep does to running sessions; one `sbx exec` failed with exit 125 once (not again in 4 tries). [→ A8](agent-ui://canvas/Claude%20%2F%20board#a8)",
+            "actions": [
+              {
+                "label": "Answer",
+                "prompt": "On the question robust (Sleep and flakes): "
+              },
+              {
+                "label": "Suggest one",
+                "prompt": "Suggest an answer to the question robust (Sleep and flakes).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "plan2-login",
+            "type": "markdown",
+            "title": "Plan 2: login and files",
+            "markdown": "Does a subscription work through a proxy (`ANTHROPIC_BASE_URL`), or a token per VM (`claude setup-token`)? Is TRAMP fast enough on real repos? [→ A7](agent-ui://canvas/Claude%20%2F%20board#a7)",
+            "actions": [
+              {
+                "label": "Answer",
+                "prompt": "On the question plan2-login (Plan 2: login and files): "
+              },
+              {
+                "label": "Suggest one",
+                "prompt": "Suggest an answer to the question plan2-login (Plan 2: login and files).",
+                "submit": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "decided",
+        "type": "panel",
+        "title": "✅ Decided",
+        "dividers": true,
+        "children": [
+          {
+            "id": "split",
+            "type": "markdown",
+            "title": "Emacs on the Mac, agents in sandboxes",
+            "markdown": "Your Emacs runs as it does; only the agents move into isolation.",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the decision split (Emacs on the Mac, agents in sandboxes): "
+              },
+              {
+                "label": "Reopen",
+                "prompt": "Reopen the decision split (Emacs on the Mac, agents in sandboxes).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "plans",
+            "type": "markdown",
+            "title": "Two plans, the small one first",
+            "markdown": "Small, local first: sbx on the Mac (small factories). Then a large factory: agent VMs, Emacs in a small VM, reached with `emacsclient` over ssh. [→ A1](agent-ui://canvas/Claude%20%2F%20board#a1) [→ A7](agent-ui://canvas/Claude%20%2F%20board#a7)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the decision plans (Two plans, the small one first): "
+              },
+              {
+                "label": "Reopen",
+                "prompt": "Reopen the decision plans (Two plans, the small one first).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "sbx",
+            "type": "markdown",
+            "title": "sbx, with the balanced policy",
+            "markdown": "Installed. Balanced denies by default but allows AI APIs, package registries, GitHub and GitLab (checked), container registries, cloud services. [→ A4](agent-ui://canvas/Claude%20%2F%20board#a4)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the decision sbx (sbx, with the balanced policy): "
+              },
+              {
+                "label": "Reopen",
+                "prompt": "Reopen the decision sbx (sbx, with the balanced policy).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "spike-ok",
+            "type": "markdown",
+            "title": "ACP and your login work through sbx",
+            "markdown": "`sbx exec -i`, never `-t`: 2 MB of every byte value through unchanged, 0 stray lines on stdout. `claude-agent-acp` answered in 1.7 s; the VM holds a proxy stand-in token, your login stays on the Mac. [→ A8](agent-ui://canvas/Claude%20%2F%20board#a8) [→ A1](agent-ui://canvas/Claude%20%2F%20board#a1)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the decision spike-ok (ACP and your login work through sbx): "
+              },
+              {
+                "label": "Reopen",
+                "prompt": "Reopen the decision spike-ok (ACP and your login work through sbx).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "topics",
+            "type": "markdown",
+            "title": "Telegram: a topic per session",
+            "markdown": "Kept. A session's automatic messages start in Emacs, so they keep working with agents in sbx; only `cmd/telegram` needs the relay. [→ A9](agent-ui://canvas/Claude%20%2F%20board#a9)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the decision topics (Telegram: a topic per session): "
+              },
+              {
+                "label": "Reopen",
+                "prompt": "Reopen the decision topics (Telegram: a topic per session).",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "article",
+            "type": "markdown",
+            "title": "The article for colleagues",
+            "markdown": "Written: the construction site on the live world's network, `/sandbox` and sbx with their limits, what you're exploring. In `.agent-shell/md/coding-agents-need-a-sandbox.md`.",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the decision article (The article for colleagues): "
+              },
+              {
+                "label": "Reopen",
+                "prompt": "Reopen the decision article (The article for colleagues).",
+                "submit": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "risks",
+        "type": "panel",
+        "title": "⚠ Risks",
+        "dividers": true,
+        "children": [
+          {
+            "id": "hooks",
+            "type": "markdown",
+            "title": "The mounted project reaches the Mac",
+            "markdown": "What the agent writes, `.git/hooks` and `.git/config` included, runs on the Mac when you build or commit. [→ A6](agent-ui://canvas/Claude%20%2F%20board#a6)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the risk hooks (The mounted project reaches the Mac): "
+              },
+              {
+                "label": "Mitigate",
+                "prompt": "How would we mitigate the risk hooks (The mounted project reaches the Mac)?",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "eval",
+            "type": "markdown",
+            "title": "emacsclient --eval is the whole Mac",
+            "markdown": "Whatever reaches Emacs's server runs code as you: never give it to a sandbox; only the relay's fixed table. [→ A2](agent-ui://canvas/Claude%20%2F%20board#a2)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the risk eval (emacsclient --eval is the whole Mac): "
+              },
+              {
+                "label": "Mitigate",
+                "prompt": "How would we mitigate the risk eval (emacsclient --eval is the whole Mac)?",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "wildcards",
+            "type": "markdown",
+            "title": "Broad wildcards in balanced",
+            "markdown": "Its cloud-service entries may reach our own cloud-hosted services: check `sbx policy ls`. [→ A4](agent-ui://canvas/Claude%20%2F%20board#a4)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the risk wildcards (Broad wildcards in balanced): "
+              },
+              {
+                "label": "Mitigate",
+                "prompt": "How would we mitigate the risk wildcards (Broad wildcards in balanced)?",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "sandbox-gaps",
+            "type": "markdown",
+            "title": "/sandbox covers commands only",
+            "markdown": "Claude's file tools and MCP servers run outside it; its commands read most of the disk unless denied.",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the risk sandbox-gaps (/sandbox covers commands only): "
+              },
+              {
+                "label": "Mitigate",
+                "prompt": "How would we mitigate the risk sandbox-gaps (/sandbox covers commands only)?",
+                "submit": true
+              }
+            ]
+          },
+          {
+            "id": "claudemd",
+            "type": "markdown",
+            "title": "CLAUDE.md is a sign, not a fence",
+            "markdown": "Instructions guide the agent; nothing enforces them (a colleague's question). [→ A10](agent-ui://canvas/Claude%20%2F%20board#a10)",
+            "actions": [
+              {
+                "label": "Comment",
+                "prompt": "On the risk claudemd (CLAUDE.md is a sign, not a fence): "
+              },
+              {
+                "label": "Mitigate",
+                "prompt": "How would we mitigate the risk claudemd (CLAUDE.md is a sign, not a fence)?",
+                "submit": true
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "op": "show",
+    "id": "options",
+    "type": "table",
+    "title": "Ways to isolate the agents",
+    "columns": [
+      "Option",
+      "Isolation",
+      "Fits"
+    ],
+    "rows": [
+      [
+        "Claude Code /sandbox",
+        "Seatbelt (macOS) or bubblewrap (Linux) around the commands only; domains allowlisted",
+        "The easy first step, for everyone"
+      ],
+      [
+        "Docker Sandboxes (sbx)",
+        "A microVM per sandbox, its own kernel; a policy proxy; your login kept on the Mac",
+        "Plan 1 (chosen)"
+      ],
+      [
+        "Apple container",
+        "A VM per container; no outgoing allowlist; macOS 26+",
+        "An alternative to sbx"
+      ],
+      [
+        "Docker Desktop + a devcontainer",
+        "One shared VM; Anthropic's reference devcontainer with its firewall script",
+        "Teams already on devcontainers"
+      ],
+      [
+        "Lima / Tart",
+        "Full VMs (Tart also macOS guests, FSL licence)",
+        "More control, more to run"
+      ],
+      [
+        "A custom QEMU",
+        "-accel hvf, virtio-serial, restricted user networking, 9p shares",
+        "Full control, the most work"
+      ],
+      [
+        "Agent VMs on servers",
+        "KVM with libvirt or Incus; nftables and a proxy",
+        "Plan 2"
+      ]
+    ]
+  },
+  {
+    "op": "show",
+    "id": "small-graph",
+    "type": "mermaid",
+    "title": "1. Small, local first: sbx on your Mac (small factories)",
+    "diagram": "flowchart TD\n  subgraph MAC[Your Mac]\n    E[Emacs.app, GUI<br/>agent-shell, Agent UI, Telegram bot, Beads lists]\n    P[(project folders)]\n    D[(bd's Dolt server<br/>reached through the relay)]\n    X[sbx proxy<br/>allowed domains, adds your Claude login]\n  end\n  subgraph S1[sbx microVM: project A]\n    R1[agent-relay] --- A1[agents + tools]\n  end\n  subgraph S2[sbx microVM: project B]\n    R2[agent-relay] --- A2[agents + tools]\n  end\n  E -->|sbx exec -i: agents' stdio + relay| R1\n  E -->|sbx exec -i| R2\n  P <-->|mounted, same path| A1\n  P <-->|mounted, same path| A2\n  A1 -->|only way out| X\n  A2 --> X\n  X --> I[Internet]"
+  },
+  {
+    "op": "show",
+    "id": "large-graph",
+    "type": "mermaid",
+    "title": "2. Large factory: agent VMs, Emacs in a small VM",
+    "diagram": "flowchart TD\n  U[You, from your Mac or anywhere<br/>terminal or Xpra] -->|ssh, emacsclient -t| E\n  T[Telegram] <--> B\n  subgraph O[Orchestrator VM: small, always on]\n    E[Emacs daemon<br/>agent-shell, crews, workflows, Agent UI]\n    B[Telegram bot]\n    D[(bd's Dolt server)]\n    X[proxy<br/>allowed domains, your Claude login]\n    G[(reviewed repos)]\n  end\n  E -->|ssh: agents' stdio + relay| W1\n  E -->|ssh| W2\n  E -->|ssh| WN\n  subgraph W1[Agent VM 1]\n    R1[relay] --- A1[agents, tools, repos]\n  end\n  subgraph W2[Agent VM 2]\n    R2[relay] --- A2[agents, tools, repos]\n  end\n  subgraph WN[Throwaway VM: untrusted code]\n    RN[relay] --- AN[agents in their own clones]\n  end\n  W1 -.->|tunnels the orchestrator opens| D\n  W1 -.-> X\n  W2 -.-> X\n  WN -.-> X\n  A1 -.->|git: fetched, reviewed, merged| G\n  X --> I[Internet]"
+  },
+  {
+    "op": "show",
+    "id": "next",
+    "type": "steps",
+    "title": "Next",
+    "close": false,
+    "steps": [
+      {
+        "name": "Plan 1: small, local first (sbx)",
+        "status": "running",
+        "steps": [
+          {
+            "name": "Spike: ACP and your login through sbx exec -i",
+            "status": "done",
+            "detail": "both pass",
+            "steps": null
+          },
+          {
+            "name": "Spike: a real agent-shell session in acp-spike",
+            "steps": null
+          },
+          {
+            "name": "Sandbox template: Node, claude-agent-acp, Emacs for tests, bd, gh, git, agent-relay",
+            "steps": null
+          },
+          {
+            "name": "agent-shell: a sandbox per project, started on demand (mounted at the same path: no path mapping)",
+            "steps": null
+          },
+          {
+            "name": "The Rust relay: Agent UI, Telegram, notifications, presence as named requests, checked in Emacs",
+            "steps": null
+          },
+          {
+            "name": "Beads: one Dolt server on the Mac, its port carried by the relay",
+            "steps": null
+          },
+          {
+            "name": "Network rules per project (sbx policy)",
+            "steps": null
+          },
+          {
+            "name": "docs/sandbox.md",
+            "steps": null
+          }
+        ],
+        "started": 1796342604.642781
+      },
+      {
+        "name": "Plan 2: large factory",
+        "steps": [
+          {
+            "name": "One agent VM; your Mac Emacs drives it: agent-shell over ssh -T agent-vm claude-agent-acp",
+            "steps": null
+          },
+          {
+            "name": "Your Claude login: added by the orchestrator proxy (or a token per agent VM)",
+            "steps": null
+          },
+          {
+            "name": "The relay over the same ssh (the one from plan 1)",
+            "steps": null
+          },
+          {
+            "name": "Files: repos on the agent VMs, opened over TRAMP, results back through git",
+            "steps": null
+          },
+          {
+            "name": "Beads: one Dolt server on the orchestrator, reached through tunnels it opens",
+            "steps": null
+          },
+          {
+            "name": "Orchestrator VM: Emacs daemon on Linux; you connect with emacsclient over ssh (or Xpra)",
+            "steps": null
+          },
+          {
+            "name": "N agent VMs from one image; throwaway VMs for untrusted code",
+            "steps": null
+          },
+          {
+            "name": "Outgoing rules per agent VM; nothing from the repos runs on the orchestrator",
+            "steps": null
+          },
+          {
+            "name": "docs/sandbox.md",
+            "steps": null
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "op": "show",
+    "id": "appendix",
+    "type": "panel",
+    "title": "📎 Appendix",
+    "dividers": true,
+    "children": [
+      {
+        "id": "a1",
+        "type": "markdown",
+        "title": "A1 · The pipe: sbx exec -i",
+        "markdown": "- Emacs starts `sbx exec -i SANDBOX agent-relay serve` with `make-process` and `:connection-type 'pipe`: real OS pipes on the Mac, what the shell's `|` makes, one each way.\n- `-i` (`--interactive`, \"keep STDIN open\"): what Emacs writes reaches the relay's input, for as long as the pipe is open. Without it, the relay would read end-of-file at once and Emacs could only listen.\n- No `-t`: a pseudo-terminal would echo, translate line endings and treat Ctrl-D specially; the JSON lines must arrive exactly as sent. `-it` is for a person typing into `bash`.\n- sbx carries the bytes across the VM boundary over its own host–VM channel (probably vsock; not documented); inside, they reach the relay's input and output.\n- Why a pipe, not a socket: nothing listens on the Mac; the only one at its end is whoever ran `sbx exec` (Emacs), so no authentication; either end quitting tells the other (end-of-file, a process sentinel); no ports or network rules; and `docker exec -i` or `ssh -T` give the same pipe."
+      },
+      {
+        "id": "a2",
+        "type": "markdown",
+        "title": "A2 · The relay",
+        "markdown": "- The pipe ends at the relay's input and output. Its other side is a Unix socket, `/run/agent-relay/sock` (mode 0600, the agent's user), facing the callers. It opens no port and uses no network.\n- Why it's needed: the VM end of the pipe belongs to the one process sbx started; `bin/agent-ui` is a later process, its input and output leading back to the agent's Bash tool. The relay is the meeting point callers connect to, and the switchboard that puts their requests on the one pipe and each reply back to its caller.\n- Protocol: one JSON line per message, an id on each, a version line first. `{\"id\":7,\"kind\":\"agent-ui\",\"session\":\"…\",\"files\":{…}}`, answered `{\"id\":7,\"reply\":\"…\"}` or `{\"id\":7,\"error\":\"…\"}`. The relay reads only the framing and the ids; what a request means is for Emacs.\n- Started once per sandbox when the project's first session opens, restarted if it dies, stopped with the last session. Emacs refuses a version it doesn't know (a stale template).\n- Callers: `bin/agent-ui` and `cmd/telegram` find `AGENT_RELAY` set and run `agent-relay ask KIND FOLDER` instead of `emacsclient`: it packs the folder's files into one line, sends it, waits, prints the reply and exits with its status. Optional: the scripts could use `socat` and `jq` themselves.\n- One Rust binary, two modes (`serve`, `ask`), static (`aarch64-unknown-linux-musl`) in the template: it runs in any image, `ask` starts in a millisecond, `serve` uses little memory. Any language would do.\n\n**Emacs's side**\n- A process filter reads the lines and looks each kind up in a fixed table: `agent-ui` (its files into a temp folder, then `agent-ui-request`), `telegram` (`+my/telegram-agent-request`), `notify`, `presence`. Anything else is refused; nothing is ever evaluated.\n- Checks before any call: a file a request names must be inside the project (its true path, symlinks resolved); a line over 1 MB is refused.\n- Who's asking comes from the pipe (one per sandbox, opened by Emacs): a sandbox can't speak for another project."
+      },
+      {
+        "id": "a3",
+        "type": "markdown",
+        "title": "A3 · Agents in sandboxes, through agent-shell",
+        "markdown": "- `agent-shell-command-prefix`, a function: in a project with a sandbox, `sbx exec -i SANDBOX` before `claude-agent-acp`. Each session is its own pipe, carrying ACP; the relay doesn't touch it.\n- The project is mounted at its own path: no path translation, links, diffs and buffers work as today.\n- `agent-shell-text-file-capabilities` nil: the agent reads and writes the mounted files itself, never through Emacs.\n- Permission prompts still come through agent-shell; in a sandbox they can be relaxed (auto mode), since what it reaches is limited.\n\n**Sandboxes**\n- One per project: `sbx run --name PROJECT -t agents:v1 PROJECT-DIR`; stopped when idle (`sbx stop`), kept across restarts, reset with `sbx rm`.\n- Template `agents:v1`: built from `docker/sandbox-templates:claude-code`, plus Node 22 (the image has none) and `claude-agent-acp`, `emacs-nox` (for tests), bd, gh, `agent-relay`."
+      },
+      {
+        "id": "a4",
+        "type": "markdown",
+        "title": "A4 · Network and login (plan 1)",
+        "markdown": "- The balanced policy (chosen): deny by default, plus a built-in list (AI APIs, package registries, GitHub, GitLab, container registries, cloud services); `sbx policy allow network HOST` per project for the rest, `sbx policy ls` to see it.\n- Your Claude login: `/login` once. sbx keeps the token on the Mac (a global `anthropic` secret) and its proxy adds it to requests; the VM holds only a stand-in (checked in the spike).\n- No push credentials inside: agents commit, you push from Emacs."
+      },
+      {
+        "id": "a5",
+        "type": "markdown",
+        "title": "A5 · Beads through a tunnel",
+        "markdown": "- One Dolt server on the Mac (`bd dolt start`, the project in server mode): the Mac's bd and the agents' never lock the same files.\n- `agent-relay tunnel` on the Mac (the same binary, built for macOS) runs its own `sbx exec -i`: inside, it listens on the server's port number and carries each connection to the Mac's server, like `ssh -R`. Database traffic never goes through Emacs."
+      },
+      {
+        "id": "a6",
+        "type": "markdown",
+        "title": "A6 · What the mounted project can do",
+        "markdown": "- The mounted project is the agent's: what it writes, `.git/hooks` and `.git/config` included, runs on your Mac when you build or commit. Plan 1 is for projects you trust; for others, sbx's clone mode (its own copy, you pull its commits).\n- To confirm in the spike: clean stdio through `sbx exec -i`, your login through `claude-agent-acp`, what a Mac sleep does to running sessions."
+      },
+      {
+        "id": "a7",
+        "type": "markdown",
+        "title": "A7 · Plan 2: the large factory in detail",
+        "markdown": "**The pipe**\n- The orchestrator's Emacs starts `ssh -T agent-vm-N agent-relay serve` (`make-process`, `:connection-type 'pipe`): the same pipes as plan 1, ssh carrying the bytes over its TCP connection.\n- No `-i` here: ssh passes its input through by default (`-n` would cut it off). `-T` refuses a terminal, like plan 1's missing `-t`: the bytes arrive as sent.\n- One shared ssh connection per VM (`ControlMaster`), with keepalives (`ServerAliveInterval`) so a dead link is noticed and the relay restarted.\n\n**The relay**\n- The same binary (built for `aarch64` or `x86_64` Linux, musl, in the VM image), protocol, socket and `agent-relay ask` as plan 1; the same table and checks in Emacs. Who's asking: the pipe, one per VM.\n- Reconnects, later: the relay runs on its own, and each connection is `ssh -T agent-vm-N agent-relay attach`, which joins its pipe to a socket for Emacs's link, kept apart from the callers'. An ssh drop then ends only that pipe: Emacs attaches again. With the relay starting the agents itself, their sessions survive too.\n\n**Agents**\n- `agent-shell-command-prefix`: `ssh -T agent-vm-N` before `claude-agent-acp`, the VM chosen per project; over the shared connection, a new session costs nothing.\n- Repos live on the agent VM (`/work/PROJECT`, a worktree per crew member). Emacs opens them over TRAMP (`/ssh:agent-vm-1:/work/…`); `agent-shell-path-resolver-function` turns the agent's paths into those.\n\n**Tunnels: the only way from an agent VM to the orchestrator**\n- Opened by the orchestrator on its ssh connection: `-R 127.0.0.1:3307:127.0.0.1:3307` (bd's Dolt server), `-R 127.0.0.1:3128:127.0.0.1:3128` (the proxy).\n- The agent VMs hold no key to the orchestrator; their sshd takes only the orchestrator's key (`from=` its address).\n\n**Network and login**\n- Each agent VM drops all outgoing traffic (nftables, `policy drop`) except through the tunnel: `HTTPS_PROXY=http://127.0.0.1:3128`. The agents have no root to change it.\n- The proxy on the orchestrator allows domains per VM (by the host name each connection asks for).\n- Your Claude login: the proxy adds it (`ANTHROPIC_BASE_URL` at the proxy, as company gateways do; to confirm with a subscription), else a token per VM from `claude setup-token`. All agents share your subscription's limits.\n\n**Git**\n- Every git transfer starts at the orchestrator: it pushes work to an agent VM and fetches results from it (`git fetch agent-vm-1:/work/PROJECT BRANCH`); you review and merge there.\n- Only the orchestrator pushes to GitHub, with its own credentials.\n\n**Orchestrator VM**\n- Linux, Emacs 31 as a daemon (`emacs --fg-daemon`, a systemd user service), this config cloned.\n- You: `ssh -t orchestrator 'TERM=xterm-24bit emacsclient -t'` (here `-t` wants a terminal: it's for you), or Xpra for the GUI. An ssh drop closes only the frame.\n- The Telegram bot runs here, always on; notifications go to Telegram.\n- Nothing from the repos runs here: no builds, tests, direnv or a repo's `.dir-locals.el`.\n\n**Agent VMs**\n- Built from one image (cloud-init), run under KVM with libvirt or Incus on one or more hosts; CPU and memory capped per VM.\n- Throwaway VMs start from a snapshot and are deleted after the work; their changes reach you only through git.\n- To confirm in the first step: ACP over `ssh -T`, your login through the proxy, TRAMP's speed on real repos."
+      },
+      {
+        "id": "a8",
+        "type": "markdown",
+        "title": "A8 · The spike's results",
+        "markdown": "- A scratch sandbox, `acp-spike`, on a temp folder: Debian 13, Claude Code 2.1.335, no Node; its Claude token a proxy stand-in (`sk-ant-oat01-proxy…`).\n- Node v22.23.5 from nodejs.org and `claude-agent-acp` 0.113.0 (as on the Mac), installed by hand: a template's job later.\n- Bytes: 2 MB of every byte value, CRLF, Ctrl-D and a last line with no newline, through `sbx exec -i … cat`: identical. A sandbox starting first says so on stderr only. With `-t`: mangled.\n- ACP: `initialize`, `session/new`, a prompt: \"pong\" in 1.7 s; 0 non-JSON lines on stdout; Node's proxy warning and the agent's logs on stderr.\n- Sessions start in `bypassPermissions`: sbx's own `~/.claude/settings.json` in the sandbox sets it.\n- Once, exit 125 (sbx couldn't run the command); not again in 4 tries.\n- The policy: GitHub, GitLab, npm, nodejs.org, api.anthropic.com allowed; claude.ai denied.\n- `acp-spike` is stopped, kept: `sbx rm acp-spike` removes it. The probe: `/private/tmp/sbx-acp-driver/acp_probe.py`."
+      },
+      {
+        "id": "a9",
+        "type": "markdown",
+        "title": "A9 · Telegram: a topic per session, streaming next",
+        "markdown": "**Now** (`docs/telegram.md`, A topic per session)\n- Each agent-shell session gets a topic in the bot's chat, made on its first message, named by its label (`🟣 Claude · doom`).\n- What you write there goes to that session: the answer to its waiting question, or its next prompt (a 👀 says it went).\n- The bot's chat keeps the commands (`/status`, `/to N`) and what comes from no session.\n- An ended session's topic is renamed `… (ended)`, deleted with its messages 7 days later, or at once with `/clean`.\n- Telegram refusing topics: everything in the bot's chat, each message labelled.\n- With agents in sbx: the automatic messages start in Emacs (ACP events), unchanged; `cmd/telegram` from an agent needs the relay.\n\n**Streaming**\n- `sendMessageDraft` (Bot API 9.3; every bot since 9.5), `sendRichMessageDraft` (10.1): a reply shown live as it's written, one draft per topic.\n- A stop button (`can_stop`, 10.3), and an update when it's pressed: it could cancel the agent's turn.\n- The limit: 20 calls per 5 s, 40 per 30 s, per chat; all the sessions' topics share it, so throttle.\n\n**A team** (plan 2): a forum group, the bot an admin, a topic per session; ephemeral messages (10.2) for what's only for one person.\n\nSources: core.telegram.org/bots/api-changelog, core.telegram.org/api/bots/ai."
+      },
+      {
+        "id": "a10",
+        "type": "markdown",
+        "title": "A10 · CLAUDE.md or a sandbox?",
+        "markdown": "A colleague asked what the difference is; the answer sent:\n\n> Not a stupid question at all. CLAUDE.md is a sign; the sandbox is a fence. CLAUDE.md is text the agent reads and tries to follow, but nothing enforces it: the agent can misread it, lose it in a long session, or be talked out of it by something else it reads, like a README, an issue or a web page. It also only applies to Claude itself, not to what Claude runs: a dependency's install script or a test never reads CLAUDE.md. The sandbox is enforced by the operating system or the VM, so if the agent tries to reach the production database, the connection simply fails, whatever it was told or tricked into. So use both: CLAUDE.md to guide the agent, the sandbox for the things that must never happen."
+      }
+    ]
+  }
+]
