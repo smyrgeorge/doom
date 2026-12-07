@@ -435,3 +435,75 @@ workflow went green, nothing checked); cancelled: 2."
                    (split-string (buffer-string) "\n" t))))
       (should (string-prefix-p "run list -R github.com/me/doom --commit " (car calls)))
       (should (equal (cadr calls) "run view -R github.com/me/doom 8 --log-failed")))))
+
+;; screenshots's scripts: in a folder standing in for the run's worktree, a
+;; stand-in scripts/screenshots.sh (each call a line in ARGS; exit
+;; SCREENSHOTS_EXIT), examples/ with merge.el and git.el.
+
+(defun +test-awfc--screenshots (name script &optional listed exit)
+  "SCRIPT (screenshots-retake.sh...) run in a stand-in worktree NAME,
+LISTED (a text) in its .agent-shell/screenshots-retake, its stand-in
+screenshots.sh exiting EXIT (0 by default): (EXIT OUTPUT CALLS LIST),
+CALLS its screenshots.sh's calls (\"screenshots.sh ARGS\" each), LIST
+whether the list is still there."
+  (let* ((dir (+test-awfc--dir name))
+         (args (expand-file-name "args" dir))
+         (list (expand-file-name ".agent-shell/screenshots-retake" dir)))
+    (+test-awfc--file dir "examples/merge.el" ";; merge\n")
+    (+test-awfc--file dir "examples/git.el" ";; git\n")
+    (set-file-modes (+test-awfc--file dir "scripts/screenshots.sh"
+                                      "#!/bin/bash\necho \"screenshots.sh${*:+ $*}\" >> \"$ARGS\"\nexit \"${SCREENSHOTS_EXIT:-0}\"\n")
+                    #o755)
+    (when listed (+test-awfc--file dir ".agent-shell/screenshots-retake" listed))
+    (with-temp-buffer
+      (let* ((default-directory dir)
+             (process-environment (append (list (concat "ARGS=" args)
+                                                (format "SCREENSHOTS_EXIT=%s" (or exit 0)))
+                                          process-environment))
+             (status (call-process "bash" nil t nil
+                                   (expand-file-name (concat ".agent-workflow/scripts/" script) +test-root))))
+        (list status (string-trim (buffer-string))
+              (and (file-exists-p args)
+                   (with-temp-buffer (insert-file-contents args) (split-string (buffer-string) "\n" t)))
+              (file-exists-p list))))))
+
+(ert-deftest agent-workflow-config/screenshots-retake-sh ()
+  "screenshots-retake.sh: none listed, nothing taken (0); those listed taken
+again, the list emptied, the agent told to look at them (1); a name of no
+example, nothing taken, the list kept (1); one not captured, the agent told
+to fix it (1)."
+  (dolist (listed '(nil "" "\n  \n"))
+    (pcase-let ((`(,exit ,out ,calls ,list) (+test-awfc--screenshots "retake-none" "screenshots-retake.sh" listed)))
+      (should (eql exit 0))
+      (should (string-match-p "nothing to take again" out))
+      (should-not calls)
+      (should-not list)))
+  (pcase-let ((`(,exit ,out ,calls ,list)
+               (+test-awfc--screenshots "retake-two" "screenshots-retake.sh" "merge\ngit, merge\n")))
+    (should (eql exit 1))
+    (should (equal calls '("screenshots.sh merge git merge")))
+    (should (string-prefix-p "Taken again: merge git merge. Look at each" out))
+    (should-not list))
+  (pcase-let ((`(,exit ,out ,calls ,list)
+               (+test-awfc--screenshots "retake-unknown" "screenshots-retake.sh" "merge ../tests nope\n")))
+    (should (eql exit 1))
+    (should (string-match-p "no example named \\.\\./tests nope " out))
+    (should-not calls)
+    (should list))
+  (pcase-let ((`(,exit ,out ,calls ,list)
+               (+test-awfc--screenshots "retake-failed" "screenshots-retake.sh" "git\n" 1)))
+    (should (eql exit 1))
+    (should (equal calls '("screenshots.sh git")))
+    (should (string-prefix-p "Not every one of git was captured" out))
+    (should-not list)))
+
+(ert-deftest agent-workflow-config/screenshots-sh ()
+  "screenshots.sh (the capture step): a list left from a round before
+emptied; the screenshots taken (0), or not (2: the run asks)."
+  (pcase-let ((`(,exit ,_ ,calls ,list) (+test-awfc--screenshots "shots-ok" "screenshots.sh" "merge\n")))
+    (should (eql exit 0))
+    (should (equal calls '("screenshots.sh")))
+    (should-not list))
+  (pcase-let ((`(,exit ,out) (+test-awfc--screenshots "shots-failed" "screenshots.sh" nil 1)))
+    (should (eql exit 2))
+    (should (string-match-p "not every example was captured" out))))

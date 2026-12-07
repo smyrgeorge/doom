@@ -2,14 +2,14 @@
 # (.agent-workflow/scripts/screenshots.sh, macOS, Emacs with the Screen
 # Recording permission: its frames on top of your windows a minute or two),
 # each changed one looked at by an agent (the screenshots agent) and
-# committed, then reviewed, merged. No ticket: M-x agent-workflow-run, or
-# agent-workflow run --workflow screenshots.
+# committed; a wrong one fixed and taken again; then reviewed, merged. No
+# ticket: M-x agent-workflow-run, or agent-workflow run --workflow screenshots.
 
 # The workflow's name: its file's (screenshots.yml), said again.
 name: screenshots
 
 # What it's for, in a line: shown where you pick a workflow to run.
-description: The examples' screenshots taken again, each changed one looked at and committed, reviewed, merged.
+description: The examples' screenshots taken again, each changed one looked at and committed (a wrong one fixed, taken again), reviewed, merged.
 
 # ticket: false: it runs on no ticket (M-x agent-workflow-run). Its run is
 # "screenshots · run N", on a branch of its own (run/screenshots-N); no
@@ -19,13 +19,14 @@ ticket: false
 # What a run may spend: the cost of its agents' tokens (dollars) and its time
 # (while it runs or waits for an agent, not for you). Used up, it asks you:
 # more, or stop.
-budget: {cost: 5, time: 1h}
+budget: {cost: 10, time: 1h}
 
 # Its jobs, each named by its key. A job starts once the jobs it needs are
 # done; one that needs none starts first.
 jobs:
 
-  # capture: the screenshots taken again, the changed ones committed.
+  # capture: the screenshots taken again, the changed ones committed, the
+  # wrong ones fixed and taken again.
   capture:
 
     # Its steps, run one after another in the run's worktree (its branch,
@@ -44,9 +45,10 @@ jobs:
 
       # agent: an LLM in its own agent-shell session, as the agent its
       # .agent-workflow/agents/NAME.md says (its tools, what it may do, its
-      # instructions): screenshots looks at each
-      # changed one, commits the good ones. It ends its step saying done,
-      # with its notes.
+      # instructions): screenshots looks at each changed one, commits the
+      # good ones; a wrong one, it fixes what makes it so (the example, the
+      # config) and lists it to be taken again. It ends its step saying
+      # done, with its notes.
       - agent: screenshots
 
         # prompt: its first message; {branch}: the run's branch, filled in
@@ -54,7 +56,20 @@ jobs:
         # description empty.)
         prompt: |
           The examples' screenshots were just taken again, on {branch}: look at each changed one and
-          commit the good ones.
+          commit the good ones. One that's wrong: fix what makes it so, and list it to be taken again.
+
+      # retake: those the agent listed (.agent-shell/screenshots-retake)
+      # taken again; none listed: done (exit 0). Taken again, it exits 1:
+      # the agent (its session goes on) looks at them, commits the good
+      # ones, fixes and lists again those still wrong, and says done; the
+      # step then runs again.
+      - name: retake
+        run: .agent-workflow/scripts/screenshots-retake.sh
+        timeout: 20m
+
+        # retries: how many rounds of it (each an exit 1); used up, the run
+        # asks you: one more (with a note for the agent), skip, or stop.
+        retries: 3
 
   # review: an agent reads what capture committed.
   review:
@@ -74,7 +89,9 @@ jobs:
 
       Look at each examples/*.png it changes (Read it; git show {main-branch}:examples/NAME.png for the one
       before): it shows its example as docs/examples.md says, in the dark theme, nothing left from another
-      example (a frame, a notice, its mode line). Nothing but examples/*.png changed.
+      example (a frame, a notice, its mode line). Besides examples/*.png, only fixes of what made a
+      screenshot wrong (in an example, scripts/screenshots.el, the config), each in a commit of its own
+      saying which screenshot and what was wrong, its tests passing: review those as code.
 
       The one who took them said: {jobs.capture.notes}
 
