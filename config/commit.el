@@ -100,28 +100,53 @@
 ;; THE MESSAGE (config/commit/message.el)
 ;; Under the tree, in the sidebar's column, a box for the commit's message (a
 ;; git-commit buffer: the summary's length marked, M-p / M-n the earlier
-;; messages), and under it two buttons on a mode line of its own (as tall as
-;; the ones beside it, with doom-modeline), their keys said on hover: Commit
-;; (C-c C-c) and Commit and Push (C-c C-p: the branch pushed with Magit once the
-;; commit is done, to its push-remote, else its upstream, else Magit asks).
+;; messages), and under it a bar of its own (a mode line, as tall as the ones
+;; beside it, with doom-modeline). On its left what the commit takes (3
+;; staged +42 −7; Nothing staged; the conflicts, while some are); on its
+;; right a button: Commit (C-c C-c), its ↑ half Commit and Push (C-c C-p: the
+;; branch pushed with Magit once the commit is done, to its push-remote,
+;; else its upstream, else Magit asks). With nothing to commit and the branch
+;; ahead of its upstream (or with none yet), the ↑ half pushes alone (↑2:
+;; its commits ahead). A half that can't be used now is dimmed, why said on
+;; hover; one that can, its key. Images as tall as the bar, their corners
+;; rounded; text in a terminal.
 ;; A commit runs through Magit, in the background: git's hooks run, Magit
-;; logs it; failed, Magit's log shows why and the message stays; done, the box
-;; is emptied and the tree read again. Nothing staged: Commit says so. The
-;; message stays in its box while the panel is closed; c in the tree goes to
-;; it. A thin line over the box parts it from the tree; empty, it says
-;; "Commit message", dimmed; no line numbers or current line's highlight
-;; there.
+;; logs it, the bar's left says Committing… then Pushing…, a spinner turning;
+;; failed, Magit's log shows why, the message stays and the bar says so a
+;; moment; done, the box is emptied, the tree read again and the bar says the
+;; commit's hash a moment. Nothing staged: Commit says so. The message stays
+;; in its box while the panel is closed; c in the tree goes to it. A thin
+;; line over the box parts it from the tree; empty, it says "Commit
+;; message", dimmed; no line numbers, current line's highlight or ~ past its
+;; end there.
 (defvar +my/commit-message-height 10
   "The message box's height, in lines (its bar included).")
 
 (defvar +my/commit-message-mode-map (make-sparse-keymap)
   "Keys in the message box (see `+my/commit-message-mode').")
 
-(defface +my/commit-button '((t :inherit (bold link) :underline nil :inverse-video t))
-  "The message box's Commit button.")
+(defvar +my/commit-done-seconds 3
+  "How long the bar says a commit or a push is done, or failed (seconds).")
 
-(defface +my/commit-push-button '((t :inherit (bold link) :underline nil :box (:line-width -1)))
-  "Its Commit and Push button.")
+(defface +my/commit-button '((t :inherit (bold link) :underline nil))
+  "The bar's button when it can be used: its colour (filled with it, or
+outlined; a new theme's at the next redraw).")
+
+(defface +my/commit-button-off '((t :inherit (bold shadow)))
+  "The bar's button when it can't be used now (nothing staged, no message,
+committing): dimmed.")
+
+(defface +my/commit-status '((t :inherit shadow))
+  "\"Nothing staged\" on the bar's left.")
+
+(defface +my/commit-busy '((t :inherit link :underline nil))
+  "Committing… and Pushing… on the bar, its spinner.")
+
+(defface +my/commit-done '((t :inherit success))
+  "The bar's ✓ once a commit or a push is done.")
+
+(defface +my/commit-failed '((t :inherit error))
+  "The bar's ✗ once a commit or a push failed, the conflicts' count.")
 
 (defface +my/commit-placeholder '((t :inherit shadow))
   "\"Commit message\" in the box while it's empty.")
