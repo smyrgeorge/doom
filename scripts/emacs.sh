@@ -45,10 +45,13 @@ if [ "$OS" = macos ]; then
   quiet brew tap d12frosted/emacs-plus
   # (An older Homebrew has no `brew trust', and needs none.)
   quiet brew trust d12frosted/emacs-plus || ui_info "this Homebrew has no brew trust: not needed"
+  # Outdated: grep -qx reads brew's list from < <(...), not a pipe: done at
+  # its line, brew still listing others is killed (SIGPIPE), and under
+  # pipefail a pipe's status was brew's: an outdated Emacs said up to date.
   if ! brew list --cask emacs-plus-app >/dev/null 2>&1; then
     run brew install --cask emacs-plus-app
     ui_ok "Emacs $(ui_green installed)"
-  elif brew outdated --cask --quiet 2>/dev/null | grep -qx emacs-plus-app; then
+  elif grep -qx emacs-plus-app < <(brew outdated --cask --quiet 2>/dev/null); then
     run brew upgrade --cask emacs-plus-app
     ui_ok "Emacs ${before:-?} $(ui_green upgraded)"
   else

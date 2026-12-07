@@ -17,8 +17,9 @@ installed; :formula t, Homebrew's emacs formula installed; :upgrade-to, the
 version `brew upgrade --cask' brings (its install too); :releases, the
 versions GNU's list has (nil: curl fails); :built, the Emacs version Doom's
 packages are built for (its .local/straight/build-VERSION). Homebrew says the
-cask is outdated when :upgrade-to is given. Each fake notes its arguments
-in calls.log; the fake Emacs is bin/emacs, Doom's command doom/bin/doom."
+cask is outdated when :upgrade-to is given; :more-outdated N, N other casks
+listed after it. Each fake notes its arguments in calls.log; the fake Emacs
+is bin/emacs, Doom's command doom/bin/doom."
   (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "emacs-script/") t)))
          (bin (expand-file-name "bin/" dir))
          (log (expand-file-name "calls.log" dir))
@@ -49,7 +50,10 @@ esac
 exit 0\n"
                     (if (plist-get options :cask) 0 1)
                     (if (plist-get options :formula) 0 1)
-                    (if (plist-get options :upgrade-to) "echo emacs-plus-app" ":")
+                    (if (plist-get options :upgrade-to)
+                        (format "echo emacs-plus-app; i=0; while [ $i -lt %d ]; do echo other-cask-$i; i=$((i + 1)); done"
+                                (or (plist-get options :more-outdated) 0))
+                      ":")
                     (if (plist-get options :upgrade-to)
                         (format "printf %s > %s" (plist-get options :upgrade-to) version-file)
                       ":")))
@@ -116,6 +120,18 @@ the shell running the tests had (CI pins EMACS_VERSION).")
         (should (member "brew upgrade --cask emacs-plus-app" calls))
         (should-not (member "brew install --cask emacs-plus-app" calls))
         (should (member "doom sync --rebuild" calls))))))
+
+;; doom-2f0
+(ert-deftest emacs-script/macos-updates-with-many-casks-outdated ()
+  "Homebrew listing many other outdated casks after it (more than a pipe
+holds): still upgraded.  grep -qx done at its line while brew still wrote,
+brew killed by SIGPIPE: in a pipe under pipefail, the pipe failed and it
+was said up to date."
+  (let ((dir (+test-emacs-script--fakes :version "31.1" :cask t :upgrade-to "31.2" :more-outdated 20000)))
+    (pcase-let ((`(,status . ,output) (+test-emacs-script--run "macos" dir)))
+      (should (= status 0))
+      (should (string-search "✔ Emacs 31.1 upgraded" output))
+      (should (member "brew upgrade --cask emacs-plus-app" (+test-emacs-script--calls dir))))))
 
 (ert-deftest emacs-script/macos-up-to-date-only-syncs ()
   "Up to date (Homebrew says it's not outdated): left, said so; Doom synced,
