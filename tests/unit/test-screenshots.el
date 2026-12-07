@@ -255,6 +255,50 @@ left, its repository deleted, one window again; the file said."
       (should (= (length (window-list nil 'nomini)) 1))
       (should (equal +test-screenshots--said (list (expand-file-name "merge.png" dir)))))))
 
+(ert-deftest screenshots/captured-focused ()
+  "Its frame focused before each capture: asked for again until macOS gives
+it (the screenshots of a run came out unfocused, the focus asked for once as
+it started); never given: not captured, said why, closed. A frame on no
+window system: nothing to focus."
+  (+test-screenshots
+    (let ((focused nil)
+          (asked 0)
+          (given-at 2)
+          (captured nil)
+          (+my/screenshots-focus-timeout 5))
+      (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+                ((symbol-function 'frame-focus-state) (lambda (&rest _) focused))
+                ((symbol-function 'select-frame-set-input-focus)
+                 (lambda (frame &rest _)
+                   (should (eq frame (selected-frame)))
+                   (when (>= (cl-incf asked) given-at)
+                     (setq focused t))))
+                ((symbol-function '+test-wait-for)
+                 (lambda (predicate &optional _) (funcall predicate)))
+                ((symbol-function '+my/screenshots--capture)
+                 (lambda (&rest _) (setq captured focused) t)))
+        ;; Given at the second time of asking: captured focused.
+        (should (+my/screenshots--one "merge" (+test-tmp-file "shots-g/")))
+        (should (= asked 2))
+        (should (eq captured t))
+        ;; Focused already: not asked again.
+        (setq asked 0)
+        (should (+my/screenshots--one "merge" (+test-tmp-file "shots-h/")))
+        (should (= asked 0))
+        ;; Never given: not captured, why said.
+        (setq focused nil given-at most-positive-fixnum captured 'no)
+        (let ((+my/screenshots-focus-timeout 0.2))
+          (should-not (+my/screenshots--one "merge" (+test-tmp-file "shots-i/"))))
+        (should (eq captured 'no))
+        (should (> asked 0))
+        (should (string-prefix-p "merge: Not captured: its frame not focused after"
+                                 (car +test-screenshots--said)))
+        (should-not (+test-screenshots--merges))))
+    ;; No window system (these tests' frame): captured, nothing asked.
+    (cl-letf (((symbol-function 'select-frame-set-input-focus)
+               (lambda (&rest _) (error "Asked for the focus"))))
+      (should (+my/screenshots--focus (selected-frame))))))
+
 (ert-deftest screenshots/not-captured-still-closed ()
   (+test-screenshots
     (let ((repo nil))

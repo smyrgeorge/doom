@@ -8,11 +8,14 @@
 #
 # Its Emacs is a throwaway one (tests/helper.el's setup, its own temp
 # folders): your Doom profile and a running Emacs aren't touched. Its frame is
-# on top of the other windows while it's captured (macOS's screencapture, the
-# frame's window alone: no shadow, its corners black, not what's behind
-# it; a capture differing from the last screenshot only in the window's edge,
-# which macOS draws a little differently each time, leaves it as it is: an
-# unchanged example's screenshot isn't rewritten, with ImageMagick): the
+# on top of the other windows and focused while it's captured: macOS gives it
+# the focus only while no other app is in use, so leave the screen alone
+# meanwhile (an example it can't focus isn't captured). Captured with macOS's
+# screencapture (the frame's window alone: no shadow, its corners black, not
+# what's behind it; a capture differing from the last screenshot only in the
+# window's edge, which macOS draws a little differently each time, leaves it
+# as it is: an unchanged example's screenshot isn't rewritten, with
+# ImageMagick): the
 # terminal running this needs the Screen Recording permission (System
 # Settings > Privacy & Security > Screen & System Audio Recording), which
 # macOS asks for the first time. Exit status: 0 each example captured, 1 not,
