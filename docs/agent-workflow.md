@@ -116,14 +116,17 @@ This config has two workflows of its own in `.agent-workflow/`, samples to start
 
 | Workflow | Jobs |
 |---|---|
-| screenshots | **capture**: its script takes the examples' screenshots again (`.agent-workflow/scripts/screenshots.sh`), then the `screenshots` agent looks at each changed one and commits the good ones. **review** (changes: capture again). **merge** |
+| screenshots | **capture**: its script takes the examples' screenshots again (`.agent-workflow/scripts/screenshots.sh`), then the `screenshots` agent looks at each changed one, commits the good ones and fixes what makes a wrong one so; those are taken again (`screenshots-retake.sh`) and looked at again. **review** (changes: capture again). **merge** |
 | github | Runs in your checkout (`runs-in: checkout`). **check**: gh is logged in and your checkout is on main (`.agent-workflow/scripts/github-check.sh`). **all-green**, after it: push your main (`github-push.sh`), then watch its GitHub Actions until they're done (`github-watch.sh`) |
 
 **screenshots:**
 
 - On macOS, Emacs needs the Screen Recording permission. Without it, the script breaks and the run asks you.
-- The `screenshots` agent (`.agent-workflow/agents/`) may read, look at images and commit. It never takes the
-  screenshots again, and changes nothing else.
+- The `screenshots` agent (`.agent-workflow/agents/`) may read, look at images, edit, run the tests and commit. A
+  wrong screenshot, it fixes where it goes wrong (its example, the screenshots' driver, the config), a commit each, and
+  lists it in `.agent-shell/screenshots-retake`. It never takes the screenshots itself.
+- The retake step takes again only those listed, and the agent looks at them. Still wrong, it fixes and lists them
+  again, 3 rounds at most; then the run asks you. One it can't fix stays out, said in its notes.
 
 **github:**
 

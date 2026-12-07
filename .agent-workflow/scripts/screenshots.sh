@@ -8,6 +8,10 @@
 # Exit status: 0 every example captured; 2 not (no permission, not macOS, an
 # example that failed): the run asks you, no agent sent to fix what it can't.
 
+# The list of those to take again (screenshots-retake.sh) emptied: a round
+# before this one's is done.
+rm -f .agent-shell/screenshots-retake
+
 if scripts/screenshots.sh "$@"; then
   exit 0
 fi
