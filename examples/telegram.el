@@ -14,6 +14,7 @@
 (defvar telega-ready-hook)
 (declare-function telega "telega")
 (declare-function telega-server-live-p "telega-server")
+(declare-function telega-server--proc "telega-server")
 (declare-function telega-chat-get "telega-chat")
 (declare-function telega-chat--pop-to-buffer "telega-chat")
 (declare-function telega-chatbuf--get-create "telega-chat")
@@ -81,6 +82,16 @@ encryption (keyring) back on."
   (+my/telegram-standin-off)
   (add-hook 'telega-ready-hook #'+my/telegram--encrypt-database-h))
 
+(defun +my/example-telegram--closed ()
+  "Its chat list killed: its stand-in server to stop without a word, then
+`+my/example-telegram--end'. telega kills its server after this (its chat
+list's own hook, `telega-root--killed', runs after this one): its sentinel
+said \"[1]telega-server: hangup\" a moment later, over what came next (the
+next example's words in the echo area)."
+  (when-let* ((proc (telega-server--proc)))
+    (set-process-sentinel proc #'ignore))
+  (+my/example-telegram--end))
+
 (defun +my/example-telegram ()
   "Telegram on a made-up account, offline (see examples/telegram.el)."
   (interactive)
@@ -106,7 +117,7 @@ encryption (keyring) back on."
     (+my/example-telegram--end)
     (user-error "The example's chats didn't come"))
   (with-current-buffer telega-root-buffer-name
-    (add-hook 'kill-buffer-hook #'+my/example-telegram--end nil t))
+    (add-hook 'kill-buffer-hook #'+my/example-telegram--closed nil t))
   (let ((chat (telega-chat--pop-to-buffer (telega-chat-get +my/example-telegram--bot-id))))
     ;; Ready once its history is shown (it comes after the chat opens).
     (+my/example-telegram--wait (lambda () (with-current-buffer chat
