@@ -38,7 +38,7 @@ What each file and folder of this config is for.
 | `skills/` | [Agent skills](ai-agents.md): `emacs-profiling` reads a profile, `brainstorming` keeps a brainstorm's notes, `databases` writes a project's `.databases.eld` |
 | `cmd/` | [Shell commands](cmd.md) |
 | `dict/tech.txt` | Programming words for spelling, built by `scripts/dict.sh` |
-| `scripts/` | Installers (`emacs.sh`; `tools.sh`: what `init.el` and this config need; `os.sh`: Homebrew, apt or dnf), `telega.sh` (Telegram's server: [TDLib prebuilt, telega-server built](telegram.md#installing)), `upgrade.sh` (Doom's packages, the pinned ones too, [tested](../README.md#keeping-it-up-to-date)), `sync.sh` (`doom sync` for this config), `dict.sh`, `screenshots.sh` |
+| `scripts/` | Installers (`emacs.sh`; `tools.sh`: what `init.el` and this config need; `os.sh`: Homebrew, apt or dnf), `telega.sh` (Telegram's server: [TDLib prebuilt, telega-server built](telegram.md#installing)), `upgrade.sh` (Doom's packages, the pinned ones too, [tested](../README.md#keeping-it-up-to-date)), `sync.sh` (`doom sync` for this config, its repository and the `~/dev` working copies pulled first), `dict.sh`, `screenshots.sh` |
 | `tests/` | [Tests](tests.md); `tests/linux/`: the same on Linux, in Docker |
 | `.github/workflows/tests.yml` | The tests on each push, on Linux and macOS ([Tests](tests.md#on-github)) |
 | `.beads/` | This config's own [issues](issues.md); `hooks/post-commit` syncs them with their Dolt remote (`sync.remote` in `config.yaml`) on each commit |
