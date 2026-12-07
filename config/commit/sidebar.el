@@ -30,9 +30,7 @@
   "A side window for BUFFER where treemacs puts its sidebar, as treemacs
 makes it, at the sidebar's width in this frame: the window."
   (let* ((side (if (boundp 'treemacs-position) treemacs-position 'left))
-         (width (if (fboundp '+my/treemacs--width-in)
-                    (+my/treemacs--width-in (selected-frame))
-                  (if (boundp 'treemacs-width) treemacs-width 35)))
+         (width (+my/commit--project-width-in (selected-frame)))
          (window (display-buffer-in-side-window
                   buffer `((side . ,side) (slot . -1) (window-width . ,width) (dedicated . t)))))
     (set-window-parameter window '+my/sidebar t)
@@ -55,11 +53,12 @@ of its own where the sidebar goes. That window."
 
 ;; ====== ITS WIDTH ======
 
-;; Opened, the sidebar's window fits the tree, as treemacs's = fits its own:
-;; as wide as its widest line drawn (its icons and checkboxes as drawn, its
-;; counts after two spaces, its title too), at least 20 columns, at most half
-;; the frame. The project tree's width stays the sidebar's own (noted as kept,
-;; not as one set by hand: config/treemacs/width.el), back with it.
+;; Opened, the sidebar's window widens to fit the tree, as treemacs's = fits
+;; its own: as wide as its widest line drawn (its icons and checkboxes as
+;; drawn, its counts after two spaces, its title too), at most half the frame;
+;; never narrower than the project tree (a tree that fits in it: its width
+;; kept). The project tree's width stays the sidebar's own (noted as kept, not
+;; as one set by hand: config/treemacs/width.el), back with it.
 (defun +my/commit--line-pixels (line)
   "LINE's (a string of the tree) width in pixels, its stretch before the
 counts as two spaces, its tabs as the tree draws them (`tab-width' columns:
@@ -92,17 +91,22 @@ treemacs's is 1; nerd-icons' theme puts tabs after each icon)."
       (+my/treemacs--set-window-width window width)
     (window-resize window (window-resizable window (- width (window-total-width window)) t) t)))
 
+(defun +my/commit--project-width-in (frame)
+  "The project tree's width in FRAME, in columns: the sidebar's."
+  (if (fboundp '+my/treemacs--width-in)
+      (+my/treemacs--width-in frame)
+    (if (boundp 'treemacs-width) treemacs-width 35)))
+
 (defun +my/commit--fit-width (window)
-  "WINDOW (the sidebar's, showing a tree) fitted to it (see above)."
+  "WINDOW (the sidebar's, showing a tree) widened to fit it (see above)."
   (let ((frame (window-frame window)))
-    (+my/commit--set-width window (max 20 (min (+my/commit--natural-width window)
-                                               (/ (frame-width frame) 2))))))
+    (+my/commit--set-width window (max (+my/commit--project-width-in frame)
+                                       (min (+my/commit--natural-width window)
+                                            (/ (frame-width frame) 2))))))
 
 (defun +my/commit--project-width (window)
   "WINDOW (the sidebar's) back to the project tree's width."
-  (+my/commit--set-width window (if (fboundp '+my/treemacs--width-in)
-                                    (+my/treemacs--width-in (window-frame window))
-                                  (if (boundp 'treemacs-width) treemacs-width 35))))
+  (+my/commit--set-width window (+my/commit--project-width-in (window-frame window))))
 
 ;; ====== SWAPPING ======
 

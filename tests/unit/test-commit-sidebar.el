@@ -75,10 +75,11 @@ a dedicated side window on the left, 30 columns wide. That window."
         (should (eq (+my/commit-file-group (cdr (+my/commit--at))) 'unstaged))
         ;; The width code sees it as the sidebar.
         (should (eq (+my/treemacs--sidebar-window (selected-frame)) window))
-        ;; Fitted to the tree: its widest line, at least 20 columns, at
-        ;; most half the frame.
+        ;; Fitted to the tree: its widest line, at most half the frame, at
+        ;; least the project tree's width.
         (should (= (window-total-width window)
-                   (max 20 (min (+my/commit--natural-width window) (/ (frame-width) 2)))))
+                   (max (+my/treemacs--width-in (selected-frame))
+                        (min (+my/commit--natural-width window) (/ (frame-width) 2)))))
         ;; q: the project tree in its place, as SPC o p opens it (here,
         ;; with no project tree before: treemacs asked for it).
         (let ((asked nil))
@@ -97,9 +98,10 @@ a dedicated side window on the left, 30 columns wide. That window."
       (+my/commit)
       (should (eq (selected-window) project-window))
       (should (buffer-local-value '+my/commit-tree-mode (window-buffer project-window)))
-      ;; Fitted to the tree.
+      ;; Fitted to the tree, at least the project tree's width.
       (should (= (window-total-width project-window)
-                 (max 20 (min (+my/commit--natural-width project-window) (/ (frame-width) 2)))))
+                 (max (+my/treemacs--width-in (selected-frame))
+                      (min (+my/commit--natural-width project-window) (/ (frame-width) 2)))))
       (should (window-dedicated-p project-window))
       ;; Again, selected: the project tree back, in the same window, at its
       ;; width; and q does the same.
@@ -112,6 +114,26 @@ a dedicated side window on the left, 30 columns wide. That window."
       (+my/commit)
       (+my/commit-quit)
       (should (eq (window-buffer project-window) project)))))
+
+(ert-deftest commit-sidebar/widens-the-project-tree-only ()
+  "In the project tree's window: a tree that fits in its width keeps it; a
+wider one widens it to fit. q: the project tree's width back."
+  (+test-commit-sidebar
+    (let* ((project-window (+test-commit-sidebar-project))
+           (+my/treemacs--width-set-at 1)   ; `treemacs-width' as it is
+           (natural (progn (+my/commit)
+                           (prog1 (+my/commit--natural-width project-window)
+                             (+my/commit-quit)))))
+      (should (<= natural (/ (frame-width) 2)))
+      (dolist (case `((,(+ natural 6) . ,(+ natural 6))     ; fits: kept
+                      (,(- natural 6) . ,natural)))         ; too narrow: widened
+        (let ((treemacs-width (car case)))
+          (+my/treemacs--set-window-width project-window (car case))
+          (should (= (window-total-width project-window) (car case)))
+          (+my/commit)
+          (should (= (window-total-width project-window) (cdr case)))
+          (+my/commit-quit)
+          (should (= (window-total-width project-window) (car case))))))))
 
 (ert-deftest commit-sidebar/not-selected-selects-it ()
   (+test-commit-sidebar

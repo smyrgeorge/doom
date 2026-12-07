@@ -88,8 +88,9 @@
 ;; its own where the sidebar goes. It's selected, its changes read again, and
 ;; from a changed file it's on that file. SPC o g there brings the project
 ;; tree back (SPC o p too), and so does q, as SPC o p opens it. Opened, the
-;; window fits the tree, as treemacs's = fits its own (at most half the
-;; frame); the project tree's width comes back with it. It follows the
+;; window widens to fit the tree, as treemacs's = fits its own (at most half
+;; the frame), when the project tree's width is too narrow for it; the
+;; project tree's width comes back with it. It follows the
 ;; repository of the window you're in, as the sidebar follows its project.
 ;; Its header line shows
 ;; the repository's line, as the sidebar's sticky title does (the tree's own
