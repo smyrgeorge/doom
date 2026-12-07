@@ -3,6 +3,10 @@
 # brought in line with init.el and packages.el, after either changed. Its
 # arguments go to doom sync as they are. Restart Emacs after. See README.md.
 #
+# First it pulls the working copies in ~/dev that packages.el builds from
+# (agent-ui, agent-workflow, agent-workspace), those there: fast-forwards
+# only; one that can't be pulled (local commits, offline) is synced as it is.
+#
 #   scripts/sync.sh             doom sync
 #   scripts/sync.sh -u          the packages updated too (doom sync -u)
 #   scripts/sync.sh --rebuild   the packages built again (another Emacs)
@@ -24,6 +28,34 @@ esac
 if [ ! -x "$DOOM_BIN" ]; then
   ui_error "sync.sh: no doom at $DOOM_BIN (DOOM_BIN names Doom's)"
   exit 1
+fi
+
+# The working copies packages.el builds these packages from, pulled first
+# (only fast-forwards), so doom sync builds their latest.
+DEV_DIR=$HOME/dev
+DEV_REPOS="agent-ui agent-workflow agent-workspace"
+present=""
+for name in $DEV_REPOS; do
+  [ -d "$DEV_DIR/$name" ] && present="$present $name"
+done
+if [ -n "$present" ]; then
+  ui_step "Working copies pulled in $(ui_dim "$DEV_DIR")"
+  for name in $present; do
+    dir=$DEV_DIR/$name
+    ui_cmd "git -C $dir pull --ff-only"
+    if ! old=$(git -C "$dir" rev-parse HEAD 2>/dev/null); then
+      ui_warn "$name: not a git repository: synced as it is"
+    elif git -c advice.diverging=false -C "$dir" pull -q --ff-only; then
+      count=$(git -C "$dir" rev-list --count "$old..HEAD")
+      case "$count" in
+        0) ui_ok "$name: up to date" ;;
+        1) ui_ok "$name: 1 new commit" ;;
+        *) ui_ok "$name: $count new commits" ;;
+      esac
+    else
+      ui_warn "$name: not pulled: synced as it is"
+    fi
+  done
 fi
 
 export DOOMDIR=${DOOMDIR:-$ROOT}
