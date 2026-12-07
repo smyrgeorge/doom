@@ -50,8 +50,13 @@ slug=${slug%.git}
 # tree runs on a push. Else one should have run and GitHub didn't start it
 # (an outage, Actions turned off, the repository moved): the run asks you
 # (2), never green with nothing checked.
+#
+# grep -q reads git's output from < <(...), not a pipe: done at its first
+# match, git still writing a long text is killed (SIGPIPE), and under
+# pipefail a pipe's status was git's: a match missed.
 none_ran() {
-  if git log -1 --format=%B "$target" | grep -Eiq '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true'; then
+  if grep -Eiq '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true' \
+       < <(git log -1 --format=%B "$target"); then
     echo "github-watch.sh: ${target:0:7} asks GitHub to skip its Actions (its message): nothing to check"
     exit 0
   fi
@@ -59,8 +64,8 @@ none_ran() {
   while IFS= read -r file; do
     case $file in *.yml|*.yaml) ;; *) continue ;; esac
     # on: push, on: [push, ...], or push under on: (a key, a list's item).
-    if git show "$target:$file" 2>/dev/null \
-         | grep -Eq '^[[:space:]]*.?on.?[[:space:]]*:.*push|^[[:space:]]*push[[:space:]]*:|^[[:space:]]*-[[:space:]]*push[[:space:]]*$'; then
+    if grep -Eq '^[[:space:]]*.?on.?[[:space:]]*:.*push|^[[:space:]]*push[[:space:]]*:|^[[:space:]]*-[[:space:]]*push[[:space:]]*$' \
+         < <(git show "$target:$file" 2>/dev/null); then
       expected="$expected${expected:+, }${file#.github/workflows/}"
     fi
   done < <(git ls-tree -r --name-only "$target" -- .github/workflows 2>/dev/null)
