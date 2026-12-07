@@ -20,9 +20,12 @@ captured; after `+my/example-NAME-ready' says it is, where it has one.")
 (defvar +my/screenshots-ready-timeout 40
   "Seconds an example with `+my/example-NAME-ready' is given to get ready.")
 
-(defvar +my/screenshots-focus-timeout 20
-  "Seconds the frame is given to get the focus before an example's captured
-\(see FOCUSED).")
+(defvar +my/screenshots-focus-timeout 300
+  "Seconds the run waits in all for its frame to get the focus (see
+FOCUSED); past them, an example whose frame hasn't it isn't captured.")
+
+(defvar +my/screenshots--focus-waited 0.0
+  "Seconds the run waited so far for its frame's focus.")
 
 (defun +my/screenshots--say (format-string &rest args)
   "A progress line on stderr: \"screenshots: \" and FORMAT-STRING with ARGS."
@@ -111,22 +114,37 @@ left corner, above the other windows, focused."
 ;; as the run started, came out unfocused in each screenshot of a run (grey
 ;; buttons, no cursor: `cursor-in-non-selected-windows' nil) while you
 ;; typed elsewhere. Asked for again before each capture, each second until
-;; macOS gives it; never given: that example not captured, said why.
+;; macOS gives it, its title meanwhile asking you to click it (its title bar:
+;; a click in it reaches no example); `+my/screenshots-focus-timeout'
+;; seconds in all for the run, not each example's own (focus held back three
+;; minutes, the first 8 examples weren't captured, each given 20 s, the next
+;; 10 were). Never given: that example not captured, said why.
+(defconst +my/screenshots--focus-title
+  "Screenshots: waiting for the focus (click this title, or leave the screen alone)"
+  "The frame's title while it waits for the focus.")
+
 (defun +my/screenshots--focus (frame)
-  "FRAME focused: asked for each second until it is,
-`+my/screenshots-focus-timeout' seconds at most, then drawn so. Non-nil if
-it is. A frame on no window system (the tests'): nothing to focus, non-nil."
+  "FRAME focused: asked for each second until it is, its title saying so
+meanwhile, until the run waited `+my/screenshots-focus-timeout' seconds in
+all; then drawn so, its title back. Non-nil if it is. A frame on no window
+system (the tests'): nothing to focus, non-nil."
   (or (not (display-graphic-p frame))
       (eq (frame-focus-state frame) t)
-      (let ((end (+ (float-time) +my/screenshots-focus-timeout))
+      (let ((start (float-time))
+            (title (frame-parameter frame 'title))
             (focused nil))
-        (while (and (not (setq focused (eq (frame-focus-state frame) t)))
-                    (< (float-time) end))
-          (select-frame-set-input-focus frame)
-          (+test-wait-for (lambda () (eq (frame-focus-state frame) t)) 1))
-        ;; Its cursor and buttons drawn focused.
-        (when focused
-          (+test-sleep 0.3))
+        (set-frame-parameter frame 'title +my/screenshots--focus-title)
+        (unwind-protect
+            (while (progn
+                     (select-frame-set-input-focus frame)
+                     (setq focused (eq (+test-wait-for (lambda () (eq (frame-focus-state frame) t)) 1) t))
+                     (and (not focused)
+                          (< (+ +my/screenshots--focus-waited (- (float-time) start))
+                             +my/screenshots-focus-timeout))))
+          (set-frame-parameter frame 'title title)
+          (cl-incf +my/screenshots--focus-waited (- (float-time) start)))
+        ;; Its title, cursor and buttons drawn focused.
+        (+test-sleep 0.3)
         focused)))
 
 ;; THE FRAME'S WINDOW
@@ -293,8 +311,8 @@ was captured."
                   (error "Not drawn after %d s (%s)" +my/screenshots-ready-timeout ready)))
               (+test-sleep +my/screenshots-wait)
               (unless (+my/screenshots--focus (selected-frame))
-                (error "Not captured: its frame not focused after %d s (macOS gives Emacs the focus only while no other app is in use: leave the screen alone while the screenshots are taken)"
-                       +my/screenshots-focus-timeout))
+                (error "Not captured: its frame not focused, the run waited %d s in all for it (macOS gives Emacs the focus only while no other app is in use: leave the screen alone while the screenshots are taken, or click its title)"
+                       (round +my/screenshots--focus-waited)))
               (let ((captured (+my/screenshots--capture (selected-frame) file)))
                 (if (eq captured t)
                     (progn (+my/screenshots--say "%s" file) t)
