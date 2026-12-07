@@ -284,7 +284,10 @@ commit): (EXIT OUTPUT CLONE ORIGIN), CLONE your checkout and its worktree."
     (pcase-dolist (`(,name . ,text) (plist-get env :workflows))
       (+test-awfc--file clone (concat ".github/workflows/" name) text))
     (funcall git clone "add" "-A")
-    (funcall git clone "commit" "-q" "-m" (or (plist-get env :message) "first"))
+    ;; From a file: a message of megabytes isn't an argument (Linux takes
+    ;; 128 KB at most in one).
+    (+test-awfc--file dir "message" (or (plist-get env :message) "first"))
+    (funcall git clone "commit" "-q" "-F" (expand-file-name "message" dir))
     (funcall git clone "push" "-q" "origin" "main")
     (+test-awfc--gh bin)
     (when (plist-get env :ahead)
@@ -422,6 +425,23 @@ workflow went green, nothing checked); cancelled: 2."
                                                 :message "Docs only [skip ci]")))
     (should (eql exit 0))
     (should (string-match-p "asks GitHub to skip its Actions (its message): nothing to check" out)))
+  ;; doom-4xu: a message or a workflow far longer than a pipe holds, its
+  ;; match on its first line: grep -q done before git wrote it all (git
+  ;; killed by SIGPIPE), still a match (in a pipe under pipefail it failed:
+  ;; the skip missed, the workflow not counted).
+  (let ((long (mapconcat #'identity (make-list 20000 (make-string 60 ?x)) "\n")))
+    (pcase-let ((`(,exit ,out) (+test-awfc--github "watch-skipped-long" "github-watch.sh"
+                                                  :workflows '(("tests.yml" . "on: push\njobs: {}\n"))
+                                                  :message (concat "Docs only [skip ci]\n\n" long "\n"))))
+      (should (eql exit 0))
+      (should (string-match-p "asks GitHub to skip its Actions (its message): nothing to check" out)))
+    (pcase-let ((`(,exit ,out) (+test-awfc--github "watch-expected-long" "github-watch.sh"
+                                                  :workflows `(("tests.yml" . ,(concat "on: push\njobs: {}\n"
+                                                                                       (replace-regexp-in-string
+                                                                                        "^" "# " long)
+                                                                                       "\n"))))))
+      (should (eql exit 2))
+      (should (string-match-p "though tests.yml runs on a push: GitHub didn't start it" out))))
   (pcase-let ((`(,exit ,out) (+test-awfc--github "watch-cancel" "github-watch.sh"
                                                 :runs "11\tcompleted\tcancelled\tTests\n")))
     (should (eql exit 2))
