@@ -31,7 +31,9 @@ The examples, and what to try in each:
 | `agent-workflow` | [A run's pane](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/running.md) as it runs: its tiles, branch, flow, jobs, live boxes and Log, from its journal (no agent runs: its e2e script does) | `TAB` on a divider folds its section, `RET` on a commit or a file opens it, Show output, `q` closes it |
 
 `scripts/screenshots.sh [NAME...]` takes the screenshots. It runs on macOS only, with macOS's `screencapture`, and the
-terminal it runs from needs the Screen Recording permission. The examples themselves work on Linux too.
+terminal it runs from needs the Screen Recording permission. Leave the screen alone while it runs: macOS gives its Emacs
+the focus only while no other app is in use, and an example whose frame doesn't get it in 20 seconds isn't captured.
+The examples themselves work on Linux too.
 
 To add an example:
 
