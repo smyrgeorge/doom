@@ -1,8 +1,11 @@
 ;;; tests/unit/test-sync-script.el -*- lexical-binding: t; -*-
 ;; scripts/sync.sh: `doom sync' for this config, its arguments passed on,
-;; DOOMDIR this folder unless set; doom sync's exit status; no Doom: says so.
-;; Run on a copy of the scripts with a fake doom that notes what it's asked
-;; and the DOOMDIR it got: no package is touched.
+;; DOOMDIR this folder unless set; doom sync's exit status; no Doom: says so;
+;; the config's repository pulled first (a bare remote ahead: pulled, the
+;; script run again, doom sync once; local commits: synced as it is). Run on
+;; a copy of the scripts with a fake doom that notes what it's asked and the
+;; DOOMDIR it got, HOME a temp folder (no ~/dev working copy pulled): no
+;; package is touched.
 
 (require 'cl-lib)
 
@@ -30,8 +33,10 @@ the rest; DOOM_BIN the fake doom unless ENV names another): (STATUS . OUTPUT)."
     (let* ((default-directory dir)
            (process-environment
             (append env
-                    (list (concat "DOOM_BIN=" (expand-file-name "doom/bin/doom" dir)) "NO_COLOR=1")
-                    (seq-remove (lambda (v) (string-prefix-p "DOOMDIR=" v)) process-environment)))
+                    (list (concat "DOOM_BIN=" (expand-file-name "doom/bin/doom" dir)) "NO_COLOR=1"
+                          (concat "HOME=" (make-temp-file (+test-tmp-file "sync-script/home-") t)))
+                    (seq-remove (lambda (v) (string-match-p "\\`\\(DOOMDIR\\|SYNC_SH_PULLED\\)=" v))
+                                process-environment)))
            (status (apply #'call-process "bash" nil t nil (expand-file-name "scripts/sync.sh" dir) args)))
       (cons status (buffer-string)))))
 
@@ -82,3 +87,87 @@ the rest; DOOM_BIN the fake doom unless ENV names another): (STATUS . OUTPUT)."
       (should (= status 0))
       (should (string-match-p "scripts/sync.sh -u" output)))
     (should-not (+test-sync-script--calls dir))))
+
+;; ====== THE CONFIG'S REPOSITORY ======
+
+(defun +test-sync-script--git (dir &rest args)
+  "git ARGS in DIR, as a test user: its output (an error if it failed)."
+  (with-temp-buffer
+    (let* ((default-directory (file-name-as-directory dir))
+           (status (apply #'call-process "git" nil t nil
+                          "-c" "user.name=Tester" "-c" "user.email=tester@example.invalid"
+                          "-c" "init.defaultBranch=main" "-c" "commit.gpgsign=false" args)))
+      (unless (zerop status) (error "git %s: %s" (string-join args " ") (buffer-string)))
+      (string-trim (buffer-string)))))
+
+(defun +test-sync-script--repo (dir)
+  "DIR (a config folder) made a clone of a bare remote, its files committed,
+and a second clone of it: that clone's folder (to push from)."
+  (let ((remote (make-temp-file (+test-tmp-file "sync-script/remote-") t))
+        (other (make-temp-file (+test-tmp-file "sync-script/other-") t)))
+    (+test-sync-script--git remote "init" "-q" "--bare")
+    (with-temp-file (expand-file-name ".gitignore" dir) (insert "calls.log\n"))
+    (+test-sync-script--git dir "init" "-q")
+    (+test-sync-script--git dir "add" ".")
+    (+test-sync-script--git dir "commit" "-qm" "config")
+    (+test-sync-script--git dir "remote" "add" "origin" remote)
+    (+test-sync-script--git dir "push" "-qu" "origin" "main")
+    (delete-directory other)
+    (+test-sync-script--git (file-name-directory (directory-file-name other)) "clone" "-q" remote other)
+    other))
+
+(defun +test-sync-script--commit (repo file)
+  "A commit adding FILE in REPO, pushed."
+  (with-temp-file (expand-file-name file repo) (insert file "\n"))
+  (+test-sync-script--git repo "add" file)
+  (+test-sync-script--git repo "commit" "-qm" file)
+  (+test-sync-script--git repo "push" "-q"))
+
+(ert-deftest sync-script/the-config-pulled-first ()
+  "The remote ahead: the config pulled (its new commits said), before doom
+sync; the script run again from them, not pulling again; doom sync once."
+  (let* ((dir (+test-sync-script--dir))
+         (other (+test-sync-script--repo dir)))
+    (+test-sync-script--commit other "packages.el")
+    (+test-sync-script--commit other "init.el")
+    (pcase-let ((`(,status . ,output) (+test-sync-script--run dir nil "-u")))
+      (should (= status 0))
+      (should (string-match-p "This config pulled in" output))
+      (should (string-match-p "config: 2 new commits" output))
+      (should (string-match-p "sync.sh run again, as pulled" output))
+      ;; Pulled once, before doom sync.
+      (should (= (cl-count-if (lambda (line) (string-match-p "This config pulled" line))
+                              (split-string output "\n"))
+                 1))
+      (should (< (string-match "config: 2 new commits" output) (string-match "doom sync" output))))
+    (should (file-exists-p (expand-file-name "init.el" dir)))
+    (should (equal (+test-sync-script--git dir "rev-parse" "HEAD")
+                   (+test-sync-script--git other "rev-parse" "HEAD")))
+    ;; Its arguments kept through the run again.
+    (should (equal (mapcar (lambda (line) (car (split-string line " DOOMDIR=")))
+                           (+test-sync-script--calls dir))
+                   '("doom sync -u")))
+    ;; Again, up to date: said, not run again.
+    (pcase-let ((`(,_ . ,output) (+test-sync-script--run dir nil)))
+      (should (string-match-p "config: up to date" output))
+      (should-not (string-match-p "run again" output)))))
+
+(ert-deftest sync-script/the-config-not-pulled-synced-as-it-is ()
+  "A local commit the remote hasn't, the remote ahead too: not pulled, said;
+doom sync run all the same. Not a repository: said too."
+  (let* ((dir (+test-sync-script--dir))
+         (other (+test-sync-script--repo dir)))
+    (+test-sync-script--commit other "remote.el")
+    (with-temp-file (expand-file-name "local.el" dir) (insert "local\n"))
+    (+test-sync-script--git dir "add" "local.el")
+    (+test-sync-script--git dir "commit" "-qm" "local")
+    (let ((head (+test-sync-script--git dir "rev-parse" "HEAD")))
+      (pcase-let ((`(,status . ,output) (+test-sync-script--run dir nil)))
+        (should (= status 0))
+        (should (string-match-p "config: not pulled: synced as it is" output)))
+      (should (equal (+test-sync-script--git dir "rev-parse" "HEAD") head)))
+    (should (= (length (+test-sync-script--calls dir)) 1)))
+  (let ((dir (+test-sync-script--dir)))
+    (pcase-let ((`(,status . ,output) (+test-sync-script--run dir nil)))
+      (should (= status 0))
+      (should (string-match-p "config: not a git repository: synced as it is" output)))))

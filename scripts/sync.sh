@@ -3,9 +3,12 @@
 # brought in line with init.el and packages.el, after either changed. Its
 # arguments go to doom sync as they are. Restart Emacs after. See README.md.
 #
-# First it pulls the working copies in ~/dev that packages.el builds from
-# (agent-ui, agent-workflow, agent-workspace), those there: fast-forwards
-# only; one that can't be pulled (local commits, offline) is synced as it is.
+# First it pulls the repository this config lives in (DOOMDIR's), then the
+# working copies in ~/dev that packages.el builds from (agent-ui,
+# agent-workflow, agent-workspace), those there: fast-forwards only; one that
+# can't be pulled (local commits, offline) is synced as it is. The config
+# pulled with new commits, the script runs again from them (its latest), not
+# pulling it again.
 #
 #   scripts/sync.sh             doom sync
 #   scripts/sync.sh -u          the packages updated too (doom sync -u)
@@ -30,7 +33,43 @@ if [ ! -x "$DOOM_BIN" ]; then
   exit 1
 fi
 
-# The working copies packages.el builds these packages from, pulled first
+# DIR, a git working copy (NAME in what's said), pulled: fast-forwards only;
+# one that can't be (local commits, offline, not a repository) left as it is.
+# Status 0 if it got new commits.
+pull() {
+  local name=$1 dir=$2 old count
+  ui_cmd "git -C $dir pull --ff-only"
+  if ! old=$(git -C "$dir" rev-parse HEAD 2>/dev/null); then
+    ui_warn "$name: not a git repository: synced as it is"
+    return 1
+  elif git -c advice.diverging=false -C "$dir" pull -q --ff-only; then
+    count=$(git -C "$dir" rev-list --count "$old..HEAD")
+    case "$count" in
+      0) ui_ok "$name: up to date" ;;
+      1) ui_ok "$name: 1 new commit" ;;
+      *) ui_ok "$name: $count new commits" ;;
+    esac
+    [ "$count" -gt 0 ]
+  else
+    ui_warn "$name: not pulled: synced as it is"
+    return 1
+  fi
+}
+
+export DOOMDIR=${DOOMDIR:-$ROOT}
+
+# The repository this config lives in, pulled first, so doom sync builds its
+# latest init.el and packages.el. With new commits, this script runs again
+# from them (its latest: SYNC_SH_PULLED says not to pull it again).
+if [ -z "${SYNC_SH_PULLED:-}" ]; then
+  ui_step "This config pulled in $(ui_dim "$DOOMDIR")"
+  if pull config "$DOOMDIR"; then
+    ui_info "sync.sh run again, as pulled"
+    SYNC_SH_PULLED=1 exec bash "$0" "$@"
+  fi
+fi
+
+# The working copies packages.el builds these packages from, pulled then
 # (only fast-forwards), so doom sync builds their latest.
 DEV_DIR=$HOME/dev
 DEV_REPOS="agent-ui agent-workflow agent-workspace"
@@ -41,24 +80,10 @@ done
 if [ -n "$present" ]; then
   ui_step "Working copies pulled in $(ui_dim "$DEV_DIR")"
   for name in $present; do
-    dir=$DEV_DIR/$name
-    ui_cmd "git -C $dir pull --ff-only"
-    if ! old=$(git -C "$dir" rev-parse HEAD 2>/dev/null); then
-      ui_warn "$name: not a git repository: synced as it is"
-    elif git -c advice.diverging=false -C "$dir" pull -q --ff-only; then
-      count=$(git -C "$dir" rev-list --count "$old..HEAD")
-      case "$count" in
-        0) ui_ok "$name: up to date" ;;
-        1) ui_ok "$name: 1 new commit" ;;
-        *) ui_ok "$name: $count new commits" ;;
-      esac
-    else
-      ui_warn "$name: not pulled: synced as it is"
-    fi
+    pull "$name" "$DEV_DIR/$name" || true
   done
 fi
 
-export DOOMDIR=${DOOMDIR:-$ROOT}
 ui_step "Doom synced with $(ui_dim "$DOOMDIR")"
 ui_cmd "doom sync${*:+ $*}"
 status=0
