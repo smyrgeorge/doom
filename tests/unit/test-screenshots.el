@@ -255,6 +255,67 @@ left, its repository deleted, one window again; the file said."
       (should (= (length (window-list nil 'nomini)) 1))
       (should (equal +test-screenshots--said (list (expand-file-name "merge.png" dir)))))))
 
+(ert-deftest screenshots/captured-focused ()
+  "Its frame focused before each capture: asked for again until macOS gives
+it (the screenshots of a run came out unfocused, the focus asked for once as
+it started), its title asking to be clicked meanwhile, then back; the run's
+wait for it shared by its examples (each given 20 s of its own, 8 weren't
+captured while it was held back three minutes); never given: not captured,
+said why, closed. A frame on no window system: nothing to focus."
+  (+test-screenshots
+    (let ((focused nil)
+          (asked 0)
+          (given-at 2)
+          (titles nil)
+          (captured nil)
+          (title (frame-parameter nil 'title))
+          (+my/screenshots-focus-timeout 5)
+          (+my/screenshots--focus-waited 0.0))
+      (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+                ((symbol-function 'frame-focus-state) (lambda (&rest _) focused))
+                ((symbol-function 'select-frame-set-input-focus)
+                 (lambda (frame &rest _)
+                   (should (eq frame (selected-frame)))
+                   (push (frame-parameter frame 'title) titles)
+                   (when (>= (cl-incf asked) given-at)
+                     (setq focused t))))
+                ((symbol-function '+test-wait-for)
+                 (lambda (predicate &optional _) (funcall predicate)))
+                ((symbol-function '+my/screenshots--capture)
+                 (lambda (&rest _) (setq captured (list focused (frame-parameter nil 'title))) t)))
+        ;; Given at the second time of asking: captured focused, its title
+        ;; back; asked meanwhile to be clicked.
+        (should (+my/screenshots--one "merge" (+test-tmp-file "shots-g/")))
+        (should (= asked 2))
+        (should (equal captured (list t title)))
+        (should (equal titles (list +my/screenshots--focus-title +my/screenshots--focus-title)))
+        (should (string-search "click this title" +my/screenshots--focus-title))
+        ;; Focused already: not asked again.
+        (setq asked 0)
+        (should (+my/screenshots--one "merge" (+test-tmp-file "shots-h/")))
+        (should (= asked 0))
+        ;; Never given: asked until the run's wait is used up; not captured,
+        ;; why said, its title back.
+        (setq focused nil given-at most-positive-fixnum captured 'no asked 0
+              +my/screenshots-focus-timeout 0.2)
+        (should-not (+my/screenshots--one "merge" (+test-tmp-file "shots-i/")))
+        (should (eq captured 'no))
+        (should (> asked 1))
+        (should (>= +my/screenshots--focus-waited 0.2))
+        (should (equal (frame-parameter nil 'title) title))
+        (should (string-prefix-p "merge: Not captured: its frame not focused, the run waited 0 s in all for it"
+                                 (car +test-screenshots--said)))
+        (should (string-search "or click its title" (car +test-screenshots--said)))
+        (should-not (+test-screenshots--merges))
+        ;; Used up: the next example's asked once, not waited for.
+        (setq asked 0)
+        (should-not (+my/screenshots--one "merge" (+test-tmp-file "shots-j/")))
+        (should (= asked 1))))
+    ;; No window system (these tests' frame): captured, nothing asked.
+    (cl-letf (((symbol-function 'select-frame-set-input-focus)
+               (lambda (&rest _) (error "Asked for the focus"))))
+      (should (+my/screenshots--focus (selected-frame))))))
+
 (ert-deftest screenshots/not-captured-still-closed ()
   (+test-screenshots
     (let ((repo nil))

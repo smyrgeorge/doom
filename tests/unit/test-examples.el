@@ -436,6 +436,31 @@ back; refused while a telega runs."
     (should-not +my/telegram-standin--on)
     (should (memq #'+my/telegram--encrypt-database-h telega-ready-hook))))
 
+(ert-deftest examples/telegram-closed-without-a-word ()
+  "Closed (its chat list killed), its stand-in server stops without a word:
+telega's \"[1]telega-server: hangup\" came a moment later, over what came
+next (the next example's words, in the tiling example's screenshot)."
+  (+test-examples
+    (let ((proc nil)
+          (said nil))
+      (unwind-protect
+          (progn
+            (+my/example-telegram)
+            (setq proc (telega-server--proc))
+            (should (process-live-p proc))
+            (cl-letf (((symbol-function 'message)
+                       (lambda (format-string &rest args)
+                         (when format-string
+                           (push (apply #'format-message format-string args) said)))))
+              (let ((kill-buffer-query-functions nil))
+                (kill-buffer telega-root-buffer-name))
+              (should (+test-wait-for (lambda () (not (process-live-p proc))) 5))
+              ;; Its sentinel run, had it a word to say.
+              (+test-sleep 0.3)))
+        (when (fboundp '+my/telegram-standin--stop)
+          (+my/telegram-standin--stop)))
+      (should-not (seq-find (lambda (line) (string-search "telega-server" line)) said)))))
+
 ;; ====== NOTICES ======
 
 (ert-deftest examples/banner-a-notice-of-each-kind ()
