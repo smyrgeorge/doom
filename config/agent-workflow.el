@@ -30,6 +30,11 @@
 ;; even when the run needs you (◆ there says so).
 (setq agent-workflow-pane-on-start 'hidden)
 
+;; HOW MANY AGENTS AT ONCE, across every run of every project: 4, not the
+;; package's 3, so a review's three lenses start together and another run's
+;; agent still finds a place.
+(setq agent-workflow-pool 4)
+
 ;; Who the engine's writes are in Beads' history (BEADS_ACTOR); an agent of a
 ;; run writes as ISSUE/JOB (config/agent-workflow/beads.el).
 (defvar +my/agent-workflow-bd-actor "agent-workflow"
