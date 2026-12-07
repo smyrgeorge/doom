@@ -42,7 +42,8 @@ reset or a checkout made by your agent or in a terminal, the file itself unchang
 ## Committing
 
 `SPC o g` shows the commit panel in the sidebar's place: the repository's changed files, by their state in git. It's a
-tree as the sidebar is, with its keys and clicks, as wide as the project tree, wider only if its files need it.
+tree as the sidebar is, with its keys and clicks, as wide as the project tree, wider only if its files need it, up to
+60 columns (`+my/commit-max-width`).
 `SPC o g` again, `q` or `SPC o p` brings the project tree back, at its width. Pressed in a changed file, the panel
 opens on that file. It follows the repository of the file you're in, and git's changes made outside Emacs, as the
 gutter does. Try it: `M-x +my/example-commit`.
@@ -51,7 +52,8 @@ gutter does. Try it: `M-x +my/example-commit`.
 
 - The groups are **Staged**, **Unstaged** and **Untracked** (and **Conflicts** during a merge or a rebase). A file
   staged in part is in Staged and in Unstaged.
-- Each file shows its icon, its folder and its lines added and removed.
+- Each file shows its icon, its folder and its lines added and removed. A folder too long for its line is shortened to
+  its end, `…/common/entities/jsonb`; drag the panel's edge wider to see more of it, or hover over it to see all of it.
 - A checkbox says whether a file or a group is staged. Click it to stage or unstage.
 - `RET` on a file opens Magit's diff of it beside the panel, with Magit's keys: its changes not staged, or from Staged,
   its staged ones.
@@ -73,6 +75,7 @@ gutter does. Try it: `M-x +my/example-commit`.
 | `e` | Resolve a file in conflict, in three panes |
 | `gr` | Read the changes again |
 | `F` | The files under their folders, or not (kept for the repository) |
+| `=` | Fit the panel to its files again, up to 60 columns |
 | `Cmd+C` / `Option+Cmd+C` (Linux: `Ctrl+Shift+C` / `ya`) | Copy the file itself / its path |
 | `c` | Go to the message box |
 | `C-c C-c` / `C-c C-p` (message box) | Commit / commit and push |

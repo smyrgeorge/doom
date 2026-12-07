@@ -57,7 +57,8 @@ a dedicated side window on the left, 30 columns wide. That window."
 
 (ert-deftest commit-sidebar/key ()
   (should (eq (lookup-key doom-leader-map (kbd "o g")) #'+my/commit))
-  (dolist (binding '(("q" . +my/commit-quit) ("s-c" . +my/commit-copy-file) ("M-s-c" . +my/commit-copy-path)))
+  (dolist (binding '(("q" . +my/commit-quit) ("=" . +my/commit-fit-width)
+                     ("s-c" . +my/commit-copy-file) ("M-s-c" . +my/commit-copy-path)))
     (should (eq (lookup-key +my/commit-tree-mode-map (kbd (car binding))) (cdr binding)))))
 
 (ert-deftest commit-sidebar/opens-where-the-sidebar-goes ()
@@ -75,11 +76,12 @@ a dedicated side window on the left, 30 columns wide. That window."
         (should (eq (+my/commit-file-group (cdr (+my/commit--at))) 'unstaged))
         ;; The width code sees it as the sidebar.
         (should (eq (+my/treemacs--sidebar-window (selected-frame)) window))
-        ;; Fitted to the tree: its widest line, at most half the frame, at
-        ;; least the project tree's width.
+        ;; Fitted to the tree: its widest line, at most
+        ;; `+my/commit-max-width' and half the frame, at least the project
+        ;; tree's width.
         (should (= (window-total-width window)
                    (max (+my/treemacs--width-in (selected-frame))
-                        (min (+my/commit--natural-width window) (/ (frame-width) 2)))))
+                        (min (+my/commit--natural-width window) +my/commit-max-width (/ (frame-width) 2)))))
         ;; q: the project tree in its place, as SPC o p opens it (here,
         ;; with no project tree before: treemacs asked for it).
         (let ((asked nil))
@@ -101,7 +103,8 @@ a dedicated side window on the left, 30 columns wide. That window."
       ;; Fitted to the tree, at least the project tree's width.
       (should (= (window-total-width project-window)
                  (max (+my/treemacs--width-in (selected-frame))
-                      (min (+my/commit--natural-width project-window) (/ (frame-width) 2)))))
+                      (min (+my/commit--natural-width project-window) +my/commit-max-width
+                           (/ (frame-width) 2)))))
       (should (window-dedicated-p project-window))
       ;; Again, selected: the project tree back, in the same window, at its
       ;; width; and q does the same.
@@ -134,6 +137,93 @@ wider one widens it to fit. q: the project tree's width back."
           (should (= (window-total-width project-window) (cdr case)))
           (+my/commit-quit)
           (should (= (window-total-width project-window) (car case))))))))
+
+(defconst +test-commit-sidebar-deep
+  "apps/shop/src/main/kotlin/io/acme/x/shop/business/common/entities/jsonb"
+  "A folder as long as a monorepo's.")
+
+(defun +test-commit-sidebar-folder (name)
+  "The folder on the line NAME is on in the tree: (TEXT . SHOWN), SHOWN its
+display (nil: whole)."
+  (save-excursion
+    (goto-char (point-min))
+    (search-forward name)
+    (beginning-of-line)
+    (let ((match (text-property-search-forward '+my/commit-folder)))
+      (should (= (line-number-at-pos (prop-match-beginning match)) (line-number-at-pos)))
+      (cons (buffer-substring-no-properties (prop-match-beginning match) (prop-match-end match))
+            (let ((shown (get-text-property (prop-match-beginning match) 'display)))
+              (and shown (substring-no-properties shown)))))))
+
+(ert-deftest commit-sidebar/a-folder-shortened-to-its-end ()
+  "As many of its last folders as fit after …/, … alone if not even the
+last one does; nil when it fits whole."
+  (should-not (+my/commit--short-folder "a/b/c" 10))
+  (should-not (+my/commit--short-folder "a/b/c" 5))
+  (should (equal (+my/commit--short-folder +test-commit-sidebar-deep 23) "…/common/entities/jsonb"))
+  (should (equal (+my/commit--short-folder +test-commit-sidebar-deep 22) "…/entities/jsonb"))
+  (should (equal (+my/commit--short-folder +test-commit-sidebar-deep 7) "…/jsonb"))
+  (should (equal (+my/commit--short-folder +test-commit-sidebar-deep 6) "…"))
+  (should (equal (+my/commit--short-folder "apps" 3) "…"))
+  (should (equal (+my/commit--short-folder "apps" 0) "")))
+
+(ert-deftest commit-sidebar/at-most-its-width-a-long-folder-shortened ()
+  "A file deep in folders: the window widened at most to
+`+my/commit-max-width'; its folder shown shortened to the room its line
+has (its text whole, whole on hover), more of it as the window widens; the
+tree's width measured with it whole. Grouped by folder, the folder's name
+too."
+  (+test-commit-sidebar
+    (+test-commit-write (concat +test-commit-sidebar-deep "/Address.kt") "data class Address\n")
+    (let ((+my/commit-max-width 30)
+          (treemacs-width 20)
+          (+my/treemacs--width-set-at 1))
+      (+my/commit)
+      (let ((window (selected-window)))
+        (should (> (+my/commit--natural-width window) (+ (length +test-commit-sidebar-deep) 10)))
+        (should (= (window-total-width window) 30))
+        (pcase-let ((`(,text . ,shown) (+test-commit-sidebar-folder "Address.kt")))
+          (should (equal text +test-commit-sidebar-deep))
+          (should (or (equal shown "…") (string-match-p "\\`…/.*jsonb\\'" shown)))
+          ;; Its line fits in the window.
+          (save-excursion
+            (goto-char (point-min))
+            (search-forward "Address.kt")
+            (should (<= (string-width (+test-commit-sidebar-shown-line)) (window-body-width window))))
+          ;; Whole on hover.
+          (save-excursion
+            (goto-char (point-min))
+            (search-forward "Address.kt")
+            (text-property-search-forward '+my/commit-folder)
+            (should (equal (get-text-property (1- (point)) 'help-echo) +test-commit-sidebar-deep)))
+          ;; Wider: more of it (its window's width changed: shortened again).
+          (should (memq #'+my/commit--window-changed-h window-size-change-functions))
+          (+my/commit--set-width window 40)
+          (+my/commit--window-changed-h window)
+          (let ((wider (cdr (+test-commit-sidebar-folder "Address.kt"))))
+            (should (string-match-p "\\`…/.*jsonb\\'" wider))
+            (should (> (length wider) (length shown)))))
+        ;; Grouped by folder: the folder's name shortened too.
+        (+my/commit-tree-toggle-folders)
+        (pcase-let ((`(,text . ,shown) (+test-commit-sidebar-folder "jsonb")))
+          (should (equal text +test-commit-sidebar-deep))
+          (should (string-prefix-p "…" shown)))
+        (+my/commit-tree-toggle-folders)))))
+
+(defun +test-commit-sidebar-shown-line ()
+  "The line at point as shown: its folder's display for its text, its
+stretch before the counts as two spaces."
+  (let ((line (buffer-substring (line-beginning-position) (line-end-position)))
+        (pos 0)
+        (shown ""))
+    (while (< pos (length line))
+      (let* ((end (or (next-single-property-change pos 'display line) (length line)))
+             (display (get-text-property pos 'display line)))
+        (setq shown (concat shown (cond ((stringp display) display)
+                                        ((eq (car-safe display) 'space) "  ")
+                                        (t (substring-no-properties line pos end))))
+              pos end)))
+    shown))
 
 (ert-deftest commit-sidebar/not-selected-selects-it ()
   (+test-commit-sidebar

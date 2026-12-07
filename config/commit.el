@@ -40,6 +40,7 @@
 ;;   F                   the files under their folders (a folder each, its
 ;;                       files under it; on a folder, s / u / x take its
 ;;                       files), or not: kept for the repository
+;;   =                   the window fitted to the tree again (THE SIDEBAR)
 (defvar +my/commit-tree-drawn-hook nil
   "Run in a tree's buffer each time it's drawn.")
 
@@ -88,14 +89,23 @@
 ;; its own where the sidebar goes. It's selected, its changes read again, and
 ;; from a changed file it's on that file. SPC o g there brings the project
 ;; tree back (SPC o p too), and so does q, as SPC o p opens it. Opened, the
-;; window widens to fit the tree, as treemacs's = fits its own (at most half
-;; the frame), when the project tree's width is too narrow for it; the
-;; project tree's width comes back with it. It follows the
+;; window widens to fit the tree, as treemacs's = fits its own (= there does
+;; it again), when the project tree's width is too narrow for it: at most
+;; `+my/commit-max-width' columns, and half the frame; the project tree's
+;; width comes back with it. A folder too long for its line (a long path in
+;; a monorepo) is shortened to its end, as many of its last folders as fit
+;; (…/common/entities/jsonb; … alone if not even the last one does), whole
+;; on hover; again as the window's width changes (drag its edge wider: more
+;; of it). It follows the
 ;; repository of the window you're in, as the sidebar follows its project.
 ;; Its header line shows
 ;; the repository's line, as the sidebar's sticky title does (the tree's own
 ;; line for it hidden); Cmd+C copies the file at point itself (Linux:
 ;; Ctrl+Shift+C), Option+Cmd+C and ya its path, as in the sidebar.
+
+(defvar +my/commit-max-width 60
+  "The most columns the commit panel widens to, opened: its lines longer
+than that, their folders shortened.")
 
 ;; THE MESSAGE (config/commit/message.el)
 ;; Under the tree, in the sidebar's column, a box for the commit's message (a
@@ -173,6 +183,7 @@ the next redraw).")
       "e"  #'+my/commit-merge-at-point
       "g"  #'+my/commit-tree-refresh
       "F"  #'+my/commit-tree-toggle-folders
+      "="  #'+my/commit-fit-width
       "q"  #'+my/commit-quit
       "c"  #'+my/commit-message-focus
       "s-c"   #'+my/commit-copy-file
@@ -199,6 +210,7 @@ the next redraw).")
     "e"  #'+my/commit-merge-at-point
     "gr" #'+my/commit-tree-refresh
     "F"  #'+my/commit-tree-toggle-folders
+    "="  #'+my/commit-fit-width
     "q"  #'+my/commit-quit
     "c"  #'+my/commit-message-focus
     "ya" #'+my/commit-copy-path))

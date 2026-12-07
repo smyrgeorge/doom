@@ -90,6 +90,11 @@ it stages or unstages what its line is (`+my/commit-checkbox-map')."
     ((or 'renamed 'copied) 'treemacs-git-renamed-face)
     (_ 'treemacs-git-modified-face)))
 
+(defun +my/commit--folder-text (folder face)
+  "FOLDER (a path) in FACE, marked to be shortened to its end when its line
+hasn't room for it (`+my/commit--fit-folders'), whole on hover."
+  (propertize folder 'face face '+my/commit-folder folder 'help-echo folder))
+
 (defun +my/commit--file-label (file)
   "FILE's (a `+my/commit-file') line, after its checkbox and icon: its name,
 its folder, where it came from (renamed), its counts at the right."
@@ -102,7 +107,7 @@ its folder, where it came from (renamed), its counts at the right."
                        (t (+my/commit--counts (+my/commit-file-added file) (+my/commit-file-removed file))))))
     (concat (propertize name 'face (+my/commit--file-face file))
             (and dir (not +my/commit--by-folder)
-                 (concat " " (propertize (directory-file-name dir) 'face '+my/commit-folder)))
+                 (concat " " (+my/commit--folder-text (directory-file-name dir) '+my/commit-folder)))
             (and old (concat " " (propertize (concat "← " old) 'face '+my/commit-folder)))
             (unless (string-empty-p counts) (+my/commit--right counts)))))
 
@@ -162,7 +167,7 @@ the top's under REPO's folder's name."
   (let* ((files (+my/commit-dir-files folder))
          (totals (+my/commit-totals files))
          (counts (+my/commit--counts (car totals) (cdr totals) '+my/commit-count)))
-    (concat (propertize (+my/commit-dir-name folder) 'face '+my/commit-folder-name)
+    (concat (+my/commit--folder-text (+my/commit-dir-name folder) '+my/commit-folder-name)
             " " (propertize (number-to-string (length files)) 'face '+my/commit-count)
             (unless (string-empty-p counts) (+my/commit--right counts)))))
 

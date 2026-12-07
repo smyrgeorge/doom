@@ -3,6 +3,7 @@
 ;; Loaded from config/commit.el, once Magit is.
 
 (require 'cl-lib)
+(require 'text-property-search)
 
 ;; ====== THE SIDEBAR'S WINDOW ======
 
@@ -55,19 +56,26 @@ of its own where the sidebar goes. That window."
 
 ;; Opened, the sidebar's window widens to fit the tree, as treemacs's = fits
 ;; its own: as wide as its widest line drawn (its icons and checkboxes as
-;; drawn, its counts after two spaces, its title too), at most half the frame;
-;; never narrower than the project tree (a tree that fits in it: its width
-;; kept). The project tree's width stays the sidebar's own (noted as kept, not
-;; as one set by hand: config/treemacs/width.el), back with it.
+;; drawn, its counts after two spaces, its title too, its folders whole), at
+;; most `+my/commit-max-width' columns and half the frame; never narrower than
+;; the project tree (a tree that fits in it: its width kept). The project
+;; tree's width stays the sidebar's own (noted as kept, not as one set by
+;; hand: config/treemacs/width.el), back with it.
 (defun +my/commit--line-pixels (line)
   "LINE's (a string of the tree) width in pixels, its stretch before the
 counts as two spaces, its tabs as the tree draws them (`tab-width' columns:
-treemacs's is 1; nerd-icons' theme puts tabs after each icon)."
-  (let ((line (replace-regexp-in-string "\t" (make-string (max 1 tab-width) ?\s) line t t)))
+treemacs's is 1; nerd-icons' theme puts tabs after each icon), its folders
+whole (not as shortened to fit)."
+  (let ((line (replace-regexp-in-string "\t" (make-string (max 1 tab-width) ?\s) line t t))
+        (pos 0))
     (dotimes (i (length line))
       (let ((display (get-text-property i 'display line)))
         (when (and (eq (car-safe display) 'space) (plist-get (cdr display) :align-to))
           (put-text-property i (1+ i) 'display '(space :width 2) line))))
+    (while (setq pos (text-property-not-all pos (length line) '+my/commit-folder nil line))
+      (let ((end (or (next-single-property-change pos '+my/commit-folder line) (length line))))
+        (remove-text-properties pos end '(display nil) line)
+        (setq pos end)))
     (string-pixel-width line)))
 
 (defun +my/commit--natural-width (window)
@@ -98,15 +106,96 @@ treemacs's is 1; nerd-icons' theme puts tabs after each icon)."
     (if (boundp 'treemacs-width) treemacs-width 35)))
 
 (defun +my/commit--fit-width (window)
-  "WINDOW (the sidebar's, showing a tree) widened to fit it (see above)."
+  "WINDOW (the sidebar's, showing a tree) widened to fit it (see above), its
+folders shortened to the width it has then."
   (let ((frame (window-frame window)))
     (+my/commit--set-width window (max (+my/commit--project-width-in frame)
                                        (min (+my/commit--natural-width window)
-                                            (/ (frame-width frame) 2))))))
+                                            +my/commit-max-width
+                                            (/ (frame-width frame) 2))))
+    (+my/commit--fit-folders window)))
+
+(defun +my/commit-fit-width ()
+  "The commit tree's window fitted to it, as when it's opened (see above)."
+  (interactive)
+  (unless +my/commit-tree-mode (user-error "Not in a commit tree"))
+  (+my/commit--fit-width (selected-window)))
 
 (defun +my/commit--project-width (window)
   "WINDOW (the sidebar's) back to the project tree's width."
   (+my/commit--set-width window (+my/commit--project-width-in (window-frame window))))
+
+;; ====== ITS FOLDERS ======
+
+;; A folder too long for its line (a file's, a folder's name grouped by
+;; folder: marked by `+my/commit--folder-text') shown shortened to its end:
+;; as many of its last folders as fit after …/, … alone if not even the last
+;; one does; whole on hover. Shortened again after each draw and as its
+;; window's width changes, for the narrowest window showing the tree; the
+;; buffer's text, the folder whole, kept (the shortened one is its display).
+
+(defun +my/commit--short-folder (folder room)
+  "FOLDER shortened to ROOM columns (see above), or nil if it fits whole."
+  (unless (<= (string-width folder) room)
+    (let ((parts (split-string folder "/" t))
+          (i 1)
+          short)
+      (while (and (not short) (< i (length parts)))
+        (let ((candidate (concat "…/" (string-join (nthcdr i parts) "/"))))
+          (when (<= (string-width candidate) room)
+            (setq short candidate)))
+        (cl-incf i))
+      (or short (if (>= room 1) "…" "")))))
+
+(defvar-local +my/commit--folders-width nil
+  "The width (pixels) the tree's folders were shortened for last.")
+
+(defun +my/commit--fit-folders (window)
+  "The folders in WINDOW's tree shortened to the room their lines have
+there (see above): its width less the rest of their line, a column spared."
+  (with-current-buffer (window-buffer window)
+    (let ((body (window-body-width window t))
+          (char (frame-char-width (window-frame window))))
+      (setq +my/commit--folders-width body)
+      (with-silent-modifications
+        (save-excursion
+          (goto-char (point-min))
+          (let (match)
+            (while (setq match (text-property-search-forward '+my/commit-folder))
+              (let* ((start (prop-match-beginning match))
+                     (end (prop-match-end match))
+                     (rest (concat (buffer-substring (save-excursion (goto-char start) (line-beginning-position))
+                                                     start)
+                                   (buffer-substring end (save-excursion (goto-char end) (line-end-position)))))
+                     (room (floor (- body (+my/commit--line-pixels rest) char) char)))
+                (put-text-property start end 'display
+                                   (when-let* ((short (+my/commit--short-folder (prop-match-value match) room)))
+                                     (propertize short 'face (get-text-property start 'face))))))))))))
+
+(defun +my/commit--folders-window (buffer)
+  "The narrowest window showing BUFFER (a tree), or nil."
+  (car (sort (get-buffer-window-list buffer nil t)
+             (lambda (a b) (< (window-body-width a t) (window-body-width b t))))))
+
+(defun +my/commit--folders-setup ()
+  "Its folders shortened in this tree now (it's just drawn) and as its
+windows change."
+  (add-hook 'window-size-change-functions #'+my/commit--window-changed-h nil t)
+  (add-hook 'window-buffer-change-functions #'+my/commit--window-changed-h nil t)
+  ;; Drawn hidden: shortened once shown, whatever the width then.
+  (setq +my/commit--folders-width nil)
+  (when-let* ((window (+my/commit--folders-window (current-buffer))))
+    (+my/commit--fit-folders window)))
+
+(defun +my/commit--window-changed-h (window)
+  "WINDOW, showing this tree, resized or now showing it: its folders
+shortened again if its width changed."
+  (with-current-buffer (window-buffer window)
+    (when-let* ((narrowest (+my/commit--folders-window (current-buffer))))
+      (unless (eql +my/commit--folders-width (window-body-width narrowest t))
+        (+my/commit--fit-folders narrowest)))))
+
+(add-hook '+my/commit-tree-drawn-hook #'+my/commit--folders-setup)
 
 ;; ====== SWAPPING ======
 
