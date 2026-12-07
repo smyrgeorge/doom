@@ -55,9 +55,14 @@ gutter does. Try it: `M-x +my/example-commit`.
 - A checkbox says whether a file or a group is staged. Click it to stage or unstage.
 - `RET` on a file opens Magit's diff of it beside the panel, with Magit's keys: its changes not staged, or from Staged,
   its staged ones.
-- Under the tree, the message box, with **Commit** and **Commit and Push**. The commit runs in the background, with git's
-  hooks; if it fails, Magit's log shows why and the message stays. The push goes to the branch's push remote, else its
-  upstream; with neither, it asks. A message you write stays in the box while the panel is closed.
+- Under the tree, the message box. A message you write stays in the box while the panel is closed.
+- Under the box, a bar: on its left what the commit takes (**3 staged +42 −7**, or **Nothing staged**), on its right a
+  button: **✓ Commit**, and its **↑** half, **Commit and Push**. A half that can't be used now is dimmed; hover over it
+  to see why (nothing staged, no message yet).
+- The commit runs in the background, with git's hooks: the bar says **Committing…**, then the new commit's hash for a
+  few seconds. If it fails, Magit's log shows why and the message stays.
+- The push goes to the branch's push remote, else its upstream; with neither, it asks. With nothing to commit and the
+  branch ahead of its upstream, the **↑** half says how many commits (**↑2**) and pushes them alone.
 
 | Key | Action |
 |---|---|
@@ -71,6 +76,7 @@ gutter does. Try it: `M-x +my/example-commit`.
 | `Cmd+C` / `Option+Cmd+C` (Linux: `Ctrl+Shift+C` / `ya`) | Copy the file itself / its path |
 | `c` | Go to the message box |
 | `C-c C-c` / `C-c C-p` (message box) | Commit / commit and push |
+| `M-x +my/commit-push` | Push the branch, nothing committed (the bar's **↑2**) |
 | `M-p` / `M-n` (message box) | The previous / next message |
 | `q` | The project tree back |
 

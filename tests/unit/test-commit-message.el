@@ -5,7 +5,9 @@
 ;; git run in the background: the commit made, the box emptied, the tree read
 ;; again); nothing staged, no message; a failing hook (the message kept);
 ;; Commit and Push (a bare remote; a failing push keeps the commit); the bar:
-;; its two buttons only, their keys said on hover.
+;; what's staged on its left, its button on its right (dimmed, why on hover,
+;; until it can commit; its ↑ half pushing alone while the branch is ahead),
+;; Committing…, the commit's hash a moment once done, how a push went.
 
 (load (expand-file-name "../helper-commit" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
@@ -64,14 +66,7 @@ after."
       (should (= (window-left-column box) (window-left-column tree)))
       (with-current-buffer (window-buffer box)
         (should git-commit-mode)
-        (should (equal mode-line-format (+my/commit--message-mode-line)))
-        ;; Its two buttons only: their keys said on hover.
-        (let ((bar (+my/commit--message-bar)))
-          (should (equal (string-trim (substring-no-properties bar)) "Commit    Commit and Push"))
-          (should (equal (get-text-property (string-match "Commit " bar) 'help-echo bar)
-                         "mouse-1: Commit (C-c C-c)"))
-          (should (equal (get-text-property (string-match "Commit and Push" bar) 'help-echo bar)
-                         "mouse-1: Commit and Push (C-c C-p)")))))))
+        (should (equal mode-line-format (+my/commit--message-mode-line)))))))
 
 (ert-deftest commit-message/its-look ()
   "A placeholder while empty, gone once typed; no current line's highlight;
@@ -97,17 +92,132 @@ a thin line over the box (its header line: an image 2 pixels high)."
         (should-not (+my/commit--rule-string))))))
 
 (ert-deftest commit-message/a-mode-line-of-its-own ()
-  "Without doom-modeline: the bar of buttons. With it: its commit-message
-layout, doom-modeline's bar (the mode lines' height) then the buttons."
+  "Without doom-modeline: the bar, its left then its button aligned right.
+With it: its commit-message layout, doom-modeline's bar (the mode lines'
+height) and the left, the button on the right."
   (+test-commit-message
     (unless (featurep 'doom-modeline)
-      (should (equal (+my/commit--message-mode-line) '(:eval (+my/commit--message-bar)))))
+      (should (equal (+my/commit--message-mode-line) '(:eval (+my/commit--message-bar))))
+      (with-current-buffer (window-buffer (+test-commit-message-box))
+        (pcase-let ((`(,_ ,left ,space ,button) (+my/commit--message-bar)))
+          (should (equal (substring-no-properties left) "1 staged +1 −1"))
+          (should (eq (car (get-text-property 0 'display space)) 'space))
+          (should (equal (string-trim (substring-no-properties button)) "✓ Commit   ↑")))))
     (require 'doom-modeline)
     (should (equal (+my/commit--message-mode-line) (list "%e" (doom-modeline 'commit-message))))
-    (should (equal (cadr (assq 'commit-message doom-modeline--modelines)) '(bar commit-buttons)))
+    (should (equal (cdr (assq 'commit-message doom-modeline--modelines))
+                   '((bar commit-status) (commit-buttons))))
     (with-current-buffer (window-buffer (+test-commit-message-box))
+      (should (equal (substring-no-properties (doom-modeline-segment--commit-status)) "1 staged +1 −1"))
       (should (equal (string-trim (substring-no-properties (doom-modeline-segment--commit-buttons)))
-                     "Commit    Commit and Push")))))
+                     "✓ Commit   ↑")))))
+
+;; ====== THE BAR ======
+
+(defun +test-commit-message-repo ()
+  "The changes the tree read last."
+  (+my/commit--tree-repo +my/commit--message-root))
+
+(defun +test-commit-message-halves ()
+  "The bar's button's halves: ((LABEL ACTION HELP) ...), Commit's first."
+  (let ((button (+my/commit--bar-button (+test-commit-message-repo)))
+        (pos 0) halves)
+    (while (setq pos (text-property-not-all pos (length button) 'help-echo nil button))
+      (let ((end (or (next-single-property-change pos 'help-echo button) (length button))))
+        (push (list (string-trim (substring-no-properties button pos end))
+                    (get-text-property pos '+my/commit-action button)
+                    (get-text-property pos 'help-echo button))
+              halves)
+        (setq pos end)))
+    (nreverse halves)))
+
+(defun +test-commit-message-left ()
+  "What the bar's left says, the longest of its texts."
+  (substring-no-properties (or (car (+my/commit--bar-texts (+test-commit-message-repo))) "")))
+
+(ert-deftest commit-message/the-bar-says-what-is-staged ()
+  "Its left: the files staged and their lines; Nothing staged; the
+conflicts. The longest that fits beside the button."
+  (+test-commit-message
+    (with-current-buffer (window-buffer (+test-commit-message-box))
+      (should (equal (+test-commit-message-left) "1 staged +1 −1"))
+      (should (equal (mapcar #'substring-no-properties (+my/commit--bar-texts (+test-commit-message-repo)))
+                     '("1 staged +1 −1" "1 staged" "1")))
+      ;; Narrow: a shorter one; narrower still, none.
+      (let ((button (+my/commit--bar-button (+test-commit-message-repo))))
+        (cl-letf (((symbol-function 'window-total-width) (lambda (&rest _) (+ (string-width button) 3 9))))
+          (should (equal (substring-no-properties (+my/commit--bar-left button)) "1 staged")))
+        (cl-letf (((symbol-function 'window-total-width) (lambda (&rest _) (string-width button))))
+          (should (equal (+my/commit--bar-left button) ""))))
+      (+test-commit-git "reset" "-q")
+      (with-current-buffer (window-buffer (+my/commit--sidebar-window)) (+my/commit-tree-refresh))
+      (should (equal (+test-commit-message-left) "Nothing staged")))))
+
+(ert-deftest commit-message/the-button-dimmed-until-it-can-commit ()
+  "No message, nothing staged: Commit dimmed (no action), why on hover; the
+↑ half too (nothing ahead). A message and something staged: Commit, its ↑
+half Commit and Push, their keys on hover."
+  (+test-commit-message
+    (with-current-buffer (window-buffer (+test-commit-message-box))
+      (should (equal (+test-commit-message-halves)
+                     '(("✓ Commit" nil "Write a message first")
+                       ("↑" nil "No upstream yet: Commit and Push asks where"))))
+      (insert "Message")
+      (should (equal (+test-commit-message-halves)
+                     '(("✓ Commit" commit "mouse-1: Commit (C-c C-c)")
+                       ("↑" commit-push "mouse-1: Commit and Push (C-c C-p)"))))
+      (+test-commit-git "reset" "-q")
+      (with-current-buffer (window-buffer (+my/commit--sidebar-window)) (+my/commit-tree-refresh))
+      (should (equal (car (+test-commit-message-halves))
+                     '("✓ Commit" nil "Nothing staged: stage files with s or their checkboxes"))))))
+
+(ert-deftest commit-message/a-click-on-the-bar ()
+  "A click on a half runs its action, from the box; none on a dimmed one."
+  (+test-commit-message
+    (let ((box (+test-commit-message-box))
+          ran)
+      (cl-letf (((symbol-function '+my/commit-commit) (lambda () (push 'commit ran)))
+                ((symbol-function '+my/commit-commit-and-push) (lambda () (push 'commit-push ran)))
+                ((symbol-function '+my/commit-push) (lambda () (push 'push ran))))
+        (dolist (action '(commit commit-push push nil))
+          (let ((string (propertize " x " '+my/commit-action action)))
+            (+my/commit-message-bar-click
+             (list 'mouse-1 (list box 'mode-line '(0 . 0) 0 (cons string 1) nil)))
+            (should (eq (selected-window) box)))))
+      (should (equal ran '(push commit-push commit))))))
+
+(ert-deftest commit-message/the-bar-while-committing-and-once-done ()
+  "Committing…, the spinner turning; done, the commit's hash a moment, then
+what's staged again; failed, so a moment."
+  (+test-commit-message
+    (with-current-buffer (window-buffer (+test-commit-message-box))
+      (insert "Change b")
+      (let ((+my/commit-done-seconds 0.3))
+        (+my/commit-commit)
+        (should (string-suffix-p "Committing…" (+test-commit-message-left)))
+        (should (timerp +my/commit--spinner-timer))
+        ;; Its button dimmed meanwhile.
+        (should-not (seq-some #'cadr (+test-commit-message-halves)))
+        (+test-wait-for (lambda () (null +my/commit--running)) 20)
+        (should (equal (+test-commit-message-left)
+                       (format "✓ %s committed" (string-trim (+test-commit-git "rev-parse" "--short" "HEAD")))))
+        (+test-wait-for (lambda () (null +my/commit--flash)) 5)
+        (should (equal (+test-commit-message-left) "Nothing staged"))
+        ;; The spinner stops once nothing runs.
+        (+test-wait-for (lambda () (null +my/commit--spinner-timer)) 5)
+        (should-not +my/commit--spinner-timer)))))
+
+(ert-deftest commit-message/the-bar-once-a-commit-failed ()
+  (+test-commit-message
+    (let ((hook (expand-file-name ".git/hooks/pre-commit")))
+      (make-directory (file-name-directory hook) t)
+      (with-temp-file hook (insert "#!/bin/sh\nexit 1\n"))
+      (set-file-modes hook #o755)
+      (with-current-buffer (window-buffer (+test-commit-message-box))
+        (insert "Blocked"))
+      (+test-commit-message-commit)
+      (with-current-buffer (window-buffer (+test-commit-message-box))
+        (should (equal (+test-commit-message-left) "✗ Commit failed"))))))
 
 (ert-deftest commit-message/c-in-the-tree-goes-there ()
   (+test-commit-message
@@ -224,7 +334,29 @@ the remote's folder."
                                                                  (member "push" (process-command p))))
                                                 (process-list))))
                       20)
-      (should (equal (car (+test-commit-message-log)) "Not pushed")))))
+      (should (equal (car (+test-commit-message-log)) "Not pushed"))
+      (with-current-buffer (window-buffer (+test-commit-message-box))
+        (+test-wait-for (lambda () (null +my/commit--pushing)) 20)
+        (should (equal (+test-commit-message-left) "✗ Push failed"))))))
+
+(ert-deftest commit-message/push-alone-while-ahead ()
+  "Nothing to commit, the branch ahead of its upstream: the ↑ half says how
+many and pushes them; the bar says where, once done."
+  (+test-commit-message
+    (let ((remote (+test-commit-message-remote)))
+      (+test-commit-git "commit" "-qm" "Ahead")
+      (with-current-buffer (window-buffer (+my/commit--sidebar-window)) (+my/commit-tree-refresh))
+      (with-current-buffer (window-buffer (+test-commit-message-box))
+        (should (equal (cadr (+test-commit-message-halves))
+                       '("↑1" push "mouse-1: Push 1 commit to origin/main")))
+        (+my/commit-push)
+        (should (string-suffix-p "Pushing…" (+test-commit-message-left)))
+        (+test-wait-for (lambda () (null +my/commit--pushing)) 20)
+        (should (equal (+test-commit-message-remote-head remote)
+                       (string-trim (+test-commit-git "rev-parse" "HEAD"))))
+        (should (equal (+test-commit-message-left) "✓ Pushed to origin/main"))
+        ;; Nothing ahead now: the ↑ half dimmed.
+        (should (equal (cadr (+test-commit-message-halves)) '("↑" nil "Nothing to push")))))))
 
 ;; ====== THE OPTIONS ======
 
