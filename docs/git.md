@@ -42,9 +42,10 @@ reset or a checkout made by your agent or in a terminal, the file itself unchang
 ## Committing
 
 `SPC o g` shows the commit panel in the sidebar's place: the repository's changed files, by their state in git. It's a
-tree as the sidebar is, with its keys and clicks, as wide as its files need. `SPC o g` again, `q` or `SPC o p` brings
-the project tree back. Pressed in a changed file, the panel opens on that file. It follows the repository of the file
-you're in, and git's changes made outside Emacs, as the gutter does. Try it: `M-x +my/example-commit`.
+tree as the sidebar is, with its keys and clicks, as wide as the project tree, wider only if its files need it.
+`SPC o g` again, `q` or `SPC o p` brings the project tree back, at its width. Pressed in a changed file, the panel
+opens on that file. It follows the repository of the file you're in, and git's changes made outside Emacs, as the
+gutter does. Try it: `M-x +my/example-commit`.
 
 ![The commit panel in the sidebar's place, Magit's diff of a file beside it](../examples/commit.png)
 
