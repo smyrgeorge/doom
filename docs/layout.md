@@ -38,11 +38,12 @@ What each file and folder of this config is for.
 | `skills/` | [Agent skills](ai-agents.md): `emacs-profiling` reads a profile, `brainstorming` keeps a brainstorm's notes, `databases` writes a project's `.databases.eld` |
 | `cmd/` | [Shell commands](cmd.md) |
 | `dict/tech.txt` | Programming words for spelling, built by `scripts/dict.sh` |
-| `scripts/` | Installers (`emacs.sh`; `tools.sh`: what `init.el` and this config need; `os.sh`: Homebrew, apt or dnf), `telega.sh` (Telegram's server: [TDLib prebuilt, telega-server built](telegram.md#installing)), `upgrade.sh` (Doom's packages, the pinned ones too, [tested](../README.md#keeping-it-up-to-date)), `sync.sh` (`doom sync` for this config, its repository and the `~/dev` working copies pulled first), `dict.sh`, `screenshots.sh` |
+| `scripts/` | Installers (`emacs.sh`; `tools.sh`: what `init.el` and this config need; `os.sh`: Homebrew, apt or dnf), `telega.sh` (Telegram's server: [TDLib prebuilt, telega-server built](telegram.md#installing)), `upgrade.sh` (Doom's packages, the pinned ones too, [tested](../README.md#keeping-it-up-to-date)), `sync.sh` (`doom sync` for this config, its repository and the `~/dev` working copies pulled first), `dict.sh`, `screenshots.sh`, `whisper.sh` (whisper.cpp and its models, for [voice input](voice.md#setting-up)) |
 | `tests/` | [Tests](tests.md); `tests/linux/`: the same on Linux, in Docker |
 | `.github/workflows/tests.yml` | The tests on each push, on Linux and macOS ([Tests](tests.md#on-github)) |
 | `.beads/` | This config's own [issues](issues.md); `hooks/post-commit` syncs them with their Dolt remote (`sync.remote` in `config.yaml`) on each commit |
 | `.agent-workflow/` | This config's own [agent workflows](agent-workflow.md#this-configs-own) (`screenshots`, `github`), their profiles and scripts |
+| `.whisper/` | whisper.cpp and its models, for [voice input](voice.md), put there by `scripts/whisper.sh`; kept out of git |
 
 A large feature is a file and a folder. `config/NAME.el` holds its settings and keys, and loads its code from
 `config/NAME/`.

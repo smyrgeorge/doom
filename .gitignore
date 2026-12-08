@@ -12,6 +12,9 @@ flycheck_*.el
 /eln-cache/
 /.agent-shell/
 
+# Voice input: whisper.cpp, built here, and its models (scripts/whisper.sh)
+/.whisper/
+
 # Claude Code
 .claude/worktrees/
 
