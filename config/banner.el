@@ -53,6 +53,10 @@
 ;; - Telegram while you were away (info, config/telegram/away.el): back at
 ;;   Emacs, how much went there, was answered there, still waits (a warning
 ;;   while one does); "Show" lists them.
+;; - voice input (info, config/voice/recording.el): recording and its time
+;;   ("Stop", "Cancel"), then transcribing and its % ("Cancel"); nothing
+;;   heard (a warning: where to allow the microphone, "Open settings" on
+;;   macOS); ffmpeg or whisper-cli failing (an error).
 (defvar +my/banner-types
   '((info    "nf-cod-info"    blue)
     (warning "nf-cod-warning" yellow)
