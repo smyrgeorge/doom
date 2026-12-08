@@ -4,6 +4,19 @@ Speak instead of typing: the text lands where the cursor was, your agent's promp
 machine by [whisper.cpp](https://github.com/ggml-org/whisper.cpp), through
 [whisper.el](https://github.com/natrys/whisper.el): nothing is sent anywhere.
 
+| Key | Action |
+|---|---|
+| `SPC i v` (`M-SPC i v` while typing) | Record; again, stop and transcribe |
+| `SPC u SPC i v` | The same, and in your agent's prompt, send it |
+| `M-x whisper-file` | Transcribe an audio or video file, at the cursor |
+
+The text lands where the cursor was when you started, even if you moved meanwhile, with the cursor after it:
+
+- **Your agent**: at the end of its prompt, not sent, so you read it before `RET`. While the agent works, it goes in
+  once the prompt is back.
+- **A terminal**: typed into it.
+- **A read-only buffer** (Magit, a transcript): copied instead.
+
 ## Setting up
 
 `scripts/whisper.sh` downloads whisper.cpp at a release, builds it (Metal on Apple Silicon), downloads its model and
