@@ -43,6 +43,21 @@ English and Greek alike.")
 ;; - A terminal (ghostel): typed into it.
 ;; - A read-only buffer (Magit, a transcript's text): copied, and said.
 
+;; WHILE IT RUNS (config/voice/recording.el)
+;; A notice over the window where the text will go: ● Recording 0:12 (Stop,
+;; Cancel), then Transcribing… 40% (Cancel); gone once the text is in. The
+;; mode line's glyph and % too (whisper.el's), for when that window isn't
+;; shown. Then what went wrong, if anything: nothing heard (the microphone
+;; not allowed: where to allow it), ffmpeg or whisper-cli failing.
+;; While recording, Esc or C-g cancels it: nothing transcribed. They do what
+;; they always do again once it's over.
+(defvar +my/voice-cancel-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [escape] #'+my/voice-cancel)
+    (define-key map (kbd "C-g") #'+my/voice-cancel)
+    map)
+  "Keys while recording, over every other (Evil's Esc too).")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC i v (M-SPC i v while typing): record; again, stop and transcribe.
@@ -77,4 +92,5 @@ English and Greek alike.")
   (when (eq system-type 'darwin)
     (setq whisper--ffmpeg-input-device ":default"))
   (load! "voice/engine")
-  (load! "voice/dictate"))
+  (load! "voice/dictate")
+  (load! "voice/recording"))

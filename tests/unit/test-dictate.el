@@ -48,7 +48,7 @@ tr '|' '\\n' < \"$file\" | sed 's/^/ /'
 
 (push +test-dictate--bin exec-path)
 
-(+test-load "config/voice")
+(+test-load "config/emacs" "config/banner" "config/voice")
 
 (ert-deftest dictate/spc-i-v ()
   "SPC i v (M-SPC i v while typing, Doom's leader there), autoloaded from
