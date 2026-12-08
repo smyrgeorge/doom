@@ -28,6 +28,8 @@ Find in files searches the project with ripgrep, starting from the selected text
 - Projects under `~/dev` are found without adding them.
 - `SPC p p` opens the project's README, if it has one.
 - `SPC SPC` lists files created outside Emacs too.
+- In a workspace opened with `SPC p p`, `SPC SPC` lists that project's files, also from a file of a repository inside
+  it, or of a library. Builds, tests, `SPC s p` and the language server still use the file's own repository.
 - Each workspace keeps its own project, and what opens in it, even a moment later. An agent's session once picked with
   `SPC o C` is one: its tab stays, and `SPC b b` lists it.
 

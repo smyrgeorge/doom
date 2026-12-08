@@ -1,8 +1,8 @@
 ;;; tests/unit/test-projectile.el -*- lexical-binding: t; -*-
 ;; config/projectile.el: no search path of its own (config.el's); the project's
 ;; files listed without a cache; a project (SPC p p) opens on its README; each workspace
-;; remembers its project (the dashboard is in the current workspace's one) and
-;; keeps the buffers shown in it. Projects are temp folders (with a .git);
+;; remembers its project (the dashboard is in the current workspace's one, SPC
+;; SPC lists it) and keeps the buffers shown in it. Projects are temp folders (with a .git);
 ;; workspaces are persp-mode structs, `get-current-persp' mocked, but real
 ;; persp-mode for the buffers kept and SPC p p; Doom's dashboard functions and
 ;; its SPC p p come from its source.
@@ -487,6 +487,72 @@ starts in ~, never in another's."
         (funcall switch w3)
         (should (equal (+test-projectile--dashboard-dir) (expand-file-name "~/")))
         (should-not (persp-parameter 'last-project-root w3))))))
+
+;; ====== SPC SPC IN THE WORKSPACE'S PROJECT ======
+
+(ert-deftest projectile/workspace-own-project ()
+  "The project it was made for (SPC p p), when it's there; not its last file's."
+  (+test-projectile-with-workspaces
+    (let ((p (+test-projectile--project "own-a")))
+      (should-not (+my/workspace-own-project))
+      (set-persp-parameter 'last-project-root p)
+      (should-not (+my/workspace-own-project))
+      (set-persp-parameter '+workspace-project (directory-file-name p))
+      (should (equal (+my/workspace-own-project) p))
+      (set-persp-parameter '+workspace-project (expand-file-name "gone/" p))
+      (should-not (+my/workspace-own-project))
+      (set-persp-parameter '+workspace-project p)
+      (let ((+test-projectile--persp nil))
+        (should-not (+my/workspace-own-project)))
+      (let ((persp-mode nil))
+        (should-not (+my/workspace-own-project))))))
+
+(defmacro +test-projectile-find-file-root (&rest body)
+  "BODY with SPC SPC's prompt replaced: `(spc-spc)' runs it as SPC SPC and
+says the project whose files it would list."
+  (declare (indent 0))
+  `(cl-letf (((symbol-function 'projectile--find-file)
+              (lambda (&rest _) (projectile-acquire-root))))
+     (cl-flet ((spc-spc () (let ((this-command 'projectile-find-file))
+                             (projectile-find-file))))
+       ,@body)))
+
+(ert-deftest projectile/spc-spc-lists-the-workspace-s-project ()
+  "In a workspace made for a project, SPC SPC lists it: from a file of a
+repository inside it, from a library's file (in no project); a workspace
+not made for one, the file's own repository (as before)."
+  (+test-projectile-with-workspaces
+    (+test-projectile-find-file-root
+      (let* ((root (+test-projectile--project "outer" "README.md" "inner/.git/" "inner/x.kt"))
+             (inner (expand-file-name "inner/" root))
+             (lib (+test-projectile--dir "library" "Lib.kt")))
+        (with-current-buffer (find-file-noselect (expand-file-name "x.kt" inner))
+          (should (equal (spc-spc) inner))
+          (set-persp-parameter '+workspace-project root)
+          (should (equal (spc-spc) root)))
+        (with-current-buffer (find-file-noselect (expand-file-name "README.md" root))
+          (should (equal (spc-spc) root)))
+        (with-current-buffer (find-file-noselect (expand-file-name "Lib.kt" lib))
+          (should (equal (spc-spc) root)))))))
+
+(ert-deftest projectile/spc-spc-only-as-the-command ()
+  "Other callers keep the file's own repository: one that names the project
+(`doom-project-find-file': SPC f p, SPC p p), another command (SPC p p's own
+action), a file's own `projectile-project-root'."
+  (+test-projectile-with-workspaces
+    (+test-projectile-find-file-root
+      (let* ((root (+test-projectile--project "outer-only" "README.md" "inner/.git/" "inner/x.kt"))
+             (inner (expand-file-name "inner/" root))
+             (other (+test-projectile--project "other" "o.kt")))
+        (set-persp-parameter '+workspace-project root)
+        (with-current-buffer (find-file-noselect (expand-file-name "x.kt" inner))
+          (let ((this-command 'projectile-switch-project))
+            (should (equal (projectile-find-file) inner)))
+          (let ((projectile-project-root other))
+            (should (equal (spc-spc) other)))
+          (setq-local projectile-project-root other)
+          (unwind-protect (should (equal (spc-spc) other))
+            (kill-local-variable 'projectile-project-root)))))))
 
 ;; ====== WORKSPACES KEEP WHAT'S SHOWN IN THEM ======
 ;; Real persp-mode (Doom's workspaces), nothing saved, Doom's settings and

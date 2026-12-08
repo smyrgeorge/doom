@@ -1,7 +1,8 @@
 ;;; tests/unit/test-treemacs.el -*- lexical-binding: t; -*-
 ;; config/treemacs.el: the project sidebar. It
 ;; opens on a workspace's first project file, follows the current buffer
-;; (projects' buffers only: files, dired, magit), keeps its git colours fresh
+;; (projects' buffers only: files, dired, magit; in a workspace made for a
+;; project, that project, whatever the file), keeps its git colours fresh
 ;; (on save, on revert, on focus, .git changes, a git status poll), arrows in
 ;; the tree (also in lsp-treemacs' lists), zR / zM expand / collapse
 ;; all. Real treemacs on temp projects (its git and file-watch modes off),
@@ -409,6 +410,7 @@ file) on Linux only (config/emacs.el, KEYS)."
   (should (advice-member-p #'+my/lsp-treemacs-select-panel-a 'lsp-treemacs-symbols))
   (should (advice-member-p #'+my/treemacs-follow-project-buffers-a #'treemacs--do-follow-project))
   (should (advice-member-p #'+my/treemacs-follow-project-redrawn-a #'treemacs--do-follow-project))
+  (should (advice-member-p #'+my/treemacs-workspace-project-a #'treemacs--find-current-user-project))
   (should (advice-member-p #'+my/treemacs-follow-project-only-soon-a #'treemacs--follow-project))
   (should (advice-member-p #'+my/treemacs-stale-annotations-a #'treemacs--apply-annotations-deferred))
   (should (advice-member-p #'+my/treemacs-follow-guard-a #'treemacs--follow))
@@ -1108,6 +1110,84 @@ project and back: the file isn't followed again (no jump)."
           (+test-treemacs--switch-and-follow (get-file-buffer x)))
         (should (= follows 0))
         (should (eq (frame-parameter nil '+my/treemacs-followed) (get-file-buffer x)))))))
+
+;; ====== THE WORKSPACE'S PROJECT ======
+
+(defmacro +test-treemacs-workspace-for (root &rest body)
+  "BODY with the current workspace made for ROOT (SPC p p): its project, as
+config/projectile/workspaces.el says (nil: a workspace not made for one)."
+  (declare (indent 1))
+  `(cl-letf (((symbol-function '+my/workspace-own-project) (lambda () ,root)))
+     ,@body))
+
+(defun +test-treemacs--nested (name)
+  "A git project NAME with a repository of its own inside, in a folder it
+ignores (a workspace's cloned repositories): its root."
+  (let* ((root (+test-treemacs--project name "README.md" ".gitignore" "inner/src/x.txt"))
+         (default-directory (expand-file-name "inner/" root))
+         (process-environment (+test-treemacs--git-environment)))
+    (with-temp-file (expand-file-name ".gitignore" root) (insert "/inner/\n"))
+    (call-process "git" nil nil nil "init" "-q")
+    root))
+
+(ert-deftest treemacs/a-nested-repository-replaced-the-project ()
+  "A workspace not made for a project: a file of a repository inside the
+project shows that repository; a file in no project, its folder (as before)."
+  (+test-treemacs
+    (+test-treemacs-workspace-for nil
+      (let* ((process-environment (+test-treemacs--git-environment))
+             (treemacs-follow-mode t)
+             (treemacs-project-follow-mode t)
+             (+my/treemacs--follow-timer nil)
+             (root (+test-treemacs--nested "nested-before"))
+             (lib (+test-treemacs--dir "library" "Lib.kt")))
+        (+test-treemacs--show-project root)
+        (+test-treemacs--switch-and-follow
+         (find-file-noselect (expand-file-name "inner/src/x.txt" root)))
+        (should (equal (file-name-as-directory (+test-treemacs--current-root))
+                       (expand-file-name "inner/" root)))
+        (+test-treemacs--switch-and-follow (find-file-noselect (expand-file-name "Lib.kt" lib)))
+        (should (equal (file-name-as-directory (+test-treemacs--current-root)) lib))))))
+
+(ert-deftest treemacs/the-workspace-s-project-stays ()
+  "A workspace made for a project: a file of a repository inside it is shown
+and selected in the project's tree; a library's file (in no project) leaves
+the tree as it is; the project's own file is shown again."
+  (+test-treemacs
+    (let* ((process-environment (+test-treemacs--git-environment))
+           (treemacs-follow-mode t)
+           (treemacs-project-follow-mode t)
+           (+my/treemacs--follow-timer nil)
+           (root (+test-treemacs--nested "nested"))
+           (x (expand-file-name "inner/src/x.txt" root))
+           (lib (+test-treemacs--dir "library" "Lib.kt")))
+      (+test-treemacs-workspace-for root
+        (+test-treemacs--show-project root)
+        (set-frame-parameter nil '+my/treemacs-followed nil)
+        (+test-treemacs--switch-and-follow (find-file-noselect x))
+        (should (equal (file-name-as-directory (+test-treemacs--current-root)) root))
+        (should (= (length (treemacs-workspace->projects (treemacs-current-workspace))) 1))
+        (should (equal (+test-treemacs--selected) x))
+        (should (equal (+test-treemacs--highlighted) "x.txt"))
+        (+test-treemacs--switch-and-follow (find-file-noselect (expand-file-name "Lib.kt" lib)))
+        (should (equal (file-name-as-directory (+test-treemacs--current-root)) root))
+        (should (equal (+test-treemacs--selected) x))
+        (+test-treemacs--switch-and-follow (find-file-noselect (expand-file-name "README.md" root)))
+        (should (equal (+test-treemacs--selected) (expand-file-name "README.md" root)))))))
+
+(ert-deftest treemacs/opened-on-the-workspace-s-project ()
+  "Opened (SPC o p, a workspace's first file) from a nested repository's or a
+library's file: on the workspace's project."
+  (+test-treemacs
+    (let* ((process-environment (+test-treemacs--git-environment))
+           (root (+test-treemacs--nested "nested-open"))
+           (lib (+test-treemacs--dir "library" "Lib.kt")))
+      (+test-treemacs-workspace-for root
+        (+test-treemacs--show-project root "inner/src/x.txt")
+        (should (equal (file-name-as-directory (+test-treemacs--current-root)) root))
+        (+test-treemacs--cleanup)
+        (find-file (expand-file-name "Lib.kt" lib))
+        (should (equal (file-name-as-directory (treemacs--find-current-user-project)) root))))))
 
 ;; ====== RACES ======
 

@@ -91,6 +91,24 @@ selected window since the last time (see above)."
   (when (or buffer-file-name (derived-mode-p 'dired-mode 'magit-mode))
     (apply fn args)))
 
+;; THE WORKSPACE'S PROJECT
+;; The sidebar showed the project of the buffer you were in: the nearest
+;; folder above its file with a .git. In a workspace made for a project
+;; (SPC p p), a file of a repository inside it (shop-workspace's shop/, nido's
+;; sites/caliche-info/) put that repository in the project's place, and a
+;; file in no project (a library's, opened from the language server) its
+;; folder; the project came back only with one of its own files. Now the
+;; workspace's project is the sidebar's: a file inside it is shown in its
+;; tree, one outside leaves the tree as it is. A workspace not made for a
+;; project follows the files' projects, as before. SPC SPC lists the same
+;; project (config/projectile/workspaces.el).
+(defadvice! +my/treemacs-workspace-project-a (fn &rest args)
+  :around #'treemacs--find-current-user-project
+  (if-let* (((fboundp '+my/workspace-own-project))
+            (root (+my/workspace-own-project)))
+      (treemacs-canonical-path (file-truename root))
+    (apply fn args)))
+
 ;; ANOTHER PROJECT DRAWN: ITS FILE SHOWN AGAIN
 ;; The file follow (above) skips the buffer it followed last, but only files
 ;; and dired buffers count as followed: from a deep file to another project's
