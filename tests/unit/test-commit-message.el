@@ -30,9 +30,13 @@ after."
        (+test-commit-git "add" "b.txt")
        (find-file "a.txt")
        (unwind-protect (progn (+my/commit) ,@body)
-         ;; Its git processes (a push) ended first: their buffers go below.
-         (+test-wait-for (lambda () (not (seq-some (lambda (p) (and (process-live-p p)
-                                                                    (stringp (car (process-command p)))
+         ;; Its git processes (a push) done first: their buffers go below.
+         ;; Done, not just ended: an ended one can still have output to read
+         ;; and its sentinel to run (it leaves `process-list' after them),
+         ;; and read in a later test, Magit's buffer killed meanwhile, its
+         ;; output broke the run ("error in process filter: Selecting
+         ;; deleted buffer").
+         (+test-wait-for (lambda () (not (seq-some (lambda (p) (and (stringp (car (process-command p)))
                                                                     (string-match-p "git" (car (process-command p)))))
                                                    (process-list))))
                          20)
@@ -318,7 +322,11 @@ the remote's folder."
                       20)
       (should (equal (+test-commit-message-remote-head remote)
                      (string-trim (+test-commit-git "rev-parse" "HEAD"))))
-      (should-not +my/commit--push-after))))
+      (should-not +my/commit--push-after)
+      ;; The push done (its git ended, Magit's log written), the bar says so.
+      (with-current-buffer (window-buffer (+test-commit-message-box))
+        (should (+test-wait-for (lambda () (null +my/commit--pushing)) 20))
+        (should (string-match-p "\\`✓ [0-9a-f]+ pushed" (+test-commit-message-left)))))))
 
 (ert-deftest commit-message/a-failing-push-keeps-the-commit ()
   (+test-commit-message
