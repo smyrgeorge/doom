@@ -10,6 +10,7 @@ What each file and folder of this config is for.
 | `config/agent-ui.el` | [Agent UI](agent-ui.md): this config's layer over the agent-ui package (what the agent shows beyond its replies) |
 | `config/agent-workspace.el`, `agent-workspace/` | [Agent workspace](agent-workspace.md): a crew of agents on one project, each in its own worktree (being built) |
 | `config/agent-workflow.el` | [Agent workflow](agent-workflow.md): this config's layer over the agent-workflow package (the work on an issue in jobs and steps, some an LLM) |
+| `config/voice.el`, `voice/` | [Voice input](voice.md): whisper.el on the whisper.cpp `scripts/whisper.sh` builds, a file transcribed for the rest of the config |
 | `config/notify.el`, `notify/` | [Notifications](notifications.md) on the desktop while Emacs isn't in front |
 | `config/banner.el`, `banner/` | [Notices](editor.md#notices) |
 | `config/beads.el`, `beads/` | [Issues](issues.md): Beads, mended for bd 1.x |

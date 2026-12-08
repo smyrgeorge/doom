@@ -210,6 +210,11 @@
 ;; AGENT UI (what the agent shows beyond its replies: progress, tables, charts)
 (load! "config/agent-ui")
 
+;; VOICE INPUT (speak, the text where the cursor was; whisper.cpp on this
+;; machine, built by scripts/whisper.sh, through whisper.el; loaded when
+;; first used)
+(load! "config/voice")
+
 ;; DATABASE (PostgreSQL, MySQL and SQLite through usql: a session per
 ;; connection, SPC o q; C-c C-c's rows in a grid beside the .sql file; a
 ;; project's connections in its .databases.eld; cmd/database for the agent:

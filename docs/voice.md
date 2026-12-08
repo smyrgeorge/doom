@@ -21,3 +21,14 @@ compiler and curl, and says how to install any that's missing. Recording needs f
 
 On macOS, Emacs records from the system's input (System Settings > Sound > Input), and macOS asks for the microphone
 the first time.
+
+## Language and words
+
+The spoken language is detected. A short clip can be taken for another language: `M-x whisper-select-language` sets
+one. whisper is told the project's name, and the words you list, so it spells them as written. In `config.el`:
+
+```emacs-lisp
+(setq +my/voice-language "el"                     ; always Greek
+      +my/voice-words '("sqlx4k" "agent-shell")   ; spelled as written
+      +my/voice-model "small")                    ; after scripts/whisper.sh small
+```

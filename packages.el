@@ -138,3 +138,11 @@
 ;; unchanged since 2022). What it needs (visual-fill-column, transient) comes
 ;; with it; its server/ and contrib/ (Org links, dired) too.
 (package! telega :pin "d1682e179cf3ee35a5ede7fce693d4a51640b56c")
+
+;; Voice input: whisper.el records (ffmpeg), runs whisper.cpp and puts the
+;; text where recording started (config/voice.el). Not on MELPA. Pinned:
+;; config/voice/ advises its internals (its model's file, its command, its
+;; recording to cancel), checked with this commit. whisper.cpp itself is
+;; scripts/whisper.sh's, in .whisper/: whisper.el never builds it here.
+(package! whisper :recipe (:host github :repo "natrys/whisper.el")
+  :pin "dfec03903fe57a99e9e1df3bb0d67395e7a53b8d")
