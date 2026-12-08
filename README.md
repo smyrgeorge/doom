@@ -374,6 +374,7 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
   (being built)
 - [Telegram](docs/telegram.md): telega.el in Emacs
 - [Presence](docs/presence.md): here, away or quiet; what needs you goes elsewhere while you're away
+- [Voice input](docs/voice.md): speak instead of typing, transcribed on this machine (being built)
 - [Notifications](docs/notifications.md): on the desktop while you're in another app (your agent finished, needs you)
 - [Issues](docs/issues.md): the project's Beads issues
 - [AI agents](docs/ai-agents.md): the `emacs-profiling` skill
