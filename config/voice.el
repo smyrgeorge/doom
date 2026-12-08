@@ -33,7 +33,26 @@ English and Greek alike.")
 (defvar +my/voice-words nil
   "Words whisper should spell right: identifiers, product names (strings).")
 
+;; WHERE THE TEXT GOES (config/voice/dictate.el)
+;; Where the cursor was when recording started, even if you moved
+;; meanwhile, the cursor after it; a space added between it and a word.
+;; - Your agent (agent-shell): at the end of its prompt, whichever line you
+;;   started on, not sent: you read it, then RET. C-u first (SPC u SPC i v):
+;;   sent. While the agent works, it goes into the prompt once it's back
+;;   (C-u: queued, sent once the agent is done).
+;; - A terminal (ghostel): typed into it.
+;; - A read-only buffer (Magit, a transcript's text): copied, and said.
+
+;; ====== KEY BINDINGS ======
+
+;; SPC i v (M-SPC i v while typing): record; again, stop and transcribe.
+(map! :leader
+      :desc "Voice input" "i v" #'+my/voice-dictate)
+
 ;; ====== CODE ======
+
+;; The key loads whisper.el, and with it the parts.
+(autoload '+my/voice-dictate "whisper" nil t)
 
 ;; For the rest of the config (Telegram's voice notes): a file transcribed
 ;; as you'd be, apart from whisper.el's own recording. Loads whisper.el.
@@ -50,9 +69,12 @@ English and Greek alike.")
           whisper-model "large-v3-turbo"
           whisper-quantize nil
           whisper-language +my/voice-language
-          whisper-translate nil)
+          whisper-translate nil
+          ;; The cursor after the text, to go on.
+          whisper-return-cursor 'end)
   ;; macOS: the system's input (whisper.el leaves it unset there); Linux:
   ;; PulseAudio's default, whisper.el's own.
   (when (eq system-type 'darwin)
     (setq whisper--ffmpeg-input-device ":default"))
-  (load! "voice/engine"))
+  (load! "voice/engine")
+  (load! "voice/dictate"))
