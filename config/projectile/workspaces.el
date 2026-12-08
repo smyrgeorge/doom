@@ -67,6 +67,37 @@ shown is still the previous workspace's."
   :around #'+dashboard--pwd
   (or (+my/workspace-project) (funcall fn)))
 
+;; SPC SPC IN THE WORKSPACE'S PROJECT
+;; SPC SPC (and SPC p f) listed the project of the buffer you were in: the
+;; nearest folder above its file with a .git. In a workspace made for a
+;; project (SPC p p), a file of a repository inside it (shop-workspace's
+;; shop/, nido's sites/caliche-info/) listed that repository's files, and a
+;; file in no project (a library's, opened from the language server) its
+;; folder's. Now they list the workspace's project, whatever file you're in,
+;; as the sidebar shows it (config/treemacs/follow.el). SPC p's other
+;; commands (compile, test...), SPC s p and the language servers still take
+;; the file's own repository; a command that names its project (SPC f p:
+;; this config's files) and a file's own `projectile-project-root' still win.
+(defun +my/workspace-own-project ()
+  "The project the current workspace was made for (SPC p p), if it has one
+and it's there: a directory name; nil otherwise, or without workspaces."
+  (when-let* (((bound-and-true-p persp-mode))
+              (persp (get-current-persp))
+              (root (persp-parameter '+workspace-project persp))
+              ((file-directory-p root)))
+    (file-name-as-directory (expand-file-name root))))
+
+(defadvice! +my/workspace-find-file-in-its-project-a (fn &rest args)
+  "As SPC SPC, in a workspace made for a project: that project's files (see
+above)."
+  :around #'projectile-find-file
+  (if-let* (((eq this-command 'projectile-find-file))
+            ((not (bound-and-true-p projectile-project-root)))
+            (root (+my/workspace-own-project)))
+      (let ((default-directory root))
+        (apply fn args))
+    (apply fn args)))
+
 ;; WORKSPACES KEEP WHAT'S SHOWN IN THEM
 ;; Doom adds a buffer to the current workspace once a window shows it
 ;; (`+workspaces-add-current-buffer-h'), but takes the current buffer for it:

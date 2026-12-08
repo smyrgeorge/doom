@@ -15,6 +15,8 @@ file, and follows the current file and its project.
 | `SPC w w`, window numbers | the same | Go to the sidebar |
 | Drag its edge, `SPC w <` / `SPC w >`, `w` | the same | Resize it |
 
+- In a workspace opened with `SPC p p`, the sidebar keeps that project. A file of a repository inside it is shown in its
+  tree, and a file outside it (a library's) leaves the tree as it is.
 - The git status shows changes made outside Emacs too, and those made while its workspace wasn't shown, once it is
   again.
 - Each git project's name is followed by its branch, and the commits it is ahead (`↑`) and behind (`↓`) its upstream:
