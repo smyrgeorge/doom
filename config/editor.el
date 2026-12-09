@@ -1,7 +1,8 @@
 ;;; $DOOMDIR/config/editor.el -*- lexical-binding: t; -*-
-;; The editor: editing, scrolling, tabs, Option+Enter, getting around, the
-;; sticky header, spelling, tree-sitter grammars, long lines, Evil, the mode
-;; line. Loaded from config.el; its code is in config/editor/.
+;; The editor: editing, scrolling, tabs, Option+Enter, getting around, a
+;; column of cursors, the sticky header, spelling, tree-sitter grammars, long
+;; lines, Evil, the mode line. Loaded from config.el; its code is in
+;; config/editor/.
 
 ;; ====== VARIABLES ======
 
@@ -303,6 +304,20 @@ An entry overrides a mode's own (set in config.el).")
 ;; Saving a buffer returns to normal state.
 (add-hook! 'after-save-hook #'evil-normal-state)
 
+;; A COLUMN OF CURSORS
+;; gz j / gz k (a cursor on the line, point on the next / previous one) go on
+;; with j / k (↓ / ↑) until any other key; back towards where it started, the
+;; last cursor goes: gz j j, 3 cursors down a column
+;; (config/editor/cursors.el).
+(defvar +my/cursors-column-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map "j" #'+my/cursors-column-next)
+    (define-key map "k" #'+my/cursors-column-previous)
+    (define-key map [down] #'+my/cursors-column-next)
+    (define-key map [up] #'+my/cursors-column-previous)
+    map)
+  "After gz j / gz k: j / ↓ the column a line down, k / ↑ a line up.")
+
 ;; ====== KEY BINDINGS ======
 
 (map! :leader :desc "Cycle case style" "c ~" #'string-inflection-all-cycle)
@@ -381,6 +396,12 @@ An entry overrides a mode's own (set in config.el).")
 ;; On Linux Ctrl+Shift+B (Ctrl+B is Vim's page up).
 (map! :unless (+my/macos-p) "C-S-b" #'+my/goto-declaration-or-usages)
 
+;; A COLUMN OF CURSORS
+;; gz j / gz k: Doom's keys, its commands' places taken (the same first step,
+;; then j / k go on).
+(map! [remap evil-mc-make-cursor-move-next-line] #'+my/cursors-column-down
+      [remap evil-mc-make-cursor-move-prev-line] #'+my/cursors-column-up)
+
 ;; BACK / FORWARD
 ;; Cmd+[ / Cmd+]: back / forward through the places the cursor jumped from and
 ;; to (better-jumper).
@@ -418,6 +439,7 @@ An entry overrides a mode's own (set in config.el).")
 (load! "editor/minibuffer")
 (load! "editor/actions")
 (load! "editor/navigation")
+(load! "editor/cursors")
 (load! "editor/sticky")
 (load! "editor/spell")
 (load! "editor/tree-sitter")
