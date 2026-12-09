@@ -282,6 +282,7 @@ a trackpad's small steps, and events without pixels, go to ultra-scroll as is."
                (lambda (w delta) (push (cons w delta) glided))))
       (let ((fn (lambda (&rest args) (push args called))))
         (dolist (dy '(-51 51 -21 21 -20.6))
+          (setq +my/smooth--wheel-last nil)   ; notches apart, not a stream
           (+my/smooth-scroll-glide-a fn (+test-smooth--wheel window dy)))
         (should (equal (reverse glided)
                        (mapcar (lambda (d) (cons window d)) '(-51 51 -21 21 -21))))
@@ -298,10 +299,75 @@ a trackpad's small steps, and events without pixels, go to ultra-scroll as is."
           (+my/smooth-scroll-glide-a fn (+test-smooth--wheel window -51))
           (should-not glided))))))
 
+(ert-deftest smooth/a-stream-of-big-steps-scrolls-as-they-come ()
+  "Big steps closer than `+my/smooth-scroll-stream' (a trackpad's flick):
+scrolled at once, with what the glide had left; the glide stopped. (Batch
+windows are ~20 pixels tall: big steps from 3 pixels here.)"
+  (+test-smooth--gliding
+    (let ((window (selected-window))
+          (+my/smooth--wheel-last nil)
+          (+my/smooth-scroll-min-step 2))
+      (+my/smooth-scroll-glide-a #'ignore (+test-smooth--wheel window -6))
+      (should +my/smooth--timer)                      ; the first glides
+      (let ((left +my/smooth--remaining))
+        (should (< left 0))
+        (+test-smooth--tick)                            ; a frame later
+        (setq +test-smooth--steps nil)
+        (+my/smooth-scroll-glide-a #'ignore (+test-smooth--wheel window -6))
+        (should (equal +test-smooth--steps (list (cons (+ -6 left) window))))
+        (should-not +my/smooth--timer)
+        (should (= +my/smooth--remaining 0))
+        (+test-smooth--tick)
+        (+my/smooth-scroll-glide-a #'ignore (+test-smooth--wheel window -5))
+        (should (equal (car +test-smooth--steps) (cons -5 window)))
+        (should-not +my/smooth--timer)))))
+
+(ert-deftest smooth/notches-apart-still-glide ()
+  "A wheel's notches, farther apart than `+my/smooth-scroll-stream' (even
+20 a second): each glides, added to what's left."
+  (+test-smooth--gliding
+    (let ((window (selected-window))
+          (+my/smooth--wheel-last nil))
+      (+my/smooth-scroll-glide-a #'ignore (+test-smooth--wheel window -51))
+      (+test-smooth--tick 3)                            ; 50 ms
+      (let ((left +my/smooth--remaining))
+        (setq +test-smooth--steps nil)
+        (+my/smooth-scroll-glide-a #'ignore (+test-smooth--wheel window -51))
+        (should-not +test-smooth--steps)                ; added, not scrolled
+        (should (= +my/smooth--remaining (+ left -51)))
+        (should +my/smooth--timer)))))
+
+(ert-deftest smooth/a-stream-starts-small ()
+  "A trackpad's small steps count: a big one right after is the stream's."
+  (+test-smooth--gliding
+    (let ((window (selected-window))
+          (+my/smooth--wheel-last nil)
+          (+my/smooth-scroll-min-step 2)
+          called)
+      (+my/smooth-scroll-glide-a (lambda (&rest args) (push args called))
+                                 (+test-smooth--wheel window -1))
+      (should called)
+      (+test-smooth--tick)
+      (+my/smooth-scroll-glide-a #'ignore (+test-smooth--wheel window -5))
+      (should (equal +test-smooth--steps (list (cons -5 window))))
+      (should-not +my/smooth--timer))))
+
+(ert-deftest smooth/a-stream-step-under-the-window-s-height ()
+  "What the glide had plus the step: at most the window's height less a line,
+as ultra-scroll needs."
+  (+test-smooth--gliding
+    (let* ((window (selected-window))
+           (most (- (window-body-height window t) (window-default-line-height window))))
+      (setq +my/smooth--window window
+            +my/smooth--remaining (- (* 3 most)))
+      (+my/smooth--direct window -51)
+      (should (equal +test-smooth--steps (list (cons (- most) window))))
+      (should (= +my/smooth--remaining 0)))))
+
 (ert-deftest smooth/wheel-glide-is-ultra-scrolls ()
   "Installed around `ultra-scroll' (the wheel's command in Doom)."
   (should (advice-member-p '+my/smooth-scroll-glide-a 'ultra-scroll))
-  (let (glided)
+  (let (glided (+my/smooth--wheel-last nil))
     (cl-letf (((symbol-function '+my/smooth--glide)
                (lambda (w delta) (push (cons w delta) glided))))
       (ultra-scroll (+test-smooth--wheel (selected-window) -51)))

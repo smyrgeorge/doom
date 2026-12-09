@@ -36,6 +36,13 @@
   "Seconds in which a glide covers ~63% of what's left; it ends after about
 three times this.")
 
+;; A stream of big steps (a trackpad's flick, its momentum) doesn't glide: each
+;; step scrolls as it comes (config/editor/smooth.el). A wheel's notches, even
+;; spun fast, come slower than this.
+(defvar +my/smooth-scroll-stream 0.03
+  "Wheel steps closer than this many seconds are a stream: scrolled as they
+come, not glided.")
+
 ;; While one goes on, the mode line (doom-modeline) is built a few times a
 ;; second, not at each frame: less garbage, fewer pauses to collect it
 ;; (config/editor/modeline.el).
