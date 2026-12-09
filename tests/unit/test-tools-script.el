@@ -85,6 +85,14 @@ ARGS give a PATH."
              (status (apply #'call-process "bash" nil t nil +test-tools-script--script arguments)))
         (cons status (buffer-string))))))
 
+(defun +test-tools-script--names-p (name output)
+  "Non-nil if OUTPUT names NAME whole: not inside a longer word, as in the
+random part of a temporary file's name (telega-jquUgS holds \"jq\": a tool
+checked absent was found there, once in a few hundred runs)."
+  (string-match-p (concat "\\(?:\\`\\|[^[:alnum:]]\\)" (regexp-quote name)
+                          "\\(?:[^[:alnum:]]\\|\\'\\)")
+                  output))
+
 (defun +test-tools-script--calls (dir)
   (let ((log (expand-file-name "calls.log" dir)))
     (and (file-exists-p log)
@@ -96,6 +104,14 @@ ARGS give a PATH."
          (javascript +lsp) (sh +lsp) ;;(yaml +lsp)
    :config (default +bindings)"
   "A small init.el, every module known to tools.sh (yaml commented out).")
+
+(ert-deftest tools-script/a-tool-named-whole ()
+  "A tool checked absent: named whole, not inside a temporary file's name."
+  (should-not (+test-tools-script--names-p "jq" "  ✔ telega-server  in /tmp/telega-jquUgS"))
+  (should-not (+test-tools-script--names-p "sqls" "/tmp/bin-sqlsA1/calls.log"))
+  (should (+test-tools-script--names-p "jq" "  $ brew install jq\n"))
+  (should (+test-tools-script--names-p "jq" "jq"))
+  (should (+test-tools-script--names-p "lua" "npm install lua-language-server@latest")))
 
 ;; ====== VALIDATION ======
 
@@ -196,7 +212,7 @@ modules left out (yaml commented out, no markdown, no kotlin)."
       (should (string-search expected output)))
     (dolist (absent '("yaml-language-server" "marksman" "pandoc" "kotlin" "ktlint" "lua"
                       "clang" "openjdk" "jq" "texlab" "glslang"))
-      (should-not (string-search absent output)))))
+      (should-not (+test-tools-script--names-p absent output)))))
 
 (ert-deftest tools-script/java-is-openjdk ()
   "Java's JDK: Homebrew's openjdk on macOS (not Temurin), the distributions'
@@ -204,7 +220,7 @@ OpenJDK on Linux."
   (let ((init (+test-tools-script--init ":lang (java +lsp)")))
     (let ((output (cdr (+test-tools-script--run "macos" init "DRY_RUN=1"))))
       (should (string-search "$ brew install openjdk" output))
-      (should-not (string-search "temurin" output)))
+      (should-not (+test-tools-script--names-p "temurin" output)))
     (should (string-search "default-jdk" (cdr (+test-tools-script--run "apt" init "DRY_RUN=1"))))
     (should (string-search "java-21-openjdk-devel" (cdr (+test-tools-script--run "dnf" init "DRY_RUN=1"))))))
 
@@ -327,7 +343,7 @@ newest release (on Linux with gcc too: its SQLite driver is C); checked."
         (should (string-match-p "apt-get install .*gcc" output)))))
   (pcase-let ((`(,_ . ,output)
                (+test-tools-script--run "macos" (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1")))
-    (should-not (string-search "sqls" output))))
+    (should-not (+test-tools-script--names-p "sqls" output))))
 
 (ert-deftest tools-script/usql-pinned-with-three-drivers ()
   "usql (config/database.el), whatever init.el enables: Go from the
@@ -459,37 +475,40 @@ otool -L, Linux's ldd: read, the tool never run."
   "Your agent's adapter, config.el's (claude-code: claude-agent-acp); AGENTS
 names others instead (codex, gemini-cli: each its own installer), none
 with nothing; one it has no row for, said."
-  (cl-flet ((installs (&rest env)
-              (let ((output (cdr (apply #'+test-tools-script--run "macos"
-                                        (+test-tools-script--init +test-tools-script--small)
-                                        "DRY_RUN=1" env))))
-                (list (string-match-p "claude-agent-acp@" output)
-                      (string-match-p "codex-acp@" output)
-                      (string-match-p "brew install .*gemini-cli\\|brew install gemini-cli" output)
-                      output))))
+  ;; Failed under the full unit run's load once (doom-17r2), the run with
+  ;; config.el naming Codex installing neither adapter, why unknown: the
+  ;; test kept neither the script's status nor its output. Now a run that
+  ;; fails, or installs others, puts both in the log.
+  (cl-flet ((installs (expected &rest env)
+              "The output of a dry run with ENV, after checking it ended
+well and installed the EXPECTED adapters (claude, codex, gemini)."
+              (pcase-let* ((`(,status . ,output)
+                            (apply #'+test-tools-script--run "macos"
+                                   (+test-tools-script--init +test-tools-script--small)
+                                   "DRY_RUN=1" env))
+                           (found (seq-filter
+                                   #'identity
+                                   (list (and (string-match-p "claude-agent-acp@" output) 'claude)
+                                         (and (string-match-p "codex-acp@" output) 'codex)
+                                         (and (string-match-p "brew install .*gemini-cli\\|brew install gemini-cli"
+                                                              output)
+                                              'gemini)))))
+                (should (equal (list env status found
+                                     (unless (and (eql status 0) (equal found expected)) output))
+                               (list env 0 expected nil)))
+                output)))
     ;; This config's: Claude Code.
-    (pcase-let ((`(,claude ,codex ,_ ,_) (installs)))
-      (should claude)
-      (should-not codex))
+    (installs '(claude))
     ;; Another config.el's: Codex.
     (let ((config (make-temp-file (+test-tmp-file "tools-script/config-") nil ".el")))
       (with-temp-file config (insert "(setq agent-shell-preferred-agent-config 'codex)\n"))
-      (pcase-let ((`(,claude ,codex ,_ ,_) (installs (concat "CONFIG_EL=" config))))
-        (should-not claude)
-        (should codex))
+      (installs '(codex) (concat "CONFIG_EL=" config))
       (with-temp-file config (insert "(setq agent-shell-preferred-agent-config nil)\n"))
-      (pcase-let ((`(,claude ,codex ,_ ,_) (installs (concat "CONFIG_EL=" config))))
-        (should-not claude)
-        (should-not codex)))
+      (installs nil (concat "CONFIG_EL=" config)))
     ;; AGENTS: those.
-    (pcase-let ((`(,claude ,codex ,gemini ,output) (installs "AGENTS=codex gemini-cli kiro")))
-      (should-not claude)
-      (should codex)
-      (should gemini)
-      (should (string-match-p "agent kiro: no row in TOOLS" output)))
-    (pcase-let ((`(,claude ,codex ,_ ,_) (installs "AGENTS=")))
-      (should-not claude)
-      (should-not codex))))
+    (should (string-match-p "agent kiro: no row in TOOLS"
+                            (installs '(codex gemini) "AGENTS=codex gemini-cli kiro")))
+    (installs nil "AGENTS=")))
 
 (ert-deftest tools-script/mathjax-for-agent-ui-s-formulas ()
   "MathJax (Agent UI's math): installed by npm, everywhere; checked as a
@@ -568,8 +587,8 @@ exit 0
         (should (string-match-p (format "\\$ \\(sudo \\)?%s install -y -q .*\\_<unzip\\_>"
                                         (if (equal os "apt") "apt-get" "dnf"))
                                 output))
-        (should-not (string-search "chromium" output))
-        (should-not (string-search "satisfy" output))
+        (should-not (+test-tools-script--names-p "chromium" output))
+        (should-not (+test-tools-script--names-p "satisfy" output))
         ;; Checked to the end.
         (should (string-search "==> Checking" output)))
       (let ((cache (make-temp-file (+test-tmp-file "tools-script/cache-") t)))
@@ -587,7 +606,7 @@ exit 0
                 (should (string-match-p "\\$ \\(sudo \\)?apt-get satisfy -y -q --no-install-recommends libnss3,libgbm1$"
                                         output))
                 (should (string-search "✔ mmdc's browser's libraries" output)))
-            (should-not (string-search "satisfy" output)))))
+            (should-not (+test-tools-script--names-p "satisfy" output)))))
       (pcase-let ((`(,status . ,output)
                    (+test-tools-script--run os (+test-tools-script--init +test-tools-script--small)
                                             (concat "PATH=" bin ":/usr/bin:/bin") "DRY_RUN=1" "ARCH=aarch64")))
