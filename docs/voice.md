@@ -32,6 +32,7 @@ checks that it transcribes a sample. All of it goes in this repository's `.whisp
 | `scripts/whisper.sh` | Install, or update after its release changes in the script (nothing done when up to date) |
 | `scripts/whisper.sh MODEL...` | Other models too: `small`, `base.en`... (whisper.cpp's `models/download-ggml-model.sh` lists them) |
 | `scripts/whisper.sh --check` | Only check |
+| `scripts/whisper.sh --upgrade` | whisper.cpp's latest release, if newer: built, tested, and committed when the tests pass; otherwise the release before is built again |
 
 The model is `large-v3-turbo-q5_0` (about 550 MB): good at English and Greek alike. The script needs git, cmake, a C++
 compiler and curl, and says how to install any that's missing. Recording needs ffmpeg.
