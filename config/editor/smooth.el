@@ -55,6 +55,37 @@
           (run-at-time +my/smooth-scroll-frame +my/smooth-scroll-frame
                        #'+my/smooth--frame))))
 
+;; A STREAM OF BIG STEPS
+;; A trackpad's flick (its momentum) or a wheel spun very fast sends big steps
+;; at the display's rate. Each glided over ~150 ms on top of the last: the
+;; window trailed the hand, ~50 ms, up to ~230 ms (30 px at 60 Hz, measured).
+;; Steps closer than `+my/smooth-scroll-stream' scroll as they come, as a
+;; trackpad's small steps always did, with what the glide still had: nothing
+;; trails. A wheel's notches, farther apart, still glide.
+(defvar +my/smooth--wheel-last nil "When the last wheel step came (`float-time').")
+
+(defun +my/smooth--stream-p ()
+  "Non-nil if this wheel step comes within `+my/smooth-scroll-stream' of the
+last (see above); its time noted."
+  (let* ((now (float-time))
+         (since (and +my/smooth--wheel-last (- now +my/smooth--wheel-last))))
+    (setq +my/smooth--wheel-last now)
+    (and since (< since +my/smooth-scroll-stream))))
+
+(defun +my/smooth--direct (window delta)
+  "Scroll WINDOW by DELTA pixels now, with what its glide had left the same
+way, its glide stopped (see above). Less than the window's height at once,
+as ultra-scroll needs."
+  (let* ((delta (if (and (eq window +my/smooth--window)
+                         (>= (* delta +my/smooth--remaining) 0))
+                    (+ delta +my/smooth--remaining)
+                  delta))
+         (most (max 1 (- (window-body-height window t)
+                         (window-default-line-height window)))))
+    (+my/smooth--stop)
+    (ultra-scroll--prepare-to-scroll window)
+    (ultra-scroll--scroll (max (- most) (min most delta)) window)))
+
 ;; NOTHING HEAVY MID-GLIDE
 ;; A glide runs from a timer, so meanwhile Emacs counts as idle: gcmh's garbage
 ;; collection when idle (~80 ms with this heap) or treemacs' refresh after a
@@ -218,13 +249,16 @@ non-nil (see above)."
 
 (after! ultra-scroll
   (defadvice! +my/smooth-scroll-glide-a (fn event &optional arg)
-    "Spread big wheel steps (mouse wheels) over a few frames; see above for the
-minibuffer."
+    "Spread big wheel steps (mouse wheels) over a few frames, unless they come
+as a stream (see A STREAM OF BIG STEPS); see above for the minibuffer."
     :around #'ultra-scroll
     (let ((delta (and (consp (nth 4 event)) (round (cdr (nth 4 event))))))
       (cond
        ((+my/smooth--minibuffer-wheel event))
        ((not (and delta (> (abs delta) +my/smooth-scroll-min-step)))
+        (+my/smooth--stream-p)          ; its time noted: a stream starts small
         (funcall fn event arg))
+       ((+my/smooth--stream-p)
+        (+my/smooth--direct (mwheel-event-window event) delta))
        (t
         (+my/smooth--glide (mwheel-event-window event) delta))))))
