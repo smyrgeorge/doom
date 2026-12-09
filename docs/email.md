@@ -18,11 +18,13 @@ addresses are in notmuch's own `~/.notmuch-config`.
    - create an **OAuth client**, of type *Desktop app*, and download its JSON as `~/Mail/client_secret.json`.
 
    One client serves every account. A company account's admin can block apps Google hasn't verified.
-2. **Each account:** `M-x +my/email-add-account`, with a name (its folder: `personal`, `work`) and its address.
+2. **Each account:** `M-x +my/email-add-account`, with its address. The address names the account: its folder in
+   `~/Mail`, its searches.
    Google's sign-in opens in the browser. Then its mail downloads, in a buffer of its own (a big mailbox takes a
    while).
 
-`M-x +my/email-add-account` on an account already there signs it in again, if its sign-in expired.
+`M-x +my/email-add-account` with an account's address signs it in again (its sign-in expired, or the first one failed)
+and finishes its setup.
 
 ## Reading and writing
 

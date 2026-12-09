@@ -182,31 +182,66 @@ files left out), the database created. Then each address added once."
                          (shell-quote-argument "me@work.example")
                          " && gmi set -C /m/work --ignore-tags-local new"
                          " && gmi pull -C /m/work && notmuch new && notmuch tag -new -- tag:new")))
+  ;; Again: signed in, then the same setup (a first sign-in that failed left
+  ;; it undone).
   (should (equal (+my/email--reauth-command "/m/work/" "/m/client.json")
-                 "gmi auth -f -C /m/work -c /m/client.json")))
+                 (concat "gmi auth -f -C /m/work -c /m/client.json"
+                         " && gmi set -C /m/work --ignore-tags-local new"
+                         " && gmi pull -C /m/work && notmuch new && notmuch tag -new -- tag:new"))))
+
+(ert-deftest email/add-account-named-by-its-address ()
+  "Only the address asked: the account's folder is named by it, notmuch's
+config made and given it, then signed in and downloaded in its buffer."
+  (+test-email +test-email--two
+    (let (ran setup added)
+      (cl-letf (((symbol-function '+my/email--programs) #'ignore)
+                ((symbol-function '+my/email--notmuch-setup) (lambda (_name address) (setq setup address)))
+                ((symbol-function '+my/email--notmuch-add-address) (lambda (address) (setq added address)))
+                ((symbol-function '+my/email--run) (lambda (name command) (setq ran (list name command)))))
+        (+my/email-add-account " george.smyrnaios@example.org ")
+        (should (equal (car ran) "george.smyrnaios@example.org"))
+        (should (string-prefix-p (concat "gmi init -C "
+                                         (shell-quote-argument (concat root "george.smyrnaios@example.org")))
+                                 (cadr ran)))
+        (should (file-directory-p (expand-file-name "george.smyrnaios@example.org" root)))
+        (should (equal (list setup added) '("george.smyrnaios@example.org" "george.smyrnaios@example.org")))))))
 
 (ert-deftest email/add-account-refuses ()
-  "A name that can't be a folder, no Google Cloud client, a folder that's
-not an account: said, nothing run."
+  "Not an address, one that can't name a folder, a folder of its name that's
+not an account, no Google Cloud client: said, nothing run."
   (+test-email +test-email--two
     (cl-letf (((symbol-function '+my/email--programs) #'ignore)
               ((symbol-function '+my/email--run) (lambda (&rest _) (error "Ran"))))
-      (should-error (+my/email-add-account "my mail" "me@x.example") :type 'user-error)
-      (should-error (+my/email-add-account "notes" "me@x.example") :type 'user-error)
-      (should-error (+my/email-add-account "new" "not an address") :type 'user-error)
+      (should-error (+my/email-add-account "personal") :type 'user-error)
+      (should-error (+my/email-add-account "odd!name@example.org") :type 'user-error)
+      (make-directory (expand-file-name "taken@example.org" root))
+      (should-error (+my/email-add-account "taken@example.org") :type 'user-error)
       (delete-file +my/email-client-secret)
       (should (string-search "docs/email.md"
-                             (cadr (should-error (+my/email-add-account "new" "me@x.example")
+                             (cadr (should-error (+my/email-add-account "new@example.org")
                                                  :type 'user-error)))))))
 
 (ert-deftest email/add-account-again-signs-in-again ()
+  "An account's address (any case, whatever its folder's name): signed in
+again, in its folder."
   (+test-email +test-email--two
     (let (ran)
       (cl-letf (((symbol-function '+my/email--programs) #'ignore)
                 ((symbol-function '+my/email--run) (lambda (name command) (setq ran (list name command)))))
-        (+my/email-add-account "work")
+        (+my/email-add-account "ME@work.example")
         (should (equal (car ran) "work"))
-        (should (string-prefix-p "gmi auth -f -C " (cadr ran)))))))
+        (should (string-prefix-p (concat "gmi auth -f -C " (shell-quote-argument (concat root "work")))
+                                 (cadr ran)))))))
+
+(ert-deftest email/account-names ()
+  "Letters, digits, ., - and _, a letter or digit first and last; not ending
+as the files notmuch skips."
+  (dolist (name '("gmail" "work" "george.smyrnaios" "my-mail_2" "a" "a.b.c"
+                  "smyrgeorge@gmail.com" "george.smyrnaios@example.org" "me+lists@example.org"))
+    (should (+my/email--valid-name-p name)))
+  (dolist (name '("" ".hidden" "trailing." "-x" "x-" "has space" "a/b" "@x" "x@"
+                  "mail.json" "x.lock" "old.bak"))
+    (should-not (+my/email--valid-name-p name))))
 
 ;; ====== DRAFTS ======
 
@@ -238,11 +273,13 @@ mail's pane when one shows mail."
 
 ;; ====== FOR YOUR AGENTS ======
 
-(ert-deftest email/a-session-is-told-names-not-addresses ()
+(ert-deftest email/a-session-is-told-how-many-not-which ()
+  "How many accounts, not their names (a name can be its address)."
   (skip-unless (executable-find "notmuch"))
   (+test-email +test-email--two
     (let ((told (+my/email-agent-context)))
-      (should (string-search "2 Google accounts (personal, work)" told))
+      (should (string-search "2 Google accounts (each a folder of ~/Mail)" told))
+      (should-not (string-search "personal" told))
       (should (string-search "skills/email/SKILL.md" told))
       (should-not (string-search "me@gmail.com" told))
       (should-not (string-search "Work.example" told))))

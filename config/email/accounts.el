@@ -109,11 +109,12 @@ one: the mail folder its database, created."
                                "notmuch config set")))))
 
 ;; ADDING AN ACCOUNT
-;; M-x +my/email-add-account: its folder's name (the account's name in mail),
-;; its address; then, in a buffer of its own (lieer's progress), the sign-in
-;; to Google (lieer opens the browser), "new" kept from Gmail, the first
-;; download (a big mailbox: a while) and the index. On an account already
-;; there: signed in again. Your Google Cloud client is needed first
+;; M-x +my/email-add-account: its address, which names it (its folder, its
+;; searches); then, in a buffer of its own (lieer's progress), the sign-in to
+;; Google (lieer opens the browser), "new" kept from Gmail, the first
+;; download (a big mailbox: a while) and the index. An account's address
+;; again: signed in again, then its setup done (one whose first sign-in failed
+;; is finished). Your Google Cloud client is needed first
 ;; (`+my/email-client-secret').
 (defun +my/email--client-secret ()
   "The Google Cloud client's file, or an error saying how to make it."
@@ -130,25 +131,38 @@ one: the mail folder its database, created."
       (user-error "%s isn't installed: scripts/tools.sh" program))))
 
 (defun +my/email--valid-name-p (name)
-  "Non-nil if NAME can be an account's folder (and a search's word)."
-  (string-match-p "\\`[A-Za-z0-9][A-Za-z0-9_-]*\\'" name))
+  "Non-nil if NAME, an address, can be an account's folder (and a search's
+word): letters, digits, ., -, _, @ and +, a letter or digit first and last;
+not ending as the files notmuch skips (lieer's: .json, .lock, .bak), which
+would leave its mail out."
+  (and (string-match-p "\\`[A-Za-z0-9]\\(?:[A-Za-z0-9._@+-]*[A-Za-z0-9]\\)?\\'" name)
+       (not (string-match-p "\\.\\(?:json\\|lock\\|bak\\)\\'" name))))
+
+(defun +my/email--setup-steps (dir)
+  "The commands after DIR's account is signed in: \"new\" kept from Gmail, its
+mail pulled (all of it the first time, else what changed), the index."
+  (let ((dir (shell-quote-argument (directory-file-name dir))))
+    (list (format "gmi set -C %s --ignore-tags-local new" dir)
+          (format "gmi pull -C %s" dir)
+          "notmuch new"
+          "notmuch tag -new -- tag:new")))
 
 (defun +my/email--add-command (dir secret address)
   "The shell command adding ADDRESS's account in DIR, signed in with SECRET."
-  (let ((dir (shell-quote-argument (directory-file-name dir))))
-    (mapconcat #'identity
-               (list (format "gmi init -C %s -c %s %s" dir (shell-quote-argument secret)
-                             (shell-quote-argument address))
-                     (format "gmi set -C %s --ignore-tags-local new" dir)
-                     (format "gmi pull -C %s" dir)
-                     "notmuch new"
-                     "notmuch tag -new -- tag:new")
-               " && ")))
+  (string-join (cons (format "gmi init -C %s -c %s %s"
+                             (shell-quote-argument (directory-file-name dir))
+                             (shell-quote-argument secret) (shell-quote-argument address))
+                     (+my/email--setup-steps dir))
+               " && "))
 
 (defun +my/email--reauth-command (dir secret)
-  "The shell command signing DIR's account in again with SECRET."
-  (format "gmi auth -f -C %s -c %s" (shell-quote-argument (directory-file-name dir))
-          (shell-quote-argument secret)))
+  "The shell command signing DIR's account in again with SECRET, then its
+setup done (an account whose first sign-in failed: finished)."
+  (string-join (cons (format "gmi auth -f -C %s -c %s"
+                             (shell-quote-argument (directory-file-name dir))
+                             (shell-quote-argument secret))
+                     (+my/email--setup-steps dir))
+               " && "))
 
 (defun +my/email--run (name command)
   "Run COMMAND in a buffer of its own for account NAME; the searches made
@@ -163,29 +177,31 @@ again once it's done."
                     (message "Email: %s failed, see its buffer" name)))
                 nil t))))
 
-(defun +my/email-add-account (name &optional address)
-  "Add an account: a folder NAME of the mail folder for ADDRESS, signed in to
-Google, downloaded. NAME an account already: signed in again."
-  (interactive
-   (let* ((name (read-string "Account's name (its folder, e.g. personal or work): "))
-          (account (seq-find (lambda (a) (equal (plist-get a :name) name)) (+my/email-accounts))))
-     (list name (unless account (read-string (format "%s's address: " name))))))
+(defun +my/email-add-account (address)
+  "Add ADDRESS's account: a folder of the mail folder named ADDRESS, signed
+in to Google, downloaded. ADDRESS an account's already (whatever its
+folder's name): signed in again, its setup done."
+  (interactive (list (read-string "The account's address: ")))
   (+my/email--programs)
-  (unless (+my/email--valid-name-p name)
-    (user-error "An account's name: letters, digits, - and _ (%S isn't)" name))
-  (let* ((secret (+my/email--client-secret))
-         (dir (expand-file-name name (+my/email-root)))
-         (account (seq-find (lambda (a) (equal (plist-get a :name) name)) (+my/email-accounts))))
-    (if account
-        (+my/email--run name (+my/email--reauth-command dir secret))
-      (unless (and address (string-match-p "\\`[^@ \t]+@[^@ \t]+\\'" address))
-        (user-error "Not an address: %S" address))
-      (when (file-exists-p dir)
-        (user-error "%s is there already, not an account: another name" (abbreviate-file-name dir)))
-      (+my/email--notmuch-setup (or (and (stringp user-full-name) (not (string-empty-p user-full-name))
-                                         user-full-name)
-                                    (read-string "Your name, on your mail: "))
-                                address)
-      (+my/email--notmuch-add-address address)
-      (make-directory dir t)
-      (+my/email--run name (+my/email--add-command dir secret address)))))
+  (let ((address (string-trim address)))
+    (unless (string-match-p "\\`[^@ \t]+@[^@ \t]+\\'" address)
+      (user-error "Not an address: %S" address))
+    (let ((secret (+my/email--client-secret))
+          (account (+my/email-account-for address)))
+      (if account
+          (+my/email--run (plist-get account :name)
+                          (+my/email--reauth-command (plist-get account :dir) secret))
+        (let ((dir (expand-file-name address (+my/email-root))))
+          (unless (+my/email--valid-name-p address)
+            (user-error "%s can't name a folder: letters, digits, ., -, _, @ and + only" address))
+          (when (file-exists-p dir)
+            (user-error "%s is there already, not an account: move it away first"
+                        (abbreviate-file-name dir)))
+          (+my/email--notmuch-setup (or (and (stringp user-full-name)
+                                             (not (string-empty-p user-full-name))
+                                             user-full-name)
+                                        (read-string "Your name, on your mail: "))
+                                    address)
+          (+my/email--notmuch-add-address address)
+          (make-directory dir t)
+          (+my/email--run address (+my/email--add-command dir secret address)))))))

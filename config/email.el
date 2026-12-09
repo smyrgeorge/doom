@@ -56,11 +56,11 @@ lieer signs in with.")
 ;; next sync.
 
 ;; FOR YOUR AGENTS (config/email/agent.el, skills/email/)
-;; Sessions are told your mail is there, when it is: read with notmuch's
-;; commands (the email skill: /doom-email); changing tags, syncing and sending
-;; are always asked (config/agent-shell/permissions.el). An agent never sends:
-;; it writes a draft, opened in Emacs for you (`+my/email-draft',
-;; `+my/email-reply-draft').
+;; Sessions are told your mail is there (how many accounts, not which), when
+;; it is: read with notmuch's commands (the email skill: /doom-email);
+;; changing tags, syncing and sending are always asked
+;; (config/agent-shell/permissions.el). An agent never sends: it writes a
+;; draft, opened in Emacs for you (`+my/email-draft', `+my/email-reply-draft').
 
 ;; ====== KEY BINDINGS ======
 
