@@ -16,26 +16,56 @@
 ;; In two days: 327 deleted frames and 887 windows kept, ~13M of the live
 ;; heap's ~15M vector slots, walked by every garbage collection (~250 ms each,
 ;; ~90 without). As windows and frames are deleted, those let them go now.
+;;
+;; A window's older overlays too: a window layout put back (a
+;; `save-window-excursion', winner's undo, a workspace switch) puts its
+;; parameters back, hl-line's overlay one with them, so hl-line makes a new
+;; overlay and the old one stays in the buffer, pointing at the window (146
+;; left after the above). As a window is found deleted, every overlay of its
+;; own kinds still pointing at it goes; a window seen once is marked, so the
+;; buffers are looked through only when one has newly gone.
 (defconst +my/deleted--window-parameters
   '(hl-line-overlay internal-region-overlay +my/region-prefixes +my/region-prefixes-key)
   "A window's parameters holding its own overlays, or what they were made
 from (see above).")
+
+(defconst +my/deleted--own-faces '(hl-line hl-line-nonselected region)
+  "Faces of the overlays a window gets for itself: hl-line's, the region's.")
+
+(defun +my/deleted--own-overlay-p (overlay)
+  "Non-nil if OVERLAY is of a window's own kinds (see above)."
+  (or (memq (overlay-get overlay 'face) +my/deleted--own-faces)
+      (overlay-get overlay '+my/region-prefix)))
 
 (defun +my/deleted-windows-h (&rest _)
   "The deleted windows' own overlays deleted, their parameters cleared: the
 windows, and their frames, can go (see above). A window brought back (a
 window configuration put back) gets them anew as it's drawn."
   (when (hash-table-p (bound-and-true-p window-dead-windows-table))
-    (maphash (lambda (_ window)
-               (when (and (windowp window) (not (window-live-p window)))
-                 (dolist (parameter +my/deleted--window-parameters)
-                   (let ((value (window-parameter window parameter)))
-                     (when value
-                       (dolist (overlay (if (listp value) value (list value)))
-                         (when (overlayp overlay)
-                           (delete-overlay overlay)))
-                       (set-window-parameter window parameter nil))))))
-             window-dead-windows-table)))
+    (let ((gone (make-hash-table :test 'eq)))
+      (maphash (lambda (_ window)
+                 (when (and (windowp window) (not (window-live-p window))
+                            (not (window-parameter window '+my/deleted)))
+                   (puthash window t gone)
+                   (dolist (parameter +my/deleted--window-parameters)
+                     (let ((value (window-parameter window parameter)))
+                       (when value
+                         (dolist (overlay (if (listp value) value (list value)))
+                           (when (overlayp overlay)
+                             (delete-overlay overlay)))
+                         (set-window-parameter window parameter nil))))
+                   (set-window-parameter window '+my/deleted t)))
+               window-dead-windows-table)
+      ;; Their older overlays, wherever they are (see above).
+      (when (> (hash-table-count gone) 0)
+        (dolist (buffer (buffer-list))
+          (with-current-buffer buffer
+            (save-restriction
+              (widen)
+              (dolist (overlay (overlays-in (point-min) (point-max)))
+                (when (and (gethash (overlay-get overlay 'window) gone)
+                           (+my/deleted--own-overlay-p overlay))
+                  (delete-overlay overlay))))))))))
 
 (defun +my/deleted--live (alist)
   "ALIST's entries keyed by a live frame."
