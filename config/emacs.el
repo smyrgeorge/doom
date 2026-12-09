@@ -112,6 +112,16 @@
 ;; for a second after it showed. 32 MB while idle: rarely a collection then.
 (setq gcmh-low-cons-threshold (* 32 1024 1024))
 
+;; gcmh also collects every time you've been idle a few seconds (10 times its
+;; last collection's length: ~3 s), however little garbage there is: a
+;; collection walks the whole heap (~250 MB live: ~150-360 ms), ~30 MB of
+;; garbage or 128. One every ~19 s, an hour in two days; a scroll started
+;; during one waited for it. It now collects when idle only once there's this
+;; much garbage (config/emacs/gc.el): half as many, a few ms longer each.
+(defvar +my/gc-idle-garbage (* 64 1024 1024)
+  "Bytes allocated since the last collection before gcmh collects when idle
+\(0: every time).")
+
 ;; PROFILING (config/emacs/profiling/)
 ;; SPC h T (Doom's profiler toggle, taken over) starts Emacs's CPU and memory
 ;; profilers; do what's slow, then SPC h T again stops them and writes what
@@ -204,3 +214,4 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/profiling")
 (load! "emacs/keyring")
 (load! "emacs/compile")
+(load! "emacs/gc")
