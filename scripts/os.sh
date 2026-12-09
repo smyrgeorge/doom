@@ -148,9 +148,18 @@ npm_global() {
 }
 
 # uv_tool TOOL...: uv tool install --upgrade, each (installed already: its
-# latest).
+# latest). On macOS a tool building a C extension against a Homebrew library
+# (lieer's notmuch2, against notmuch's) finds its headers and the library:
+# Homebrew's include and lib on the compiler's paths (CPATH, LIBRARY_PATH).
 uv_tool() {
   local tool
+  if [ "$OS" = macos ]; then
+    local brew=${HOMEBREW_PREFIX:-$(brew --prefix 2>/dev/null || true)}
+    if [ -n "$brew" ]; then
+      local -x CPATH="$brew/include${CPATH:+:$CPATH}"
+      local -x LIBRARY_PATH="$brew/lib${LIBRARY_PATH:+:$LIBRARY_PATH}"
+    fi
+  fi
   for tool in "$@"; do
     quiet uv tool install --upgrade "$tool"
   done

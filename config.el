@@ -238,6 +238,10 @@
 ;; by scripts/telega.sh; M-x +my/telegram-doctor says what's missing)
 (load! "config/telegram")
 
+;; EMAIL (Doom's notmuch, your Google accounts synced by lieer: SPC o e;
+;; M-x +my/email-add-account; nothing about them in this repo)
+(load! "config/email")
+
 ;; NOTIFICATIONS (on the desktop while Emacs isn't in front: Claude Code
 ;; finished, or needs your permission; SPC t n)
 (load! "config/notify")

@@ -36,11 +36,17 @@
 ;; settings given them (permissions.ask, through agent-shell's session
 ;; meta: `+my/agent-shell-ask-rules-a'). A program run by a tool (usql
 ;; running the database's password command) isn't the agent's shell.
+;; Acting on your mail (config/email.el) too: lieer (it syncs, sends, signs
+;; in), notmuch changing tags or its config, mail sent from Emacs. Reading it
+;; isn't; an agent writes a draft instead of sending (`+my/email-draft').
 (defconst +my/agent-shell-ask-rules
   '("Bash(security find-internet-password:*)" "Bash(security find-generic-password:*)"
     "Bash(security dump-keychain:*)" "Bash(secret-tool lookup:*)" "Bash(secret-tool search:*)"
     "Bash(emacsclient *auth-source*)" "Bash(emacsclient *secrets*)"
-    "Bash(emacsclient *keyring*)" "Bash(emacsclient *password*)")
+    "Bash(emacsclient *keyring*)" "Bash(emacsclient *password*)"
+    "Bash(gmi:*)" "Bash(notmuch tag:*)" "Bash(notmuch insert:*)" "Bash(notmuch config set:*)"
+    "Bash(emacsclient *message-send*)" "Bash(emacsclient *email-send*)"
+    "Bash(emacsclient *mua-send*)" "Bash(emacsclient *sendmail*)")
   "Commands always asked (see ALWAYS ASKED above), in Claude Code's syntax.")
 
 (defvar-local +my/agent-shell-permission-rules nil

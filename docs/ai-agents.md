@@ -9,6 +9,7 @@ it needs them.
 | [`emacs-profiling`](../skills/emacs-profiling/SKILL.md) | Reading a profile recorded with `SPC h T`, to find what makes Emacs slow |
 | [`brainstorming`](../skills/brainstorming/SKILL.md) | Keeping a board of notes beside the conversation while you brainstorm |
 | [`databases`](../skills/databases/SKILL.md) | Writing a project's `.databases.eld`, the connections of the [database client](database.md) |
+| [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch, and drafting replies for you to send |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |

@@ -140,8 +140,15 @@ TOOLS=(
   ":tools make       | make             | builtin               | apt:make              | dnf:make               | make tasks"
   ":tools tree-sitter | cc              | builtin               | apt:build-essential   | dnf:gcc dnf:gcc-c++    | building grammars (config/editor/tree-sitter.el)"
 
+  # :email: notmuch indexes the mail, lieer (gmi) syncs each Google account
+  # with it through Gmail's API, labels and tags both ways, and sends
+  # (config/email.el). lieer's notmuch2 is built against notmuch's library:
+  # its headers (Homebrew's, uv_tool on macOS; the -dev package on Linux).
+  ":email notmuch    | notmuch          | brew:notmuch          | apt:notmuch           | dnf:notmuch            | mail: indexed, searched, tagged (config/email.el)"
+  ":email notmuch    | gmi              | uv:lieer              | apt:libnotmuch-dev uv:lieer | dnf:notmuch-devel uv:lieer | Gmail synced and sent through, each account (config/email.el)"
+
   # :lang
-  ":lang cc          | clang-format     | brew:clang-format     | apt:clang-format      | dnf:clang-tools-extra  | formatting C, C++"
+  ":lang cc          | clang-format    | brew:clang-format     | apt:clang-format      | dnf:clang-tools-extra  | formatting C, C++"
   ":lang cc +lsp     | clangd           | builtin               | apt:clangd            | dnf:clang-tools-extra  | C/C++'s server"
   ":lang data        | xmllint          | builtin               | apt:libxml2-utils     | dnf:libxml2            | formatting XML"
   ":lang gdscript    | gdformat         | uv:gdtoolkit          | uv:gdtoolkit          | uv:gdtoolkit           | formatting GDScript"

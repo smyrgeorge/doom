@@ -1,0 +1,46 @@
+# Email
+
+Your Google accounts' mail in Emacs. [notmuch](https://notmuchmail.org) indexes it, and
+[lieer](https://github.com/gauteh/lieer) keeps each account in step with Gmail, labels and tags both ways, and sends
+through it. Nothing about your accounts is in this repository: each is a folder of `~/Mail`, and your name and
+addresses are in notmuch's own `~/.notmuch-config`.
+
+## Setting up
+
+`scripts/tools.sh` installs notmuch and lieer. Then, once:
+
+1. **A Google Cloud client**, which lieer signs in to Google with. At
+   [console.cloud.google.com](https://console.cloud.google.com), in a new project:
+   - turn on the **Gmail API**;
+   - set up its **OAuth consent screen** (Google Auth Platform): audience *External*, the scope
+     `https://mail.google.com/`, then **publish** it. An app left in testing has its sign-ins expire after 7 days.
+     Google warns that the app isn't verified: it's yours, go on;
+   - create an **OAuth client**, of type *Desktop app*, and download its JSON as `~/Mail/client_secret.json`.
+
+   One client serves every account. A company account's admin can block apps Google hasn't verified.
+2. **Each account:** `M-x +my/email-add-account`, with a name (its folder: `personal`, `work`) and its address.
+   Google's sign-in opens in the browser. Then its mail downloads, in a buffer of its own (a big mailbox takes a
+   while).
+
+`M-x +my/email-add-account` on an account already there signs it in again, if its sign-in expired.
+
+## Reading and writing
+
+| Key | Action |
+|---|---|
+| `SPC o e` | Mail, in a pane of its own: every account's inbox, unread, flagged, sent and drafts, then each account's inbox and unread |
+| `SPC m u` (mail) | Sync every account, then the index. One that fails doesn't stop the others |
+
+- A new message asks which of your addresses it's from. A reply is from the one it was sent to.
+- It goes through that account's Gmail, which keeps it in Sent.
+- Threads and searches open in mail's pane, each a tab.
+
+## Your agent
+
+Your agent's sessions are told your mail is there. Ask it what's new, to find a message, to sum up a thread, or to
+draft a reply. It reads with notmuch's commands, as the `email` skill teaches it (`/doom-email`):
+
+- changing tags (archiving, marking read) and syncing are asked first, every time;
+- it never sends: its draft opens in mail's pane, and you send it (`C-c C-c`) or not.
+
+What it reads goes to its model's provider, as everything it reads does.
