@@ -52,14 +52,30 @@ if it's open."
     (notmuch-hello)))
 
 ;; THE SYNC
-;; Doom's SPC m u runs this shell command: each account's folder (lieer's
-;; config there) synced in turn, its failure remembered, not stopping the
-;; others; then the index, "new" dropped; it fails if one did.
+;; SPC m u (Doom's key, `+my/email-sync' in its command's place) runs this
+;; shell command in *email: sync* (config/email/run.el): each account's
+;; folder (lieer's config there) synced in turn, its failure remembered, not
+;; stopping the others; then the index, "new" dropped; it fails if one did.
+;; Finished: its buffer closed, mail's buffers refreshed.
 (defun +my/email-sync-command ()
   "The shell command syncing every account, then notmuch's index."
-  (format (concat "status=0; for dir in %s*/; do "
+  ;; Not $status: zsh's (your shell, Doom's sync runs it) is read-only.
+  (format (concat "failed=0; for dir in %s*/; do "
                   "[ -f \"$dir.gmailieer.json\" ] || continue; "
                   "echo \"== $(basename \"$dir\")\"; "
-                  "gmi sync -C \"$dir\" || status=1; "
-                  "done; notmuch new && notmuch tag -new -- tag:new && exit $status")
+                  "gmi sync -C \"$dir\" || failed=1; "
+                  "done; notmuch new && notmuch tag -new -- tag:new && exit $failed")
           (shell-quote-argument (+my/email-root))))
+
+(defun +my/email-sync ()
+  "Sync every account, then notmuch's index (SPC m u), in *email: sync*."
+  (interactive)
+  (+my/email-run "sync" (+my/email-sync-command)
+                 (lambda (ok)
+                   (if (not ok)
+                       (message "Email: the sync failed, see *email: sync*")
+                     (when-let* ((window (get-buffer-window (current-buffer) t)))
+                       (quit-window nil window))
+                     (when (fboundp 'notmuch-refresh-all-buffers)
+                       (notmuch-refresh-all-buffers))
+                     (message "Email: synced")))))

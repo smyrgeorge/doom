@@ -44,10 +44,12 @@ lieer signs in with.")
     (:name "unread" :query "tag:unread"))
   "Each account's saved searches, named \"ACCOUNT NAME\": its mail only.")
 
-;; SYNC (SPC m u in mail, Doom's; config/email/mail.el)
+;; SYNC (SPC m u in mail; config/email/mail.el)
 ;; Every account, one after the other (Gmail's new mail and label changes
 ;; pulled, your tags pushed), then notmuch's index. One failing (its sign-in
-;; expired: M-x +my/email-add-account on it) doesn't stop the others.
+;; expired: M-x +my/email-add-account on it) doesn't stop the others. lieer's
+;; runs (this, an account's sign-in and download) go in a buffer of their own,
+;; one at a time (config/email/run.el).
 
 ;; SENDING (config/email/sending.el)
 ;; A new message asks which of your addresses (notmuch's) it's from; a reply
@@ -67,11 +69,15 @@ lieer signs in with.")
 ;; SPC o e: mail, in a pane of its own (Doom's SPC o m is Telegram here).
 (map! :leader :desc "Email" "o e" #'+my/email-open)
 
+;; SPC m u in mail (Doom's key): this config's sync, in its own buffer.
+(map! [remap +notmuch/update] #'+my/email-sync)
+
 ;; ====== AFTER NOTMUCH ======
 
 (after! notmuch
   (setq notmuch-saved-searches (+my/email-saved-searches)
         notmuch-always-prompt-for-sender t
+        ;; Doom's own sync (M-x +notmuch/update, through `compile'), the same.
         +notmuch-sync-backend (+my/email-sync-command)
         message-send-mail-function #'+my/email-send)
   ;; A thread opens where its list was, as a tab of mail's pane (Doom's: a
@@ -82,6 +88,7 @@ lieer signs in with.")
 
 ;; In config/email/, in this order: each part can use what the ones before it
 ;; define.
+(load! "email/run")
 (load! "email/accounts")
 (load! "email/mail")
 (load! "email/sending")
