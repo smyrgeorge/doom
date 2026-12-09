@@ -36,6 +36,13 @@
   "Seconds in which a glide covers ~63% of what's left; it ends after about
 three times this.")
 
+;; While one goes on, the mode line (doom-modeline) is built a few times a
+;; second, not at each frame: less garbage, fewer pauses to collect it
+;; (config/editor/modeline.el).
+(defvar +my/modeline-scroll-interval 0.1
+  "While a wheel or trackpad scroll goes on, seconds at least between a
+window's mode lines built (0: at each frame).")
+
 (after! ultra-scroll
   ;; Doom's module pauses hl-todo during scrolls (`ultra-scroll-hide-functions'),
   ;; so TODO/NOTE/FIXME lost their highlight while scrolling and got it back
@@ -48,6 +55,18 @@ three times this.")
   ;; line on every state change, then failed, so Esc couldn't close the popup;
   ;; and its cleanup timer failed when the window was gone. Leave it alone.
   (setq ultra-scroll-throttle-mode-line nil))
+
+;; INDENT GUIDES AS BITMAPS
+;; Doom's indent-guides module draws indent-bars' bars as characters on macOS,
+;; bitmaps (stipples) being "far slower" there. Not on Emacs 30 and later:
+;; scrolling a 2000-line Python file, a frame took ~5.5 ms more with character
+;; bars, ~1 ms with stipples (the frame's budget at 60 Hz: 16.7 ms; a fast
+;; scroll lagged). Stipples now, solid as the characters were (indent-bars'
+;; own pattern is dashed). Before Emacs 30 as Doom chose: pgtk crashed on them.
+(after! indent-bars
+  (when (>= emacs-major-version 30)
+    (setq indent-bars-prefer-character nil
+          indent-bars-pattern ".")))
 
 ;; TABS PER WINDOW
 ;; Each window has its own tabs: the buffers

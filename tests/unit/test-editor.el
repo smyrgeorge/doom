@@ -4,6 +4,12 @@
 ;; the first display.
 
 (defvar doom-disabled-packages nil)     ; Doom's `use-package!' reads it
+
+;; What Doom's indent-guides module sets on macOS; its config runs before this
+;; config's `after!' blocks, as here.
+(with-eval-after-load 'indent-bars
+  (setq indent-bars-prefer-character t))
+
 (+test-load "config/editor")
 
 ;; ====== HELPERS ======
@@ -79,6 +85,14 @@ round to snake_case again."
     (search-forward "my_")
     (call-interactively (lookup-key doom-leader-map (kbd "c ~")))
     (should (equal (buffer-string) "(setq MY_VAR other_var)"))))
+
+;; ====== INDENT GUIDES ======
+
+(ert-deftest editor/indent-guides-as-solid-bitmaps ()
+  ;; Doom's characters (macOS) undone: stipples, solid.
+  (require 'indent-bars)
+  (should-not indent-bars-prefer-character)
+  (should (equal indent-bars-pattern ".")))
 
 ;; ====== RAINBOW BRACKETS ======
 

@@ -194,10 +194,63 @@ window showing another buffer (see above): doom-modeline's format as it is."
                     name)))))
       format)))
 
+;; WHILE A SCROLL GOES ON
+;; Each frame of a wheel or trackpad scroll draws the window's mode line again:
+;; doom-modeline's built anew each time (its segments run, the line measured),
+;; ~70 KB of garbage a frame: a pause to collect it every few seconds of a
+;; fast scroll. Meanwhile a window's mode line is built at most every
+;; `+my/modeline-scroll-interval' seconds, as text (`format-mode-line'), and
+;; that text shown between; built once more after the last frame, the
+;; scroll's end shown. Not the layout's format kept: its left side is forms
+;; Emacs runs at each frame.
+(defvar +my/modeline--later nil
+  "The timer building again the mode lines kept (see above).")
+
+(defun +my/modeline--verbatim (text)
+  "TEXT as a mode line shows it as it is: each % doubled, with its text
+properties (a % alone starts a %-construct)."
+  (let ((start 0) parts)
+    (while-let ((at (string-search "%" text start)))
+      (push (substring text start (1+ at)) parts)
+      (push (substring text at (1+ at)) parts)
+      (setq start (1+ at)))
+    (push (substring text start) parts)
+    (apply #'concat (nreverse parts))))
+
+(defun +my/modeline-scroll-a (fn &rest args)
+  "A doom-modeline layout's format (FN with ARGS) for the selected window;
+while a scroll goes on, its text, kept (see above): the window's last if
+built less than `+my/modeline-scroll-interval' ago, for the same layout,
+buffer, width and selected window."
+  (if (not (and (eq (window-buffer) (current-buffer)) ; see above
+                (fboundp '+my/smooth-scrolling-p) (+my/smooth-scrolling-p)))
+      (apply fn args)
+    (let ((key (list (current-buffer) (window-pixel-width)
+                     (bound-and-true-p doom-modeline--selected-window)))
+          (kept (window-parameter nil '+my/modeline-kept)))
+      (if-let* (((and kept (eq (nth 0 kept) fn) (equal (nth 1 kept) key)))
+                (wait (- (+ (nth 2 kept) +my/modeline-scroll-interval) (float-time)))
+                ((> wait 0)))
+          (progn
+            (unless (timerp +my/modeline--later)
+              (setq +my/modeline--later (run-at-time wait nil #'+my/modeline--build-later)))
+            (nth 3 kept))
+        (let ((text (+my/modeline--verbatim (format-mode-line (apply fn args)))))
+          (set-window-parameter nil '+my/modeline-kept (list fn key (float-time) text))
+          text)))))
+
+(defun +my/modeline--build-later ()
+  "The mode lines kept (`+my/modeline-scroll-a') built again at the next redisplay."
+  (setq +my/modeline--later nil)
+  (force-mode-line-update t))
+
 (defun +my/modeline-fit-layout-a (name &rest _)
   "After `doom-modeline-def-modeline' NAME: its format fitted to each
-window (`+my/modeline-fit-a')."
-  (advice-add (intern (format "doom-modeline-format--%s" name)) :around #'+my/modeline-fit-a))
+window (`+my/modeline-fit-a'), kept while a scroll goes on
+\(`+my/modeline-scroll-a', outside it)."
+  (let ((format (intern (format "doom-modeline-format--%s" name))))
+    (advice-add format :around #'+my/modeline-fit-a)
+    (advice-add format :around #'+my/modeline-scroll-a '((depth . -50)))))
 
 (after! doom-modeline
   (advice-add 'doom-modeline-update-buffer-file-name :after #'+my/modeline-names-a)

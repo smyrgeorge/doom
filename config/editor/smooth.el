@@ -115,6 +115,20 @@
   (and command (symbolp command)
        (string-match-p "scroll" (symbol-name command))))
 
+;; WHILE A SCROLL GOES ON
+;; ultra-scroll scrolls by pixels, so Emacs redraws the whole window at each
+;; frame of a wheel or trackpad scroll, reusing none of its rows. What's drawn
+;; beside the text (the stripe's image, the mode line) needn't be made anew
+;; each time: config/stripe/gui.el and config/editor/modeline.el make it a few
+;; times a second meanwhile, then once more, as it ends.
+(defun +my/smooth-scrolling-p ()
+  "Non-nil while a wheel or trackpad scroll goes on (see above): a glide, or
+ultra-scroll's scroll (until `ultra-scroll-idle-time' without one), with
+nothing but a scroll since."
+  (and (or (timerp +my/smooth--timer)
+           (timerp (bound-and-true-p ultra-scroll--timer)))
+       (+my/smooth--scroll-command-p (or this-command last-command))))
+
 (defun +my/smooth-cursor-line-whole-p (window)
   "Non-nil if redisplay should scroll WINDOW to show the cursor's line whole
 \(`make-cursor-line-fully-visible'): the selected window, after anything but a

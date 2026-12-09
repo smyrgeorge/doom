@@ -199,3 +199,26 @@ kept on the selected window."
         (should (member (buffer-name buffer) ran))
         (should-not (member (buffer-name other) ran))
         (should (= (+test-messages "void-function") 0))))))
+
+(ert-deftest e2e-modeline/kept-while-scrolling-drawn-the-same ()
+  "While a scroll goes on, the mode line is kept as text (config/editor/
+modeline.el): it shows the same as when built from its layout, a % in the
+file's name too (alone, it would start a %-construct), with the same faces."
+  (+test-with-reset
+    (+test-e2e-frame-reset)
+    (let* ((buffer (+test-modeline--visit "src/100%.kt"))
+           (window (selected-window)))
+      (switch-to-buffer buffer)
+      (delete-other-windows)
+      (set-window-parameter window '+my/modeline-kept nil)
+      (+test-modeline--drawn)
+      (let ((built (format-mode-line mode-line-format nil window)))
+        (should (string-search "100%.kt" built))
+        (cl-letf (((symbol-function '+my/smooth-scrolling-p) #'always))
+          (+test-modeline--drawn)
+          (should (stringp (nth 3 (window-parameter window '+my/modeline-kept))))
+          (let ((kept (format-mode-line mode-line-format nil window)))
+            (should (equal (substring-no-properties kept) (substring-no-properties built)))
+            (let ((at (string-search "100%.kt" built)))
+              (should (equal (get-text-property at 'face kept)
+                             (get-text-property at 'face built))))))))))

@@ -122,6 +122,103 @@ defined later too."
   (+test-modeline--with-layouts '((+test-later (bar buffer-info) (major-mode)))
     (should (advice-member-p #'+my/modeline-fit-a 'doom-modeline-format--+test-later))))
 
+;; ====== WHILE A SCROLL GOES ON ======
+
+(ert-deftest modeline/every-layout-kept-while-scrolling ()
+  "Every layout's format is kept while a scroll goes on
+\(`+my/modeline-scroll-a'), those defined later too, outside the fitting."
+  (pcase-dolist (`(,name . ,_) doom-modeline--modelines)
+    (should (advice-member-p #'+my/modeline-scroll-a (intern (format "doom-modeline-format--%s" name)))))
+  (+test-modeline--with-layouts '((+test-later (bar buffer-info) (major-mode)))
+    (should (advice-member-p #'+my/modeline-scroll-a 'doom-modeline-format--+test-later))
+    ;; Outermost: a kept format isn't fitted again either.
+    (let (order)
+      (advice-mapc (lambda (f _) (push f order)) 'doom-modeline-format--+test-later)
+      (should (equal (seq-filter (lambda (f) (memq f '(+my/modeline-scroll-a +my/modeline-fit-a)))
+                                 (nreverse order))
+                     '(+my/modeline-scroll-a +my/modeline-fit-a))))))
+
+(defmacro +test-modeline--scrolling (&rest body)
+  "BODY while a scroll goes on if `scrolling' (config/editor/smooth.el's say),
+the clock standing still at `now' (setq it to move; later than any mode line
+built before), timers recorded in `timers' ((TIME FUNCTION)...) instead of
+started, a layout's format worked out `built' times. `format-mode-line' (in
+batch it makes \"\") makes a new text each time: the mode line as drawn
+is tests/e2e/test-modeline.el's."
+  (declare (indent 0))
+  `(let* ((scrolling t) (now (+ (float-time) 1000)) (timers nil) (built 0)
+          (+my/modeline--later nil)
+          (count (lambda (&rest _) (cl-incf built))))
+     (cl-letf (((symbol-function '+my/smooth-scrolling-p) (lambda () scrolling))
+               ((symbol-function 'float-time) (lambda (&optional _) now))
+               ((symbol-function 'format-mode-line) (lambda (&rest _) (copy-sequence "a line")))
+               ((symbol-function 'run-at-time)
+                (lambda (time _repeat fn &rest _)
+                  (push (list time fn) timers)
+                  (timer-create))))
+       (advice-add '+my/modeline-fit-a :before count)
+       (unwind-protect (progn ,@body)
+         (advice-remove '+my/modeline-fit-a count)))))
+
+(ert-deftest modeline/kept-while-scrolling ()
+  "While a scroll goes on, a window's mode line is built at most every
+`+my/modeline-scroll-interval' seconds, as text, kept between, and built once
+more after the last frame (a timer forces it); otherwise its format at each
+redisplay, as doom-modeline makes it."
+  (+test-modeline--deep
+    (+test-modeline--scrolling
+      (let* ((window (selected-window))
+             (first (+test-modeline--draw window)))
+        (should (stringp first))
+        (should (= built 1))
+        (setq now (+ now 0.03))
+        (should (eq (+test-modeline--draw window) first))   ; kept
+        (should (= built 1))
+        (should (equal (mapcar #'cadr timers) '(+my/modeline--build-later)))
+        (should (< (abs (- (caar timers) (- +my/modeline-scroll-interval 0.03))) 1e-6))
+        (setq now (+ now 0.03))
+        (+test-modeline--draw window)
+        (should (= (length timers) 1))                       ; one timer
+        ;; Its time come: built again.
+        (setq now (+ now +my/modeline-scroll-interval))
+        (funcall (cadar timers))
+        (should-not +my/modeline--later)
+        (should-not (eq (+test-modeline--draw window) first))
+        (should (= built 2))
+        ;; No scroll going on: doom-modeline's format, each time.
+        (setq scrolling nil)
+        (should (consp (+test-modeline--draw window)))
+        (+test-modeline--draw window)
+        (should (= built 4))))))
+
+(ert-deftest modeline/kept-text-shows-as-it-is ()
+  "The kept text, made to show as built: each % doubled (a % alone starts a
+%-construct), with its faces. Shown: tests/e2e/test-modeline.el."
+  (let* ((text (concat (propertize "50%" 'face 'bold) " %b " (propertize "x" 'face 'italic)))
+         (verbatim (+my/modeline--verbatim text)))
+    (should (equal (substring-no-properties verbatim) "50%% %%b x"))
+    (should (eq (get-text-property 2 'face verbatim) 'bold))
+    (should (eq (get-text-property 3 'face verbatim) 'bold))
+    (should (eq (get-text-property 9 'face verbatim) 'italic))
+    (should (equal (+my/modeline--verbatim "") ""))
+    (should (equal (+my/modeline--verbatim "%") "%%"))))
+
+(ert-deftest modeline/kept-only-for-the-same-window-state ()
+  "Another buffer or width (a split): built again, scroll or not."
+  (+test-modeline--deep
+    (+test-modeline--scrolling
+      (let ((first (+test-modeline--draw (selected-window))))
+        (split-window nil nil 'right)
+        (should-not (eq (+test-modeline--draw (selected-window)) first))
+        (should (= built 2))
+        (let ((other (get-buffer-create "*modeline other*")))
+          (unwind-protect
+              (progn
+                (switch-to-buffer other)
+                (+test-modeline--draw (selected-window))
+                (should (= built 3)))
+            (kill-buffer other)))))))
+
 (ert-deftest modeline/narrow-layout-per-window ()
   "The narrow layout worked out for the window whose mode line is drawn: a
 narrow pane not selected gets it (doom-modeline worked it out from the

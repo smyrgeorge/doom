@@ -467,6 +467,23 @@ manage their own view."
                          nil (lambda () (interactive))))
     (should-not (+my/smooth--scroll-command-p command))))
 
+(ert-deftest smooth/scrolling-p ()
+  "A glide or ultra-scroll's scroll going on, nothing but a scroll since."
+  (let ((+my/smooth--timer nil)
+        (ultra-scroll--timer nil)
+        (this-command nil)
+        (last-command 'ultra-scroll)
+        (timer (timer-create)))
+    (should-not (+my/smooth-scrolling-p))           ; none going on
+    (setq ultra-scroll--timer timer)
+    (should (+my/smooth-scrolling-p))
+    (setq ultra-scroll--timer nil +my/smooth--timer timer)
+    (should (+my/smooth-scrolling-p))               ; a glide
+    (setq last-command 'evil-next-line)
+    (should-not (+my/smooth-scrolling-p))           ; a key pressed since
+    (setq this-command 'mwheel-scroll)
+    (should (+my/smooth-scrolling-p))))
+
 (ert-deftest smooth/cursor-line-whole-p ()
   "Whole in the selected window after anything but a scroll; between commands,
 the last one decides; other windows aren't moved under it."

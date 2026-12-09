@@ -25,7 +25,7 @@ newline counting as one."
            lh
          0))))
 
-(defun +my/stripe--end-limit (window)
+(defun +my/stripe--measure-end-limit (window)
   "(START . VSCROLL): as far as WINDOW may scroll toward the end, the row the
 allowed distance above it and how much of that row goes above the window's top
 \(as ultra-scroll scrolls). Measured up from the end, as far as needed."
@@ -34,6 +34,26 @@ allowed distance above it and how much of that row goes above the window's top
                 (window-text-pixel-size window (cons (point-max) (- wanted))
                                         (point-max))))
     (and start (cons start (max 0 (- height wanted))))))
+
+;; Each frame of a scroll measured it again (~1 ms in a 2000-line file), the
+;; same each time: while a scroll goes on (config/editor/smooth.el), it's
+;; kept for the window while its buffer, text, size and font stay the same.
+(defun +my/stripe--end-limit (window)
+  "WINDOW's `+my/stripe--measure-end-limit', kept while a scroll goes on (see
+above)."
+  (let ((key (list (window-buffer window)
+                   (buffer-modified-tick (window-buffer window))
+                   (window-body-width window t)
+                   (window-body-height window t)
+                   (window-font-height window)
+                   +my/stripe-overscroll))
+        (kept (window-parameter window '+my/stripe-end-limit)))
+    (if (and kept (equal (car kept) key)
+             (fboundp '+my/smooth-scrolling-p) (+my/smooth-scrolling-p))
+        (cdr kept)
+      (let ((limit (+my/stripe--measure-end-limit window)))
+        (set-window-parameter window '+my/stripe-end-limit (cons key limit))
+        limit))))
 
 (defun +my/stripe--clamp-start (window)
   "Scroll WINDOW back so it doesn't show more empty space past the end than allowed."
