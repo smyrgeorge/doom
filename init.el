@@ -186,7 +186,7 @@
 
        :email
        ;;(mu4e +org +gmail)
-       (notmuch +afew)
+       notmuch
        ;;(wanderlust +gmail)
 
        :app
