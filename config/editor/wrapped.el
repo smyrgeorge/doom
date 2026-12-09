@@ -102,6 +102,9 @@ selection's face, each over its part of the selection (see above)."
                                            (overlay-end region))
                                       buffer)
                         (overlay-put ov 'window window)
+                        ;; Known as the window's own, deleted with it
+                        ;; (config/emacs/deleted.el).
+                        (overlay-put ov '+my/region-prefix t)
                         ;; Above hl-line's, which carries its own copies.
                         (overlay-put ov 'priority '(nil . 110))
                         (overlay-put ov 'wrap-prefix
