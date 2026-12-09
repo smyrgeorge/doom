@@ -36,7 +36,8 @@ Set these in `config.el`:
 ## Sessions
 
 - A session's buffer is named after its agent: `Claude`, then `Claude<2>` and `Claude<3>`, in whichever project they
-  run. Other agents' are named the same way (`Codex`, `Gemini`...).
+  run. Other agents' are named the same way (`Codex`, `Gemini`...). A session keeps its name: no title is added to it,
+  and `Claude<2>` stays `Claude<2>` once `Claude` is closed.
 - A session starts in insert state. Its prompt is empty but for what you chose: the selection, dired's marked files (or
   those in the selection there), or the image you're on.
 - A session's mode line shows an animated Nyan Cat for where you are in the conversation. Other buffers' mode lines

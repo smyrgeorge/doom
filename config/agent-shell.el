@@ -245,7 +245,8 @@ KEYS above.")
   ;; AGENT BUFFERS: a session's buffer is named after its agent alone
   ;; (config/agent-shell/name.el): "Claude", a second one "Claude<2>" (in any
   ;; project: buffer names are Emacs's, not a project's), and so every agent
-  ;; ("Codex", "Gemini"...), not "Claude Agent @ doom".
+  ;; ("Codex", "Gemini"...), not agent-shell's "Claude @ doom: <its title>".
+  ;; A session keeps its name: no title added, "Claude<2>" once "Claude" closes.
   (setq agent-shell-buffer-name-format #'+my/agent-shell-buffer-name
         ;; Images (screenshots, charts) as wide as the window (beside a
         ;; reply's indent: config/agent-shell/images.el): agent-shell shrinks
