@@ -165,17 +165,14 @@ setup done (an account whose first sign-in failed: finished)."
                " && "))
 
 (defun +my/email--run (name command)
-  "Run COMMAND in a buffer of its own for account NAME; the searches made
-again once it's done."
-  (let ((compilation-buffer-name-function (lambda (_) (format "*email: %s*" name))))
-    (with-current-buffer (compile command)
-      (add-hook 'compilation-finish-functions
-                (lambda (_buffer status)
-                  (if (string-prefix-p "finished" status)
-                      (progn (+my/email-searches-update)
-                             (message "Email: %s is ready" name))
-                    (message "Email: %s failed, see its buffer" name)))
-                nil t))))
+  "Run COMMAND in *email: NAME* (config/email/run.el), account NAME's; the
+searches made again once it's done."
+  (+my/email-run name command
+                 (lambda (ok)
+                   (if ok
+                       (progn (+my/email-searches-update)
+                              (message "Email: %s is ready" name))
+                     (message "Email: %s failed, see *email: %s*" name name)))))
 
 (defun +my/email-add-account (address)
   "Add ADDRESS's account: a folder of the mail folder named ADDRESS, signed

@@ -108,13 +108,101 @@ index, \"new\" dropped; it fails, since one did."
     (should (equal (+test-email--log bin "gmi")
                    (list (concat "sync -C " root "personal/")
                          (concat "sync -C " root "work/"))))
-    (should (equal (+test-email--log bin "notmuch") '("new" "tag -new -- tag:new")))))
+    (should (equal (+test-email--log bin "notmuch") '("new" "tag -new -- tag:new")))
+    ;; zsh too (Doom's own sync runs your shell): its $status is read-only.
+    (when (executable-find "zsh")
+      (should (= (call-process "zsh" nil nil nil "-c" (+my/email-sync-command)) 1))
+      (should (= (length (+test-email--log bin "gmi")) 4)))))
 
 (ert-deftest email/sync-all-well ()
   (+test-email +test-email--two
     (+test-email--program bin "gmi" "exit 0")
     (+test-email--program bin "notmuch" "exit 0")
     (should (= (call-process "sh" nil nil nil "-c" (+my/email-sync-command)) 0))))
+
+;; ====== A RUN, IN ITS BUFFER ======
+
+(defun +test-email--wait (buffer)
+  "Until BUFFER's process has ended (10 s at most)."
+  (let ((deadline (+ (float-time) 10)))
+    (while (and (process-live-p (get-buffer-process buffer)) (< (float-time) deadline))
+      (accept-process-output nil 0.05))
+    ;; Its sentinel, run.
+    (accept-process-output nil 0.1)))
+
+(ert-deftest email/a-run-in-its-buffer ()
+  "Output as it comes, a carriage return redrawing its line (lieer's progress
+bar), then finished: said, DONE called with t, in its buffer."
+  (+test-email nil
+    (let* (result
+           (buffer (+my/email-run "test" "printf '10%%\r50%%\r100%%\n'; echo done"
+                                  (lambda (ok) (setq result (list ok (buffer-name)))))))
+      (unwind-protect
+          (progn
+            (+test-email--wait buffer)
+            (should (equal result '(t "*email: test*")))
+            (with-current-buffer buffer
+              (should (derived-mode-p '+my/email-run-mode))
+              ;; After its first line, the command.
+              (let ((output (substring (buffer-string) (string-search "\n\n" (buffer-string)))))
+                (should (string-search "\n100%\ndone\n" output))
+                (should-not (string-search "50%" output)))
+              (should (string-search "Finished." (buffer-string)))))
+        (kill-buffer buffer)))))
+
+(ert-deftest email/a-run-failing ()
+  (+test-email nil
+    (let* (result
+           (buffer (+my/email-run "test" "echo no; exit 3" (lambda (ok) (setq result (list ok))))))
+      (unwind-protect
+          (progn
+            (+test-email--wait buffer)
+            (should (equal result '(nil)))
+            (should (string-search "Failed (exit 3)." (with-current-buffer buffer (buffer-string)))))
+        (kill-buffer buffer)))))
+
+(ert-deftest email/one-run-at-a-time ()
+  "A run going on: another refused, the sync too (both would write to
+notmuch's database)."
+  (+test-email nil
+    (let ((buffer (+my/email-run "slow" "sleep 10")))
+      (unwind-protect
+          (progn
+            (should-error (+my/email-run "other" "true") :type 'user-error)
+            (should-error (+my/email-sync) :type 'user-error)
+            (should-not (get-buffer "*email: other*")))
+        (delete-process (get-buffer-process buffer))
+        (kill-buffer buffer)))))
+
+(ert-deftest email/a-run-saves-no-file ()
+  "Unlike `compile', a run leaves your unsaved files as they are."
+  (+test-email nil
+    (let* ((file (+test-file "email/unsaved.txt" "x\n"))
+           (visiting (find-file-noselect file)))
+      (unwind-protect
+          (progn
+            (with-current-buffer visiting (insert "changed "))
+            (+test-email--wait (+my/email-run "test" "true"))
+            (should (buffer-modified-p visiting))
+            (should (equal (with-temp-buffer (insert-file-contents file) (buffer-string)) "x\n")))
+        (with-current-buffer visiting (set-buffer-modified-p nil))
+        (kill-buffer visiting)
+        (kill-buffer "*email: test*")))))
+
+(ert-deftest email/sync-in-its-buffer ()
+  "SPC m u (Doom's key): this config's sync, in *email: sync*; finished,
+said."
+  (should (eq (command-remapping '+notmuch/update) '+my/email-sync))
+  (+test-email +test-email--two
+    (+test-email--program bin "gmi" "exit 0")
+    (+test-email--program bin "notmuch" "exit 0")
+    (let ((said nil))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (when format (push (apply #'format-message format args) said)))))
+        (+test-email--wait (+my/email-sync))
+        (should (equal (car said) "Email: synced"))
+        (should (equal (length (+test-email--log bin "gmi")) 2))))
+    (kill-buffer "*email: sync*")))
 
 ;; ====== SENDING ======
 
