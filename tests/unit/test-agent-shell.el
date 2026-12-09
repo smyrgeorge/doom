@@ -214,9 +214,9 @@ its, without asking which."
       (should (equal (agent-shell--format-buffer-name name "doom") name)))))
 
 (ert-deftest agent-shell/a-second-session-is-claude-2 ()
-  "A new session asks shell-maker for the agent's name alone, as a new
-session: the first \"Claude\", the next \"Claude<2>\", \"Claude<3>\"
-\(shell-maker makes it unique), in any project."
+  "A new session is named after the agent alone, made unique (by
+agent-shell, or shell-maker as a new session): the first \"Claude\", the
+next \"Claude<2>\", \"Claude<3>\", in any project."
   (+test-with-reset
     (let ((asked nil)
           (made nil)
@@ -238,9 +238,25 @@ session: the first \"Claude\", the next \"Claude<2>\", \"Claude<3>\"
               (dotimes (_ 3)
                 (catch '+test-named
                   (agent-shell--start :config config :new-session t :no-focus t)))
-              (should (equal (reverse asked) '(("Claude" t) ("Claude" t) ("Claude" t))))
+              (should (equal (mapcar #'cadr asked) '(t t t)))
               (should (equal (mapcar #'buffer-name (reverse made)) '("Claude" "Claude<2>" "Claude<3>"))))
           (mapc #'kill-buffer made))))))
+
+(ert-deftest agent-shell/a-session-keeps-its-name ()
+  "Asked again in a session's buffer (agent-shell does as its title or
+status changes, renaming it to the answer), the name is the one it started
+with: \"Claude<2>\" isn't renamed \"Claude\" once \"Claude\" is closed, nor
+after its title."
+  (with-temp-buffer
+    (setq major-mode 'agent-shell-mode)
+    (setq-local agent-shell--state (list (cons :base-buffer-name "Claude<2>")))
+    (should (equal (+my/agent-shell-buffer-name "Claude" "doom") "Claude<2>"))
+    ;; One that hasn't a name of its own yet: the agent's.
+    (setq-local agent-shell--state nil)
+    (should (equal (+my/agent-shell-buffer-name "Claude" "doom") "Claude")))
+  ;; A new session's, asked from another buffer: the agent's.
+  (with-temp-buffer
+    (should (equal (+my/agent-shell-buffer-name "Claude" "doom") "Claude"))))
 
 (ert-deftest agent-shell/sessions-display-as-agent-shell-has-them ()
   "Where a session opens is agent-shell's (its window); tiling, when on,
