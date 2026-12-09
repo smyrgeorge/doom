@@ -1,7 +1,7 @@
 ;;; tests/unit/test-emacs.el -*- lexical-binding: t; -*-
 ;; config/emacs.el's garbage collection: it waits for 32 MB while idle (gcmh's
 ;; low threshold), instead of gcmh's 800 KB. Its parts' tests: test-os.el,
-;; test-libraries.el, test-profiling.el, test-compile.el.
+;; test-libraries.el, test-profiling.el, test-compile.el, test-gc.el.
 
 (+test-load "config/emacs")
 
@@ -32,7 +32,8 @@
 
 (ert-deftest emacs/idle-collection-leaves-32mb ()
   "After collecting while idle, the next collection waits for 32 MB."
-  (let ((gc-cons-threshold gc-cons-threshold))
+  (let ((gc-cons-threshold gc-cons-threshold)
+        (+my/gc-idle-garbage 0))            ; collecting (config/emacs/gc.el)
     (cl-letf (((symbol-function 'garbage-collect) #'ignore))
       (gcmh-idle-garbage-collect))
     (should (= gc-cons-threshold (* 32 1024 1024)))))
