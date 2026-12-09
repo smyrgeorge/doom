@@ -4,16 +4,16 @@
 
 ;; WHAT A SESSION IS TOLD
 ;; With accounts there (and notmuch installed): that the user's mail is
-;; there, the accounts' names (not their addresses), how to read it (the
-;; email skill), and that it never sends: a draft for the user instead.
+;; there, how many accounts (not their names: a name can be its address; an
+;; agent reading mail lists ~/Mail), how to read it (the email skill), and
+;; that it never sends: a draft for the user instead.
 (defun +my/email-agent-context ()
   "What a session is told about your mail, or nil (no account)."
   (when-let* ((accounts (and (executable-find "notmuch") (+my/email-accounts))))
     (concat
      "Mail: the user's email is indexed by notmuch on this machine, "
-     (format "%d Google account%s (%s), synced with Gmail by lieer. "
-             (length accounts) (if (cdr accounts) "s" "")
-             (mapconcat (lambda (account) (plist-get account :name)) accounts ", "))
+     (format "%d Google account%s (each a folder of ~/Mail), synced with Gmail by lieer. "
+             (length accounts) (if (cdr accounts) "s" ""))
      "When the user asks about their mail, read it with notmuch's commands, as the "
      "email skill says (~/.config/doom/skills/email/SKILL.md): `notmuch search --format=json "
      "QUERY`, `notmuch show --format=json --entire-thread=false id:ID`; `path:NAME/**` is one "
