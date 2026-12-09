@@ -253,6 +253,7 @@ files left out), the database created. Then each address added once."
     (should (equal (+my/email--notmuch-get "new.tags") '("new")))
     (should (equal (+my/email--notmuch-get "new.ignore") '("/.*[.](json|lock|bak)$/")))
     (should (file-directory-p (expand-file-name ".notmuch" root)))
+    (should (= (file-modes root) #o700))
     ;; Made once: a second account leaves it.
     (+my/email--notmuch-setup "Someone" "other@x.example")
     (should (equal (+my/email--notmuch-get "user.name") '("Me")))
@@ -268,14 +269,33 @@ files left out), the database created. Then each address added once."
   (should (equal (+my/email--add-command "/m/work/" "/m/client.json" "me@work.example")
                  (concat "gmi init -C /m/work -c /m/client.json "
                          (shell-quote-argument "me@work.example")
+                         " && chmod 700 /m/work && chmod 600 /m/work/.credentials.gmailieer.json"
                          " && gmi set -C /m/work --ignore-tags-local new"
                          " && gmi pull -C /m/work && notmuch new && notmuch tag -new -- tag:new")))
   ;; Again: signed in, then the same setup (a first sign-in that failed left
   ;; it undone).
   (should (equal (+my/email--reauth-command "/m/work/" "/m/client.json")
                  (concat "gmi auth -f -C /m/work -c /m/client.json"
+                         " && chmod 700 /m/work && chmod 600 /m/work/.credentials.gmailieer.json"
                          " && gmi set -C /m/work --ignore-tags-local new"
                          " && gmi pull -C /m/work && notmuch new && notmuch tag -new -- tag:new"))))
+
+(ert-deftest email/a-sign-in-yours-only ()
+  "After lieer signs in (a token readable by everyone), the account's folder
+and its sign-in: yours only."
+  (+test-email '(("personal" . "me@gmail.com"))
+    (let ((dir (expand-file-name "personal/" root))
+          (credentials (expand-file-name "personal/.credentials.gmailieer.json" root)))
+      (with-temp-file credentials (insert "{}"))
+      (set-file-modes credentials #o644)
+      (set-file-modes dir #o755)
+      (+test-email--program bin "gmi" "exit 0")
+      (+test-email--program bin "notmuch" "exit 0")
+      (should (= (call-process "sh" nil nil nil "-c"
+                               (string-join (+my/email--setup-steps dir) " && "))
+                 0))
+      (should (= (file-modes credentials) #o600))
+      (should (= (file-modes dir) #o700)))))
 
 (ert-deftest email/add-account-named-by-its-address ()
   "Only the address asked: the account's folder is named by it, notmuch's
@@ -292,6 +312,8 @@ config made and given it, then signed in and downloaded in its buffer."
                                          (shell-quote-argument (concat root "george.smyrnaios@example.org")))
                                  (cadr ran)))
         (should (file-directory-p (expand-file-name "george.smyrnaios@example.org" root)))
+        ;; The mail folder: yours only.
+        (should (= (file-modes root) #o700))
         (should (equal (list setup added) '("george.smyrnaios@example.org" "george.smyrnaios@example.org")))))))
 
 (ert-deftest email/add-account-refuses ()
