@@ -32,6 +32,37 @@
       (apply fn args)
     (wrong-type-argument nil)))
 
+;; THE GIT CACHE: OPEN FOLDERS ONLY
+;; treemacs keeps the git status of every folder it has shown
+;; (`treemacs--git-cache'), to colour a folder at once while it's drawn again;
+;; it's meant to be cut back at 60 folders, but treemacs never calls its
+;; cutting. A folder open in an ignored tree (follow mode opens them to show
+;; a file: .agent-shell's review checkouts) lists every file under it, up to
+;; `treemacs-max-git-entries' (5000), each nested folder again: after two
+;; days, 202 folders, 76k files, 12 MB of paths, three quarters of them for
+;; folders shut long ago. As treemacs records a folder's status, those of
+;; folders no tree has open are dropped (one opened again: its colours come
+;; with its own fresh status, half a second later).
+(defun +my/treemacs--open-folders ()
+  "The folders open in any treemacs tree (its DOM's keys)."
+  (let ((open (make-hash-table :test #'equal)))
+    (dolist (buffer (buffer-list))
+      (when (eq (buffer-local-value 'major-mode buffer) 'treemacs-mode)
+        (let ((dom (buffer-local-value 'treemacs-dom buffer)))
+          (when (hash-table-p dom)
+            (maphash (lambda (key _) (puthash key t open)) dom)))))
+    open))
+
+(defadvice! +my/treemacs-git-cache-open-only-a (&rest _)
+  "After a folder's git status is recorded: the shut folders' dropped (see above)."
+  :after #'treemacs--apply-annotations-deferred
+  (when (bound-and-true-p treemacs--git-cache)
+    (let ((open (+my/treemacs--open-folders)))
+      (maphash (lambda (folder _)
+                 (unless (gethash folder open)
+                   (remhash folder treemacs--git-cache)))
+               treemacs--git-cache))))
+
 ;; ANOTHER WORKSPACE'S TREE
 ;; Each workspace has a tree of its own (treemacs-persp). A file changing in
 ;; the project of one not shown (the doom tree while in another workspace: an

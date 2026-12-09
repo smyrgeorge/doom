@@ -1202,6 +1202,26 @@ errors still are."
   (+test-treemacs-with-original treemacs--apply-annotations-deferred (&rest args) (cons 'done args)
     (should (equal (treemacs--apply-annotations-deferred 1 2 3 4) '(done 1 2 3 4)))))
 
+(ert-deftest treemacs/git-cache-open-folders-only ()
+  "As a folder's git status is recorded, the cached statuses of folders no
+tree has open are dropped (treemacs never cuts its cache back)."
+  (should (advice-member-p #'+my/treemacs-git-cache-open-only-a #'treemacs--apply-annotations-deferred))
+  (let ((treemacs--git-cache (make-hash-table :test #'equal))
+        (tree (get-buffer-create " *test treemacs tree*")))
+    (unwind-protect
+        (progn
+          (with-current-buffer tree
+            (setq major-mode 'treemacs-mode)
+            (setq-local treemacs-dom (make-hash-table :test #'equal))
+            (puthash "/p/open" 'node treemacs-dom))
+          (puthash "/p/open" (make-hash-table) treemacs--git-cache)
+          (puthash "/p/shut" (make-hash-table) treemacs--git-cache)
+          (+test-treemacs-with-original treemacs--apply-annotations-deferred (&rest _) nil
+            (treemacs--apply-annotations-deferred nil nil nil nil))
+          (should (gethash "/p/open" treemacs--git-cache))
+          (should-not (gethash "/p/shut" treemacs--git-cache)))
+      (kill-buffer tree))))
+
 (ert-deftest treemacs/follow-race-skipped ()
   "The follow looking in a tree not redrawn yet: skipped, not an error."
   (+test-treemacs-with-original treemacs--follow () (signal 'wrong-type-argument '(arrayp nil))
