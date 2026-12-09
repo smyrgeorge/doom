@@ -40,6 +40,16 @@ folder of the mail folder lieer keeps (NAME the folder's)."
                 (and own (string-equal-ignore-case own address))))
             (+my/email-accounts)))
 
+;; THE MAIL FOLDER, YOURS ONLY
+;; Made readable by you only (no other user of the machine reads your mail or
+;; an account's sign-in), as each account is added.
+(defun +my/email--private-root ()
+  "The mail folder made, if it isn't, and readable by you only."
+  (let ((root (+my/email-root)))
+    (make-directory root t)
+    (set-file-modes root #o700)
+    root))
+
 ;; NOTMUCH'S CONFIG
 ;; Its own file (~/.notmuch-config, or $NOTMUCH_CONFIG), never this repo's:
 ;; made once, the first account added (the mail folder its database; new mail
@@ -85,7 +95,7 @@ one: the mail folder its database, created."
                 "[search]\nexclude_tags=deleted;spam;trash\n\n"
                 "[maildir]\nsynchronize_flags=true\n"))
       (set-file-modes file #o600))
-    (make-directory (+my/email-root) t)
+    (+my/email--private-root)
     (+my/email--check (+my/email--notmuch "new" "--quiet") "notmuch new")
     ;; lieer reads new.tags from the database, where it overrides the file's.
     (+my/email--check (+my/email--notmuch "config" "set" "--database" "new.tags" "new")
@@ -112,7 +122,8 @@ one: the mail folder its database, created."
 ;; M-x +my/email-add-account: its address, which names it (its folder, its
 ;; searches); then, in a buffer of its own (lieer's progress), the sign-in to
 ;; Google (lieer opens the browser), "new" kept from Gmail, the first
-;; download (a big mailbox: a while) and the index. An account's address
+;; download (a big mailbox: a while) and the index; the mail folder, the
+;; account's and its sign-in readable by you only. An account's address
 ;; again: signed in again, then its setup done (one whose first sign-in failed
 ;; is finished). Your Google Cloud client is needed first
 ;; (`+my/email-client-secret').
@@ -139,10 +150,16 @@ would leave its mail out."
        (not (string-match-p "\\.\\(?:json\\|lock\\|bak\\)\\'" name))))
 
 (defun +my/email--setup-steps (dir)
-  "The commands after DIR's account is signed in: \"new\" kept from Gmail, its
-mail pulled (all of it the first time, else what changed), the index."
-  (let ((dir (shell-quote-argument (directory-file-name dir))))
-    (list (format "gmi set -C %s --ignore-tags-local new" dir)
+  "The commands after DIR's account is signed in: its folder and its sign-in
+yours only (lieer writes the sign-in, a token that reads and sends your mail,
+readable by everyone; rewriting it later keeps its mode), \"new\" kept from
+Gmail, its mail pulled (all of it the first time, else what changed), the
+index."
+  (let ((credentials (shell-quote-argument (expand-file-name ".credentials.gmailieer.json" dir)))
+        (dir (shell-quote-argument (directory-file-name dir))))
+    (list (format "chmod 700 %s" dir)
+          (format "chmod 600 %s" credentials)
+          (format "gmi set -C %s --ignore-tags-local new" dir)
           (format "gmi pull -C %s" dir)
           "notmuch new"
           "notmuch tag -new -- tag:new")))
@@ -200,5 +217,6 @@ folder's name): signed in again, its setup done."
                                         (read-string "Your name, on your mail: "))
                                     address)
           (+my/email--notmuch-add-address address)
+          (+my/email--private-root)
           (make-directory dir t)
           (+my/email--run address (+my/email--add-command dir secret address)))))))

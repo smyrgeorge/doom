@@ -23,6 +23,8 @@ addresses are in notmuch's own `~/.notmuch-config`.
    Google's sign-in opens in the browser. Then its mail downloads, in a buffer of its own (a big mailbox takes a
    while).
 
+Only you can read `~/Mail`, each account's folder and its sign-in (lieer's token, which reads and sends your mail).
+
 `M-x +my/email-add-account` with an account's address signs it in again (its sign-in expired, or the first one failed)
 and finishes its setup.
 
