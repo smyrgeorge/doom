@@ -20,6 +20,7 @@ are the current workspace's buffers only.
 
 - Closing a tab kills its buffer, as `SPC b k` does: a file, an agent's session, a terminal, Magit. A buffer another
   window still has as a tab stays open there.
+- A tab isn't buried, even when it isn't the one shown: `SPC b Z` kills only the buffers no pane has as a tab.
 - A session or terminal still running asks first, and so does a buffer with unsaved changes. Answer no and nothing
   closes.
 - The buffer list and the issues also close with their `q`.

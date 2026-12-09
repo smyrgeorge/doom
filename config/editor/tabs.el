@@ -491,6 +491,19 @@ window, as its ✕ does, the buffer kept (see above)."
                (bury-buffer buffer))
       (bury-buffer))))
 
+;; KILLING THE BURIED BUFFERS (SPC b Z, Doom's `doom/kill-buried-buffers'):
+;; Doom calls a buffer buried when no window of the frame shows it
+;; (`doom-visible-buffer-p'), so a tab not the one shown was killed, every
+;; pane left with its current tab only. One held as closing a tab sees it (a
+;; window's tab, in any frame, or a hidden pane's: `+my/tabs-held-p') isn't
+;; buried: kept. Those no window has as a tab are killed, as before.
+(defun +my/tabs-visible-a (buffer)
+  "After `doom-visible-buffer-p' found no window showing BUFFER: non-nil if
+it's held as a tab all the same, so not buried (see above)."
+  (+my/tabs-held-p buffer))
+
+(advice-add 'doom-visible-buffer-p :after-until #'+my/tabs-visible-a)
+
 (defun +my/tabs-select (n)
   "Show the selected window's Nth tab, its last for 9 (see above); without
 tabs, switch to the Nth workspace, as Doom's Cmd+N did."
