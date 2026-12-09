@@ -373,6 +373,7 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 - [Agent workflow](docs/agent-workflow.md): the work on an issue as GitHub Actions describes it, some steps an agent
   (being built)
 - [Telegram](docs/telegram.md): telega.el in Emacs
+- [Email](docs/email.md): your Google accounts' mail, through notmuch and lieer; your agent reads it and drafts replies
 - [Presence](docs/presence.md): here, away or quiet; what needs you goes elsewhere while you're away
 - [Voice input](docs/voice.md): speak instead of typing (`SPC i v`), transcribed on this machine
 - [Notifications](docs/notifications.md): on the desktop while you're in another app (your agent finished, needs you)

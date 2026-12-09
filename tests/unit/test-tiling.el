@@ -2069,13 +2069,13 @@ selected; to fullscreen, the pane used last in front."
   (should (memq #'+my/tiling-close-pane-h (default-value 'kill-buffer-hook)))
   ;; The applications, by name; all of them chosen.
   (should (equal (mapcar #'car +my/tiling-known-apps)
-                 '(agent-shell terminal drawings agent-ui html database telegram)))
+                 '(agent-shell terminal drawings agent-ui html database telegram email)))
   (should (eq (default-value '+my/tiling-apps) 'all))
   (let ((+my/tiling-apps 'all))
     (should (equal (mapcar (lambda (app) (if (consp app) (car app) app)) (+my/tiling--apps))
                    '(agent-shell-mode ghostel-mode +my/excalidraw-mode agent-ui-canvas-mode
                      agent-ui-form-mode +my/html-page-mode sql-interactive-mode +my/database-pin-mode
-                     telega-root-mode telega-chat-mode)))))
+                     telega-root-mode telega-chat-mode notmuch-hello-mode)))))
 
 (ert-deftest tiling/apps-chosen-by-name ()
   "A list of names: those applications only, their modes as known (a
@@ -2091,7 +2091,7 @@ predicate kept); all: every one."
   (let ((+my/tiling-apps nil))
     (should-not (+my/tiling--apps)))
   (let ((+my/tiling-apps 'all))
-    (should (= (length (+my/tiling--apps)) 10)))
+    (should (= (length (+my/tiling--apps)) 11)))
   ;; Not mended by them: the list known stays whole.
   (let ((+my/tiling-apps '(agent-ui)))
     (setcar (+my/tiling--apps) 'changed)
@@ -2121,7 +2121,7 @@ ones it knows; all, or known names: none."
       (let ((+my/tiling-apps '(agent-shell termnal)))
         (+my/tiling--check-apps))
       (should (equal (car warned)
-                     '(tiling "+my/tiling-apps: no application termnal; it's all, or a list of: agent-shell, terminal, drawings, agent-ui, html, database, telegram")))
+                     '(tiling "+my/tiling-apps: no application termnal; it's all, or a list of: agent-shell, terminal, drawings, agent-ui, html, database, telegram, email")))
       (let ((+my/tiling-apps 'default))
         (+my/tiling--check-apps))
       (should (string-match-p "no application default;" (cadr (car warned))))
@@ -2136,7 +2136,8 @@ ones it knows; all, or known names: none."
   (should (equal (get '+my/tiling-apps 'custom-type)
                  '(choice (const :tag "All of them" all)
                           (set :tag "These" (const agent-shell) (const terminal) (const drawings)
-                               (const agent-ui) (const html) (const database) (const telegram)))))
+                               (const agent-ui) (const html) (const database) (const telegram)
+                               (const email)))))
   (should (custom-variable-p '+my/tiling-apps)))
 
 (ert-deftest tiling/config-el-chooses-the-apps-before-loading ()

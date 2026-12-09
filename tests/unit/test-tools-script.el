@@ -298,6 +298,35 @@ pipx, upgraded; packages-less servers named, to install by hand."
     (should (string-match-p "dnf install -y -q .*ShellCheck" output))
     (should (string-match-p "dnf upgrade -y -q .*ShellCheck" output))))
 
+(ert-deftest tools-script/email-notmuch-and-lieer ()
+  ":email notmuch: notmuch and lieer (gmi). On macOS lieer's notmuch2 is
+built against Homebrew's notmuch: uv gets its include and lib folders; on
+Linux the -dev package has the headers."
+  (let* ((init (+test-tools-script--init (concat +test-tools-script--small " :email notmuch")))
+         (bin (+test-tools-script--fake-bin)))
+    ;; A uv noting what the compiler would be pointed at.
+    (with-temp-file (expand-file-name "uv" bin)
+      (insert "#!/bin/sh\n"
+              "echo \"uv $* CPATH=$CPATH LIBRARY_PATH=$LIBRARY_PATH\" >> \"$(dirname \"$0\")/calls.log\"\n"))
+    (pcase-let ((`(,status . ,output)
+                 (+test-tools-script--run "macos" init "HOMEBREW_PREFIX=/opt/test-brew"
+                                          (concat "PATH=" bin ":" (getenv "PATH")))))
+      (should (equal (list status (unless (eql status 0) output)) (list 0 nil)))
+      (let ((calls (+test-tools-script--calls bin)))
+        (should (member "brew install notmuch" calls))
+        ;; Homebrew's first, the environment's own (if any) after them.
+        (should (seq-some (lambda (call)
+                            (string-match-p (concat "\\`uv tool install --upgrade lieer"
+                                                    " CPATH=/opt/test-brew/include\\(:.*\\)?"
+                                                    " LIBRARY_PATH=/opt/test-brew/lib\\(:.*\\)?\\'")
+                                            call))
+                          calls))))
+    (let ((output (cdr (+test-tools-script--run "apt" init "DRY_RUN=1" "PATH=/usr/bin:/bin"))))
+      (should (string-match-p "apt-get install -y -q .*notmuch .*libnotmuch-dev" output))
+      (should (string-search "$ uv tool install --upgrade lieer" output)))
+    (should (string-match-p "dnf install -y -q .*notmuch-devel"
+                            (cdr (+test-tools-script--run "dnf" init "DRY_RUN=1"))))))
+
 (ert-deftest tools-script/npm-keeps-a-version-given ()
   "npm_global (scripts/os.sh): @latest added, a version given kept."
   (with-temp-buffer

@@ -1,0 +1,88 @@
+;;; $DOOMDIR/config/email.el -*- lexical-binding: t; -*-
+;; Email: Doom's notmuch module, each Google account synced by lieer (gmi):
+;; Gmail's labels and notmuch's tags kept in step both ways, mail sent through
+;; the account's own Gmail. Loaded from config.el; its code is in
+;; config/email/ (docs/email.md).
+
+;; ====== VARIABLES ======
+
+;; ACCOUNTS (config/email/accounts.el)
+;; An account is a folder of `+my/email-folder' that lieer keeps (its
+;; .gmailieer.json says whose): found there each time, never named here.
+;; Addresses, your name and Google's tokens stay in those folders and in
+;; notmuch's own config (~/.notmuch-config), none of them in this repo.
+;; M-x +my/email-add-account: a folder for an address (notmuch's config made
+;; first, if there's none), the sign-in to Google in the browser, the address
+;; added to notmuch's, then its first download. Again on an account: signed
+;; in again (its sign-in expired, or was revoked). lieer signs in with your
+;; own Google Cloud client, `+my/email-client-secret' (docs/email.md).
+(defvar +my/email-folder "~/Mail"
+  "Mail: notmuch's database, a folder in it for each account.")
+
+(defvar +my/email-client-secret "~/Mail/client_secret.json"
+  "Your Google Cloud OAuth client (a Desktop app's, as Google gives it), which
+lieer signs in with.")
+
+;; NEW MAIL
+;; lieer adds what it pulls with notmuch's new.tags, "new": each account never
+;; pushes it to Gmail, and a sync drops it once done. Gmail's labels are the
+;; tags: inbox, unread, flagged (starred), sent, draft, trash, spam, yours.
+
+;; SEARCHES (config/email/mail.el)
+;; Mail's first page: every account's mail, then each account's, under its
+;; folder's name (its mail only).
+(defvar +my/email-searches
+  '((:name "inbox"   :query "tag:inbox"   :key "i")
+    (:name "unread"  :query "tag:unread"  :key "u")
+    (:name "flagged" :query "tag:flagged" :key "f")
+    (:name "sent"    :query "tag:sent"    :key "s")
+    (:name "drafts"  :query "tag:draft"   :key "d"))
+  "Saved searches over every account (notmuch's: :name, :query, :key).")
+
+(defvar +my/email-account-searches
+  '((:name "inbox"  :query "tag:inbox")
+    (:name "unread" :query "tag:unread"))
+  "Each account's saved searches, named \"ACCOUNT NAME\": its mail only.")
+
+;; SYNC (SPC m u in mail, Doom's; config/email/mail.el)
+;; Every account, one after the other (Gmail's new mail and label changes
+;; pulled, your tags pushed), then notmuch's index. One failing (its sign-in
+;; expired: M-x +my/email-add-account on it) doesn't stop the others.
+
+;; SENDING (config/email/sending.el)
+;; A new message asks which of your addresses (notmuch's) it's from; a reply
+;; is from the one it was sent to. It goes through the Gmail of the account
+;; with that address (gmi send), which keeps it in Sent: pulled back on the
+;; next sync.
+
+;; FOR YOUR AGENTS (config/email/agent.el, skills/email/)
+;; Sessions are told your mail is there, when it is: read with notmuch's
+;; commands (the email skill: /doom-email); changing tags, syncing and sending
+;; are always asked (config/agent-shell/permissions.el). An agent never sends:
+;; it writes a draft, opened in Emacs for you (`+my/email-draft',
+;; `+my/email-reply-draft').
+
+;; ====== KEY BINDINGS ======
+
+;; SPC o e: mail, in a pane of its own (Doom's SPC o m is Telegram here).
+(map! :leader :desc "Email" "o e" #'+my/email-open)
+
+;; ====== AFTER NOTMUCH ======
+
+(after! notmuch
+  (setq notmuch-saved-searches (+my/email-saved-searches)
+        notmuch-always-prompt-for-sender t
+        +notmuch-sync-backend (+my/email-sync-command)
+        message-send-mail-function #'+my/email-send)
+  ;; A thread opens where its list was, as a tab of mail's pane (Doom's: a
+  ;; popup under it).
+  (set-popup-rule! "^\\*subject:" :ignore t))
+
+;; ====== CODE ======
+
+;; In config/email/, in this order: each part can use what the ones before it
+;; define.
+(load! "email/accounts")
+(load! "email/mail")
+(load! "email/sending")
+(load! "email/agent")
