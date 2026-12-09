@@ -698,6 +698,85 @@ one: opening a file can wait for input before anything was displayed)."
     (should-not +my/defer-fontification)
     (should-not (get-text-property 1 'fontified))))
 
+;; ====== COLOURED AHEAD OF A SCROLL ======
+
+(defmacro +test-editor--colouring (&rest body)
+  "BODY in a file of code (5000 characters, nothing coloured) shown in the
+only window, jit-lock on, its colouring recorded in `coloured' ((START
+. END)... the latest first) instead of done."
+  (declare (indent 0))
+  `(+test-with-reset
+     (+test-editor--visiting "ahead.el" (make-string 5000 ?x)
+       (switch-to-buffer (current-buffer))
+       (delete-other-windows)
+       (let ((coloured nil))
+         (setq-local jit-lock-mode t)
+         (setq-local jit-lock-functions
+                     (list (lambda (start end) (push (cons start end) coloured))))
+         (with-silent-modifications
+           (remove-text-properties (point-min) (point-max) '(fontified nil)))
+         ,@body))))
+
+(ert-deftest editor/fontify-ahead-on-idle ()
+  (should (timerp +my/fontify-ahead--timer))
+  (should (eq (timer--function +my/fontify-ahead--timer) #'+my/fontify-ahead))
+  (should (timer--idle-delay +my/fontify-ahead--timer))   ; an idle timer
+  (should (time-equal-p (timer--time +my/fontify-ahead--timer) +my/fontify-ahead-idle))
+  (should (timer--repeat-delay +my/fontify-ahead--timer)))
+
+(ert-deftest editor/fontify-ahead-colours-the-files-shown-whole ()
+  (+test-editor--colouring
+    (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+      (+my/fontify-ahead))
+    (should-not (text-property-not-all (point-min) (point-max) 'fontified t))
+    (should (>= (length coloured) (/ 5000 jit-lock-chunk-size)))))
+
+(ert-deftest editor/fontify-ahead-from-the-window-s-end ()
+  "From the end of the window to the end of the file, then from its start."
+  (+test-editor--colouring
+    (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+      (should (+my/fontify-ahead-buffer 3001)))
+    (setq coloured (nreverse coloured))
+    (should (= (car (car coloured)) 3001))
+    (should (= (cdr (car (last coloured))) 3001))
+    (should-not (text-property-not-all (point-min) (point-max) 'fontified t))))
+
+(ert-deftest editor/fontify-ahead-stops-at-a-key ()
+  "Input arriving: stops after the piece it's colouring, goes on next time."
+  (+test-editor--colouring
+    (cl-letf (((symbol-function 'input-pending-p) (lambda () coloured)))
+      (should-not (+my/fontify-ahead-buffer (point-min))))
+    (should (= (length coloured) 1))
+    (should (text-property-any (point-min) (point-max) 'fontified nil))
+    (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+      (should (+my/fontify-ahead-buffer (point-min))))))
+
+(ert-deftest editor/fontify-ahead-stops-if-nothing-coloured ()
+  "A piece left uncoloured: stops there, not again and again."
+  (+test-editor--colouring
+    (cl-letf (((symbol-function 'input-pending-p) #'ignore)
+              ((symbol-function 'jit-lock-fontify-now) (lambda (&rest _) (push 'tried coloured))))
+      (should-not (+my/fontify-ahead-buffer (point-min))))
+    (should (equal coloured '(tried)))))
+
+(ert-deftest editor/fontify-ahead-only-files-of-code-text-config ()
+  (+test-editor--colouring
+    (should (+my/fontify-ahead-p (current-buffer)))
+    (let ((+my/fontify-ahead-max-size 4999))
+      (should-not (+my/fontify-ahead-p (current-buffer))))
+    (setq-local +my/defer-fontification t)
+    (should-not (+my/fontify-ahead-p (current-buffer)))
+    (setq-local +my/defer-fontification nil)
+    (setq-local jit-lock-mode nil)
+    (should-not (+my/fontify-ahead-p (current-buffer)))
+    (setq-local jit-lock-mode t)
+    (setq-local so-long-minor-mode t)
+    (should-not (+my/fontify-ahead-p (current-buffer))))
+  (with-temp-buffer
+    (emacs-lisp-mode)
+    (setq-local jit-lock-mode t)
+    (should-not (+my/fontify-ahead-p (current-buffer)))))   ; no file
+
 ;; ====== EMACS LISP PACKAGES CHECKED ======
 
 (ert-deftest editor/package-lint-installable-only-with-package-el-s-index ()
