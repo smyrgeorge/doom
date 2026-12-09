@@ -63,7 +63,7 @@
 ;; with these commits; the tests on GitHub build the same.
 (package! shell-maker :pin "6745635b4f5e62c3fe07a0f09b8dd4d92b79839d")
 (package! acp :pin "041470ecff003630e03f061584d41071c36f0124")
-(package! agent-shell :pin "8b7b4325a4d4f076cb0b6c7fb75aca2a922a70b0")
+(package! agent-shell :pin "780cc68ad2099265e775f3b50736e17fc6063408")
 
 ;; Nyan Cat in a session's mode line, where you are in the conversation
 ;; (config/agent-shell/nyan.el); not in other buffers.
@@ -137,7 +137,7 @@
 ;; on purpose. Its master, not its release branch (release-0.8.0, TDLib 1.8.0,
 ;; unchanged since 2022). What it needs (visual-fill-column, transient) comes
 ;; with it; its server/ and contrib/ (Org links, dired) too.
-(package! telega :pin "d1682e179cf3ee35a5ede7fce693d4a51640b56c")
+(package! telega :pin "7ed9347ddd6e316c0353dfe986438bef4fc07a86")
 
 ;; Voice input: whisper.el records (ffmpeg), runs whisper.cpp and puts the
 ;; text where recording started (config/voice.el). Not on MELPA. Pinned:
