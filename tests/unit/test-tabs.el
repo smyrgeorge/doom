@@ -1065,6 +1065,27 @@ one (Doom's frame buffer predicate)."
       (display-buffer-in-side-window c '((side . left)))
       (should (+my/tabs-held-p c)))))
 
+(ert-deftest tabs/kill-buried-buffers-keeps-tabs ()
+  ;; SPC b Z (Doom's `doom/kill-buried-buffers'): a tab not shown isn't
+  ;; buried, in any pane, nor what a hidden pane holds; a buffer no window
+  ;; has as a tab is.
+  (+test-tabs
+    (let* ((a (+test-tabs--file "a.txt"))
+           (b (+test-tabs--file "b.txt"))
+           (c (+test-tabs--file "c.txt"))
+           (d (+test-tabs--file "d.txt"))
+           (e (+test-tabs--file "e.txt"))     ; open, in no window
+           (f (+test-tabs--file "f.txt"))     ; a hidden pane's
+           (g (+test-tabs--plain "*g*"))      ; shown once, never a tab
+           (buffers (list a b c d e f g))
+           (+my/tabs-held-functions (list (lambda (buffer) (eq buffer f)))))
+      (+test-tabs--show g a b)
+      (with-selected-window (split-window nil nil 'right)
+        (+test-tabs--show c d))
+      (cl-letf (((symbol-function 'doom-buffer-list) (lambda () buffers)))
+        (call-interactively #'doom/kill-buried-buffers))
+      (should (equal (seq-filter #'buffer-live-p buffers) (list a b c d f))))))
+
 (ert-deftest tabs/close-last-tab-closes-the-window ()
   (+test-tabs
     (let ((a (+test-tabs--file "a.txt"))
