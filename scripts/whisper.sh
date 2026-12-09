@@ -11,6 +11,12 @@
 #                                        large-v3-turbo-q5_0)
 #   scripts/whisper.sh --check [MODEL...]  only check (exit 1: not there, or
 #                                        older)
+#   scripts/whisper.sh --upgrade [MODEL...]  whisper.cpp's latest release
+#                                        (if newer): built, its models
+#                                        checked on it, the voice tests run;
+#                                        they pass: WHISPER_CPP moved here
+#                                        and committed; one fails: the
+#                                        release before built again
 #
 # WHISPER.CPP: ggml-org/whisper.cpp at WHISPER_CPP, a release tag moved on
 # purpose (not its HEAD, what whisper.el's own install would clone): cloned
@@ -31,7 +37,18 @@
 # Before building: git, cmake, a C++ compiler and curl, each missing one said
 # with how to install it (OS=macos|apt|dnf, scripts/os.sh); nothing installed
 # here. ffmpeg (voice input records with it): said when missing.
-# DRY_RUN=1 shows the commands instead of running them.
+# DRY_RUN=1 shows the commands instead of running them. WHISPER_REBUILD=1
+# builds whisper.cpp again, at its release, even when it's there.
+#
+# --UPGRADE: as scripts/upgrade.sh does for Doom's packages. The latest
+# release is whisper.cpp's newest vX.Y.Z tag. This script must have no
+# uncommitted changes: the commit is its new WHISPER_CPP alone. The models
+# checked are those checked before (VERSION) and those given. The tests:
+# tests/run.sh unit whisper-script voice engine dictate recording (one runs
+# the real whisper.cpp built here). Stopped midway (Ctrl+C): WHISPER_CPP put
+# back; this script builds it again. Exit status: 0 done (committed, or
+# already the latest), 1 a step failed (the release before back), 2 a wrong
+# use.
 set -euo pipefail
 # shellcheck source=scripts/os.sh
 . "$(dirname "$0")/os.sh"
@@ -46,11 +63,13 @@ SRC=$WHISPER_DIR/whisper.cpp
 BIN=$SRC/build/bin
 
 CHECK_ONLY=
+UPGRADE=
 MODELS=()
 for arg in "$@"; do
   case "$arg" in
     --check) CHECK_ONLY=1 ;;
-    -*) ui_error "usage: $0 [--check] [MODEL...]"; exit 2 ;;
+    --upgrade) UPGRADE=1 ;;
+    -*) ui_error "usage: $0 [--check | --upgrade] [MODEL...]"; exit 2 ;;
     *)
       if [[ ! "$arg" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
         ui_error "whisper.sh: $arg isn't a model's name (large-v3-turbo-q5_0, small, base.en...)"
@@ -59,6 +78,11 @@ for arg in "$@"; do
       MODELS+=("$arg") ;;
   esac
 done
+if [ -n "$CHECK_ONLY" ] && [ -n "$UPGRADE" ]; then
+  ui_error "usage: $0 [--check | --upgrade] [MODEL...]: one of them"
+  exit 2
+fi
+GIVEN=(${MODELS[@]+"${MODELS[@]}"})
 [ ${#MODELS[@]} -gt 0 ] || MODELS=("$DEFAULT_MODEL")
 
 # What's there: VERSION's lines "whisper.cpp TAG COMMIT" and "model NAME".
@@ -76,7 +100,13 @@ checked_model() {  # checked_model NAME: downloaded and checked
     awk -v name="$1" '$1 == "model" && $2 == name { found = 1 } END { exit !found }' "$WHISPER_DIR/VERSION"
 }
 binaries() { [ -x "$BIN/whisper-cli" ] && [ -x "$BIN/whisper-server" ]; }
-whisper_up_to_date() { binaries && [ "$(built)" = "$WHISPER_CPP" ]; }
+whisper_up_to_date() {
+  [ -z "${WHISPER_REBUILD:-}" ] && binaries && [ "$(built)" = "$WHISPER_CPP" ]
+}
+checked_models() {  # checked_models: the models VERSION says were checked
+  [ -f "$WHISPER_DIR/VERSION" ] || return 0
+  awk '$1 == "model" { print $2 }' "$WHISPER_DIR/VERSION"
+}
 
 # write_version COMMIT MODEL...: VERSION, the models checked before kept.
 write_version() {
@@ -139,6 +169,114 @@ if [ -n "$CHECK_ONLY" ]; then
   exit "$status"
 fi
 
+# ====== --UPGRADE ======
+
+if [ -n "$UPGRADE" ]; then
+  SELF=$ROOT/scripts/whisper.sh
+  if ! git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    ui_error "whisper.sh: $ROOT isn't a git repository: --upgrade commits the new release's pin"
+    exit 2
+  fi
+  if ! git -C "$ROOT" diff --quiet HEAD -- scripts/whisper.sh; then
+    ui_error "whisper.sh: scripts/whisper.sh has uncommitted changes: commit or stash them first (the commit is its new pin alone)"
+    exit 2
+  fi
+
+  ui_step "whisper.cpp's latest release"
+  ui_cmd "git ls-remote --tags --refs $WHISPER_REPO"
+  latest=$(git ls-remote --tags --refs "$WHISPER_REPO" 2>/dev/null |
+             sed -nE 's#^[0-9a-f]+[[:space:]]+refs/tags/(v[0-9]+\.[0-9]+\.[0-9]+)$#\1#p' |
+             sort -V | tail -1 || true)
+  if [ -z "$latest" ]; then
+    ui_fail "whisper.cpp's releases: none found (offline?)"
+    exit 1
+  fi
+  old=$WHISPER_CPP
+  printf -v padded '%-30s' whisper.cpp
+  if [ "$(printf '%s\n%s\n' "$latest" "$old" | sort -V | tail -1)" = "$old" ]; then
+    ui_ok "$padded $(ui_dim "$old, its latest release")"
+    exit 0
+  fi
+  ui_ok "$padded $old → $(ui_green "$latest")"
+
+  # Its models: those checked before, those given (else the default).
+  models=()
+  while IFS= read -r name; do
+    case " ${models[*]-} " in
+      *" $name "*|"  ") ;;
+      *) [ -n "$name" ] && models+=("$name") ;;
+    esac
+  done < <(checked_models; printf '%s\n' ${GIVEN[@]+"${GIVEN[@]}"})
+  [ ${#models[@]} -gt 0 ] || models=("$DEFAULT_MODEL")
+
+  # The pin: this file replaced, not edited in place (bash reads the script
+  # it runs as it goes). Put back by git.
+  set_pin() {
+    ui_cmd "WHISPER_CPP=$1 in scripts/whisper.sh"
+    [ -z "${DRY_RUN:-}" ] || return 0
+    cp -p "$SELF" "$SELF.new"
+    sed -E 's/^(WHISPER_CPP=\$\{WHISPER_CPP:-)[^}]*\}/\1'"$1"'}/' "$SELF" >"$SELF.new"
+    if ! grep -qxF "WHISPER_CPP=\${WHISPER_CPP:-$1}" "$SELF.new"; then
+      rm -f "$SELF.new"
+      ui_fail "scripts/whisper.sh: no WHISPER_CPP=\${WHISPER_CPP:-...} line to move"
+      return 1
+    fi
+    mv -f "$SELF.new" "$SELF"
+  }
+  pin_back() {
+    [ -n "${DRY_RUN:-}" ] || git -C "$ROOT" checkout -q -- scripts/whisper.sh
+  }
+  finished=0
+  # shellcheck disable=SC2329 # run by the trap below
+  stopped() {
+    if [ "$finished" -eq 0 ]; then
+      pin_back
+      ui_warn "stopped: WHISPER_CPP back to $old; scripts/whisper.sh builds it again"
+    fi
+  }
+  trap stopped EXIT
+
+  # The release before, built again: the pin put back.
+  back() {
+    finished=1
+    pin_back
+    ui_step "whisper.cpp $old again"
+    if WHISPER_CPP=$old WHISPER_REBUILD=1 bash "$SELF" "${models[@]}"; then
+      ui_ok "$padded $(ui_dim "$old, as it was; nothing committed")"
+    else
+      ui_fail "whisper.cpp $old: not built again: run scripts/whisper.sh"
+    fi
+    exit 1
+  }
+
+  set_pin "$latest" || { finished=1; exit 1; }
+  if ! WHISPER_CPP=$latest bash "$SELF" "${models[@]}"; then
+    ui_error "whisper.sh: whisper.cpp $latest didn't build, or a model didn't transcribe with it: back to $old"
+    back
+  fi
+  ui_step "The tests"
+  tests=(unit whisper-script voice engine dictate recording)
+  ui_cmd "tests/run.sh ${tests[*]}"
+  if [ -z "${DRY_RUN:-}" ] && ! WHISPER_DIR=$WHISPER_DIR "$ROOT/tests/run.sh" "${tests[@]}"; then
+    ui_error "whisper.sh: the tests fail with whisper.cpp $latest: back to $old"
+    back
+  fi
+  finished=1
+  message="Voice input: whisper.cpp $latest (was $old), built, its models and the voice tests passing (scripts/whisper.sh --upgrade)"
+  ui_cmd "git commit -m \"$message\" -- scripts/whisper.sh"
+  if [ -z "${DRY_RUN:-}" ]; then
+    if ! git -C "$ROOT" commit -q -m "$message" -- scripts/whisper.sh; then
+      ui_error "whisper.sh: the commit failed: whisper.cpp $latest is in scripts/whisper.sh, built and tested; commit it by hand"
+      exit 1
+    fi
+    ui_ok "committed: $(git -C "$ROOT" log -1 --format='%h %s' | cut -c1-80)"
+  fi
+  ui_step "✔ whisper.cpp $latest: voice input uses it from its next recording"
+  exit 0
+fi
+
+# ====== INSTALLING ======
+
 ui_step "whisper.cpp $WHISPER_CPP $(ui_dim "(voice input; into $WHISPER_DIR)")"
 
 # ffmpeg: voice input records with it; not needed here.
@@ -175,7 +313,7 @@ else
       ui_fail "whisper.cpp $WHISPER_CPP: not downloaded"
       exit 1
     fi
-  elif [ "$(built)" != "$WHISPER_CPP" ] || [ -z "$(built)" ]; then
+  elif [ "$(built)" != "$WHISPER_CPP" ] || [ -n "${WHISPER_REBUILD:-}" ]; then
     if ! quiet git -C "$SRC" fetch --depth 1 origin "refs/tags/$WHISPER_CPP:refs/tags/$WHISPER_CPP" ||
         ! quiet git -C "$SRC" -c advice.detachedHead=false checkout --force "$WHISPER_CPP"; then
       ui_fail "whisper.cpp $WHISPER_CPP: not downloaded"
@@ -199,6 +337,14 @@ else
     ui_fail "whisper.cpp $WHISPER_CPP: built, but no build/bin/whisper-cli and whisper-server"
     exit 1
   fi
+  # The models checked before, checked again on this build.
+  while IFS= read -r name; do
+    case " ${MODELS[*]} " in
+      *" $name "*) ;;
+      *) [ -n "$name" ] && MODELS+=("$name") ;;
+    esac
+  done < <(checked_models)
+  [ -n "${DRY_RUN:-}" ] || : >"$WHISPER_DIR/VERSION"
   write_version "$commit"
   ui_ok "$(printf '%-30s' whisper.cpp) $(ui_green built) $(ui_dim "$WHISPER_CPP, ${commit:0:12}")"
 fi
@@ -212,6 +358,8 @@ for name in "${MODELS[@]}"; do
     ui_ok "$padded $(ui_dim "there")"
     continue
   fi
+  there=
+  [ -f "$file" ] && there=1
   if ! run "$SRC/models/download-ggml-model.sh" "$name" "$SRC/models"; then
     rm -f "$file"  # what a cut-off download left
     ui_fail "$name: not downloaded (its name? whisper.cpp's models/download-ggml-model.sh lists them)"
@@ -228,7 +376,11 @@ for name in "${MODELS[@]}"; do
   fi
   write_version "$commit" "$name"
   said=$(printf '%s' "${heard:-}" | tr -s ' \n' ' ' | sed 's/^ //' | cut -c1-40)
-  ui_ok "$padded $(ui_green downloaded)${said:+ $(ui_dim "checked: \"${said}…\"")}"
+  if [ -n "$there" ]; then
+    ui_ok "$padded $(ui_green "checked again")${said:+ $(ui_dim "\"${said}…\"")}"
+  else
+    ui_ok "$padded $(ui_green downloaded)${said:+$(ui_dim ", checked: \"${said}…\"")}"
+  fi
 done
 
 # The microphone: Emacs records, and macOS asks Emacs the first time.

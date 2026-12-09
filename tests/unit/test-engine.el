@@ -201,3 +201,31 @@ error called back, the WAV gone, the next file still transcribed."
     (+my/voice-transcribe-file (+test-engine--audio "text two") (lambda (text _) (setq second text)))
     (should (+test-wait-for (lambda () second) 10))
     (should (equal second "two second line."))))
+
+;; ====== THE REAL WHISPER.CPP ======
+
+(ert-deftest engine/the-real-whisper-cpp ()
+  "scripts/whisper.sh's whisper.cpp and model (WHISPER_DIR, else this
+repository's .whisper/): ffmpeg converts whisper.cpp's jfk.mp3, whisper-cli
+transcribes it. Skipped where it isn't built (CI); scripts/whisper.sh
+--upgrade runs it on a new release."
+  (let* ((dir (file-name-as-directory (or (getenv "WHISPER_DIR") (expand-file-name ".whisper/" +test-root))))
+         (sample (expand-file-name "whisper.cpp/samples/jfk.mp3" dir))
+         (exec-path (remove +test-engine--bin exec-path))
+         (saved (list +my/voice-directory whisper--install-path))
+         result)
+    (skip-unless (and (file-executable-p (expand-file-name "whisper.cpp/build/bin/whisper-cli" dir))
+                      (file-exists-p (expand-file-name (format "whisper.cpp/models/ggml-%s.bin" +my/voice-model) dir))
+                      (file-exists-p sample)
+                      (executable-find "ffmpeg")))
+    (unwind-protect
+        (progn
+          ;; Set, not bound: whisper-cli starts from ffmpeg's sentinel.
+          (setq +my/voice-directory dir
+                whisper--install-path (expand-file-name "whisper.cpp/" dir))
+          (+my/voice-transcribe-file sample (lambda (text error) (setq result (list text error))))
+          (should (+test-wait-for (lambda () result) 60))
+          (should-not (cadr result))
+          (should (string-match-p "ask not what your country can do for you" (car result))))
+      (setq +my/voice-directory (car saved)
+            whisper--install-path (cadr saved)))))
