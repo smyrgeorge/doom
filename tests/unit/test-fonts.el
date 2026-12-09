@@ -70,3 +70,89 @@ tests) or not a font spec: the default face's family; none named, nothing."
   (should (memq #'+my/fonts-languages-h after-setting-font-hook))
   (should (memq 'symbol +my/fonts-not-languages))
   (should (memq 'emoji +my/fonts-not-languages)))
+
+;; NO FONT A PIXEL HIGH: heights under `+my/fonts-min-height' (a share of the
+;; default face's) raised, the faces' as they're set, the thin rules' in text.
+
+(defmacro +test-fonts--min-height (&rest body)
+  "BODY with the default face 130 (1/10 pt) high: the smallest absolute
+height 39."
+  `(let ((+my/fonts-min-height 0.3))
+     (cl-letf (((symbol-function '+my/fonts--min-absolute) (lambda () 39)))
+       ,@body)))
+
+(ert-deftest fonts/min-height-raised ()
+  "A relative height under the share, or an absolute one under the default
+face's share, raised; others, and what isn't a number, as they are; none
+with the share nil."
+  (+test-fonts--min-height
+    (should (equal (+my/fonts--raised 0.1) 0.3))
+    (should (equal (+my/fonts--raised 0.5) 0.5))
+    (should (equal (+my/fonts--raised 1) 39))
+    (should (equal (+my/fonts--raised 120) 120))
+    (should (equal (+my/fonts--raised 'unspecified) 'unspecified))
+    (let ((+my/fonts-min-height nil))
+      (should (equal (+my/fonts--raised 0.1) 0.1)))))
+
+(ert-deftest fonts/min-height-unknown-default-absolute-kept ()
+  "The default face's height unknown (a terminal's, 1): absolute heights
+kept, relative ones raised."
+  (let ((+my/fonts-min-height 0.3))
+    (cl-letf (((symbol-function 'face-attribute) (lambda (&rest _) 1)))
+      (should-not (+my/fonts--min-absolute))
+      (should (equal (+my/fonts--raised 1) 1))
+      (should (equal (+my/fonts--raised 0.1) 0.3)))))
+
+(ert-deftest fonts/min-height-faces-as-set ()
+  "A face set 0.1 high (a defface, a theme) gets the smallest; the default
+face's height as given; the other attributes kept."
+  (should (advice-member-p #'+my/fonts-min-height-a 'set-face-attribute))
+  (+test-fonts--min-height
+    (should (equal (+my/fonts-min-height-a '(f nil :height 0.1 :background "red"))
+                   '(f nil :height 0.3 :background "red")))
+    (let ((args (list 'f nil :background "red")))
+      (should (eq (+my/fonts-min-height-a args) args)))
+    (let ((args (list 'default nil :height 1)))
+      (should (eq (+my/fonts-min-height-a args) args)))
+    (let ((face (make-symbol "+test-fonts-thin")))
+      (make-face face)
+      (set-face-attribute face nil :height 0.1)
+      (should (equal (face-attribute face :height) 0.3)))))
+
+(ert-deftest fonts/min-height-in-a-string ()
+  "Text's faces: attributes, or a list of faces and attributes, raised in a
+copy (the string, maybe a package's constant, untouched); a string needing
+none is itself."
+  (+test-fonts--min-height
+    (let* ((rule (concat "a" (propertize "\n" 'face '(:inherit shadow :height 0.01))
+                         (propertize "b" 'face '(bold (:height 1)))
+                         (propertize "c" 'face '(foreground-color . "red"))))
+           (raised (+my/fonts--raise-string rule)))
+      (should-not (eq raised rule))
+      (should (equal (get-text-property 1 'face raised) '(:inherit shadow :height 0.3)))
+      (should (equal (get-text-property 2 'face raised) '(bold (:height 39))))
+      (should (equal (get-text-property 3 'face raised) '(foreground-color . "red")))
+      (should (equal (get-text-property 1 'face rule) '(:inherit shadow :height 0.01))))
+    (let ((plain (propertize "x" 'face '(:height 0.5))))
+      (should (eq (+my/fonts--raise-string plain) plain)))))
+
+(ert-deftest fonts/min-height-in-a-buffer ()
+  "A buffer's text and its overlays' strings raised (lsp-ui's documentation
+pop-up, its imenu), the buffer read-only and left unmodified."
+  (+test-fonts--min-height
+    (with-temp-buffer
+      (insert "Header" (propertize "\n" 'face '(:height 0.1)) "body\n")
+      (let ((overlay (make-overlay 1 1)))
+        (overlay-put overlay 'after-string (propertize "\n" 'face '(:height 1)))
+        (set-buffer-modified-p nil)
+        (setq buffer-read-only t)
+        (+my/fonts-raise-buffer)
+        (should (equal (get-text-property 7 'face) '(:height 0.3)))
+        (should (equal (get-text-property 0 'face (overlay-get overlay 'after-string))
+                       '(:height 39)))
+        (should-not (buffer-modified-p))))))
+
+(ert-deftest fonts/min-height-thin-rules-advised ()
+  (should (advice-member-p #'+my/fonts-raise-doc-a 'lsp-ui-doc--handle-hr-lines))
+  (should (advice-member-p #'+my/fonts-raise-imenu-a 'lsp-ui-imenu--refresh-content))
+  (should (advice-member-p #'+my/fonts-raise-diagnostics-a 'lsp-ui-flycheck-list--update)))

@@ -160,6 +160,25 @@
 (defvar +my/fonts-not-languages '(symbol mathematical emoji braille musical-symbol)
   "Scripts that aren't a language's: the main font never put first for them.")
 
+;; NO FONT A PIXEL HIGH
+;; Emacs makes each window's glyph matrices (the grid of glyphs a window is
+;; drawn from) as big as the smallest font it has opened could need: a glyph
+;; for each pixel of that font's space, a row for each pixel of its height;
+;; and keeps them so, and that font as the smallest, until Emacs quits. Thin
+;; rules are drawn with faces 0.1 high (Emacs's `separator-line', in every
+;; *Help* buffer; lsp-ui's documentation pop-ups; whitespace's page breaks;
+;; evil-mc's bar cursors, 0.1 pt): a font a pixel high, after which every
+;; window took a glyph per pixel, ~250 MB for one the size of the screen
+;; (361 MB in six windows after two days). Heights under
+;; `+my/fonts-min-height' are raised to it, a 4-pixel font at the smallest
+;; (~30 MB): the faces' as they're set, and the thin rules lsp-ui and embark
+;; draw with a height of their own as they're made. Such a rule is a few
+;; pixels thicker. A font opened before (a Doom session reloaded) stays the
+;; smallest until Emacs restarts.
+(defvar +my/fonts-min-height 0.3
+  "The smallest height a face gets, as a share of the default face's
+\(nil: any).")
+
 ;; LIBRARIES (config/emacs/libraries.el)
 ;; Emacs's own libraries this config uses (svg, url, map, json...) load when
 ;; first used, not as Emacs starts: each costs ~8 ms to load here, however
