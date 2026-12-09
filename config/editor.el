@@ -58,6 +58,16 @@ window's mode lines built (0: at each frame).")
   ;; when it stopped: they flickered. Keep them on.
   (remove-hook 'ultra-scroll-hide-functions #'hl-todo-mode)
 
+  ;; It "pauses" highlighting too: ultra-scroll calls (jit-lock-mode -1) as a
+  ;; scroll starts and (jit-lock-mode 1) once it ends. But jit-lock-mode isn't
+  ;; a minor mode: any argument turns it on, and turning it on uncolours the
+  ;; whole buffer, to colour it again as it shows. So every scroll after a
+  ;; pause wiped the file's colours: its first frames coloured the whole
+  ;; window again (26-37 ms against 16.7), the rest of it ran into uncoloured
+  ;; text, and the colours made ahead (config/editor/fontify.el) were gone.
+  ;; Nothing was ever paused: off the list.
+  (remove-hook 'ultra-scroll-hide-functions #'jit-lock-mode)
+
   ;; Doom also has it freeze the mode line during scrolls, by pushing onto
   ;; `mode-line-format'. In a buffer whose mode line is a string (Doom's popups,
   ;; e.g. *Messages*) that made it an invalid list: evil, which updates the mode

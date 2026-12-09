@@ -8,6 +8,7 @@
 ;; this config's `after!' blocks, as here.
 (with-eval-after-load 'ultra-scroll
   (add-hook 'ultra-scroll-hide-functions #'hl-todo-mode)
+  (add-hook 'ultra-scroll-hide-functions #'jit-lock-mode)
   (setq ultra-scroll-throttle-mode-line t))
 
 ;; As config.el: the stripe (its scroll limit), then the editor.
@@ -308,9 +309,24 @@ a trackpad's small steps, and events without pixels, go to ultra-scroll as is."
 
 (ert-deftest smooth/ultra-scroll-settings ()
   "TODO/NOTE/FIXME keep their highlight while scrolling; the mode line isn't
-frozen (that broke popups' mode lines)."
+frozen (that broke popups' mode lines); highlighting isn't \"paused\" (that
+uncoloured the whole buffer at each scroll's start and end)."
   (should-not (memq #'hl-todo-mode ultra-scroll-hide-functions))
+  (should-not (memq #'jit-lock-mode ultra-scroll-hide-functions))
   (should-not ultra-scroll-throttle-mode-line))
+
+(ert-deftest smooth/jit-lock-mode-would-uncolour-everything ()
+  "Why it's off ultra-scroll's list: what ultra-scroll calls to pause
+highlighting, (jit-lock-mode -1), turns jit-lock on, which uncolours the
+whole buffer."
+  (with-temp-buffer
+    (insert (make-string 3000 ?x))
+    (with-silent-modifications
+      (put-text-property (point-min) (point-max) 'fontified t))
+    (setq-local jit-lock-mode t)
+    (jit-lock-mode -1)
+    (should jit-lock-mode)
+    (should-not (text-property-any (point-min) (point-max) 'fontified t))))
 
 ;; ====== NOTHING HEAVY MID-GLIDE ======
 
