@@ -1119,6 +1119,76 @@ moved): a new one, the old one flushed from Emacs's image cache."
         (should (equal +test-stripe--flushed (list image)))
         (should-not (equal (car (+test-stripe--shown-image frame)) image))))))
 
+(defmacro +test-stripe--scrolling (&rest body)
+  "BODY while a scroll goes on if `scrolling' (config/editor/smooth.el's
+say), the clock standing still at `now' (setq it to move), timers recorded
+in `timers' ((TIME FUNCTION ARGS)...) instead of started."
+  (declare (indent 0))
+  `(let ((scrolling t) (now (+ (float-time) 1000)) (timers nil))
+     (cl-letf (((symbol-function '+my/smooth-scrolling-p) (lambda () scrolling))
+               ((symbol-function 'float-time) (lambda (&optional _) now))
+               ((symbol-function 'run-at-time)
+                (lambda (time _repeat fn &rest args)
+                  (push (list time fn args) timers)
+                  (timer-create))))
+       ,@body)))
+
+(defun +test-stripe--draw-later-timers (timers)
+  "Those of TIMERS that draw a strip that waited."
+  (seq-filter (lambda (timer) (eq (nth 1 timer) #'+my/stripe--draw-later)) timers))
+
+(ert-deftest stripe/while-scrolling-the-image-waits ()
+  "While a scroll goes on, a strip drawn less than `+my/stripe-scroll-interval'
+ago waits (one timer), then is drawn where its window is by then."
+  (+test-stripe (+test-stripe--text 400)
+    (+test-stripe--frames
+      (+my/stripe--sync)
+      (let* ((window (selected-window))
+             (frame (+test-stripe--frame-of window))
+             (tick (lambda () (buffer-modified-tick (+test-stripe--frame-buffer frame)))))
+        (+test-stripe--scrolling
+          (set-window-start window (+test-stripe--line-start 100))
+          (+my/stripe--render window)
+          (let ((drawn (funcall tick)))
+            ;; A frame later: waits.
+            (setq now (+ now 0.01))
+            (set-window-start window (+test-stripe--line-start 200))
+            (+my/stripe--render window)
+            (should (= (funcall tick) drawn))
+            (should (= (length (+test-stripe--draw-later-timers timers)) 1))
+            (pcase-let ((`(,wait ,fn ,args) (car (+test-stripe--draw-later-timers timers))))
+              (should (< (abs (- wait (- +my/stripe-scroll-interval 0.01))) 1e-6))
+              ;; Another frame: still one timer.
+              (setq now (+ now 0.01))
+              (set-window-start window (+test-stripe--line-start 250))
+              (+my/stripe--render window)
+              (should (= (length (+test-stripe--draw-later-timers timers)) 1))
+              ;; Its time come: drawn where the window is now.
+              (setq now (+ now wait))
+              (apply fn args)
+              (should (> (funcall tick) drawn))
+              (should-not (window-parameter window '+my/stripe-later))
+              (should (equal (car (nth 2 (assq window +my/stripe--frames)))
+                             (car (+test-stripe--strip-pixels window)))))))))))
+
+(ert-deftest stripe/no-scroll-the-image-at-once ()
+  "No scroll going on: drawn at each change, however soon."
+  (+test-stripe (+test-stripe--text 400)
+    (+test-stripe--frames
+      (+my/stripe--sync)
+      (let* ((window (selected-window))
+             (frame (+test-stripe--frame-of window))
+             (tick (lambda () (buffer-modified-tick (+test-stripe--frame-buffer frame)))))
+        (+test-stripe--scrolling
+          (setq scrolling nil)
+          (set-window-start window (+test-stripe--line-start 100))
+          (+my/stripe--render window)
+          (let ((drawn (funcall tick)))
+            (set-window-start window (+test-stripe--line-start 200))
+            (+my/stripe--render window)
+            (should (> (funcall tick) drawn))
+            (should-not (+test-stripe--draw-later-timers timers))))))))
+
 (ert-deftest stripe/an-image-its-frame-cant-hold-waits-for-the-sync ()
   "A strip more than 10 times its frame's height (`max-image-size': Emacs
 would refuse it, logging it whole): not drawn, the sync asked for; the frame
@@ -1601,6 +1671,28 @@ empty line after it, then the empty space."
       (let ((+my/stripe-overscroll 0))
         (should (equal (+my/stripe--end-limit (selected-window))
                        (cons (+test-stripe--line-start (- 101 (1- rows))) 0)))))))
+
+(ert-deftest stripe/end-limit-kept-while-scrolling ()
+  "Measured once while a scroll goes on, again once the text changes; each
+time when none goes on."
+  (+test-stripe (+test-stripe--text 100)
+    (let ((measured 0) (scrolling nil) (window (selected-window)))
+      (cl-letf* ((measure (symbol-function '+my/stripe--measure-end-limit))
+                 ((symbol-function '+my/stripe--measure-end-limit)
+                  (lambda (w) (cl-incf measured) (funcall measure w)))
+                 ((symbol-function '+my/smooth-scrolling-p) (lambda () scrolling)))
+        (let ((limit (+my/stripe--end-limit window)))
+          (+my/stripe--end-limit window)
+          (should (= measured 2))                 ; no scroll: each time
+          (setq scrolling t)
+          (should (equal (+my/stripe--end-limit window) limit))
+          (should (equal (+my/stripe--end-limit window) limit))
+          (should (= measured 2))                 ; kept
+          (save-excursion (goto-char (point-max)) (insert "line 101\n"))
+          (should-not (equal (+my/stripe--end-limit window) limit))
+          (should (= measured 3))
+          (+my/stripe--end-limit window)
+          (should (= measured 3)))))))
 
 (ert-deftest stripe/clamp-start ()
   "A window scrolled further than allowed is scrolled back; within the limit,

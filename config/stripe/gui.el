@@ -239,9 +239,33 @@ closed windows."
                         (<= height (* max-image-size (frame-pixel-height frame)))))
     (_ t)))
 
+;; WHILE A SCROLL GOES ON
+;; A strip drawn less than `+my/stripe-scroll-interval' ago waits (each frame
+;; moved its band: a new image, ~80 KB of garbage), then is drawn where its
+;; window is by then: at the scroll's end, where it ended.
+(defun +my/stripe--later-p (window)
+  "Non-nil if WINDOW's strip waits to be drawn anew (see above): a scroll goes
+on and it was drawn less than `+my/stripe-scroll-interval' ago. It's drawn
+once that's passed."
+  (when-let* (((and (fboundp '+my/smooth-scrolling-p) (+my/smooth-scrolling-p)))
+              (drawn (window-parameter window '+my/stripe-drawn))
+              (wait (- (+ drawn +my/stripe-scroll-interval) (float-time)))
+              ((> wait 0)))
+    (unless (timerp (window-parameter window '+my/stripe-later))
+      (set-window-parameter window '+my/stripe-later
+                            (run-at-time wait nil #'+my/stripe--draw-later window)))
+    t))
+
+(defun +my/stripe--draw-later (window)
+  "WINDOW's strip, waiting (`+my/stripe--later-p'), drawn as its window is now."
+  (when (window-live-p window)
+    (set-window-parameter window '+my/stripe-later nil)
+    (+my/stripe--render window)))
+
 (defun +my/stripe--draw-image (window start lines marks)
   "Draw WINDOW's strip into its frame's image, if the strip changed (a frame
-made first, after this redisplay, if it has none)."
+made first, after this redisplay, if it has none); while a scroll goes on, at
+most every `+my/stripe-scroll-interval' seconds (`+my/stripe--later-p')."
   (let ((entry (assq window +my/stripe--frames)))
     (if (not (and entry (frame-live-p (nth 1 entry))))
         (+my/stripe--sync-soon)
@@ -255,11 +279,13 @@ made first, after this redisplay, if it has none)."
         (unless (or (equal content (nth 2 entry))
                     ;; Not into a frame too small for it (see TOO TALL): sized
                     ;; first (below), drawn then.
-                    (not (+my/stripe--holds-p frame width (length pixels))))
+                    (not (+my/stripe--holds-p frame width (length pixels)))
+                    (+my/stripe--later-p window))
           (let ((old (nth 3 entry))
                 (image (+my/stripe--image pixels width palette)))
             (setf (nth 2 entry) content
                   (nth 3 entry) image)
+            (set-window-parameter window '+my/stripe-drawn (float-time))
             (with-current-buffer (window-buffer (frame-root-window frame))
               (let ((inhibit-read-only t))
                 (erase-buffer)

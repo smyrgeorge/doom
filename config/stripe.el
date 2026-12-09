@@ -59,6 +59,15 @@ this high at least.")
 a fraction of the window height (float), a number of rows (integer), 0 for
 none (the last line stops at the bottom), or t for no limit.")
 
+;; WHILE A SCROLL GOES ON
+;; Each frame of a wheel or trackpad scroll moved the band: a new image each
+;; time, ~80 KB of garbage a frame (a pause to collect it every few seconds
+;; of a fast scroll). Meanwhile a strip is drawn anew this often at most, and
+;; once more as the scroll ends (config/stripe/gui.el).
+(defvar +my/stripe-scroll-interval 0.05
+  "While a scroll goes on, seconds at least between a strip's images (0: at
+each frame).")
+
 ;; PADDING
 ;; File windows (those with the stripe) get a character's width of space more
 ;; on the left of the text: their left fringe is that much wider (8 -> 16
