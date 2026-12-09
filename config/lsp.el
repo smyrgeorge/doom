@@ -85,6 +85,7 @@
 (load! "lsp/project")
 (load! "lsp/lenses")
 (load! "lsp/peek")
+(load! "lsp/shutdown")
 
 ;; Each language's settings (see SERVERS).
 (load! "lsp/docker")
