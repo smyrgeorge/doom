@@ -256,7 +256,21 @@ after its title."
     (should (equal (+my/agent-shell-buffer-name "Claude" "doom") "Claude")))
   ;; A new session's, asked from another buffer: the agent's.
   (with-temp-buffer
-    (should (equal (+my/agent-shell-buffer-name "Claude" "doom") "Claude"))))
+    (should (equal (+my/agent-shell-buffer-name "Claude" "doom") "Claude")))
+  ;; As agent-shell renames a session on a title or status change: no
+  ;; "Claude" open, a title, and "Claude<2>" is still "Claude<2>".
+  (let ((session (generate-new-buffer "Claude<2>")))
+    (unwind-protect
+        (with-current-buffer session
+          (should-not (get-buffer "Claude"))
+          (setq major-mode 'agent-shell-mode)
+          (setq-local agent-shell--state
+                      (list (cons :agent-config (list (cons :buffer-name "Claude")))
+                            (cons :base-buffer-name "Claude<2>")
+                            (cons :session (list (cons :title "Fix flaky tests")))))
+          (agent-shell--refresh-buffer-name)
+          (should (equal (buffer-name) "Claude<2>")))
+      (kill-buffer session))))
 
 (ert-deftest agent-shell/sessions-display-as-agent-shell-has-them ()
   "Where a session opens is agent-shell's (its window); tiling, when on,
