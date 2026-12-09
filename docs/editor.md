@@ -215,6 +215,17 @@ in its project.
 
 Spelling knows about 40,000 programming words, and checks camelCase words part by part.
 
+## A column of cursors
+
+After `gz j` (a cursor on the line, then the next line) or `gz k`, `j` / `k` go on until any other key: `gz j j` gives 3
+cursors down a column. Going back towards where you started takes the last cursor away. The cursors keep the column, at
+the end of shorter lines.
+
+| macOS | Linux | Action |
+|---|---|---|
+| `gz j` / `gz k` | `gz j` / `gz k` | A cursor on the line, then down / up a line |
+| `j` / `k`, `↓` / `↑` (after them) | the same | One more line down / up; back towards the start, one cursor fewer |
+
 ## Language servers
 
 Semantic highlighting and colour swatches are on. A code lens sits at the end of its line, or above the line when they
