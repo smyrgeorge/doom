@@ -26,6 +26,31 @@
                            (string-equal-ignore-case length "off"))
                   (display-fill-column-indicator-mode -1))))))
 
+;; AS THE INDENT BARS
+;; Where indent-bars draws its bars as bitmaps (config/editor.el: INDENT
+;; GUIDES AS BITMAPS), the margin's line is the same bitmap, not the wider
+;; │ centred in its cell: a space in indent-bars' bitmap face (which it lines
+;; up with each window's columns), in the line's own colour. The │ elsewhere:
+;; in a terminal, in buffers without indent bars.
+(defvar-local +my/right-margin--remap nil
+  "The face remap drawing the right margin's line as a bitmap (see above).")
+
+(defun +my/right-margin-bitmap-h ()
+  "After `indent-bars-mode' turns on or off: the right margin's line the bars'
+bitmap, or the │ character (see above)."
+  (when +my/right-margin--remap
+    (face-remap-remove-relative +my/right-margin--remap)
+    (setq +my/right-margin--remap nil))
+  (if (and (bound-and-true-p indent-bars-mode)
+           (not (bound-and-true-p indent-bars--no-stipple))
+           (facep 'indent-bars-face))
+      (setq-local display-fill-column-indicator-character ?\s
+                  +my/right-margin--remap
+                  (face-remap-add-relative 'fill-column-indicator :inherit 'indent-bars-face))
+    (kill-local-variable 'display-fill-column-indicator-character)))
+
+(add-hook 'indent-bars-mode-hook #'+my/right-margin-bitmap-h)
+
 (defun +my/right-margin-face-h ()
   (set-face-attribute 'fill-column-indicator nil
                       :foreground (face-foreground 'line-number nil t)))

@@ -220,6 +220,43 @@ keeps it."
       (set-face-attribute 'line-number nil :foreground ln)
       (set-face-attribute 'fill-column-indicator nil :foreground fci))))
 
+(defun +test-editor--margin-remaps ()
+  "The current buffer's remaps of the right margin's line."
+  (alist-get 'fill-column-indicator face-remapping-alist))
+
+(ert-deftest editor/right-margin-as-the-indent-bars ()
+  "Where indent-bars draws bitmaps: the line a space in its bitmap face, in
+its own colour (the face it's merged with); turned off, the │ again. Batch
+Emacs draws no bitmaps: indent-bars' state set as in a GUI."
+  (should (memq #'+my/right-margin-bitmap-h indent-bars-mode-hook))
+  (unless (facep 'indent-bars-face) (make-face 'indent-bars-face))
+  (with-temp-buffer
+    (let ((indent-bars-mode t))
+      (setq-local indent-bars--no-stipple nil)
+      (+my/right-margin-bitmap-h)
+      (should (eq display-fill-column-indicator-character ?\s))
+      (should (local-variable-p 'display-fill-column-indicator-character))
+      (should (member '(:inherit indent-bars-face) (+test-editor--margin-remaps)))
+      ;; Again (indent-bars turned on twice): one remap.
+      (+my/right-margin-bitmap-h)
+      (should (= (cl-count '(:inherit indent-bars-face) (+test-editor--margin-remaps)
+                           :test #'equal)
+                 1))
+      (setq indent-bars-mode nil)
+      (+my/right-margin-bitmap-h)
+      (should-not (local-variable-p 'display-fill-column-indicator-character))
+      (should-not (member '(:inherit indent-bars-face) (+test-editor--margin-remaps))))))
+
+(ert-deftest editor/right-margin-a-character-without-bitmaps ()
+  "Bars drawn as characters (a terminal), or no bars: the │, no remap."
+  (unless (facep 'indent-bars-face) (make-face 'indent-bars-face))
+  (with-temp-buffer
+    (let ((indent-bars-mode t))
+      (setq-local indent-bars--no-stipple t)
+      (+my/right-margin-bitmap-h)
+      (should-not (local-variable-p 'display-fill-column-indicator-character))
+      (should-not (+test-editor--margin-remaps)))))
+
 ;; ====== CURRENT LINE ACROSS WRAPPED ROWS ======
 
 (ert-deftest editor/prefix-copy-in-face ()
