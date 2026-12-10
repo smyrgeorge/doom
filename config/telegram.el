@@ -197,6 +197,10 @@ above).")
 ;; "ada · builder", the colour nearest its own: made as the group is linked
 ;; and as an agent joins, renamed with it, closed when it leaves or the crew
 ;; closes, reopened when it's back; the same topics after Emacs restarts.
+;; What you write in an agent's topic goes to it (config/telegram/crew-
+;; talk.el), as the crew's room sends yours (queued while it works; the room
+;; says it's from Telegram), whatever your presence: linking the group was
+;; your consent. In General, the room's #name, #role and #all.
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project and its
 group's id and title.")
@@ -286,5 +290,6 @@ session ended.")
 (load! "telegram/crews")
 (load! "telegram/groups")
 (load! "telegram/crew-topics")
+(load! "telegram/crew-talk")
 (load! "telegram/commands")
 (load! "telegram/agent")
