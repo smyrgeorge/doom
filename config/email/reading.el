@@ -271,6 +271,21 @@ are unknown (no cards drawn, the gaps kept)."
 
 (add-hook 'notmuch-show-hook #'+my/email--cards)
 
+;; A card's first line (who, when, its tags) in the theme's text colour, bold:
+;; the theme's notmuch-message-summary-face (doom-one's #3f444a, for a page
+;; with no card) barely showed on the card's shade. From the theme, on every
+;; change.
+(defun +my/email-summary-face-h ()
+  "A message's first line readable on its card (see above)."
+  (when (facep 'notmuch-message-summary-face)
+    (let ((text (face-foreground 'default nil t)))
+      (when (and (stringp text) (string-prefix-p "#" text))
+        (set-face-attribute 'notmuch-message-summary-face nil
+                            :foreground text :weight 'bold)))))
+
+(after! notmuch (+my/email-summary-face-h))
+(add-hook 'doom-load-theme-hook #'+my/email-summary-face-h)
+
 (defun +my/email--card-change-h (start end _length)
   "Text notmuch added to a thread after its cards: in its card."
   (when (and +my/email--carding (< start end)

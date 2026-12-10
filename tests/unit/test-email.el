@@ -894,6 +894,16 @@ and first, not one line; each message a card, a gap between, none indented."
           (when (buffer-live-p (get-buffer "*test thread*")) (kill-buffer "*test thread*"))
           (ignore buffer)))))))
 
+(ert-deftest email/a-cards-first-line-readable ()
+  "Who, when and its tags in the theme's text colour, bold, on every theme."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (should (memq #'+my/email-summary-face-h doom-load-theme-hook))
+  (cl-letf (((symbol-function 'face-foreground) (lambda (&rest _) "#bbc2cf")))
+    (+my/email-summary-face-h))
+  (should (equal (face-attribute 'notmuch-message-summary-face :foreground) "#bbc2cf"))
+  (should (eq (face-attribute 'notmuch-message-summary-face :weight) 'bold)))
+
 (ert-deftest email/a-cards-shade ()
   "A shade of the page towards its text; none where the colours are unknown
 \(a terminal's own)."
