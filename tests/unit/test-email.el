@@ -442,6 +442,82 @@ as the files notmuch skips."
                   "mail.json" "x.lock" "old.bak"))
     (should-not (+my/email--valid-name-p name))))
 
+;; ====== THE LOOK ======
+
+(ert-deftest email/the-panels-sections-and-keys ()
+  "The panel: its sections there to call, its footer the keys of normal
+state (? help, = refresh too)."
+  (dolist (section +my/email-hello-sections)
+    (should (fboundp section)))
+  (require 'wid-edit)
+  (with-temp-buffer
+    (+my/email--hello-keys)
+    (dolist (key '("RET open" "J jump" "= refresh" "? help" "SPC m u sync" "q close"))
+      (should (string-search key (buffer-string))))))
+
+(ert-deftest email/keys-in-normal-state ()
+  "? help in the panel, lists and threads; = refresh in the panel."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (dolist (map (list notmuch-hello-mode-map notmuch-search-mode-map notmuch-tree-mode-map
+                     notmuch-show-mode-map))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap map 'normal) "?") #'notmuch-help)))
+  (should (eq (lookup-key (evil-get-auxiliary-keymap notmuch-hello-mode-map 'normal) "=")
+              #'notmuch-refresh-this-buffer)))
+
+(ert-deftest email/where-in-the-mode-line ()
+  "Mail › where you are: a search, an account's search, a query."
+  (dolist (case '(("*notmuch-saved-search-inbox*" . "Mail › inbox")
+                  ("*notmuch-saved-search-me@gmail.com unread*" . "Mail › me@gmail.com › unread")
+                  ("*notmuch-search-tag:flagged*" . "Mail › tag:flagged")
+                  ("*notmuch-tree-from:bob*" . "Mail › from:bob")))
+    (with-temp-buffer
+      (rename-buffer (car case) t)
+      (should (equal (string-trim (substring-no-properties (+my/email--mode-line-where)))
+                     (cdr case))))))
+
+(ert-deftest email/a-run-in-the-mode-line ()
+  "A sync going on: syncing; an account added: adding it; none: nothing."
+  (should-not (+my/email--mode-line-activity))
+  (dolist (case '(("*email: sync*" . "syncing") ("*email: me@gmail.com*" . "adding me@gmail.com")))
+    (let ((buffer (get-buffer-create (car case))))
+      (unwind-protect
+          (cl-letf (((symbol-function '+my/email--running) (lambda () buffer)))
+            (should (equal (string-trim (+my/email--mode-line-activity)) (cdr case))))
+        (kill-buffer buffer)))))
+
+(ert-deftest email/the-mode-line-back-in-mail ()
+  "Mail's buffers: doom-modeline's mail layout, Doom's hiding it taken off."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (dolist (hook '(notmuch-hello-mode-hook notmuch-search-mode-hook notmuch-tree-mode-hook
+                  notmuch-show-mode-hook))
+    (should (memq #'+my/email-mode-line-h (symbol-value hook)))
+    (should-not (memq #'mode-line-invisible-mode (symbol-value hook))))
+  (let (set)
+    (cl-letf (((symbol-function 'doom-modeline-set-modeline) (lambda (name &rest _) (setq set name))))
+      (with-temp-buffer
+        (+my/email-mode-line-h)
+        (should (eq set 'email))))))
+
+(ert-deftest email/a-threads-count-when-more-than-one ()
+  (should (equal (+my/email--count-field "%s " '(:total 3)) "3 "))
+  (should (equal (+my/email--count-field "%s " '(:total 1)) " ")))
+
+(ert-deftest email/tags-in-the-lists ()
+  "notmuch's and Gmail's own tags hidden, yours as boxed labels."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (let ((notmuch-tag-formats (+my/email-tag-formats))
+        (tags '("inbox" "unread" "important" "Projects")))
+    (notmuch-tag-clear-cache)
+    (unwind-protect
+        (let ((shown (notmuch-tag-format-tags tags tags)))
+          (should (equal (string-trim (substring-no-properties shown)) "Projects"))
+          (should (memq '+my/email-label (ensure-list (get-text-property (string-search "Projects" shown)
+                                                                         'face shown)))))
+      (notmuch-tag-clear-cache))))
+
 ;; ====== DRAFTS ======
 
 (ert-deftest email/a-draft-opens-not-sent ()

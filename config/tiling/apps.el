@@ -7,8 +7,7 @@
 ;; Doom's =notmuch (SPC o e) switches to a workspace of its own, *notmuch*, its
 ;; first page a panel on the left. Mail one of the applications: its first
 ;; page where tiling puts one (a new pane, or the one showing it), its
-;; searches and threads then in its place, each a tab (Doom's popup for a
-;; thread: off, config/tiling.el).
+;; searches and threads then in its place, each a tab.
 (defun +my/tiling-email-p ()
   "Non-nil if mail is one of the applications chosen."
   (or (eq +my/tiling-apps 'all) (and (memq 'email (+my/tiling--chosen)) t)))
