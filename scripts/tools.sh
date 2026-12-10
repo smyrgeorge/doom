@@ -380,12 +380,12 @@ for row in "${TOOLS[@]}"; do
 done
 
 # Each once (rows share packages: web, json and javascript's servers), in the
-# order first named.
+# order first named; none empty. A pipeline, its writes in its own processes:
+# the loop that wrote each name from $(...) itself, while a <(...) child of
+# that same shell ended, had its printf cut by the SIGCHLD ("write error:
+# Interrupted system call"), and set -e stopped the script (a test, at times).
 once() {
-  local name
-  while read -r name; do
-    if [ -n "$name" ]; then printf '%s\n' "$name"; fi
-  done < <(printf '%s\n' "$@" | awk '!seen[$0]++')
+  printf '%s\n' "$@" | awk 'NF && !seen[$0]++'
 }
 dedupe() { # dedupe ARRAY: its values, each once (word list)
   case "$1" in
