@@ -2,7 +2,8 @@
 ;; config/agent-shell/beads.el: a project's Beads issues in its Claude Code
 ;; sessions. What Claude is told (in a project with .beads/ only, Beads' guide
 ;; after), the issues open in Emacs refreshed after Claude's bd commands, an
-;; issue into the prompt (C-c C-i in agent-shell, C-c C-a on an issue). No
+;; issue into the prompt (C-c C-i in agent-shell, from a picker drawing them as
+;; the issue list does, grouped; C-c C-a on an issue). No
 ;; agent: agent-shell's prompt and subscriptions are stubbed; bd is the real
 ;; one where it's needed (skipped without it), in a temp git repo with a temp
 ;; HOME.
@@ -279,32 +280,120 @@ in one, once."
 
 ;; ====== AN ISSUE INTO THE PROMPT ======
 
+(defun +test-asb--offered (table)
+  "What TABLE (a completion table) offers, in its order: (GROUP-TITLE
+CANDIDATE) each."
+  (let ((group (alist-get 'group-function (cdr (funcall table "" nil 'metadata)))))
+    (mapcar (lambda (candidate) (list (funcall group candidate nil) candidate))
+            (all-completions "" table))))
+
 (ert-deftest agent-shell-beads/insert-picks-an-open-issue-ready-first ()
+  "The open issues, grouped: Ready (nothing open blocking it), In progress,
+Blocked; each id and title; the one picked into the prompt."
   (+test-asb-with-bd
     (let* ((blocked (alist-get 'id (beads-client-create "Blocked one" :priority 0)))
            (blocker (alist-get 'id (beads-client-create "Blocker" :priority 3)))
+           (started (alist-get 'id (beads-client-create "Started" :priority 1)))
            (closed (alist-get 'id (beads-client-create "Done already")))
            (shell (+test-asb--shell root))
            offered inserted)
       (beads-client-request "dep_add" `((from_id . ,blocked) (to_id . ,blocker)))
+      (beads-client-update started :status "in_progress")
       (beads-client-close closed "done")
       (unwind-protect
           (cl-letf (((symbol-function 'completing-read)
-                     (lambda (_prompt candidates &rest _)
-                       (setq offered (mapcar #'car candidates))
-                       (car offered)))
+                     (lambda (_prompt table &rest _)
+                       (setq offered (+test-asb--offered table))
+                       (cadr (car offered))))
                     ((symbol-function 'agent-shell-insert)
                      (lambda (&rest args) (push args inserted))))
             (with-current-buffer shell
               (+my/agent-shell-beads-insert))
-            ;; Open ones only, the ready one first though its priority is lower.
-            (should (= (length offered) 2))
-            (should (string-prefix-p blocker (car offered)))
-            (should (string-match-p "ready" (car offered)))
-            (should (string-prefix-p blocked (cadr offered)))
+            (should (equal (mapcar #'car offered) '("Ready" "In progress" "Blocked")))
+            (should (string-match-p (format "\\`%s +Blocker\\'" (regexp-quote blocker)) (cadr (nth 0 offered))))
+            (should (string-prefix-p started (cadr (nth 1 offered))))
+            (should (string-prefix-p blocked (cadr (nth 2 offered))))
             (should (equal (plist-get (car inserted) :text) (format "Beads issue %s: Blocker" blocker)))
             (should (eq (plist-get (car inserted) :shell-buffer) shell)))
         (kill-buffer shell)))))
+
+(defconst +test-asb--issues
+  '(((id . "t-1") (title . "Parser rewrite") (status . "open") (priority . 1) (issue_type . "epic")
+     (labels . ["parser"]))
+    ((id . "t-1.1") (title . "Precedence climbing") (status . "closed") (priority . 2) (issue_type . "task")
+     (parent . "t-1"))
+    ((id . "t-1.2") (title . "Recover from syntax errors") (status . "in_progress") (priority . 1)
+     (issue_type . "feature") (parent . "t-1") (assignee . "ada"))
+    ((id . "t-2") (title . "Crash on an empty file") (status . "open") (priority . 0) (issue_type . "bug")
+     (labels . ["crash" "parser"]))
+    ((id . "t-3") (title . "Release 2.0") (status . "open") (priority . 2) (issue_type . "task")
+     (dependencies . (((type . "blocks") (depends_on_id . "t-2")))))
+    ((id . "t-4") (title . "Typo in --help") (status . "deferred") (priority . 3) (issue_type . "chore")))
+  "Issues as bd lists them: an epic with two issues (one closed), a P0 bug,
+one it blocks, a deferred one.")
+
+(ert-deftest agent-shell-beads/the-picker-s-rows ()
+  "Each open issue as the issue list draws it: its status icon (blocked: by
+how many), priority badge and type, its id a column; after its title an
+epic's progress, its labels as tags, who has it. Grouped, P0 first in each."
+  (let* ((picker (+my/agent-shell-beads--picker +test-asb--issues))
+         (rows (plist-get picker :rows))
+         (row (lambda (id) (seq-find (lambda (row) (equal (alist-get 'id (nth 1 row)) id)) rows))))
+    (should (equal (mapcar (lambda (row) (alist-get 'id (nth 1 row))) rows)
+                   '("t-2" "t-1" "t-1.2" "t-3" "t-4")))
+    (should (equal (mapcar (lambda (row) (nth 2 row)) rows) '(ready ready in_progress blocked deferred)))
+    ;; The ids a column, the title after.
+    (should (equal (car (funcall row "t-2")) "t-2    Crash on an empty file"))
+    (should (equal (car (funcall row "t-1.2")) "t-1.2  Recover from syntax errors"))
+    ;; Status, priority, type: the list's own.
+    (should (string-prefix-p "○" (nth 3 (funcall row "t-2"))))
+    (should (string-match-p " P0 " (nth 3 (funcall row "t-2"))))
+    (should (string-prefix-p "◔" (nth 3 (funcall row "t-1.2"))))
+    (should (string-prefix-p "⊘1" (nth 3 (funcall row "t-3"))))
+    (should (string-prefix-p "◇" (nth 3 (funcall row "t-4"))))
+    ;; The prefixes as wide as each other: the ids line up.
+    (should (= (length (seq-uniq (mapcar (lambda (row) (string-width (nth 3 row))) rows))) 1))
+    ;; After the title: an epic's progress, the labels, who has it.
+    (should (equal (substring-no-properties (nth 4 (funcall row "t-1"))) "1/2  parser "))
+    (should (equal (substring-no-properties (nth 4 (funcall row "t-2"))) " crash   parser "))
+    (should (equal (substring-no-properties (nth 4 (funcall row "t-1.2"))) "ada"))
+    (should (eq (get-text-property 0 'face (nth 4 (funcall row "t-1.2"))) 'shadow))
+    (should (equal (nth 4 (funcall row "t-3")) ""))))
+
+(ert-deftest agent-shell-beads/the-picker-s-rows-fit ()
+  "A row as wide as the minibuffer: a long title cut with … so its tags show;
+the title left under 20 columns, the tags dropped first. Its group found
+from the text cut too."
+  (let* ((picker (+my/agent-shell-beads--picker +test-asb--issues))
+         (candidate "t-2    Crash on an empty file")
+         (fits (lambda (width) (+my/agent-shell-beads--fit picker candidate width)))
+         (table (+my/agent-shell-beads--table picker))
+         (group (alist-get 'group-function (cdr (funcall table "" nil 'metadata)))))
+    ;; Room for all of it.
+    (pcase-let ((`(,text ,prefix ,suffix) (funcall fits 120)))
+      (should (equal text candidate))
+      (should (equal (substring-no-properties suffix) "   crash   parser "))
+      (should (string-prefix-p "○" prefix)))
+    ;; Narrower (the widths from its row's: its type a word in a terminal,
+    ;; an icon in a graphic frame): the title cut, the tags kept, the row
+    ;; its width.
+    (pcase-let* ((`(,_ ,prefix ,suffix) (funcall fits 200))
+                 (around (+ (string-width prefix) (string-width suffix) (length "t-2    "))))
+      (pcase-let ((`(,text ,_ ,kept) (funcall fits (+ around 21))))
+        (should (string-suffix-p "…" text))
+        (should (equal kept suffix))
+        (should (= (+ (string-width prefix) (string-width text) (string-width kept)) (+ around 21)))
+        (should (equal (funcall group text nil) "Ready")))
+      ;; The title would be left under 20 columns: the tags dropped, the
+      ;; title whole again.
+      (pcase-let ((`(,text ,_ ,kept) (funcall fits (+ around 19))))
+        (should (equal kept ""))
+        (should (equal text candidate)))
+      ;; Narrower still: the title cut, the row its width.
+      (pcase-let ((`(,text ,_ ,kept) (funcall fits (+ (string-width prefix) 20))))
+        (should (equal kept ""))
+        (should (string-suffix-p "…" text))
+        (should (= (+ (string-width prefix) (string-width text)) (+ (string-width prefix) 20)))))))
 
 (ert-deftest agent-shell-beads/insert-says-why-not ()
   (should-error (with-temp-buffer (+my/agent-shell-beads-insert)) :type 'user-error)
