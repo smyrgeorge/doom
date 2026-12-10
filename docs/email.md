@@ -34,13 +34,17 @@ and finishes its setup.
 |---|---|
 | `SPC o e` | Mail, in a pane of its own: every account's inbox, unread, flagged, sent and drafts, then each account's inbox and unread. Without `email` in `+my/tiling-apps`: in Doom's `*notmuch*` workspace |
 | `SPC m u` (mail) | Sync every account, then the index. One that fails doesn't stop the others |
+| `SPC m q` (mail) | Quit mail |
 | `?` (mail) | Mail's keys |
 | `=` (mail's panel) | Refresh it |
 
-- Mail's panel, on the left: every account's searches, then each account's under its address, your Gmail labels
-  (folded), and its keys at the bottom.
-- Its mode line says where you are (`Mail › me@gmail.com › unread`), and a sync going on.
-- The lists show the thread's count, your labels as small boxes, an attachment and a star as icons.
+- Mail's panel, on the left, stays open (`Esc` and `q` leave it): notmuch's logo, a Write button, a row each search
+  (every account's, then each account's under its address) with its count, Search, your Gmail labels (folded: click
+  Labels), and its keys at the bottom.
+- Tabs have short names: `Inbox`, `Inbox · me` (an account's), a thread's subject.
+- The mode line says where you are (`Mail › me@gmail.com › Unread`), and a sync going on.
+- In the lists, a click on a subject opens its thread (the rest of the line isn't a link). They show the thread's
+  count, your labels as small boxes, an attachment and a star as icons.
 - A thread opens in its list's place (`q` back to it), long quotes folded. In tiling's mail pane, threads and searches
   are its tabs.
 - A new message asks which of your addresses it's from. A reply is from the one it was sent to.

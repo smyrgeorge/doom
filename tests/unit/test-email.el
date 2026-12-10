@@ -445,30 +445,99 @@ as the files notmuch skips."
 ;; ====== THE LOOK ======
 
 (ert-deftest email/the-panels-sections-and-keys ()
-  "The panel: its sections there to call, its footer the keys of normal
-state (? help, = refresh too)."
+  "The panel: its sections there to call; its footer the keys of normal
+state, after the line made as tall as puts them at the bottom."
   (dolist (section +my/email-hello-sections)
     (should (fboundp section)))
   (require 'wid-edit)
   (with-temp-buffer
     (+my/email--hello-keys)
-    (dolist (key '("RET open" "J jump" "= refresh" "? help" "SPC m u sync" "q close"))
-      (should (string-search key (buffer-string))))))
+    (dolist (key '("RET open" "J jump" "= refresh" "? help" "SPC m u sync" "SPC m q quit"))
+      (should (string-search key (buffer-string))))
+    (should (= (text-property-any (point-min) (point-max) '+my/email-fill t) (point-min)))))
+
+(ert-deftest email/a-row-each-search ()
+  "The panel: a row each search, a button: its icon, its name, its count on
+the right (unread's, when some, in the accent colour); a click searches."
+  (require 'wid-edit)
+  (let (searched)
+    (cl-letf (((symbol-function 'notmuch-hello-query-counts)
+               (lambda (searches &rest _)
+                 (mapcar (lambda (search) (append search (list :count 1234))) searches)))
+              ((symbol-function 'notmuch-hello-nice-number) #'number-to-string)
+              ((symbol-function 'notmuch-search) (lambda (query &rest _) (setq searched query))))
+      (with-temp-buffer
+        (+my/email--search-rows '((:name "inbox" :query "tag:inbox") (:name "unread" :query "tag:unread")))
+        (goto-char (point-min))
+        (should (looking-at-p "  .*  Inbox"))
+        (should (string-search "1234" (buffer-substring (point) (line-end-position))))
+        (should (eq (get-text-property (1+ (string-search "1234" (buffer-string))) 'face) 'shadow))
+        (forward-line 1)
+        (let ((count (+ (line-beginning-position) (string-search "1234" (buffer-substring (point) (line-end-position))))))
+          (should (eq (get-text-property count 'face) '+my/email-unread)))
+        (widget-apply (widget-at (point)) :notify (widget-at (point)))
+        (should (equal searched "tag:unread"))))))
+
+(ert-deftest email/notmuchs-logo-in-the-themes-colours ()
+  "Its black in the text's colour, its envelope in the accent colour."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (let (svg)
+    (cl-letf (((symbol-function 'image-type-available-p) (lambda (_) t))
+              ((symbol-function 'face-foreground)
+               (lambda (face &rest _) (if (eq face 'default) "#bbc2cf" "#51afef")))
+              ((symbol-function 'create-image) (lambda (data &rest _) (setq svg data) 'image)))
+      (should (eq (+my/email--logo) 'image))
+      (should-not (string-search "#000\"" svg))
+      (should-not (string-search "#fff\"" svg))
+      (should (string-search "fill=\"#bbc2cf\"" svg))
+      (should (string-search "fill=\"#51afef\"" svg)))))
 
 (ert-deftest email/keys-in-normal-state ()
-  "? help in the panel, lists and threads; = refresh in the panel."
+  "? help in the panel, lists and threads; = refresh in the panel, q keeps
+it; a list's line no link (its subject is)."
   (skip-unless (executable-find "notmuch"))
   (require 'notmuch)
   (dolist (map (list notmuch-hello-mode-map notmuch-search-mode-map notmuch-tree-mode-map
                      notmuch-show-mode-map))
     (should (eq (lookup-key (evil-get-auxiliary-keymap map 'normal) "?") #'notmuch-help)))
-  (should (eq (lookup-key (evil-get-auxiliary-keymap notmuch-hello-mode-map 'normal) "=")
-              #'notmuch-refresh-this-buffer)))
+  (let ((panel (evil-get-auxiliary-keymap notmuch-hello-mode-map 'normal)))
+    (should (eq (lookup-key panel "=") #'notmuch-refresh-this-buffer))
+    (should (eq (lookup-key panel "q") #'+my/email-panel-stay)))
+  (should-not (lookup-key notmuch-search-mode-map [mouse-1]))
+  (should-not (lookup-key (evil-get-auxiliary-keymap notmuch-search-mode-map 'normal) [mouse-1])))
+
+(ert-deftest email/only-the-subject-a-link ()
+  "A list's subject: a click on it opens its thread, highlighted under the
+pointer; the space after it not."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (let ((text (+my/email--subject-field "%-12s " '(:subject "Monday"))))
+    (should (equal (substring-no-properties text) "Monday       "))
+    (should (eq (get-text-property 0 'mouse-face text) '+my/email-hover))
+    (should (eq (lookup-key (get-text-property 0 'keymap text) [mouse-1]) #'+my/email-open-thread-at-mouse))
+    (should-not (get-text-property 6 'mouse-face text))
+    (should (memq 'notmuch-search-subject (ensure-list (get-text-property 0 'face text))))))
+
+(ert-deftest email/short-tab-names ()
+  "Mail's tabs: Inbox, Inbox · an account's name, a search's query, a
+thread's subject, Mail, Sync; other buffers left to theirs."
+  (dolist (case '(("*notmuch-saved-search-inbox*" . "Inbox")
+                  ("*notmuch-saved-search-smyrgeorge@gmail.com inbox*" . "Inbox · smyrgeorge")
+                  ("*notmuch-search-tag:Jira*" . "tag:Jira")
+                  ("*subject:Monday works*" . "Monday works")
+                  ("*notmuch-hello*" . "Mail")
+                  ("*email: sync*" . "Sync")
+                  ("notes.org" . nil)))
+    (let ((buffer (get-buffer-create (car case))))
+      (unwind-protect (should (equal (+my/email-tab-label buffer) (cdr case)))
+        (kill-buffer buffer))))
+  (should (memq #'+my/email-tab-label +my/tabs-label-functions)))
 
 (ert-deftest email/where-in-the-mode-line ()
   "Mail › where you are: a search, an account's search, a query."
-  (dolist (case '(("*notmuch-saved-search-inbox*" . "Mail › inbox")
-                  ("*notmuch-saved-search-me@gmail.com unread*" . "Mail › me@gmail.com › unread")
+  (dolist (case '(("*notmuch-saved-search-inbox*" . "Mail › Inbox")
+                  ("*notmuch-saved-search-me@gmail.com unread*" . "Mail › me@gmail.com › Unread")
                   ("*notmuch-search-tag:flagged*" . "Mail › tag:flagged")
                   ("*notmuch-tree-from:bob*" . "Mail › from:bob")))
     (with-temp-buffer
@@ -487,11 +556,12 @@ state (? help, = refresh too)."
         (kill-buffer buffer)))))
 
 (ert-deftest email/the-mode-line-back-in-mail ()
-  "Mail's buffers: doom-modeline's mail layout, Doom's hiding it taken off."
+  "Mail's lists and threads: doom-modeline's mail layout, Doom's hiding it
+taken off; the panel without one."
   (skip-unless (executable-find "notmuch"))
   (require 'notmuch)
-  (dolist (hook '(notmuch-hello-mode-hook notmuch-search-mode-hook notmuch-tree-mode-hook
-                  notmuch-show-mode-hook))
+  (should-not (memq #'+my/email-mode-line-h notmuch-hello-mode-hook))
+  (dolist (hook '(notmuch-search-mode-hook notmuch-tree-mode-hook notmuch-show-mode-hook))
     (should (memq #'+my/email-mode-line-h (symbol-value hook)))
     (should-not (memq #'mode-line-invisible-mode (symbol-value hook))))
   (let (set)

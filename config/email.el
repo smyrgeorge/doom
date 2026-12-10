@@ -45,15 +45,35 @@ lieer signs in with.")
   "Each account's saved searches, named \"ACCOUNT NAME\": its mail only.")
 
 ;; THE LOOK (config/email/look.el)
-;; The panel (Doom's popup on the left) wide enough for an address: a header,
-;; the searches by account, your labels folded, the keys of normal state; the
-;; mode line back in mail (Doom hid it); lists with a relative date, authors,
-;; subject, a thread's count when more than one, tags as small labels (an
-;; attachment and a star as icons, notmuch's and Gmail's own hidden); a thread
-;; in the list's place, not a popup under it, fewer headers, long quotes
-;; folded.
+;; The panel (Doom's popup on the left), kept open (Esc and q leave it; SPC m
+;; q quits mail), wide enough for an address, without a tab line or a mode
+;; line: notmuch's logo in the theme's colours, Mail and how many messages, a
+;; Write button; a row each search (an icon, its name, its count on the
+;; right), every account's then each account's under its address; Search;
+;; your Gmail labels, folded; the keys of normal state at its bottom. Tabs
+;; with short names (Inbox · smyrgeorge, a thread's subject). The mode line
+;; back in the lists and threads (Doom hid it). Lists with a relative date,
+;; authors, subject (a click on it opens the thread, the rest of the line
+;; isn't a link), a thread's count when more than one, tags as small labels
+;; (an attachment and a star as icons, notmuch's and Gmail's own hidden); a
+;; thread in the list's place, not a popup under it, fewer headers, long
+;; quotes folded.
 (defvar +my/email-panel-width 42
   "The panel's width, in columns: an address and its counts fit.")
+
+(defvar +my/email-search-icons
+  '(("inbox" . "nf-md-inbox") ("unread" . "nf-md-email_mark_as_unread")
+    ("flagged" . "nf-md-star_outline") ("sent" . "nf-md-send_outline")
+    ("drafts" . "nf-md-file_document_edit_outline"))
+  "Each search's icon in the panel, by its name (nerd-icons' names); others a
+magnifier.")
+
+(defvar +my/email-panel-keys
+  '((("RET" . "open") ("s" . "search"))
+    (("C" . "write") ("J" . "jump"))
+    (("=" . "refresh") ("?" . "help"))
+    (("SPC m u" . "sync") ("SPC m q" . "quit")))
+  "The keys at the panel's bottom, two a line: (KEY . WHAT IT DOES).")
 
 (defvar +my/email-quiet-tags '("inbox" "unread" "new" "signed" "important")
   "Tags not shown in mail's lists and threads (unread is bold already).")
@@ -63,8 +83,24 @@ lieer signs in with.")
     "attachment" "flagged" "encrypted" "replied" "passed" "muted")
   "Tags left out of the panel's Labels: notmuch's and Gmail's own.")
 
-(defface +my/email-title '((t :inherit bold :height 1.2))
+(defface +my/email-title '((t :inherit bold :height 1.3))
   "The panel's title, Mail.")
+
+(defface +my/email-heading '((t :inherit (bold shadow)))
+  "A heading of the panel: All accounts, an account's address.")
+
+(defface +my/email-unread '((t :inherit (bold font-lock-keyword-face)))
+  "The panel's count of unread mail, when there is some.")
+
+(defface +my/email-button '((t :inherit (bold highlight) :box (:line-width (10 . 4) :style flat-button)))
+  "The panel's Write button.")
+
+(defface +my/email-hover '((t :inherit highlight))
+  "What the pointer is over and a click opens: a row of the panel, a list's
+subject.")
+
+(defface +my/email-rule '((t :inherit shadow :underline t))
+  "The line above the panel's keys.")
 
 (defface +my/email-label '((t :inherit shadow :box (:line-width (1 . -1))))
   "One of your labels in mail's lists and threads: small, boxed.")
@@ -99,13 +135,19 @@ lieer signs in with.")
 (map! [remap +notmuch/update] #'+my/email-sync)
 
 ;; In mail, normal state: ? help everywhere (evil-collection moved it to g?);
-;; = refresh in the panel (in the lists and threads evil-collection's = stars).
+;; = refresh in the panel (in the lists and threads evil-collection's = stars),
+;; q there keeps it (SPC m q quits mail). A list's line isn't a link (notmuch's
+;; and evil-collection's mouse-1): only its subject is (config/email/look.el).
 (map! :after notmuch
       :map (notmuch-hello-mode-map notmuch-search-mode-map notmuch-tree-mode-map
             notmuch-show-mode-map)
       :n "?" #'notmuch-help
       :map notmuch-hello-mode-map
-      :n "=" #'notmuch-refresh-this-buffer)
+      :n "=" #'notmuch-refresh-this-buffer
+      :n "q" #'+my/email-panel-stay
+      :map notmuch-search-mode-map
+      [mouse-1] nil
+      :n [mouse-1] nil)
 
 ;; ====== AFTER NOTMUCH ======
 
@@ -120,15 +162,16 @@ lieer signs in with.")
         ;; The look (see THE LOOK above).
         notmuch-hello-sections +my/email-hello-sections
         notmuch-show-logo nil
-        notmuch-search-result-format '(("date" . "%12s  ") ("authors" . "%-28s  ") ("subject" . "%s ")
+        notmuch-search-result-format '(("date" . "%12s  ") ("authors" . "%-28s  ") (+my/email--subject-field . "%s ")
                                        (+my/email--count-field . "%s ") ("tags" . "%s"))
         notmuch-tag-formats (+my/email-tag-formats)
         notmuch-message-headers '("To" "Cc" "Date")
         notmuch-wash-citation-lines-prefix 2
         notmuch-wash-citation-lines-suffix 1)
-  ;; The panel wide enough for an address, with its mode line; a thread in its
-  ;; list's place (Doom's: a popup under it).
-  (set-popup-rule! "^\\*notmuch-hello" :side 'left :size +my/email-panel-width :ttl 0 :modeline t)
+  ;; The panel wide enough for an address, kept open (Esc, q, SPC w o leave
+  ;; it), no mode line; a thread in its list's place (Doom's: a popup under it).
+  (set-popup-rule! "^\\*notmuch-hello" :side 'left :size +my/email-panel-width :ttl 0
+    :quit nil :modeline nil :parameters '((no-delete-other-windows . t)))
   (set-popup-rule! "^\\*subject:" :ignore t)
   ;; Lists opened from Doom's mail panel: in the main area, not a new split.
   (+my/email-lists-in-main))
