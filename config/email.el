@@ -50,7 +50,9 @@ lieer signs in with.")
 ;; line: notmuch's logo in the theme's colours, Mail and how many messages, a
 ;; Write button; a row each search (an icon, its name, its count on the
 ;; right), every account's then each account's under its address; Search;
-;; your Gmail labels, folded; the keys of normal state at its bottom. Tabs
+;; your Gmail labels, folded; at its bottom, a sync's progress (each
+;; account, its bar; config/email/progress.el) or when the last one was and
+;; a Sync button, then the keys of normal state. Tabs
 ;; with short names (Inbox · smyrgeorge, a thread's subject). The mode line
 ;; back in the lists and threads (Doom hid it). Lists with a relative date,
 ;; authors, subject (a click on it opens the thread, the rest of the line
@@ -99,6 +101,9 @@ magnifier.")
   "What the pointer is over and a click opens: a row of the panel, a list's
 subject.")
 
+(defface +my/email-progress '((t :inherit font-lock-keyword-face))
+  "A sync's progress in the panel: its bar, the account syncing.")
+
 (defface +my/email-rule '((t :inherit shadow :underline t))
   "The line above the panel's keys.")
 
@@ -108,9 +113,11 @@ subject.")
 ;; SYNC (SPC m u in mail; config/email/mail.el)
 ;; Every account, one after the other (Gmail's new mail and label changes
 ;; pulled, your tags pushed), then notmuch's index. One failing (its sign-in
-;; expired: M-x +my/email-add-account on it) doesn't stop the others. lieer's
-;; runs (this, an account's sign-in and download) go in a buffer of their own,
-;; one at a time (config/email/run.el).
+;; expired: M-x +my/email-add-account on it) doesn't stop the others. Its
+;; progress in mail's panel, no window opened; its log, a click there away,
+;; a tab in the main area (config/email/progress.el). lieer's runs (this, an
+;; account's sign-in and download) go in a buffer of their own, one at a time
+;; (config/email/run.el).
 
 ;; SENDING (config/email/sending.el)
 ;; A new message asks which of your addresses (notmuch's) it's from; a reply
@@ -184,5 +191,6 @@ subject.")
 (load! "email/accounts")
 (load! "email/mail")
 (load! "email/look")
+(load! "email/progress")
 (load! "email/sending")
 (load! "email/agent")

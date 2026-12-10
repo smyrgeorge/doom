@@ -105,29 +105,38 @@ its first search (the inbox) in the main window, Doom's dashboard's place."
 
 ;; THE SYNC
 ;; SPC m u (Doom's key, `+my/email-sync' in its command's place) runs this
-;; shell command in *email: sync* (config/email/run.el): each account's
-;; folder (lieer's config there) synced in turn, its failure remembered, not
-;; stopping the others; then the index, "new" dropped; it fails if one did.
-;; Finished: its buffer closed, mail's buffers refreshed.
+;; shell command in *email: sync* (config/email/run.el), no window shown: its
+;; progress in mail's panel (config/email/progress.el), its log a click on it
+;; away. Each account's folder (lieer's config there) synced in turn, its
+;; failure remembered, not stopping the others; then the index, "new"
+;; dropped; it fails if one did. Markers for the panel: == ACCOUNT before
+;; each, !! ACCOUNT when one failed, -- indexing. Finished: mail's buffers
+;; refreshed.
 (defun +my/email-sync-command ()
   "The shell command syncing every account, then notmuch's index."
   ;; Not $status: zsh's (your shell, Doom's sync runs it) is read-only.
   (format (concat "failed=0; for dir in %s*/; do "
                   "[ -f \"$dir.gmailieer.json\" ] || continue; "
                   "echo \"== $(basename \"$dir\")\"; "
-                  "gmi sync -C \"$dir\" || failed=1; "
-                  "done; notmuch new && notmuch tag -new -- tag:new && exit $failed")
+                  "gmi sync -C \"$dir\" || { failed=1; echo \"!! $(basename \"$dir\")\"; }; "
+                  "done; echo \"-- indexing\"; "
+                  "notmuch new && notmuch tag -new -- tag:new && exit $failed")
           (shell-quote-argument (+my/email-root))))
 
 (defun +my/email-sync ()
-  "Sync every account, then notmuch's index (SPC m u), in *email: sync*."
+  "Sync every account, then notmuch's index (SPC m u), in *email: sync*,
+its progress in mail's panel. Its buffer."
   (interactive)
-  (+my/email-run "sync" (+my/email-sync-command)
-                 (lambda (ok)
-                   (if (not ok)
-                       (message "Email: the sync failed, see *email: sync*")
-                     (when-let* ((window (get-buffer-window (current-buffer) t)))
-                       (quit-window nil window))
-                     (when (fboundp 'notmuch-refresh-all-buffers)
-                       (notmuch-refresh-all-buffers))
-                     (message "Email: synced")))))
+  (when-let* ((running (+my/email--running)))
+    (user-error "Email: %s is still running, wait for it"
+                (string-remove-prefix "*email: " (string-trim-right (buffer-name running) "\\*"))))
+  (+my/email--sync-start)
+  (prog1 (+my/email-run "sync" (+my/email-sync-command)
+                        (lambda (ok)
+                          (+my/email--sync-end ok)
+                          (when (fboundp 'notmuch-refresh-all-buffers)
+                            (notmuch-refresh-all-buffers))
+                          (message (if ok "Email: synced"
+                                     "Email: the sync failed (mail's panel says which; a click there, its log)")))
+                        #'+my/email--sync-output t)
+    (+my/email--sync-redraw)))
