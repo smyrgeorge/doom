@@ -125,7 +125,10 @@ subject.")
 ;; Archive, Delete │ Dark, Browser (the message's HTML in your browser);
 ;; each on the message the cursor's in, Archive and Delete on the thread
 ;; (back to its list). A message's headers: From, Subject, To, Cc, Date,
-;; then its tags (notmuch's first line, who, when and its tags, gone). d (evil-collection's delete) tags trash, Gmail's, not "deleted" (a
+;; then its tags (notmuch's first line, who, when and its tags, gone). A
+;; reply's quoted original folded, as macOS's Mail does: See more from NAME
+;; (RET or a click) unfolds it, a bar down its left (config/email/quotes.el).
+;; A [ TYPE ] line only for an attachment or a folded part. d (evil-collection's delete) tags trash, Gmail's, not "deleted" (a
 ;; new label in Gmail).
 (defvar +my/email-look nil
   "A message's HTML: nil (the theme's look), `light' or `dark' (see above).")
@@ -136,6 +139,9 @@ subject.")
 (defvar +my/email-card-shade 0.05
   "How far a message's card is from the page's background towards its text
 \(0 to 1); its first line twice as far (config/email/reading.el).")
+
+(defface +my/email-quote-button '((t :inherit link :underline nil))
+  "A reply's folded original: its See more from NAME line.")
 
 (defface +my/email-toolbar-button '((t :inherit header-line))
   "A button of a thread's toolbar.")
@@ -216,6 +222,9 @@ separators.")
         ;; the header line, not the subject (see READING A MESSAGE).
         notmuch-multipart/alternative-discouraged '("text/plain")
         notmuch-show-header-line #'+my/email-toolbar-format
+        ;; [ TYPE ] only for attachments and folded parts (see A MESSAGE'S
+        ;; PARTS, config/email/reading.el).
+        notmuch-show-insert-header-p-function #'+my/email-part-button-p
         evil-collection-notmuch-delete-tag "trash"
         notmuch-wash-citation-lines-prefix 2
         notmuch-wash-citation-lines-suffix 1)
@@ -237,5 +246,6 @@ separators.")
 (load! "email/look")
 (load! "email/progress")
 (load! "email/reading")
+(load! "email/quotes")
 (load! "email/sending")
 (load! "email/agent")

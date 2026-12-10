@@ -12,6 +12,8 @@
 (declare-function notmuch-show-message-extent "notmuch-show" ())
 (declare-function notmuch-show-message-visible "notmuch-show" (props visible-p))
 (declare-function notmuch-show-clean-address "notmuch-show" (address))
+(declare-function notmuch-show-mime-type "notmuch-show" (part))
+(declare-function notmuch-match-content-type "notmuch-lib" (t1 t2))
 (declare-function notmuch-tag-format-tags "notmuch-tag" (tags orig-tags &optional face))
 (declare-function notmuch-get-bodypart-text "notmuch-lib" (msg part process-crypto &optional cache))
 (defvar notmuch-show-process-crypto)
@@ -265,6 +267,25 @@ too."
 
 (advice-add 'notmuch-show-update-tags :after #'+my/email--update-tags-a)
 
+;; A MESSAGE'S PARTS
+;; notmuch's [ TYPE ] line before each part only where it's of use: an
+;; attachment (a click opens or saves it), a part folded (the plain text: a
+;; click unfolds it). Not a message's structure ([ multipart/alternative ]),
+;; the text shown ([ text/html ]), nor an image its HTML shows (a logo in a
+;; signature: an image with a content-id, not an attachment).
+(defun +my/email-part-button-p (part hide)
+  "Whether PART (HIDE: folded) gets notmuch's [ TYPE ] line (see above);
+`notmuch-show-insert-header-p-function'."
+  (let ((type (notmuch-show-mime-type part)))
+    (cond ((notmuch-match-content-type type "multipart/*") nil)
+          ((and (plist-get part :content-id)
+                (string-prefix-p "image/" type)
+                (not (equal (plist-get part :content-disposition) "attachment")))
+           nil)
+          (hide t)
+          ((notmuch-match-content-type type "text/*") nil)
+          (t t))))
+
 ;; A THREAD: EVERY MESSAGE, EACH A CARD
 ;; Every message open, the thread shown from its first: notmuch opened only
 ;; those its list matched (from the inbox, your replies, tagged sent, not
@@ -315,7 +336,19 @@ are unknown (no cards drawn, the gaps kept)."
         (when (> end first-end)
           (add-face-text-property (max start first-end) end card t))
         (put-text-property start end 'line-prefix margin)
-        (put-text-property start end 'wrap-prefix margin)))))
+        (put-text-property start end 'wrap-prefix margin)
+        ;; A quoted original unfolded (config/email/quotes.el): a bar in the
+        ;; accent colour down its left.
+        (let ((bar (concat (propertize " " 'face page)
+                           (propertize "▎" 'face (append (list :foreground (face-foreground 'link nil t))
+                                                         card))
+                           (propertize " " 'face card)))
+              (pos start))
+          (while (setq pos (text-property-not-all pos end '+my/email-quoted nil))
+            (let ((stop (next-single-property-change pos '+my/email-quoted nil end)))
+              (put-text-property pos stop 'line-prefix bar)
+              (put-text-property pos stop 'wrap-prefix bar)
+              (setq pos stop))))))))
 
 (defun +my/email--cards ()
   "A thread's messages, every one open, each a card (see above)."
