@@ -1,27 +1,25 @@
 ;;; $DOOMDIR/config/agent-workflow/crew.el -*- lexical-binding: t; -*-
-;; The agent workspace's crew and agent workflow's pool: a project whose crew
-;; runs has no agents of the pool, its loops would take the same issues.
-;; Read from its lock and agents, never requiring it. Loaded from
-;; config/agent-workflow.el.
+;; The agent workspace's crew and agent workflow's runs, side by side.
+;; Loaded from config/agent-workflow.el.
+;;
+;; A run on an issue a crew agent holds (given it, or claimed by its loop)
+;; is refused: both would work on it. Every other run runs: one on no
+;; ticket or a task takes no issue, and one on an issue no agent holds
+;; marks it in progress as it starts, which the crew's loops leave (they
+;; take ready issues). Read from the crew's agents in this Emacs, never
+;; requiring it.
 
 (declare-function agent-workspace-agents "agent-workspace-core")
-(declare-function agent-workspace-agent-state "agent-workspace-core")
+(declare-function agent-workspace-agent-issue "agent-workspace-core")
+(declare-function agent-workspace-agent-name "agent-workspace-core")
 
-(defun +my/agent-workflow-crew-running (project)
-  "Why the pool runs no agent in PROJECT: its agent-workspace crew runs (its
-agents in this Emacs, or its lock held by an Emacs alive); nil if it doesn't.
-One of `agent-workflow-project-busy-functions'."
-  (when (or (and (featurep 'agent-workspace-core)
-                 (seq-some (lambda (agent) (not (memq (agent-workspace-agent-state agent) '(asleep home))))
-                           (ignore-errors (agent-workspace-agents project))))
-            (when-let* ((file (expand-file-name ".agent-shell/agent-workspace/crew.lock" project))
-                        ((file-readable-p file))
-                        (pid (ignore-errors
-                               (with-temp-buffer (insert-file-contents file)
-                                                 (string-to-number (car (split-string (buffer-string)))))))
-                        ((> pid 0))
-                        (attributes (process-attributes pid)))
-              (and (not (member (alist-get 'state attributes) '("Z" "X")))
-                   (string-match-p "emacs" (downcase (or (alist-get 'comm attributes) ""))))))
-    (format "The agent-workspace crew of %s runs: its agents would take the same issues"
+(defun +my/agent-workflow-crew-holds (project issue)
+  "Why a run may not take ISSUE of PROJECT: an agent of PROJECT's
+agent-workspace crew holds it; nil if none does. One of
+`agent-workflow-issue-busy-functions'."
+  (when-let* (((featurep 'agent-workspace-core))
+              (agent (seq-find (lambda (agent) (equal (agent-workspace-agent-issue agent) issue))
+                               (ignore-errors (agent-workspace-agents project)))))
+    (format "%s is %s's, in the agent-workspace crew of %s: a run would work on it too"
+            issue (agent-workspace-agent-name agent)
             (file-name-nondirectory (directory-file-name project)))))

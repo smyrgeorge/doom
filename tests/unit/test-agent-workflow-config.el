@@ -4,8 +4,9 @@
 ;; where its files go, what a session is told (through config/agent-shell/
 ;; context.el), an agent other than Claude Code's rules answered by
 ;; config/agent-shell/permissions.el, the issue picker drawn as the issue
-;; list (config/beads/look.el), the agent workspace's crew refusing the
-;; pool, the runs' list's keys, the package's mode on; and this config's
+;; list (config/beads/look.el), runs beside the agent workspace's crew (but
+;; not on an issue its agent holds), the runs' list's keys, the package's
+;; mode on; and this config's
 ;; own workflows (.agent-workflow/: github, leaks, screenshots), their scripts.
 ;; Beads, its issue tracker: test-agent-workflow-beads.el.
 
@@ -79,19 +80,21 @@ checkout; its own files not decided here."
 
 ;; ====== THE AGENT WORKSPACE ======
 
-(ert-deftest agent-workflow-config/no-pool-where-a-crew-runs ()
-  "A project whose crew's lock an Emacs alive holds: the pool refuses it,
-saying why; a lock left by an Emacs gone: not."
-  (should (memq #'+my/agent-workflow-crew-running agent-workflow-project-busy-functions))
-  (let* ((project (file-name-as-directory (+test-tmp-file "awfc-crew/refused/")))
-         (lock (expand-file-name ".agent-shell/agent-workspace/crew.lock" project)))
-    (should-not (agent-workflow-project-busy project))
-    (make-directory (file-name-directory lock) t)
-    (write-region (format "%d here\n" (emacs-pid)) nil lock)
-    (should (equal (agent-workflow-project-busy project)
-                   "The agent-workspace crew of refused runs: its agents would take the same issues"))
-    (write-region "999999 gone\n" nil lock)
-    (should-not (agent-workflow-project-busy project))))
+(ert-deftest agent-workflow-config/runs-beside-a-crew ()
+  "A project whose crew runs: its runs run (the project isn't busy), but
+none on an issue one of its agents holds, saying whose."
+  (should (memq #'+my/agent-workflow-crew-holds agent-workflow-issue-busy-functions))
+  (should-not (memq '+my/agent-workflow-crew-running agent-workflow-project-busy-functions))
+  (let ((project (file-name-as-directory (+test-tmp-file "awfc-crew/shop/")))
+        (ada (list :name "ada" :issue "shop-1")))
+    (cl-letf (((symbol-function 'agent-workspace-agents) (lambda (&optional _) (list ada)))
+              ((symbol-function 'agent-workspace-agent-issue) (lambda (agent) (plist-get agent :issue)))
+              ((symbol-function 'agent-workspace-agent-name) (lambda (agent) (plist-get agent :name))))
+      (provide 'agent-workspace-core)
+      (should-not (agent-workflow-project-busy project))
+      (should (equal (agent-workflow-issue-busy project "shop-1")
+                     "shop-1 is ada's, in the agent-workspace crew of shop: a run would work on it too"))
+      (should-not (agent-workflow-issue-busy project "shop-2")))))
 
 ;; ====== THE ISSUE PICKER ======
 
