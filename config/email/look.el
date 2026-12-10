@@ -111,14 +111,18 @@
 
 (defun +my/email--row (icon name count action &optional count-face)
   "A row of the panel, a button calling ACTION: ICON, NAME, then COUNT (a
-number, or nil) on the right, in COUNT-FACE (default: shadow)."
+number, or nil) on the right, in COUNT-FACE (default: shadow). Highlighted
+under the pointer with a column of room on either side, inside the
+window's: the column before it not the button's (it was, the highlight at
+the window's left edge, a column short of its right)."
   (let* ((count (if count (notmuch-hello-nice-number count) ""))
-         (row (concat "  " icon "  " name
-                      (propertize " " 'display `(space :align-to (- right ,(+ 3 (string-width count)))))
+         (row (concat " " icon "  " name
+                      (propertize " " 'display `(space :align-to (- right ,(+ 2 (string-width count)))))
                       (propertize count 'face (or count-face 'shadow))
                       " "))
          (widget-push-button-prefix "")
          (widget-push-button-suffix ""))
+    (widget-insert " ")
     (widget-create 'push-button
                    :notify (lambda (&rest _) (funcall action))
                    :button-face '+my/email-row :mouse-face '+my/email-hover
