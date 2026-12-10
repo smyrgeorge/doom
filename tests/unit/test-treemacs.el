@@ -5,8 +5,9 @@
 ;; project, that project, whatever the file), keeps its git colours fresh
 ;; (on save, on revert, on focus, .git changes, a git status poll), arrows in
 ;; the tree (also in lsp-treemacs' lists), zR / zM expand / collapse
-;; all. Real treemacs on temp projects (its git and file-watch modes off),
-;; real git for the poll; workspaces are persp-mode structs.
+;; all; its processes on pipes. Real treemacs on temp projects (its git and
+;; file-watch modes off), real git for the poll; workspaces are persp-mode
+;; structs.
 
 ;; ====== LOADING ======
 
@@ -2394,3 +2395,29 @@ opened."
           (treemacs-expand-all)
           (should-not prompts)
           (should (equal (+test-treemacs--closed-dirs) '("+ .git"))))))))
+
+;; ====== PROCESSES ON PIPES ======
+
+(ert-deftest treemacs/its-processes-on-pipes ()
+  "treemacs's processes (pfuture's) run on a pipe, whatever
+`process-connection-type' says (a pseudo-terminal's output, on macOS, can
+be lost: its folders' collapsing read from nothing, \"End of file during
+parsing\"); what one printed, read once it's done, is all there. treemacs
+on a project: its folders collapsed, from a process on a pipe."
+  (require 'pfuture)
+  (let* ((process-connection-type t)
+         (process (pfuture-new "/bin/sh" "-c" "printf '(\"a\" \"b\")'")))
+    (should-not (process-tty-name process))
+    (should (equal (read (pfuture-await-to-finish process)) '("a" "b"))))
+  (+test-treemacs
+    (let* ((root (+test-treemacs--project "pipes" "README.md" "a/b/c/file.txt"))
+           (process-connection-type t)
+           (treemacs-collapse-dirs 3)
+           (started nil)
+           (record (lambda (process) (push process started) process)))
+      (advice-add 'pfuture-new :filter-return record)
+      (unwind-protect (+test-treemacs--show-project root)
+        (advice-remove 'pfuture-new record))
+      (should started)
+      (should-not (seq-some #'process-tty-name started))
+      (should (member "+ a/b/c" (+test-treemacs--lines))))))
