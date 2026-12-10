@@ -1,28 +1,40 @@
 ;;; tests/unit/test-telegram-agent.el -*- lexical-binding: t; -*-
-;; config/telegram/agent.el and cmd/telegram, on the stand-in Telegram
-;; (tests/helper-telegram.el), the bot paired: send (a message; a file of
-;; the project or the temp folder, not another; nothing while quiet; at
-;; most a few a minute), ask (while away: options, several, a reply's
-;; text, no answer in time; while here: refused), presence; what a session
-;; is told. The script itself through emacsclient to this test's Emacs: its
-;; output, its exit status, a wrong use, no Emacs.
+;; config/telegram/agent.el and cmd/telegram, on the stand-in Telegram and
+;; crew (tests/helper-telegram.el), its group linked, the bot paired, from
+;; ada's session: send (to ada's topic, a reply there to ada; a file of the
+;; project or the temp folder, not another; nothing while quiet; at most a
+;; few a minute), ask (while away: options, several, a text written in the
+;; topic, no answer in time; while here: refused), presence; anyone but a
+;; linked crew's agent refused; what a crew's agent is told. The script
+;; itself through emacsclient to this test's Emacs: its output, its exit
+;; status, a wrong use, no Emacs.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
+(defconst +test-telegram-agent--group (plist-get +test-telegram-group :id))
+
 (defmacro +test-telegram-agent (&rest body)
-  "BODY on the stand-in Telegram, the bot paired, you away."
+  "BODY with the stand-in crew linked, ada's session `ada-session' (Agent
+UI's \"ada · builder\"), you away."
   (declare (indent 0))
-  `(+test-telegram-with
-     (+test-telegram-bot-paired)
+  `(+test-telegram-crew
      (let ((+my/presence-change-functions nil)
-           (+my/telegram--agent-sent nil))
+           (+my/telegram--agent-sent nil)
+           (ada-session (+test-buffer "ada · builder")))
+       (with-current-buffer ada-session
+         (setq major-mode 'agent-shell-mode)
+         (setq-local agent-ui-session "ada · builder"))
+       (plist-put (+test-telegram-crew-agent "ada") :buffer ada-session)
+       (+test-telegram-crew-link)
        (+my/presence-set 'away)
        (unwind-protect (progn ,@body)
-         (+my/presence-set 'here)))))
+         (+my/presence-set 'here)
+         (kill-buffer ada-session)))))
 
-(cl-defun +test-telegram-agent--request (op &key (cwd default-directory) (file "") (photo "") multiple (timeout 600) text options (session ""))
-  "A request folder as cmd/telegram writes it."
+(cl-defun +test-telegram-agent--request (op &key (cwd default-directory) (file "") (photo "") multiple (timeout 600) text options (session "ada · builder"))
+  "A request folder as cmd/telegram writes it, from SESSION (Agent UI's
+name; \"\": none, a script)."
   (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "telegram/cmd-") t))))
     (with-temp-file (expand-file-name "request" dir)
       (insert (format "%s\n%s\n%s\n%s\n%s\n%s\n%s\n" op cwd file photo (if multiple "multiple" "") timeout session)))
@@ -37,26 +49,61 @@
   (cl-flet ((read (name) (with-temp-buffer (insert-file-contents (expand-file-name name dir)) (buffer-string))))
     (list (string-to-number (read "status")) (read "out") (read "err"))))
 
+(defun +test-telegram-agent--last ()
+  "The last message the bot sent the crew's group: its params, waited for."
+  (+test-telegram-wait (lambda () (+test-telegram-bot-sent-to +test-telegram-agent--group (+test-telegram-crew-thread "ada")))
+                       "sent to ada's topic")
+  (car (last (+test-telegram-bot-sent-to +test-telegram-agent--group))))
+
 (defun +test-telegram-agent--press (label)
-  (let* ((params (+test-telegram-bot-last-sent))
+  (let* ((params (+test-telegram-agent--last))
          (button (seq-find (lambda (b) (equal (plist-get b :text) label))
                            (apply #'append (plist-get (plist-get params :reply_markup) :inline_keyboard)))))
-    (+test-telegram-bot-press (plist-get button :callback_data) (plist-get params :message_id))
+    (+test-telegram-bot-press (plist-get button :callback_data) (plist-get params :message_id) :chat +test-telegram-group)
     (+test-telegram-settle 0.1)))
 
 ;; ====== SEND ======
 
 (ert-deftest telegram-agent/send ()
-  "Sent; from no session (a script): its project's name on top."
+  "Sent to ada's topic (no label: the topic says who); a reply to it goes
+to ada."
   (+test-telegram-agent
-    (let* ((project (file-name-as-directory (make-temp-file (+test-tmp-file "telegram/shop-") t)))
-           (dir (+test-telegram-agent--request "send" :text "The deploy is done" :cwd project)))
+    (let ((dir (+test-telegram-agent--request "send" :text "The deploy is done")))
       (+my/telegram-agent-request dir)
       (should (equal (+test-telegram-agent--answer dir) '(0 "sent\n" "")))
-      (+test-telegram-wait (lambda () +test-telegram-bot-sent) "sent")
-      (should (equal (plist-get (+test-telegram-bot-last-sent) :text)
-                     (format "<b>%s (a script)</b>\nThe deploy is done"
-                             (file-name-nondirectory (directory-file-name project))))))))
+      (let ((sent (+test-telegram-agent--last)))
+        (should (equal (plist-get sent :text) "The deploy is done"))
+        (should (equal (plist-get sent :message_thread_id) (+test-telegram-crew-thread "ada")))
+        (+test-telegram-bot-message "thanks" :chat +test-telegram-group :reply-to (plist-get sent :message_id)
+                                    :thread (+test-telegram-crew-thread "ada"))
+        (+test-telegram-wait (lambda () (assq 'send +test-telegram-crew-done)) "to ada")
+        (should (equal (assq 'send +test-telegram-crew-done) '(send "ada" "thanks" :submit t)))))))
+
+(ert-deftest telegram-agent/only-a-linked-crew-s-agent ()
+  "A script, another session, a crew not linked: send and ask refused;
+presence answered."
+  (+test-telegram-agent
+    (let ((other (+test-buffer "Claude")))
+      (with-current-buffer other
+        (setq major-mode 'agent-shell-mode)
+        (setq-local agent-ui-session "Claude"))
+      (unwind-protect
+          (dolist (session '("" "Claude"))
+            (dolist (op '("send" "ask"))
+              (let ((dir (+test-telegram-agent--request op :text "hi" :session session)))
+                (+my/telegram-agent-request dir)
+                (pcase-let ((`(,status ,_ ,err) (+test-telegram-agent--answer dir)))
+                  (should (= status 1))
+                  (should (string-prefix-p "Only a crew's agents reach the user on Telegram" err))))))
+        (kill-buffer other)))
+    (let ((dir (+test-telegram-agent--request "presence" :session "")))
+      (+my/telegram-agent-request dir)
+      (should (equal (car (+test-telegram-agent--answer dir)) 0)))
+    (+my/telegram-groups--unlink "/proj/")
+    (let ((dir (+test-telegram-agent--request "send" :text "hi")))
+      (+my/telegram-agent-request dir)
+      (should (string-prefix-p "Only a crew's agents" (nth 2 (+test-telegram-agent--answer dir)))))
+    (should-not (seq-some (lambda (params) (equal (plist-get params :text) "hi")) +test-telegram-bot-sent))))
 
 (ert-deftest telegram-agent/send-answered-once-telegram-has-it ()
   "send answers once Telegram took the message (its file read by then);
@@ -104,47 +151,6 @@ refused, exit 1 with Telegram's reason."
         (+my/telegram-agent-request dir)
         (should (string-search "at most 2 a minute" (nth 2 (+test-telegram-agent--answer dir))))))))
 
-(ert-deftest telegram-agent/a-reply-reaches-the-session-that-sent ()
-  "Sent from a session (its AGENT_UI_SESSION): your reply is that session's
-next prompt with +my/telegram-control prompt, said it may not with answer;
-a session not found: not guessed, the message takes no answer."
-  (+test-telegram-agent
-    (let ((session (+test-buffer "Claude"))
-          (other (+test-buffer "Claude<2>"))
-          prompted)
-      (dolist (buffer (list session other))
-        (with-current-buffer buffer
-          (setq major-mode 'agent-shell-mode)
-          (setq-local agent-ui-session (buffer-name buffer))))
-      (unwind-protect
-          (cl-letf (((symbol-function '+my/telegram--prompt) (lambda (buffer text) (push (list buffer text) prompted))))
-            (let ((dir (+test-telegram-agent--request "send" :text "The chart" :session "Claude")))
-              (+my/telegram-agent-request dir)
-              (+test-telegram-agent--answer dir))
-            (+test-telegram-wait (lambda () +test-telegram-bot-sent) "sent")
-            (should (string-match-p "\\`<b>🟣 Claude\\( · [^<]+\\)?</b>\nThe chart\\'"
-                                    (plist-get (+test-telegram-bot-last-sent) :text)))
-            (let ((id (plist-get (+test-telegram-bot-last-sent) :message_id))
-                  (+my/telegram-control 'answer))
-              (+test-telegram-bot-message "nice chart" :reply-to id)
-              (+test-telegram-wait (lambda () (string-search "not prompt them" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
-                                   "may not prompt")
-              (setq +my/telegram-control 'prompt)
-              (+test-telegram-bot-message "nice chart" :reply-to id)
-              (+test-telegram-wait (lambda () prompted) "prompted")
-              (should (equal prompted (list (list session "nice chart")))))
-            ;; A session not found (nor guessed): the reply goes nowhere, said so.
-            (let ((dir (+test-telegram-agent--request "send" :text "From nowhere" :session "Nobody")))
-              (+my/telegram-agent-request dir)
-              (+test-telegram-agent--answer dir))
-            (+test-telegram-wait (lambda () (string-suffix-p "\nFrom nowhere" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
-                                 "sent from nowhere")
-            (+test-telegram-bot-message "hello?" :reply-to (plist-get (+test-telegram-bot-last-sent) :message_id))
-            (+test-telegram-wait (lambda () (string-search "takes no answer" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
-                                 "takes no answer"))
-        (kill-buffer session)
-        (kill-buffer other)))))
-
 ;; ====== ASK ======
 
 (ert-deftest telegram-agent/ask-with-options ()
@@ -152,7 +158,7 @@ a session not found: not guessed, the message takes no answer."
   (+test-telegram-agent
     (let ((dir (+test-telegram-agent--request "ask" :text "Deploy now?" :options '("yes" "later"))))
       (+my/telegram-agent-request dir)
-      (+test-telegram-wait (lambda () +test-telegram-bot-sent) "asked")
+      (+test-telegram-agent--last)
       (should-not (file-exists-p (expand-file-name "status" dir)))
       (+test-telegram-agent--press "later")
       (should (equal (+test-telegram-agent--answer dir) '(0 "later\n" ""))))))
@@ -162,17 +168,19 @@ a session not found: not guessed, the message takes no answer."
   (+test-telegram-agent
     (let ((dir (+test-telegram-agent--request "ask" :text "Which checks?" :options '("lint" "tests" "e2e") :multiple t)))
       (+my/telegram-agent-request dir)
-      (+test-telegram-wait (lambda () +test-telegram-bot-sent) "asked")
+      (+test-telegram-agent--last)
       (+test-telegram-agent--press "tests")
       (+test-telegram-agent--press "e2e")
       (+test-telegram-agent--press "Done")
       (should (equal (+test-telegram-agent--answer dir) '(0 "tests\ne2e\n" ""))))
     (let ((dir (+test-telegram-agent--request "ask" :text "What should the release be called?")))
       (+my/telegram-agent-request dir)
-      (+test-telegram-wait (lambda () (string-search "release" (or (plist-get (+test-telegram-bot-last-sent) :text) "")))
+      (+test-telegram-wait (lambda () (string-search "release" (or (plist-get (+test-telegram-agent--last) :text) "")))
                            "asked")
-      (+test-telegram-bot-message "Aurora" :reply-to (plist-get (+test-telegram-bot-last-sent) :message_id))
-      (should (equal (+test-telegram-agent--answer dir) '(0 "Aurora\n" ""))))))
+      ;; Written in ada's topic, not a reply: the question waiting takes it.
+      (+test-telegram-bot-message "Aurora" :chat +test-telegram-group :thread (+test-telegram-crew-thread "ada"))
+      (should (equal (+test-telegram-agent--answer dir) '(0 "Aurora\n" "")))
+      (should-not (assq 'send +test-telegram-crew-done)))))
 
 (ert-deftest telegram-agent/ask-unanswered-in-time ()
   "No answer in its time: the message says so (cmd/telegram stops waiting)."
@@ -200,10 +208,13 @@ a session not found: not guessed, the message takes no answer."
     (let ((dir (+test-telegram-agent--request "presence")))
       (+my/telegram-agent-request dir)
       (should (equal (+test-telegram-agent--answer dir) '(0 "away (back at 15:00)\n" ""))))
-    (should (string-search "cmd/telegram send TEXT" (+my/telegram-agent-context)))
-    (should (memq #'+my/telegram-agent-context +my/agent-shell-context-functions))
+    (let ((ada (+test-telegram-crew-agent "ada")))
+      (should (string-search "cmd/telegram send TEXT" (+my/telegram-agent-context ada)))
+      (should (memq #'+my/telegram-agent-context agent-workspace-context-functions))
+      (cl-letf (((symbol-function '+my/telegram-group) #'ignore))
+        (should-not (+my/telegram-agent-context ada))))
     (cl-letf (((symbol-function '+my/telegram-bot-paired-p) #'ignore))
-      (should-not (+my/telegram-agent-context))
+      (should-not (+my/telegram-agent-context (+test-telegram-crew-agent "ada")))
       (let ((dir (+test-telegram-agent--request "send" :text "hi")))
         (+my/telegram-agent-request dir)
         (should (string-search "isn't set up" (nth 2 (+test-telegram-agent--answer dir))))))))
@@ -235,9 +246,10 @@ Emacs server; its output and exit status; a wrong use, 2; no Emacs, 3."
                                      (with-current-buffer out (buffer-string))
                                      (with-current-buffer err (buffer-string)))
                           (kill-buffer out) (kill-buffer err)))))
-            (should (equal (run "send" "Build green") '(0 "sent\n" "")))
-            (+test-telegram-wait (lambda () +test-telegram-bot-sent) "sent")
-            (should (string-suffix-p " (a script)</b>\nBuild green" (plist-get (+test-telegram-bot-last-sent) :text)))
+            (should (equal (car (run "send" "Build green")) 1))
+            (let ((process-environment (cons "AGENT_UI_SESSION=ada · builder" process-environment)))
+              (should (equal (run "send" "Build green") '(0 "sent\n" ""))))
+            (should (equal (plist-get (+test-telegram-agent--last) :text) "Build green"))
             (should (equal (run "presence") '(0 "away\n" "")))
             (should (= (car (run "ask")) 2))
             (should (= (car (run "frob")) 2))

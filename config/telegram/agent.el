@@ -10,11 +10,13 @@
 ;; answers at once (presence), once Telegram has the message (send), or
 ;; once you answered (ask): out (what it prints), err (why not), then status
 ;; (last: cmd/telegram waits for it).
-;; The bot's token never leaves Emacs. Sessions are told about it while the
-;; bot is set up. From a session: its label on top (config/telegram/
-;; sessions.el), your reply to it its next prompt; from a crew's agent, its
-;; crew linked to a group (config/telegram/groups.el): in its topic there,
-;; your reply to it as yours there; from a script: its project's name.
+;; The bot's token never leaves Emacs. Only a crew's agent sends or asks,
+;; its crew linked to a group (config/telegram/groups.el): in its topic
+;; there, your reply to it as yours there; it's told about it then
+;; (`agent-workspace-context-functions'). Anyone else (another session, a
+;; script): refused; presence for all.
+
+(declare-function agent-workspace-agent-project "agent-workspace-core")
 
 (defvar +my/telegram--agent-sent nil
   "When cmd/telegram sent its last messages (`float-time'), the latest first.")
@@ -60,29 +62,19 @@ another agent."
                         (equal (buffer-local-value 'agent-ui-session buffer) name)))
                  (buffer-list))))
 
-(defun +my/telegram--agent-from (session cwd)
-  "Who a cmd/telegram message says it's from: SESSION's label (its buffer,
-`:session'), else CWD's project as a script's (`:label')."
-  (if session
-      (list :session session)
-    (list :label (format "%s (a script)" (+my/telegram-project-name cwd)))))
+(defun +my/telegram--agent-where (agent then)
+  "Where cmd/telegram's message from AGENT (a crew's, linked) goes, to THEN
+as (FROM ABOUT): FROM `+my/telegram-bot-send''s arguments, its topic in
+its crew's group; ABOUT what a reply to it is about, its agent."
+  (+my/telegram--crew-where agent (lambda (where) (funcall then where (list :agent agent)))))
 
-(defun +my/telegram--agent-where (session cwd then)
-  "Where cmd/telegram's message goes, to THEN as (FROM ABOUT): FROM
-`+my/telegram-bot-send''s arguments saying where and from whom, ABOUT what
-a reply to it is about. A crew's agent's SESSION, its crew linked: its
-topic there (its agent); another SESSION: its own; else a script of CWD's
-project."
-  (let ((agent (and session (featurep 'agent-workspace-core) (fboundp '+my/telegram-crew--agent-of)
-                    (+my/telegram-crew--agent-of session))))
-    (if agent
-        (+my/telegram--crew-where agent (lambda (where) (funcall then where (list :agent agent))))
-      (funcall then (+my/telegram--agent-from session cwd) (and session (list :session session))))))
-
-(defun +my/telegram--agent-refusal (op)
-  "Why cmd/telegram's OP isn't done now, or nil."
+(defun +my/telegram--agent-refusal (op agent)
+  "Why cmd/telegram's OP isn't done now, from AGENT (nil: not a linked
+crew's agent), or nil."
   (cond ((not (+my/telegram-bot-paired-p))
          "The user's Telegram bot isn't set up (M-x +my/telegram-bot-setup)")
+        ((and (memq op '(send ask)) (not agent))
+         "Only a crew's agents reach the user on Telegram, in their crew's group: this isn't one, or its crew has no group")
         ((and (fboundp '+my/presence) (eq (+my/presence) 'quiet) (memq op '(send ask)))
          (format "The user is quiet until %s: nothing reaches them till then"
                  (format-time-string "%H:%M" (plist-get (+my/presence-info) :until))))
@@ -102,7 +94,9 @@ user's answer. Returns at once."
                    (op (intern op))
                    (text (or (+my/telegram--agent-read (expand-file-name "text" dir)) ""))
                    (options (split-string (or (+my/telegram--agent-read (expand-file-name "options" dir)) "") "\n" t))
-                   (refusal (+my/telegram--agent-refusal op)))
+                   (agent (let ((buffer (+my/telegram--agent-session session)))
+                            (and buffer (+my/telegram-crew--agent-of buffer))))
+                   (refusal (+my/telegram--agent-refusal op agent)))
         (cond
          ((eq op 'presence)
           (let ((info (and (fboundp '+my/presence-info) (+my/presence-info))))
@@ -121,7 +115,7 @@ user's answer. Returns at once."
               ;; Answered once Telegram has it (the file read by then): a
               ;; refusal said.
               (+my/telegram--agent-where
-               (+my/telegram--agent-session session) cwd
+               agent
                (lambda (from about)
                  (apply #'+my/telegram-bot-send text
                         :about about
@@ -135,7 +129,7 @@ user's answer. Returns at once."
          ((eq op 'ask)
           (push (float-time) +my/telegram--agent-sent)
           (+my/telegram--agent-where
-           (+my/telegram--agent-session session) cwd
+           agent
            (lambda (from _about)
              (+my/telegram--agent-ask dir text options (equal multiple "multiple") (string-to-number timeout) from))))
          (t (+my/telegram--agent-done dir 2 nil (format "No command %s" op)))))
@@ -153,7 +147,7 @@ given; none in TIMEOUT seconds, the message says so."
          (answer (lambda (lines shown)
                    (unless answered
                      (setq answered t)
-                     (+my/telegram--settled handle shown)
+                     (+my/telegram-bot-settled handle shown)
                      (+my/telegram--agent-done dir 0 (concat (string-join lines "\n") "\n"))))))
     (setq handle
           (apply
@@ -192,16 +186,17 @@ Non-nil if taken (`+my/telegram-bot-message-functions')."
 
 (add-hook '+my/telegram-bot-message-functions #'+my/telegram--agent-reply-h)
 
-;; WHAT A SESSION IS TOLD
-(defun +my/telegram-agent-context ()
-  "With the bot set up: cmd/telegram, for a session (else nil)."
-  (when (+my/telegram-bot-paired-p)
-    (format "To reach the user on Telegram on purpose, when they asked you to, or with a file worth their seeing \
-\(a screenshot, a chart, a log): %s send TEXT [--file PATH | --photo PATH]; %s ask QUESTION [--option A]... \
-\[--multiple] [--timeout SECONDS] while they're away (it waits, then prints their answer); %s presence. \
-Your questions and permissions in this session reach them there by themselves while they're away: ask the usual way."
-            (abbreviate-file-name (expand-file-name "cmd/telegram" doom-user-dir))
-            (abbreviate-file-name (expand-file-name "cmd/telegram" doom-user-dir))
-            (abbreviate-file-name (expand-file-name "cmd/telegram" doom-user-dir)))))
+;; WHAT A CREW'S AGENT IS TOLD
+(defun +my/telegram-agent-context (agent)
+  "With the bot set up and AGENT's crew linked to a group: cmd/telegram, for
+AGENT's session (`agent-workspace-context-functions'), else nil."
+  (when (and (+my/telegram-bot-paired-p) (+my/telegram-group (agent-workspace-agent-project agent)))
+    (let ((cmd (abbreviate-file-name (expand-file-name "cmd/telegram" doom-user-dir))))
+      (format "Your crew has a Telegram group, a topic of yours in it: what the user writes there comes to you as \
+their prompt. While they're away, your answers and raised hands reach them there by themselves: ask the usual way. \
+To reach them there on purpose, when they asked you to, or with a file worth their seeing (a screenshot, a chart, a \
+log): %s send TEXT [--file PATH | --photo PATH]; %s ask QUESTION [--option A]... [--multiple] [--timeout SECONDS] \
+while they're away (it waits, then prints their answer); %s presence."
+              cmd cmd cmd))))
 
-(add-hook '+my/agent-shell-context-functions #'+my/telegram-agent-context t)
+(add-hook 'agent-workspace-context-functions #'+my/telegram-agent-context)

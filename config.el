@@ -150,13 +150,6 @@
 ;; send from the shell or a script). t turns it on.
 (setq agent-workspace-outside-events nil)
 
-;; What Telegram may do with your agents while you're away (config/telegram.el):
-;; `answer', answers what asks you (a permission, a question); `prompt' also
-;; sends a session a new prompt, your reply to one of its messages; `tell' only
-;; tells you. With `prompt', anyone in your Telegram account can prompt them:
-;; keep its two-step verification on.
-(setq +my/telegram-control 'answer)
-
 ;; Mail synced every 5 minutes while it's open (config/email.el): its panel, a
 ;; list or a thread; none once it's closed. nil: only when you sync (SPC m u).
 (setq +my/email-sync-every 5)

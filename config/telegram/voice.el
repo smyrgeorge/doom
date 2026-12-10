@@ -72,8 +72,8 @@ nil, the first done at once."
                           (if (> (length buttons) 3) (mapcar #'list buttons) (list buttons)))
                :callback (lambda (value _about)
                            (if (eq value :cancel)
-                               (+my/telegram--settled handle "Not sent")
-                             (+my/telegram--settled handle (funcall (cdr (assoc value actions))))))))))))
+                               (+my/telegram-bot-settled handle "Not sent")
+                             (+my/telegram-bot-settled handle (funcall (cdr (assoc value actions))))))))))))
 
 (defun +my/telegram-voice--to (message project agents text)
   "An action: TEXT to AGENTS of PROJECT's crew, as typed there; what it did."

@@ -215,17 +215,17 @@ message it replies to is about; none takes it: how to answer, said."
               (+test-telegram-bot-message "hello")
               (+test-telegram-bot--wait-sent 2)
               (should (equal (car got) '("hello" nil)))
-              (should (string-search "To reach an agent, reply to one of its messages" (car (last (+test-telegram-bot--sent-texts)))))))
+              (should (string-search "Your agents are in their crews' groups" (car (last (+test-telegram-bot--sent-texts)))))))
         (setq +my/telegram-bot-message-functions nil)))))
 
 (ert-deftest telegram-bot/what-a-reply-nobody-takes-is-told ()
-  "Not a reply: how to reach an agent. A reply to a message from before
+  "Not a reply: where your agents are. A reply to a message from before
 Emacs started: said. A reply to one taking no answer: said."
   (+test-telegram-with
     (+test-telegram-bot-paired)
     (+test-telegram-bot-message "hello")
     (+test-telegram-bot--wait-sent 1)
-    (should (string-search "/to NAME TEXT" (car (last (+test-telegram-bot--sent-texts)))))
+    (should (string-search "write to one in its topic there" (car (last (+test-telegram-bot--sent-texts)))))
     (+test-telegram-bot-message "and this?" :reply-to 999)
     (+test-telegram-bot--wait-sent 2)
     (should (string-search "before Emacs started" (car (last (+test-telegram-bot--sent-texts)))))

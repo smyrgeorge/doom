@@ -104,8 +104,7 @@ not the user).
    agent-ui show --canvas ask '{"id":"send-mail","type":"confirm","question":"Send this mail to Bob?","details":["From: me@gmail.com","To: bob@example.com","Subject: Monday","Hi Bob,","Monday works.","Attached: chart.png, the sales chart"],"proceed":"Send","cancel":"Discard","actions":[{"label":"Edit in Emacs","prompt":"Open the draft *unsent mail to bob@example.com* in Emacs: I want to change it.","submit":true}]}'
    ```
 
-   While the user is away the confirm reaches them on Telegram, its details with it, with Proceed and Cancel (not
-   the images: say what they are in the details). Without Agent UI: in your reply, and ask.
+   Without Agent UI: in your reply, and ask.
 
 3. Do as they answer:
    - approved (`proceed`, "send it"): `emacsclient --eval '(+my/email-agent-send "DRAFT-BUFFER-NAME")'`, which sends

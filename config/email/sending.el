@@ -87,9 +87,9 @@ recipients if ALL, BODY its text above the quote, made, not shown, not sent."
 ;; YOUR AGENT SENDS, ONCE YOU APPROVE
 ;; Your agent writes a draft (`+my/email-draft', `+my/email-reply-draft'),
 ;; shows it to you as it shows you anything (its Agent UI canvas: a confirm
-;; with the mail, its images beside it, an Edit in Emacs button; Telegram
-;; while you're away), and sends it only once you approve that mail, in your
-;; words or the confirm's answer (its instructions: the email skill):
+;; with the mail, its images beside it, an Edit in Emacs button), and sends
+;; it only once you approve that mail, in your words or the confirm's answer
+;; (its instructions: the email skill):
 ;; (+my/email-agent-send NAME) sends the draft NAME as it is then (changed
 ;; by you or not) as C-c C-c does, no question asked;
 ;; (+my/email-agent-discard NAME), your cancel, closes it unsent. Their

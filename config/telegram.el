@@ -149,50 +149,22 @@ more wait their turn.")
 (defvar +my/telegram-bot-rate-window 60
   "Seconds `+my/telegram-bot-rate' counts over.")
 
-;; WHILE YOU'RE AWAY (config/telegram/away.el; the relay: config/notify.el)
-;; While you're away (config/presence.el: SPC t a, or by itself), what needs
-;; you goes to the bot: a session's permission or question, a crew's raised
-;; hand, a workflow run waiting for you, an agent's own message. Back at
-;; Emacs, a notice in the buffer you're in says how much went, how much you
-;; answered on Telegram, what still waits; "Show" lists them, each opening
-;; what it's about (M-x +my/telegram-away-show, again later).
-
-;; ANSWERING FROM TELEGRAM (config/telegram/answers.el)
-;; While you're away, a session waiting on you reaches you with buttons: its
-;; permission (the request's own options: Allow, Always, Reject), its
-;; question (AskUserQuestion: a field at a time, its options as buttons, a
-;; reply's text for Other or free text), a choice or a confirm on its Agent
-;; UI canvas (other questions: "answer it in Emacs"). What you press answers
-;; it in Emacs, as at its pane; answered in Emacs first, the message says
-;; so, its buttons gone. A workflow's run waiting for you (config/telegram/
-;; workflows.el): its approval (Approve, Reject… with your reply's note), an
-;; ask: step's options, the pane's own choices for the rest (Go on, Skip its
-;; step, Stop); its budget: in Emacs. A crew's agent raising its hand
-;; (config/telegram/crews.el): its options (Allow, Reject, a choice's); a
-;; reply to it, your message to the agent (with prompt). What Telegram may do
-;; with your agents:
-;; - tell: only tell you (permissions and questions as plain lines);
-;; - answer: answer what asks you (the default);
-;; - prompt: also send a session a new prompt, your reply to one of its
-;;   messages (queued while its turn runs); what it answers then comes back
-;;   to Telegram (config/telegram/replies.el).
-;; Telegram is then a second way into the agents on this machine: only your
-;; account is heard (the bot's pairing); keep Telegram's two-step
-;; verification on.
-(defvar +my/telegram-control 'answer
-  "What Telegram may do with your agents: tell, answer or prompt (see
-above).")
-
 ;; A CREW'S GROUP (config/telegram/groups.el)
-;; A crew of agents (config/agent-workspace.el) in a Telegram group of
-;; yours, each agent in a topic of its own. Once per crew: make a group in
-;; Telegram, turn its topics on (its settings: Topics), add the bot and make
-;; it an admin with Manage Topics, then send /link there: the crews open in
-;; Emacs come as buttons, the one you press is linked (kept across
-;; restarts). /unlink there, or M-x +my/telegram-crew-unlink, undoes it. A
-;; crew has one group, a group one crew. The bot hears you there, and you
-;; alone; added to a group by anyone else, it leaves (@BotFather must let it
-;; join groups: /setjoingroups, Enable, its default).
+;; Your agents reach you through the bot in their crew's group: a crew of
+;; agents (config/agent-workspace.el) in a Telegram group of yours, each
+;; agent in a topic of its own. Once per crew: make a group in Telegram,
+;; turn its topics on (its settings: Topics), add the bot and make it an
+;; admin with Manage Topics, then send /link there: the crews open in Emacs
+;; come as buttons, the one you press is linked (kept across restarts).
+;; /unlink there, or M-x +my/telegram-crew-unlink, undoes it. A crew has
+;; one group, a group one crew. The bot hears you there, and you alone;
+;; added to a group by anyone else, it leaves (@BotFather must let it join
+;; groups: /setjoingroups, Enable, its default). Sessions outside a crew
+;; (and workflows' runs) don't reach Telegram.
+(defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
+  "The crews' groups (no secret): the bot's id, each crew's project, its
+group's id and title, its agents' topics.")
+
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
 ;; and as an agent joins, renamed with it, closed when it leaves or the crew
@@ -201,12 +173,18 @@ above).")
 ;; talk.el), as the crew's room sends yours (queued while it works; the room
 ;; says it's from Telegram), whatever your presence: linking the group was
 ;; your consent. In General, the room's #name, #role and #all.
-;; While you're away, each turn of an agent there answers you in its topic,
-;; whoever started it: what it said after its last tool call, in full; its
-;; raised hands there too, with their buttons (config/telegram/crews.el),
-;; and what it sends with cmd/telegram. A turn you started from Telegram
-;; answers you there whatever your presence. While the bot's queue holds
-;; more than this many messages, an agent's answers wait and go together.
+
+;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
+;; Each turn of an agent answers you in its topic, whoever started it: what
+;; it said after its last tool call, in full; its raised hands come there
+;; too, with their buttons (config/telegram/crews.el), and what it sends
+;; with cmd/telegram. A turn you started from Telegram answers you there
+;; whatever your presence. While the bot's queue holds more than this many
+;; messages, an agent's answers wait and go together.
+(defvar +my/telegram-crew-backlog 3
+  "Messages waiting in the bot's queue beyond which a crew agent's answers
+wait, then go together.")
+
 ;; What the crew's room says of it (config/telegram/crew-room.el) goes to
 ;; the group's General meanwhile: agents joining, leaving, stuck, what they
 ;; did to issues, their messages to each other; the first at once, more
@@ -214,9 +192,11 @@ above).")
 (defvar +my/telegram-crew-room-batch 60
   "Seconds after the room's news goes to a crew's General during which more
 waits, then goes together.")
-(defvar +my/telegram-crew-backlog 3
-  "Messages waiting in the bot's queue beyond which a crew agent's answers
-wait, then go together.")
+
+;; Back at Emacs (config/telegram/away.el), a notice in the buffer you're in
+;; says how much went, how much you answered on Telegram, what still waits;
+;; "Show" lists them, each opening what it's about (M-x +my/telegram-away-
+;; show, again later).
 
 ;; YOUR VOICE NOTES THERE (config/telegram/voice.el)
 ;; A voice note from you in a crew's group is transcribed on this machine,
@@ -229,63 +209,21 @@ wait, then go together.")
 
 (defvar +my/telegram-voice-max-seconds 300
   "The longest voice note transcribed, in seconds: longer ones refused.")
-(defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
-  "The crews' groups (no secret): the bot's id, each crew's project and its
-group's id and title.")
 
 ;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
 ;; chat's menu: /status (what waits for you, sent again with its buttons;
-;; what your sessions, workflows' runs and crews' agents are doing; your
-;; presence), /away [note], /quiet [08:00 or 2h], /here, /to NAME TEXT (an
-;; agent's next prompt, with prompt), /help.
+;; what your crews' agents are doing; your presence), /away [note], /quiet
+;; [08:00 or 2h], /here, /help. In a group's menu: /link, /unlink.
 
 ;; FOR YOUR AGENTS (config/telegram/agent.el)
-;; cmd/telegram, from your agent's shell or a script, through the bot: send
-;; a message (a file or a photo with it: of its project or the temp folder),
-;; ask a question and wait for your answer (while you're away: at Emacs,
-;; asked the usual way instead), your presence. Nothing while quiet; at most
-;; `+my/telegram-agent-rate' messages a minute. Sessions are told about it
-;; while the bot is set up.
+;; cmd/telegram, from a crew agent's shell, its crew linked to a group:
+;; send a message (a file or a photo with it: of its project or the temp
+;; folder) to its topic, ask a question there and wait for your answer
+;; (while you're away: at Emacs, asked the usual way instead), your
+;; presence. Nothing while quiet; at most `+my/telegram-agent-rate'
+;; messages a minute. A crew's agent is told about it.
 (defvar +my/telegram-agent-rate 5
   "Messages cmd/telegram sends at most in a minute.")
-
-;; WHICH AGENT (config/telegram/sessions.el)
-;; Every message from or about a session starts with its label: its marker
-;; (the first of these no other live session has, kept for its life), its
-;; title (its buffer's name, or a workflow run's), its project. /status
-;; numbers them: /to 2 TEXT reaches the second.
-(defvar +my/telegram-markers '("🟣" "🔵" "🟢" "🟡" "🟠" "🔴" "🟤" "⚫" "⚪")
-  "The sessions' markers on Telegram, given in this order.")
-
-;; A TOPIC PER SESSION (config/telegram/topics.el)
-;; On by default: the bot turns its topics on by itself (Telegram's
-;; setting for it), when it starts and once paired; Telegram out of reach,
-;; it asks again every `+my/telegram-topics-retry' seconds until it
-;; answers. Each session's messages go to a topic of their own, named by
-;; its label, and what you write there goes to that session (its next
-;; prompt with prompt, a question's answer while one waits for a text). The
-;; bot's chat itself keeps the rest: the commands, what's from no session.
-;; A session ended: its topic says so. Telegram refusing topics: back to one
-;; chat, labelled (until Emacs restarts, or M-x +my/telegram-topics-enable).
-;; One chat for everything: (setq +my/telegram-topics nil) in config.el.
-(defvar +my/telegram-topics t
-  "Non-nil: each session's messages in a topic of their own, the bot's
-topics turned on by itself.")
-
-(defvar +my/telegram-topics-retry 60
-  "Seconds before asking Telegram again whether the bot has topics on, when
-it didn't answer.")
-
-(defvar +my/telegram-topics-file (expand-file-name "telegram-topics.eld" doom-data-dir)
-  "The topics made (no secret): the bot's id, each topic's name and when its
-session ended.")
-
-;; Ended sessions' topics are deleted, their messages too, this many days
-;; after their session ended (checked when the bot starts and every hour);
-;; nil keeps them. /clean in the bot's chat, or M-x +my/telegram-topics-clean,
-;; deletes them all now.
-(defvar +my/telegram-topics-delete-after 7
-  "Days an ended session's topic is kept before it's deleted, or nil.")
 
 ;; ====== KEY BINDINGS ======
 
@@ -309,12 +247,7 @@ session ended.")
 (load! "telegram/modeline")
 (load! "telegram/bot-http")
 (load! "telegram/bot")
-(load! "telegram/sessions")
-(load! "telegram/topics")
 (load! "telegram/away")
-(load! "telegram/answers")
-(load! "telegram/replies")
-(load! "telegram/workflows")
 (load! "telegram/crews")
 (load! "telegram/groups")
 (load! "telegram/crew-topics")
