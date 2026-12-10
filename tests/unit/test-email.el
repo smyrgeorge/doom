@@ -304,6 +304,128 @@ said."
         (should-not (timerp +my/email--sync-clock))))
     (kill-buffer "*email: sync*")))
 
+;; ====== A SYNC EVERY FEW MINUTES ======
+
+(defmacro +test-email--auto (&rest body)
+  "BODY with the syncs made while mail's open off at its start and end,
+and no sync before; `+my/email-sync' a stand-in noting its argument in
+SYNCED, `+my/email--running' RUNNING."
+  (declare (indent 0))
+  `(let ((synced nil) (running nil) (+my/email--sync nil)
+         (+my/email-sync-every 5) (buffers nil))
+     (+my/email--auto-sync-stop)
+     (cl-letf (((symbol-function '+my/email-sync) (lambda (&optional auto) (push auto synced)))
+               ((symbol-function '+my/email--running) (lambda () running)))
+       (unwind-protect (progn ,@body)
+         (mapc #'kill-buffer (seq-filter #'buffer-live-p buffers))
+         (+my/email--auto-sync-stop)))))
+
+(defun +test-email--mail-buffer (mode)
+  "A buffer of mail's in MODE (its major mode set, its hook run as a mode's)."
+  (let ((buffer (generate-new-buffer "*test-mail*")))
+    (with-current-buffer buffer
+      (setq major-mode mode)
+      (run-hooks (intern (format "%s-hook" mode))))
+    buffer))
+
+(defun +test-email--timer-in ()
+  "Seconds until the sync timer fires."
+  (- (float-time (timer--time +my/email--auto-sync-timer)) (float-time)))
+
+(ert-deftest email/auto-sync-every-5-minutes ()
+  (should (= (default-value '+my/email-sync-every) 5)))
+
+(ert-deftest email/auto-sync-on-while-mail-open ()
+  "Mail's first buffer (its panel) turns the syncs on, the first one due 5
+minutes later; another buffer of mail's going leaves them on; its last
+going, off."
+  (+test-email--auto
+    (should-not +my/email--auto-sync-timer)
+    (let ((panel (+test-email--mail-buffer 'notmuch-hello-mode)))
+      (push panel buffers)
+      (should (timerp +my/email--auto-sync-timer))
+      (should (< 295 (+test-email--timer-in) 301))
+      (let ((timer +my/email--auto-sync-timer)
+            (list (+test-email--mail-buffer 'notmuch-search-mode)))
+        (push list buffers)
+        ;; Already on: the same timer.
+        (should (eq +my/email--auto-sync-timer timer))
+        (kill-buffer list)
+        (should (eq +my/email--auto-sync-timer timer))
+        (should (memq timer timer-list)))
+      (kill-buffer panel)
+      (should-not +my/email--auto-sync-timer)
+      (should-not (seq-find (lambda (timer) (eq (timer--function timer) #'+my/email--auto-sync-tick))
+                            timer-list)))))
+
+(ert-deftest email/auto-sync-off-without-mail ()
+  "No buffer of mail's (a draft isn't): no sync, no timer left; nil in
+config.el: never on."
+  (+test-email--auto
+    (with-temp-buffer
+      (setq major-mode 'notmuch-message-mode)
+      (setq +my/email--auto-sync-since (- (float-time) 600))
+      (+my/email--auto-sync-tick)
+      (should-not synced)
+      (should-not +my/email--auto-sync-timer))
+    (let ((+my/email-sync-every nil))
+      (push (+test-email--mail-buffer 'notmuch-hello-mode) buffers)
+      (should-not +my/email--auto-sync-timer))))
+
+(ert-deftest email/auto-sync-when-due ()
+  "Due (5 minutes after mail opened, or after the last sync's end): a
+sync, quiet, the next try timed; not yet due or another run going on,
+none."
+  (+test-email--auto
+    (push (+test-email--mail-buffer 'notmuch-show-mode) buffers)
+    ;; Not due yet: none, the next try when it is.
+    (+my/email--auto-sync-tick)
+    (should-not synced)
+    (should (< 295 (+test-email--timer-in) 301))
+    ;; Due, another run going on: none, tried again in half a minute.
+    (setq +my/email--auto-sync-since (- (float-time) 301) running t)
+    (+my/email--auto-sync-tick)
+    (should-not synced)
+    (should (< 25 (+test-email--timer-in) 31))
+    ;; Due: a sync, an automatic one.
+    (setq running nil)
+    (+my/email--auto-sync-tick)
+    (should (equal synced '(t)))
+    (should (timerp +my/email--auto-sync-timer))
+    ;; A sync that ended 2 minutes ago (SPC m u): the next one 3 minutes on.
+    (setq +my/email--sync (list :start (- (float-time) 130) :end (- (float-time) 120) :ok t))
+    (+my/email--auto-sync-tick)
+    (should (equal synced '(t)))
+    (should (< 175 (+test-email--timer-in) 181))))
+
+(ert-deftest email/auto-sync-quiet ()
+  "A sync made while mail's open says nothing, and refreshes the panel and
+the lists, not a thread; SPC m u's says how it went, everything refreshed."
+  (+test-email +test-email--two
+    (+test-email--program bin "gmi" "exit 0")
+    (+test-email--program bin "notmuch" "exit 0")
+    (let ((said nil) (refreshed nil) (all nil)
+          (list (+test-email--mail-buffer 'notmuch-search-mode))
+          (thread (+test-email--mail-buffer 'notmuch-show-mode)))
+      (unwind-protect
+          (cl-letf (((symbol-function 'message)
+                     (lambda (format &rest args) (when format (push (apply #'format-message format args) said))))
+                    ((symbol-function 'notmuch-refresh-this-buffer)
+                     (lambda () (push (current-buffer) refreshed)))
+                    ((symbol-function 'notmuch-refresh-all-buffers) (lambda () (setq all t))))
+            (+test-email--wait (+my/email-sync t))
+            (should-not said)
+            (should-not all)
+            (should (memq list refreshed))
+            (should-not (memq thread refreshed))
+            (+test-email--wait (+my/email-sync))
+            (should (equal said '("Email: synced")))
+            (should all))
+        (kill-buffer list)
+        (kill-buffer thread)
+        (+my/email--auto-sync-stop)
+        (kill-buffer "*email: sync*")))))
+
 (ert-deftest email/a-runs-output-read-as-it-comes ()
   "A run's output given as it comes to its reader; hidden: not shown."
   (+test-email nil

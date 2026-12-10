@@ -157,6 +157,10 @@
 ;; keep its two-step verification on.
 (setq +my/telegram-control 'answer)
 
+;; Mail synced every 5 minutes while it's open (config/email.el): its panel, a
+;; list or a thread; none once it's closed. nil: only when you sync (SPC m u).
+(setq +my/email-sync-every 5)
+
 ;; ====== CODE ======
 
 ;; EMACS (what differs between macOS and Linux: keys, other apps, which the

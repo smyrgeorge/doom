@@ -276,6 +276,10 @@ header says what loads it: config.el, or for a part its file (config/merge.el)."
   (should (equal projectile-project-search-path '("~/dev")))
   (should (member '(setq projectile-project-search-path '("~/dev")) (+test-config--forms))))
 
+(ert-deftest config/email-synced-every-5-minutes ()
+  "Mail synced every 5 minutes while it's open: set here (config/email.el)."
+  (should (= +my/email-sync-every 5)))
+
 (ert-deftest config/tiling-strategy-tall ()
   (should (eq +my/tiling-strategy 'tall))
   (should (eq (default-value '+my/tiling-strategy) 'tall)))
@@ -362,7 +366,9 @@ them)."
   (should (< (+test-config--position '(setq agent-workspace-outside-events nil))
              (+test-config--position '(load! "config/agent-workspace"))))
   (should (< (+test-config--position '(setq-default fill-column 120))
-             (+test-config--position '(load! "config/editor")))))
+             (+test-config--position '(load! "config/editor"))))
+  (should (< (+test-config--position '(setq +my/email-sync-every 5))
+             (+test-config--position '(load! "config/email")))))
 
 (ert-deftest config/order-webkit-before-its-pages ()
   "config/webkit.el, before the Markdown and Mermaid previews, the PDF viewer

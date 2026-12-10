@@ -168,6 +168,13 @@ subject.")
 ;; a tab in the main area (config/email/progress.el). lieer's runs (this, an
 ;; account's sign-in and download) go in a buffer of their own, one at a time
 ;; (config/email/run.el).
+;; While mail's open (its panel, a list or a thread), a sync every
+;; `+my/email-sync-every' minutes from the last one's end (SPC m u's too),
+;; quiet: its progress and a failure in the panel, nothing in the echo area,
+;; the panel and the lists refreshed, not a thread you may be reading. Mail
+;; closed (SPC m q, its last buffer killed): off.
+(defvar +my/email-sync-every 5
+  "Minutes between the syncs made while mail's open; nil: none.")
 
 ;; SENDING (config/email/sending.el)
 ;; A new message asks which of your addresses (notmuch's) it's from; a reply

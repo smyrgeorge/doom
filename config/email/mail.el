@@ -123,9 +123,10 @@ its first search (the inbox) in the main window, Doom's dashboard's place."
                   "notmuch new && notmuch tag -new -- tag:new && exit $failed")
           (shell-quote-argument (+my/email-root))))
 
-(defun +my/email-sync ()
+(defun +my/email-sync (&optional auto)
   "Sync every account, then notmuch's index (SPC m u), in *email: sync*,
-its progress in mail's panel. Its buffer."
+its progress in mail's panel. Its buffer. AUTO (one made while mail's
+open, see below): nothing said, threads not refreshed."
   (interactive)
   (when-let* ((running (+my/email--running)))
     (user-error "Email: %s is still running, wait for it"
@@ -134,9 +135,98 @@ its progress in mail's panel. Its buffer."
   (prog1 (+my/email-run "sync" (+my/email-sync-command)
                         (lambda (ok)
                           (+my/email--sync-end ok)
-                          (when (fboundp 'notmuch-refresh-all-buffers)
-                            (notmuch-refresh-all-buffers))
-                          (message (if ok "Email: synced"
-                                     "Email: the sync failed (mail's panel says which; a click there, its log)")))
+                          (if auto
+                              (+my/email--refresh-lists)
+                            (when (fboundp 'notmuch-refresh-all-buffers)
+                              (notmuch-refresh-all-buffers))
+                            (message (if ok "Email: synced"
+                                       "Email: the sync failed (mail's panel says which; a click there, its log)"))))
                         #'+my/email--sync-output t)
     (+my/email--sync-redraw)))
+
+;; A SYNC EVERY FEW MINUTES
+;; While mail's open (a buffer of notmuch's: its panel, a list, a thread), a
+;; sync every `+my/email-sync-every' minutes, counted from the last sync's
+;; end (SPC m u's too), or from mail opened. Another of lieer's runs going
+;; on: none, the next try half a minute later. Quiet: its progress and a
+;; failure in the panel; then the panel and the lists refreshed, not a
+;; thread (you may be reading it: what you unfolded stays). Mail's first
+;; buffer turns it on, its last one killed (SPC m q kills them all) off: no
+;; timer left.
+(defconst +my/email--modes
+  '(notmuch-hello-mode notmuch-search-mode notmuch-tree-mode notmuch-show-mode)
+  "Mail's modes: its panel, its lists, a thread.")
+
+(defvar +my/email--auto-sync-timer nil
+  "The timer of the next sync made while mail's open, or nil: off.")
+
+(defvar +my/email--auto-sync-since nil
+  "When mail was opened (`float-time'): the first sync is due from then.")
+
+(defun +my/email--open-p (&optional except)
+  "Non-nil if mail's open: a buffer of mail's (`+my/email--modes') other
+than EXCEPT."
+  (seq-some (lambda (buffer)
+              (and (not (eq buffer except))
+                   (apply #'provided-mode-derived-p
+                          (buffer-local-value 'major-mode buffer) +my/email--modes)))
+            (buffer-list)))
+
+(defun +my/email--refresh-lists ()
+  "Mail's panel and lists refreshed, not its threads."
+  (dolist (buffer (buffer-list))
+    (with-current-buffer buffer
+      (when (and (derived-mode-p 'notmuch-hello-mode 'notmuch-search-mode 'notmuch-tree-mode)
+                 (fboundp 'notmuch-refresh-this-buffer))
+        (with-demoted-errors "Email: refreshing a list: %S"
+          (notmuch-refresh-this-buffer))))))
+
+(defun +my/email--auto-sync-every ()
+  "`+my/email-sync-every' in seconds, or nil: none."
+  (and (numberp +my/email-sync-every) (> +my/email-sync-every 0)
+       (* 60 +my/email-sync-every)))
+
+(defun +my/email--auto-sync-due ()
+  "When the next sync is due (`float-time'): every `+my/email-sync-every'
+minutes from the last sync's end, or from mail opened."
+  (+ (max (or (plist-get +my/email--sync :end) 0) (or +my/email--auto-sync-since 0))
+     (+my/email--auto-sync-every)))
+
+(defun +my/email--auto-sync-schedule ()
+  "The next try timed: when the next sync is due, half a minute at least."
+  (setq +my/email--auto-sync-timer
+        (run-with-timer (max 30 (- (+my/email--auto-sync-due) (float-time))) nil
+                        #'+my/email--auto-sync-tick)))
+
+(defun +my/email--auto-sync-tick ()
+  "Mail open and a sync due: a sync, unless one of lieer's runs goes on; the
+next try timed. Mail closed, or `+my/email-sync-every' nil: off."
+  (setq +my/email--auto-sync-timer nil)
+  (when (and (+my/email--auto-sync-every) (+my/email--open-p))
+    (when (and (>= (float-time) (- (+my/email--auto-sync-due) 1))
+               (not (+my/email--running)))
+      (with-demoted-errors "Email: a sync: %S"
+        (+my/email-sync t)))
+    (+my/email--auto-sync-schedule)))
+
+(defun +my/email--auto-sync-stop ()
+  "The syncs made while mail's open, off."
+  (when (timerp +my/email--auto-sync-timer)
+    (cancel-timer +my/email--auto-sync-timer))
+  (setq +my/email--auto-sync-timer nil))
+
+(defun +my/email--auto-sync-start-h ()
+  "A buffer of mail's made: the syncs on, if they aren't; its killing may
+turn them off."
+  (add-hook 'kill-buffer-hook #'+my/email--auto-sync-stop-h nil t)
+  (when (and (+my/email--auto-sync-every) (not +my/email--auto-sync-timer))
+    (setq +my/email--auto-sync-since (float-time))
+    (+my/email--auto-sync-schedule)))
+
+(defun +my/email--auto-sync-stop-h ()
+  "A buffer of mail's killed: the syncs off if it was mail's last."
+  (unless (+my/email--open-p (current-buffer))
+    (+my/email--auto-sync-stop)))
+
+(dolist (mode +my/email--modes)
+  (add-hook (intern (format "%s-hook" mode)) #'+my/email--auto-sync-start-h))
