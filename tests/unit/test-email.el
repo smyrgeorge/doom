@@ -53,6 +53,8 @@ BIN, a folder first on the PATH."
      (with-temp-file (expand-file-name "client_secret.json" root) (insert "{}"))
      ,@body))
 
+(defvar +popup--display-buffer-alist)
+
 (defconst +test-email--two '(("personal" . "me@gmail.com") ("work" . "Me@Work.example")))
 
 ;; ====== ACCOUNTS ======
@@ -94,6 +96,93 @@ folders, files and dotted folders aren't."
 (ert-deftest email/one-account-no-searches-of-its-own ()
   (+test-email '(("personal" . "me@gmail.com"))
     (should (= (length (+my/email-saved-searches)) (length +my/email-searches)))))
+
+;; ====== MAIL OPENED ======
+
+(ert-deftest email/opened-as-doom-has-it ()
+  "SPC o e: Doom's =notmuch (its *notmuch* workspace), with this config's
+searches made first."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (+test-email +test-email--two
+    (let (searches)
+      (cl-letf (((symbol-function '=notmuch)
+                 (lambda () (setq searches (mapcar (lambda (s) (plist-get s :name)) notmuch-saved-searches)))))
+        (+my/email-open)
+        (should (member "work inbox" searches))))))
+
+;; ====== DOOM'S WAY ======
+
+(unless (fboundp '+doom-dashboard-mode)
+  (define-derived-mode +doom-dashboard-mode special-mode "Dashboard"
+    "A stand-in for Doom's dashboard (+doom-dashboard-mode)."))
+
+(defmacro +test-email--doom-layout (&rest body)
+  "BODY with Doom's mail layout: Doom's dashboard in the one main window
+\(DASHBOARD), mail's first page a side window on the left (PANEL),
+selected; `display-buffer-alist' only the lists' rule."
+  (declare (indent 0))
+  `(+test-with-reset
+     (let* ((display-buffer-alist (list +my/email--list-rule))
+            (dashboard (get-buffer-create "*doom*"))
+            (hello (get-buffer-create "*test-hello*")))
+       (with-current-buffer dashboard (+doom-dashboard-mode))
+       (switch-to-buffer dashboard)
+       (let ((panel (display-buffer-in-side-window hello '((side . left) (window-width . 30)))))
+         (set-window-dedicated-p panel 'popup)
+         (select-window panel)
+         (unwind-protect (progn ,@body)
+           (dolist (name '("*doom*" "*test-hello*" "*notmuch-saved-search-inbox*"
+                           "*notmuch-search-tag:unread*"))
+             (when (get-buffer name) (kill-buffer name))))))))
+
+(ert-deftest email/a-list-from-the-panel-takes-the-dashboards-place ()
+  "From Doom's mail panel (a side window), a search goes where the dashboard
+is, then where the last search is: no new split."
+  (+test-email--doom-layout
+    (let ((windows (length (window-list nil 'nomini)))
+          (inbox (get-buffer-create "*notmuch-saved-search-inbox*")))
+      (pop-to-buffer-same-window inbox)
+      (should (= (length (window-list nil 'nomini)) windows))
+      (should (get-buffer-window inbox))
+      (should-not (get-buffer-window "*doom*"))
+      ;; The next, from the panel again: where the inbox is.
+      (select-window (get-buffer-window "*test-hello*"))
+      (let ((unread (get-buffer-create "*notmuch-search-tag:unread*")))
+        (pop-to-buffer-same-window unread)
+        (should (= (length (window-list nil 'nomini)) windows))
+        (should (get-buffer-window unread))))))
+
+(ert-deftest email/the-rule-only-from-a-side-window ()
+  "A list shown from the main window, or another buffer from the panel: as
+they ask (the rule leaves them)."
+  (+test-email--doom-layout
+    (should-not (+my/email--list-from-panel-p "*scratch*" nil))
+    (should (+my/email--list-from-panel-p "*notmuch-tree-tag:inbox*" nil))
+    (select-window (get-buffer-window "*doom*"))
+    (should-not (+my/email--list-from-panel-p "*notmuch-saved-search-inbox*" nil))))
+
+(ert-deftest email/doom-home-shows-the-inbox ()
+  "Mail opened Doom's way: its first page, then its first search (the
+inbox) searched from the main window."
+  (+test-email--doom-layout
+    (let ((notmuch-saved-searches '((:name "inbox" :query "tag:inbox")))
+          searched)
+      (cl-letf (((symbol-function 'notmuch-hello) #'ignore)
+                ((symbol-function 'notmuch-search)
+                 (lambda (query &rest _) (setq searched (list query (buffer-name (window-buffer (selected-window))))))))
+        (+my/email-home)
+        (should (equal searched '("tag:inbox" "*doom*")))))))
+
+(ert-deftest email/the-lists-rule-kept-by-dooms-popups ()
+  "First in `display-buffer-alist' and in Doom's popups' list (setting a
+popup rule replaces the one with the other); once, however often."
+  (let ((display-buffer-alist '(("x" nil)))
+        (+popup--display-buffer-alist '(("x" nil))))
+    (+my/email-lists-in-main)
+    (+my/email-lists-in-main)
+    (should (equal display-buffer-alist (list +my/email--list-rule '("x" nil))))
+    (should (equal +popup--display-buffer-alist (list +my/email--list-rule '("x" nil))))))
 
 ;; ====== THE SYNC ======
 

@@ -32,24 +32,76 @@ if it's open."
     (when-let* ((hello (get-buffer "*notmuch-hello*")))
       (with-current-buffer hello (notmuch-hello-update)))))
 
-;; MAIL, IN ITS PANE
-;; SPC o e: mail's first page (notmuch-hello) where tiling puts an
-;; application (config/tiling.el: a new pane), or the pane showing it. Its
-;; searches and threads then open there, in its place, each a tab.
+;; MAIL OPENED
+;; SPC o e: Doom's =notmuch, with this config's searches: a workspace of its
+;; own (*notmuch*), its first page a panel on the left, the inbox beside it
+;; (see DOOM'S WAY below), a thread in a popup.
+;; Tiling, mail one of its applications, has it in a pane instead
+;; (config/tiling/apps.el).
+
 (defun +my/email-open ()
-  "Mail (SPC o e): its first page, in its pane."
+  "Mail (SPC o e): Doom's =notmuch, with this config's searches."
   (interactive)
   (unless (executable-find "notmuch")
     (user-error "notmuch isn't installed: scripts/tools.sh"))
   (require 'notmuch)
   (setq notmuch-saved-searches (+my/email-saved-searches))
-  ;; In its mode before it's shown: tiling knows it by its mode.
-  (let ((buffer (get-buffer-create "*notmuch-hello*")))
-    (with-current-buffer buffer
-      (unless (derived-mode-p 'notmuch-hello-mode)
-        (notmuch-hello-mode)))
-    (pop-to-buffer buffer)
-    (notmuch-hello)))
+  (=notmuch))
+
+;; DOOM'S WAY: THE INBOX AT ONCE, LISTS IN THE MAIN AREA
+;; Doom shows its dashboard in a new workspace, and mail's first page is a
+;; popup on the left: the dashboard stayed in the main window. A list (a
+;; search, a tree) opened from that popup can't take the popup's window, and
+;; Emacs split the main one instead (a frame wider than
+;; `split-width-threshold'), the dashboard left beside it. So mail opened
+;; (`+notmuch-home-function') shows its first search, the inbox, in the main
+;; window; and a list shown from a side window goes where the last list is,
+;; or the dashboard, else some window: never a new split.
+(defconst +my/email--list-name
+  "\\`\\*notmuch-\\(?:saved-search\\|search\\|tree\\)-"
+  "The names notmuch gives its lists (a saved search's, a search's, a tree's).")
+
+(defun +my/email--list-from-panel-p (buffer-or-name _action)
+  "Non-nil for a mail list (BUFFER-OR-NAME) shown from a side window (Doom's
+mail panel)."
+  (and (string-match-p +my/email--list-name
+                       (if (bufferp buffer-or-name) (buffer-name buffer-or-name) buffer-or-name))
+       (window-parameter (selected-window) 'window-side)))
+
+(defun +my/email--display-list (buffer alist)
+  "Show BUFFER, a mail list, in the main window showing a list or Doom's
+dashboard (ALIST, `display-buffer''s); nil if none does."
+  (when-let* ((window (seq-find (lambda (window)
+                                  (and (not (window-parameter window 'window-side))
+                                       (not (window-dedicated-p window))
+                                       (with-current-buffer (window-buffer window)
+                                         (or (string-match-p +my/email--list-name (buffer-name))
+                                             (derived-mode-p '+doom-dashboard-mode)))))
+                                (window-list nil 'nomini))))
+    (window--display-buffer buffer window 'reuse alist)))
+
+(defconst +my/email--list-rule
+  '(+my/email--list-from-panel-p (+my/email--display-list display-buffer-use-some-window))
+  "Mail's lists shown from its panel: in the main area (see above).")
+
+(defun +my/email-lists-in-main ()
+  "`+my/email--list-rule' first in `display-buffer-alist', and in Doom's
+popups' list too: setting a popup rule replaces the one with the other."
+  (when (boundp '+popup--display-buffer-alist)
+    (setq +popup--display-buffer-alist
+          (cons +my/email--list-rule (delete +my/email--list-rule +popup--display-buffer-alist))))
+  (setq display-buffer-alist
+        (cons +my/email--list-rule (delete +my/email--list-rule display-buffer-alist))))
+
+(defun +my/email-home ()
+  "Mail's home, Doom's way (`+notmuch-home-function'): its first page, then
+its first search (the inbox) in the main window, Doom's dashboard's place."
+  (notmuch-hello)
+  (when-let* ((first (car notmuch-saved-searches))
+              (main (seq-find (lambda (window) (not (window-parameter window 'window-side)))
+                              (window-list nil 'nomini))))
+    (select-window main)
+    (notmuch-search (plist-get first :query))))
 
 ;; THE SYNC
 ;; SPC m u (Doom's key, `+my/email-sync' in its command's place) runs this

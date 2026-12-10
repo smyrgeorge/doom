@@ -3,6 +3,31 @@
 ;; opened from, a pane closed with its last tab (see TILING FIRST in
 ;; config/tiling.el). Loaded from config/tiling.el.
 
+;; MAIL, AN APPLICATION
+;; Doom's =notmuch (SPC o e) switches to a workspace of its own, *notmuch*, its
+;; first page a panel on the left. Mail one of the applications: its first
+;; page where tiling puts one (a new pane, or the one showing it), its
+;; searches and threads then in its place, each a tab (Doom's popup for a
+;; thread: off, config/tiling.el).
+(defun +my/tiling-email-p ()
+  "Non-nil if mail is one of the applications chosen."
+  (or (eq +my/tiling-apps 'all) (and (memq 'email (+my/tiling--chosen)) t)))
+
+(defun +my/tiling-email-open-a (open)
+  "Around Doom's =notmuch (OPEN): mail in a pane of its own, when it's an
+application; else Doom's."
+  (if (not (+my/tiling-email-p))
+      (funcall open)
+    ;; In its mode before it's shown: an application is known by its mode.
+    (let ((buffer (get-buffer-create "*notmuch-hello*")))
+      (with-current-buffer buffer
+        (unless (derived-mode-p 'notmuch-hello-mode)
+          (notmuch-hello-mode)))
+      (pop-to-buffer buffer)
+      (notmuch-hello))))
+
+(advice-add '=notmuch :around #'+my/tiling-email-open-a)
+
 ;; WHAT A BUFFER IS
 (defun +my/tiling-telegram-new-pane-p ()
   "In a Telegram chat being shown: non-nil if it opens in a new pane, when no
