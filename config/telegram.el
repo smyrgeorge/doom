@@ -210,6 +210,18 @@ above).")
 (defvar +my/telegram-crew-backlog 3
   "Messages waiting in the bot's queue beyond which a crew agent's answers
 wait, then go together.")
+
+;; YOUR VOICE NOTES THERE (config/telegram/voice.el)
+;; A voice note from you in a crew's group is transcribed on this machine,
+;; by voice input (config/voice.el: the same model, language and words as
+;; SPC i v), then heard back, "Heard: ...", with what to do: Send (to the
+;; topic's agent), an agent each in General, a raised hand's option it
+;; names. Nothing goes before you press. nil: done at once.
+(defvar +my/telegram-voice-confirm t
+  "Non-nil: a voice note's text is heard back first, sent once you press.")
+
+(defvar +my/telegram-voice-max-seconds 300
+  "The longest voice note transcribed, in seconds: longer ones refused.")
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project and its
 group's id and title.")
@@ -300,5 +312,6 @@ session ended.")
 (load! "telegram/groups")
 (load! "telegram/crew-topics")
 (load! "telegram/crew-talk")
+(load! "telegram/voice")
 (load! "telegram/commands")
 (load! "telegram/agent")

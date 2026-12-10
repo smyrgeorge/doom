@@ -164,6 +164,11 @@ While you're [away](presence.md), each agent answers you in its topic after each
 said after its last tool call, in full. Its raised hands come there with their buttons, and what it sends you with
 `cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs.
 
+Send a voice note instead of typing: it's transcribed on this machine, as [voice input](voice.md) does, and heard back
+("Heard: ...") with what to do. In an agent's topic, Send. In General, a button per agent and All. A reply to a raised
+hand that names one of its options ("allow it") offers that option. Nothing goes before you press. Notes are at most 5
+minutes.
+
 | Command | What |
 |---|---|
 | `/link` (in the group) | Link it to a crew: a crew has one group, a group one crew |

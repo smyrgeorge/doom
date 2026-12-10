@@ -21,6 +21,8 @@ The text lands where the cursor was when you started, even if you moved meanwhil
 A notice over the window says it's recording (its time, Stop, Cancel), then transcribing. If nothing was heard, it says
 where to allow Emacs the microphone (System Settings > Privacy & Security > Microphone, "Open settings").
 
+Your [voice notes to a crew](telegram.md#a-crew-in-a-group) on Telegram are transcribed here the same way.
+
 ## Setting up
 
 `scripts/whisper.sh` downloads whisper.cpp at a release, builds it (Metal on Apple Silicon), downloads its model and
