@@ -115,3 +115,67 @@ nil if it isn't JSON."
   "Call the Bot API's METHOD with PARAMS (a plist; a file's value (:file
 PATH)); CALLBACK, if any, gets the answer (a plist, or nil)."
   (funcall +my/telegram-bot-http-function method params (or callback #'ignore)))
+
+;; DOWNLOADING
+;; A file Telegram keeps (a voice note you sent): getFile gives its path,
+;; then its URL (https://api.telegram.org/file/botTOKEN/PATH) holds the
+;; token too: curl reads it from its stdin, as a call's; it writes the file.
+
+(defvar +my/telegram-bot-download-function #'+my/telegram-bot--curl-download
+  "How the bot downloads a file Telegram keeps: a function of (PATH DEST
+CALLBACK), PATH getFile's, CALLBACK called with nil once DEST has it, else
+with why not (the tests use a stand-in).")
+
+(defconst +my/telegram-bot-download-limit (* 20 1024 1024)
+  "The biggest file a bot may download, in bytes (Telegram's limit).")
+
+(defun +my/telegram-bot--curl-download (path dest callback)
+  "Download Telegram's file PATH to DEST through curl, its configuration on
+its stdin; CALLBACK gets nil once done, else why not."
+  (let* ((errors (generate-new-buffer " *telegram-bot-download-errors*"))
+         ;; Its errors through a pipe of their own, nothing added to them
+         ;; (the default sentinel's "Process ... finished").
+         (pipe (make-pipe-process :name "telegram-bot-download errors" :buffer errors
+                                  :sentinel #'ignore :noquery t :coding 'utf-8))
+         (process (make-process
+                   :name "telegram-bot-download" :buffer nil
+                   :command (list +my/telegram-bot-curl-program "-K" "-")
+                   :connection-type 'pipe :noquery t
+                   :coding '(utf-8 . utf-8)
+                   :stderr pipe
+                   :sentinel (lambda (process _event)
+                               (unless (process-live-p process)
+                                 ;; All of its errors read, then the pipe gone
+                                 ;; before its buffer.
+                                 (let ((until (+ (float-time) 2)))
+                                   (while (and (process-live-p pipe) (< (float-time) until))
+                                     (accept-process-output pipe 0.05)))
+                                 (delete-process pipe)
+                                 (let ((why (unless (and (eq (process-status process) 'exit)
+                                                         (= (process-exit-status process) 0)
+                                                         (file-exists-p dest))
+                                              (let ((said (string-trim (with-current-buffer errors (buffer-string)))))
+                                                (+my/telegram-bot-redact (if (string-empty-p said) "curl failed" said))))))
+                                   (kill-buffer errors)
+                                   (funcall callback why)))))))
+    (process-send-string
+     process
+     (concat (format "url = %s\n" (+my/telegram-bot--curl-quote
+                                   (format "https://api.telegram.org/file/bot%s/%s" +my/telegram-bot--token path)))
+             "silent\nshow-error\nfail\nmax-time = 120\n"
+             (format "output = %s\n" (+my/telegram-bot--curl-quote (expand-file-name dest)))))
+    (process-send-eof process)
+    process))
+
+(defun +my/telegram-bot-download (file-id dest callback)
+  "Download the file Telegram keeps as FILE-ID to DEST; CALLBACK gets nil
+once done, else why not (too big for a bot, gone, the network)."
+  (+my/telegram-bot-call
+   "getFile" (list :file_id file-id)
+   (lambda (answer)
+     (let ((file (plist-get answer :result)))
+       (cond ((not (plist-get file :file_path))
+              (funcall callback (or (plist-get answer :description) "Telegram didn't give the file")))
+             ((> (or (plist-get file :file_size) 0) +my/telegram-bot-download-limit)
+              (funcall callback "too big for a bot to download (20 MB at most)"))
+             (t (funcall +my/telegram-bot-download-function (plist-get file :file_path) dest callback)))))))

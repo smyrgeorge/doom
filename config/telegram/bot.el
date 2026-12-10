@@ -492,7 +492,7 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text sent chat thread)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text sent chat thread reply-to)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
@@ -505,8 +505,8 @@ non-nil if a reply's text answers it (in a topic, what you write there
 does, while it waits), SENT called once Telegram answered: with nil (it
 has it all), or why not, CHAT a group to send it to (its id; nil: your
 chat with the bot), THREAD its topic there (nil: its General, or, while
-the bot answers you there, where you wrote). A handle (for
-`+my/telegram-bot-edit')."
+the bot answers you there, where you wrote), REPLY-TO the id of a message
+there it replies to. A handle (for `+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
@@ -517,7 +517,8 @@ the bot answers you there, where you wrote). A handle (for
     (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
                        :label (if session (+my/telegram-session-label session) label)
                        :session session :time (float-time) :open open :answered nil :buttons buttons :still still
-                       :takes-text takes-text :sent sent :chat (or chat (+my/telegram-bot-chat)))
+                       :takes-text takes-text :sent sent :chat (or chat (+my/telegram-bot-chat))
+                       :reply-to reply-to)
              +my/telegram-bot--handles)
     (cond (thread (funcall deliver thread))
           ((and session (not chat) +my/telegram-bot-thread-function)
@@ -564,6 +565,8 @@ then sent to the chat itself."
            (again nil))
       (when keyboard
         (setcar (cdr last-call) (append (cadr last-call) (list :reply_markup (car keyboard)))))
+      (when-let* ((reply-to (plist-get entry :reply-to)))
+        (setcar (cdar calls) (append (cadar calls) (list :reply_parameters (list :message_id reply-to :allow_sending_without_reply t)))))
       (dolist (call calls)
         (+my/telegram-bot--enqueue
          (car call) (cadr call)
