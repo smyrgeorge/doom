@@ -33,7 +33,13 @@
 :name FIRST-NAME), read from `+my/telegram-bot-file'; :user-id nil while not
 paired yet.")
 (defvar +my/telegram-bot--pairing-read nil "Non-nil once the file was read.")
-(defvar +my/telegram-bot--code nil "The pairing's code while it waits: (CODE . UNTIL).")
+(defvar +my/telegram-bot--code nil
+  "The pairing's code while it waits: (:code CODE :until TIME :wrong WHO),
+WHO those who sent a wrong one, the latest first.")
+
+(defvar +my/telegram-bot-qrencode-program "qrencode"
+  "The qrencode run to draw the pairing's link as a QR code (the tests use a
+stand-in).")
 
 (defvar +my/telegram-bot--polling nil "Non-nil while the bot polls.")
 (defvar +my/telegram-bot--generation 0
@@ -211,23 +217,30 @@ and paired (its commands registered: config/telegram/commands.el).")
   (cond ((plist-get update :message) (+my/telegram-bot--message (plist-get update :message)))
         ((plist-get update :callback_query) (+my/telegram-bot--press (plist-get update :callback_query)))))
 
+(defun +my/telegram-bot--who (from)
+  "FROM (Telegram's user, a plist) as Emacs says it: their username, else
+first name, and id."
+  (format "%s, id %s" (or (plist-get from :username) (plist-get from :first_name) "?") (plist-get from :id)))
+
 (defun +my/telegram-bot--ignore (from text)
   "Someone else wrote: kept in `+my/telegram-bot-ignored', said, unanswered."
   (push (list :from from :text text) +my/telegram-bot-ignored)
-  (message "Telegram bot: a message from someone else (%s, id %s) ignored"
-           (or (plist-get from :username) (plist-get from :first_name) "?") (plist-get from :id)))
+  (message "Telegram bot: a message from someone else (%s) ignored" (+my/telegram-bot--who from)))
+
+(defun +my/telegram-bot--start-code (text)
+  "The code TEXT gives with /start (what the pairing's link sends, or
+typed), or nil: a bare /start has none."
+  (and (string-match "\\`/start\\(?:@[A-Za-z0-9_]+\\)?[ \t]+\\([^ \t\n]+\\)\\'" text)
+       (match-string 1 text)))
 
 (defun +my/telegram-bot--message (message)
   "A MESSAGE to the bot: the pairing's code, yours, or someone else's."
   (let ((from (plist-get message :from))
         (text (string-trim (or (plist-get message :text) ""))))
     (cond
-     ((and +my/telegram-bot--code
-           (equal text (concat "/start " (car +my/telegram-bot--code))))
-      (if (time-less-p (cdr +my/telegram-bot--code) nil)
-          (progn (setq +my/telegram-bot--code nil)
-                 (message "Telegram bot: the pairing's code expired: M-x +my/telegram-bot-setup"))
-        (+my/telegram-bot--pair from (plist-get (plist-get message :chat) :id))))
+     ((and +my/telegram-bot--code (+my/telegram-bot--start-code text))
+      (+my/telegram-bot--pairing-try from (plist-get (plist-get message :chat) :id)
+                                     (+my/telegram-bot--start-code text)))
      ;; Its own (a topic made or renamed, with topics on): nothing to it.
      ((and from (equal (plist-get from :id) (+my/telegram-bot-id))))
      ((not (+my/telegram-bot--you-p from))
@@ -257,6 +270,32 @@ own first message (Telegram's way of saying which topic) isn't one."
     (unless (or (plist-get reply :forum_topic_created)
                 (equal (plist-get reply :message_id) (plist-get message :message_thread_id)))
       (plist-get reply :message_id))))
+
+(defun +my/telegram-bot--pairing-try (from chat-id code)
+  "FROM, in CHAT-ID, sent CODE with /start while the pairing's code waits:
+paired if it's that code; else a wrong one, counted (anyone may try: the
+code says who you are), and at `+my/telegram-bot-pairing-tries' the code
+dropped. The code expired: dropped."
+  (let ((waiting +my/telegram-bot--code))
+    (cond
+     ((time-less-p (plist-get waiting :until) nil)
+      (setq +my/telegram-bot--code nil)
+      (message "Telegram bot: the pairing's code expired: M-x +my/telegram-bot-setup"))
+     ((equal code (plist-get waiting :code))
+      (+my/telegram-bot--pair from chat-id))
+     (t
+      (let* ((wrong (cons (+my/telegram-bot--who from) (plist-get waiting :wrong)))
+             (tries (length wrong)))
+        (setq +my/telegram-bot--code (plist-put waiting :wrong wrong))
+        (if (< tries +my/telegram-bot-pairing-tries)
+            (message "Telegram bot: a wrong pairing code from %s (%d of %d)"
+                     (car wrong) tries +my/telegram-bot-pairing-tries)
+          (setq +my/telegram-bot--code nil)
+          (display-warning
+           'telegram
+           (format "The bot's pairing code was dropped after %d wrong ones (from %s): M-x +my/telegram-bot-setup makes a new one"
+                   tries (string-join (delete-dups (reverse wrong)) "; "))
+           :warning)))))))
 
 (defun +my/telegram-bot--pair (from chat-id)
   "You (FROM, in CHAT-ID) sent the pairing's code: paired."
@@ -596,7 +635,8 @@ retry_after; another error: said."
 (defun +my/telegram-bot-setup (token)
   "Set up the bot (Emacs's line to you, see config/telegram.el): its TOKEN
 \(from @BotFather in Telegram: /newbot) checked and kept in the keyring;
-then a code to send it from your Telegram, which pairs you."
+then a link to open (or its QR code to scan) and Start in Telegram, which
+pairs you."
   (interactive (list (+my/keyring-read-secret
                       "Your bot's token (in Telegram, @BotFather: /newbot, then its token): ")))
   (let ((token (string-trim token)))
@@ -612,24 +652,58 @@ then a code to send it from your Telegram, which pairs you."
                       (or (plist-get answer :description) "no answer (the network?)"))
            (+my/telegram-bot--set-up token (plist-get answer :result))))))))
 
+(defun +my/telegram-bot--new-code ()
+  "A new pairing code: 24 random bytes (the system's) as 32 of base64url's
+characters, those a Telegram link's /start carries."
+  (base64url-encode-string (+my/telegram--random-bytes 24) t))
+
+(defun +my/telegram-bot--qr (text)
+  "TEXT as a QR code to insert (qrencode, TEXT on its stdin, not on its
+command line): an image where Emacs shows SVG, else lines of text, dark on
+light; nil without qrencode."
+  (when-let* ((program (executable-find +my/telegram-bot-qrencode-program)))
+    (let ((svg (and (display-images-p) (image-type-available-p 'svg)))
+          (coding-system-for-read 'utf-8)
+          (coding-system-for-write 'utf-8))
+      (with-temp-buffer
+        (insert text)
+        (when (eq 0 (call-process-region (point-min) (point-max) program t t nil
+                                         "-t" (if svg "SVG" "UTF8") "-m" "2" "-o" "-"))
+          (if svg
+              ;; Big enough for a phone's camera (qrencode's own size is
+              ;; about 110 pixels).
+              (create-image (buffer-string) 'svg t :width 280)
+            (propertize (buffer-string) 'face '(:foreground "black" :background "white"))))))))
+
 (defun +my/telegram-bot--set-up (token bot)
-  "TOKEN is BOT's (getMe's): kept, then the pairing's code shown."
-  (let ((name (plist-get bot :username))
-        (code (format "%06d" (random 1000000))))
+  "TOKEN is BOT's (getMe's): kept, then the pairing's link shown, and its
+QR code: opened, Telegram sends the bot /start CODE."
+  (let* ((name (plist-get bot :username))
+         (code (+my/telegram-bot--new-code))
+         (link (format "https://t.me/%s?start=%s" name code))
+         (qr (+my/telegram-bot--qr link)))
     (+my/keyring-save :host "api.telegram.org" :user name :secret token)
     (setq +my/telegram-bot--token token
-          +my/telegram-bot--code (cons code (time-add nil (* 60 10))))
+          +my/telegram-bot--code (list :code code :until (time-add nil (* 60 10)) :wrong nil))
     (+my/telegram-bot--save-pairing (list :bot name :bot-id (plist-get bot :id)))
     (+my/telegram-bot-start)
     (with-current-buffer (get-buffer-create "*Telegram bot*")
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (propertize "The Telegram bot\n\n" 'face 'bold)
-                (format "Its token is in the keyring. Now, in Telegram, from your account, open @%s\n" name)
-                "and send it this, within 10 minutes:\n\n"
+                (format "Its token is in the keyring. Now pair @%s with your Telegram account, within 10 minutes:\n" name)
+                (if qr "scan this with your phone, or open the link, then press Start in Telegram.\n\n"
+                  "open the link, then press Start in Telegram.\n\n"))
+        (cond ((stringp qr) (insert qr "\n"))
+              (qr (insert "    ") (insert-image qr "[QR code]") (insert "\n\n")))
+        (insert "    ")
+        (insert-text-button link 'action (lambda (_) (browse-url link)) 'follow-link t
+                            'help-echo "Open it in Telegram, then press Start")
+        (insert "\n\nOr send it this, from your account:\n\n"
                 (propertize (format "    /start %s\n\n" code) 'face 'success)
                 "The sender becomes the only one it talks to; anyone else is ignored.\n"))
       (special-mode)
+      (goto-char (point-min))
       (pop-to-buffer (current-buffer)))))
 
 (defun +my/telegram-bot-forget ()

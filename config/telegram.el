@@ -119,15 +119,21 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 ;; apart from your account; it works without telega running. Its chat shows
 ;; in telega too (never notified there: its messages are Emacs's own).
 ;; M-x +my/telegram-bot-setup: make a bot in Telegram (@BotFather, /newbot),
-;; give its token (checked, kept in the keyring, never in a file), then send
-;; the bot the code shown, from your account: you're paired, the only one it
-;; talks to (anyone else ignored, never answered). It runs while Emacs does
-;; (polling Telegram: one call waiting at a time). M-x +my/telegram-bot-forget
-;; undoes it (revoke the token in Telegram too).
+;; give its token (checked, kept in the keyring, never in a file), then open
+;; the link shown (or scan its QR code with your phone) and press Start in
+;; Telegram: you're paired, the only one it talks to (anyone else ignored,
+;; never answered). Its code: 32 random characters, good for 10 minutes and
+;; `+my/telegram-bot-pairing-tries' wrong ones (anyone may send one: each
+;; said, with who; then dropped, M-x +my/telegram-bot-setup again). It runs
+;; while Emacs does (polling Telegram: one call waiting at a time).
+;; M-x +my/telegram-bot-forget undoes it (revoke the token in Telegram too).
 ;; Its calls go through curl, the token on no command line (its stdin) and
 ;; in nothing said ([redacted]).
 (defvar +my/telegram-bot-file (expand-file-name "telegram-bot.eld" doom-data-dir)
   "Who the bot talks to (you, paired), and its name: no secret.")
+
+(defvar +my/telegram-bot-pairing-tries 5
+  "Wrong pairing codes sent to the bot before its code is dropped.")
 
 (defvar +my/telegram-bot-poll-timeout 50
   "Seconds a call for the bot's updates waits for one (long polling).")
