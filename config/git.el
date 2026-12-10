@@ -1,8 +1,8 @@
 ;;; $DOOMDIR/config/git.el -*- lexical-binding: t; -*-
 ;; Git: Magit's additions (the commit graph like tig, git-delta diffs, TODOs in
 ;; the status buffer), SPC g d (the current file's diff in a pane), the gutter
-;; following git outside Emacs. Loaded from config.el; its code is in
-;; config/git/.
+;; following git outside Emacs, repositories on GitHub opened without cloning
+;; (El Remoto). Loaded from config.el; its code is in config/git/.
 
 ;; ====== VARIABLES ======
 
@@ -76,6 +76,23 @@
   "Functions called with a repository's root: one returning non-nil keeps
 its git folder watched while no file of it is open.")
 
+;; REPOSITORIES WITHOUT CLONING
+;; El Remoto (packages.el) opens any GitHub or Codeberg repository, and gists,
+;; as files: C-x C-f or :e /gh:OWNER/REPO (/cb: for Codeberg, /gist:), Dired
+;; on it, its files read-only. On GitHub it signs in with the gh command line
+;; tool's token, read when remoto first loads (config/git/remoto.el): nothing
+;; stored, nothing asked; private repositories, your organizations, your
+;; gists writable. Without gh, or logged out, remoto looks its own token up
+;; (M-x remoto-login). Its directories open in Dired as any other
+;; (config/git/remoto.el: dirvish took them for TRAMP's).
+(defvar +my/remoto-gh-token t
+  "Non-nil: remoto signs in to GitHub with gh's token (`gh auth token').")
+
+;; Nothing checks a file on a forge: no language server (remoto's own
+;; choice), no Flycheck (another's code, read-only: its warnings are noise).
+(after! remoto
+  (setopt remoto-inhibited-functions '(lsp eglot-ensure flycheck-mode)))
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC g d: the current file's diff in a pane (config/git/diff-pane.el).
@@ -91,3 +108,4 @@ its git folder watched while no file of it is open.")
 (load! "git/magit")                     ; delta, TODOs, the graph drawn
 (load! "git/diff-pane")                 ; SPC g d
 (load! "git/gutter")                    ; the gutter following git outside Emacs
+(load! "git/remoto")                    ; remoto signs in with gh's token

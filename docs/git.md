@@ -1,7 +1,8 @@
 # Git
 
 Magit with a few additions, a file's diff in a pane of its own, a gutter that follows git outside Emacs, a commit
-panel to stage files from, and a three-way merge for conflicts.
+panel to stage files from, a three-way merge for conflicts, and any repository on GitHub or Codeberg opened without
+cloning it.
 
 ## Magit
 
@@ -108,3 +109,30 @@ scroll together. Try it: `M-x +my/example-merge`.
 - In a frame under 120 columns, Yours and Theirs are above the Result. `+my/merge-side-by-side-width` sets that width.
 - It works for merges, rebases, cherry-picks and stash pops, and in a terminal too.
 - From the shell, use [`cmd/diff`](cmd.md).
+
+## Repositories without cloning
+
+Any repository on GitHub or Codeberg, and gists, open as files: you read them, complete their names and browse them in
+Dired without cloning them ([El Remoto](https://github.com/agzam/remoto.el)). Their files are read-only, your own
+gists aside.
+
+| Type at a file prompt (`C-x C-f`, `SPC .`, `:e`) | Opens |
+|---|---|
+| `/gh:OWNER/REPO` | The repository on its default branch, in Dired |
+| `/gh:OWNER/REPO/PATH` | A file or a folder of it |
+| `/gh:OWNER/REPO@`, then `TAB` | Its branches and tags; `/gh:OWNER/REPO@REF:/PATH`, a file at one |
+| `/gh:OWNER/REPO#42` | An issue or a pull request |
+| `/gh:OWNER/` | An account's repositories |
+| `/cb:OWNER/REPO` | The same on Codeberg |
+| `/gist:`, then `TAB` | Your gists and the ones you starred |
+| A `https://github.com/...` link | What it points to |
+
+- On GitHub it signs in with the token of [`gh`](https://cli.github.com), GitHub's command line tool, once you've run
+  `gh auth login`: your private repositories and organizations, and your gists, which you can edit and save. Without
+  it, public repositories only, 60 requests an hour, or `M-x remoto-login`. Codeberg: `M-x remoto-login`.
+- Its folders open in Dired as your others do. Its files get no language server and no Flycheck.
+- `M-x remoto-browse` takes a repository's link, its `OWNER/REPO` or its clone address.
+
+| Setting | Default | What |
+|---|---|---|
+| `+my/remoto-gh-token` | `t` | Sign in to GitHub with `gh`'s token. `nil`: remoto looks its own up |

@@ -76,6 +76,14 @@
 ;; Git: TODOs in magit status.
 (package! magit-todos)
 
+;; El Remoto: any GitHub or Codeberg repository, and gists, as files: C-x
+;; C-f, Dired and :e on /gh:OWNER/REPO, /cb:OWNER/REPO, /gist:..., no cloning
+;; (docs/git.md). Pinned: the commit read before installing it (it reaches
+;; the forges' APIs, with your token when you log in); ghub, its client, at
+;; the commit Doom's magit +forge pins (5.3.3).
+(package! remoto :pin "ff595162c6ddfa2db38315217583b0971ddcae5f")
+(package! ghub :pin "01e2bc064ab4965d332efa11fafeda2a43f338d1")
+
 ;; Cycle snake_case / camelCase / PascalCase / UPPER_CASE / kebab-case.
 (package! string-inflection)
 
