@@ -874,10 +874,14 @@ is where its backup saw it (moved meanwhile: 2, nothing pushed)."
     (should (equal (car (+test-awfc--git-lines origin "rev-parse" "main")) old))
     (should-not (+test-awfc--git-lines clone "log" "--format=%h" "-S" "ZORBLAX" "main"))
     (delete-file block)
-    ;; origin moved meanwhile: refused.
-    (let ((default-directory origin))
-      (call-process "git" nil nil nil "update-ref" "refs/heads/main"
-                    (car (+test-awfc--git-lines origin "commit-tree" "-p" old "-m" "Theirs" (concat old "^{tree}")))))
+    ;; origin moved meanwhile: refused. Its commit as a test user: origin has
+    ;; none, and git makes none up where the host's name has no domain (a
+    ;; Linux container), commit-tree refused and origin left where it was.
+    (let ((theirs (car (+test-awfc--git-lines origin "-c" "user.name=T" "-c" "user.email=t@t" "commit-tree"
+                                              "-p" old "-m" "Theirs" (concat old "^{tree}")))))
+      (let ((default-directory origin))
+        (call-process "git" nil nil nil "update-ref" "refs/heads/main" theirs))
+      (should (equal (car (+test-awfc--git-lines origin "rev-parse" "main")) theirs)))
     (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
       (should (eql exit 2))
       (should (string-match-p "isn't where the last rewrite found it" out)))
