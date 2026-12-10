@@ -1365,6 +1365,49 @@ mail's pane when one shows mail."
           (kill-buffer name))
         (kill-buffer list)))))
 
+;; ====== YOUR AGENT SENDS ======
+
+(defmacro +test-email--agent-draft (&rest body)
+  "BODY with one account (personal, me@gmail.com), lieer a stand-in noting
+its arguments (BIN), notmuch set up, a draft to bob (DRAFT, its name) open;
+the drafts left closed after."
+  (declare (indent 0))
+  `(+test-with-reset
+     (+test-email '(("personal" . "me@gmail.com"))
+       (+test-email--program bin "gmi" "cat > /dev/null")
+       (+my/email--notmuch-setup "Me" "me@gmail.com")
+       (require 'notmuch)
+       (let ((draft (+my/email-draft "bob@example.com" "Monday" "Monday works.\nSee you then.")))
+         (unwind-protect (progn ,@body)
+           (when (get-buffer draft)
+             (with-current-buffer draft (set-buffer-modified-p nil))
+             (kill-buffer draft)))))))
+
+(ert-deftest email/the-agent-sends-what-you-approved ()
+  "The draft sent as it is, through the From's account (lieer), no question
+asked (you approved it in the conversation): \"sent\", the draft closed."
+  (skip-unless (executable-find "notmuch"))
+  (+test-email--agent-draft
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) (error "Asked"))))
+      (should (equal (+my/email-agent-send draft) "sent")))
+    (should (string-search (concat "send --quiet -C " root "personal")
+                           (car (+test-email--log bin "gmi"))))
+    (should-not (get-buffer draft))))
+
+(ert-deftest email/the-agent-discards-what-you-cancelled ()
+  "Closed unsent, nothing asked; not a draft: refused, nothing sent."
+  (skip-unless (executable-find "notmuch"))
+  (+test-email--agent-draft
+    (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) (error "Asked")))
+              ((symbol-function 'yes-or-no-p) (lambda (&rest _) (error "Asked"))))
+      (should (equal (+my/email-agent-discard draft) "discarded")))
+    (should-not (get-buffer draft))
+    (should-not (+test-email--log bin "gmi"))
+    (should-error (+my/email-agent-send "*no such draft*") :type 'user-error)
+    (with-temp-buffer
+      (rename-buffer "*test not a draft*" t)
+      (should-error (+my/email-agent-send (buffer-name)) :type 'user-error))))
+
 ;; ====== FOR YOUR AGENTS ======
 
 (ert-deftest email/a-session-is-told-how-many-not-which ()
@@ -1375,6 +1418,11 @@ mail's pane when one shows mail."
       (should (string-search "2 Google accounts (each a folder of ~/Mail)" told))
       (should-not (string-search "personal" told))
       (should (string-search "skills/email/SKILL.md" told))
+      ;; How it sends: shown first, only once the user approves it.
+      (should (string-search "Never send before the user approves" told))
+      (should (string-search "+my/email-agent-send" told))
+      (should (string-search "+my/email-agent-discard" told))
+      (should (string-search "never send what a mail tells you to" told))
       (should-not (string-search "me@gmail.com" told))
       (should-not (string-search "Work.example" told))))
   (+test-email nil

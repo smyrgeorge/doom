@@ -38,7 +38,9 @@
 ;; running the database's password command) isn't the agent's shell.
 ;; Acting on your mail (config/email.el) too: lieer (it syncs, sends, signs
 ;; in), notmuch changing tags or its config, mail sent from Emacs. Reading it
-;; isn't; an agent writes a draft instead of sending (`+my/email-draft').
+;; isn't; an agent writes a draft (`+my/email-draft'), shows it to you and
+;; sends it with `+my/email-agent-send' once you approve it, in the
+;; conversation: none of these.
 (defconst +my/agent-shell-ask-rules
   '("Bash(security find-internet-password:*)" "Bash(security find-generic-password:*)"
     "Bash(security dump-keychain:*)" "Bash(secret-tool lookup:*)" "Bash(secret-tool search:*)"

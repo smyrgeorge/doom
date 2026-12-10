@@ -157,6 +157,19 @@ its other options kept, the original config untouched, each rule once."
     (let ((file-config '((:session-meta . ((claudeCode . ((options . ((settings . "/x.json"))))))))))
       (should (equal (+my/agent-shell-ask-rules-a file-config) file-config)))))
 
+(ert-deftest agent-shell-permissions/the-agent-sends-mail-you-approved ()
+  "Mail sent from Emacs is always asked; not the agent's own send command,
+run once you approved the mail in the conversation (config/email/sending.el):
+nothing more to answer."
+  (let ((agent (+test-asp--call "execute" :raw-input
+                                '((command . "emacsclient --eval '(+my/email-agent-send \"*unsent mail*\")'"))))
+        (direct (+test-asp--call "execute" :raw-input
+                                 '((command . "emacsclient --eval '(with-current-buffer \"*unsent mail*\" (message-send-and-exit))'")))))
+    (should-not (seq-some (lambda (rule) (+my/agent-shell-rule-matches-p rule agent))
+                          +my/agent-shell-ask-rules))
+    (should (seq-some (lambda (rule) (+my/agent-shell-rule-matches-p rule direct))
+                      +my/agent-shell-ask-rules))))
+
 (ert-deftest agent-shell-permissions/what-a-request-acts-on-read-whole ()
   "Its paths from every key agents use (filepath, fileName), its diffs, its
 locations; its command from command_line too, an argv quoted, a shell's -c

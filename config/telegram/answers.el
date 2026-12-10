@@ -298,7 +298,8 @@ form too."
 (defun +my/telegram--canvas-question-h (session canvas id)
   "SESSION's turn ended with question ID waiting on CANVAS
 \(`agent-ui-question-waiting-functions'): a choice or a confirm to Telegram
-with its options as buttons; another kind said, to answer in Emacs."
+with its options as buttons (a confirm's details with it); another kind
+said, to answer in Emacs."
   (when (+my/telegram--answering-p session)
     (let* ((component (agent-ui-get id :canvas canvas))
            (type (plist-get component :type))
@@ -323,7 +324,13 @@ with its options as buttons; another kind said, to answer in Emacs."
                                                          (if (plist-get component :multiple) picked (list value)))))))))
         ((and "confirm" (guard (not word)))
          (+my/telegram-bot-send
-          (format "Asks you to confirm:\n%s" question)
+          ;; Its details too (a mail your agent would send: whom to, its
+          ;; text): what you'd read on its canvas.
+          (concat (format "Asks you to confirm:\n%s" question)
+                  (let ((details (plist-get component :details)))
+                    (if (and details (sequencep details) (not (stringp details)))
+                        (concat "\n\n" (mapconcat (lambda (line) (format "%s" line)) details "\n"))
+                      "")))
           :buttons '((("Proceed" . "proceed") ("Cancel" . "cancel")))
           :session session :about (list :session session) :open (+my/telegram--open canvas)
           :still (lambda () (+my/telegram--canvas-waits-p canvas id))

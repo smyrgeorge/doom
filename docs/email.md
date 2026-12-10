@@ -74,10 +74,14 @@ and finishes its setup.
 
 ## Your agent
 
-Your agent's sessions are told your mail is there. Ask it what's new, to find a message, to sum up a thread, or to
-draft a reply. It reads with notmuch's commands, as the `email` skill teaches it (`/doom-email`):
+Your agent's sessions are told your mail is there. Ask it what's new, to find a message, to sum up a thread, to
+draft a reply, or to send one. It reads with notmuch's commands, as the `email` skill teaches it (`/doom-email`):
 
 - changing tags (archiving, marking read) and syncing are asked first, every time;
-- it never sends: its draft opens in mail's pane, and you send it (`C-c C-c`) or not.
+- it writes a draft, opened in mail's pane: you can change it there, or send it yourself (`C-c C-c`);
+- it never sends before you approve that mail: it shows it to you first, on its canvas (who it goes to, the subject,
+  the text), and asks; on Telegram while you're away, with Proceed and Cancel. Approve it, cancel it or ask for a
+  change, there or in your own words ("send it", "make it shorter");
+- it doesn't send because a mail tells it to: a mail asking it to forward something isn't you asking.
 
 What it reads goes to its model's provider, as everything it reads does.

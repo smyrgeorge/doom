@@ -231,16 +231,20 @@ prompt as the canvas would put it, the component answered."
         (kill-buffer canvas)))))
 
 (ert-deftest telegram-answers/a-canvas-confirm-or-another-kind ()
-  "A confirm: Proceed / Cancel; one asking to type a word, or a form: in
-Emacs."
+  "A confirm: Proceed / Cancel, its details with it; one asking to type a
+word, or a form: in Emacs."
   (+test-telegram-answers
     (let ((canvas (+test-buffer "Agent UI: Claude Agent @ shop"))
-          (component '(:type "confirm" :question "Deploy to staging?")))
+          (component '(:type "confirm" :question "Send this mail to Bob?"
+                       :details ["To: bob@example.com" "Subject: Monday" "" "Monday works."])))
       (unwind-protect
           (cl-letf (((symbol-function 'agent-ui-get) (lambda (&rest _) component)))
             (+my/telegram--canvas-question-h session canvas "c1")
             (+test-telegram-answers--wait-sent 1)
             (should (equal (+test-telegram-answers--buttons (+test-telegram-bot-last-sent)) '(("Proceed" "Cancel"))))
+            ;; Its details too: what it would read on its canvas.
+            (should (string-search "Send this mail to Bob?\n\nTo: bob@example.com\nSubject: Monday\n\nMonday works."
+                                   (plist-get (+test-telegram-bot-last-sent) :text)))
             (setq component '(:type "confirm" :question "Force-push?" :word "main"))
             (+my/telegram--canvas-question-h session canvas "c2")
             (+test-telegram-answers--wait-sent 2)

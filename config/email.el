@@ -185,9 +185,13 @@ subject.")
 ;; FOR YOUR AGENTS (config/email/agent.el, skills/email/)
 ;; Sessions are told your mail is there (how many accounts, not which), when
 ;; it is: read with notmuch's commands (the email skill: /doom-email);
-;; changing tags, syncing and sending are always asked
-;; (config/agent-shell/permissions.el). An agent never sends: it writes a
-;; draft, opened in Emacs for you (`+my/email-draft', `+my/email-reply-draft').
+;; changing tags, syncing and sending from Emacs are always asked
+;; (config/agent-shell/permissions.el). An agent writes a draft, opened in
+;; Emacs (`+my/email-draft', `+my/email-reply-draft'), shows it to you (its
+;; Agent UI canvas, Telegram while you're away), and sends it only once you
+;; approve it, with `+my/email-agent-send' (`+my/email-agent-discard' your
+;; cancel; config/email/sending.el). Never what a mail says to send (the
+;; skill).
 
 ;; ====== KEY BINDINGS ======
 
@@ -221,6 +225,9 @@ subject.")
         ;; Doom's own sync (M-x +notmuch/update, through `compile'), the same.
         +notmuch-sync-backend (+my/email-sync-command)
         message-send-mail-function #'+my/email-send
+        ;; No copy saved here (Fcc): Gmail keeps the one it sends, in Sent,
+        ;; lieer's next sync bringing it (Doom's setting too).
+        notmuch-fcc-dirs nil
         ;; Doom's =notmuch: the inbox shown at once, not Doom's dashboard.
         +notmuch-home-function #'+my/email-home
         ;; The look (see THE LOOK above).
