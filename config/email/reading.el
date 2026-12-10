@@ -11,6 +11,8 @@
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-message-extent "notmuch-show" ())
 (declare-function notmuch-show-message-visible "notmuch-show" (props visible-p))
+(declare-function notmuch-show-clean-address "notmuch-show" (address))
+(declare-function notmuch-tag-format-tags "notmuch-tag" (tags orig-tags &optional face))
 (declare-function notmuch-get-bodypart-text "notmuch-lib" (msg part process-crypto &optional cache))
 (defvar notmuch-show-process-crypto)
 (defvar shr-use-colors)
@@ -198,14 +200,79 @@ toolbar's; Nerd's moon where SVG can't be drawn."
 toolbar, not its subject."
   '(:eval (+my/email-toolbar)))
 
+;; A MESSAGE'S HEADERS
+;; From: first, as the headers under it (Subject, To, Cc, Date), then Tags:
+;; every tag but notmuch's own (`+my/email-message-quiet-tags'), inbox and
+;; important too (the lists leave those out), a star and a paperclip as
+;; icons, the others small labels; the line hidden when none's left. In place of notmuch's first line (who, the
+;; date again, its tags in brackets), which notmuch writes again when a tag
+;; changes: Tags: written again then too. Folded, a message shows its From:.
+(defvar +my/email--tags nil
+  "The tags of the message whose headers are being written: (TAGS
+. ORIGINAL-TAGS).")
+
+(defun +my/email--headerline-a (message _depth tags &optional original-tags)
+  "In place of `notmuch-show-insert-headerline': From: (see above)."
+  (let ((from (notmuch-sanitize (notmuch-show-clean-address
+                                 (plist-get (plist-get message :headers) :From)))))
+    ;; A right-to-left name: the line left-to-right still (notmuch's way).
+    (when (string-match "\\cR" from)
+      (insert (propertize (string ?\x200e) 'invisible t)))
+    (insert (propertize "From:" 'face 'message-header-name) " "
+            (propertize from 'face 'notmuch-message-summary-face) "\n")
+    (setq +my/email--tags (cons tags (or original-tags tags)))))
+
+(advice-add 'notmuch-show-insert-headerline :override #'+my/email--headerline-a)
+
+(defun +my/email--tag-chip (tag)
+  "TAG on a message's Tags: line: a star, a paperclip, else a small label."
+  (pcase tag
+    ("flagged" (+my/email--tag-icon tag "nf-md-star" 'warning))
+    ("attachment" (+my/email--tag-icon tag "nf-md-paperclip"))
+    (_ (+my/email--tag-label tag))))
+
+(defun +my/email--tags-line (tags _original-tags)
+  "Tags: each of TAGS but `+my/email-message-quiet-tags' (see above); hidden
+when none's left."
+  (let ((shown (mapconcat #'+my/email--tag-chip
+                          (seq-remove (lambda (tag) (member tag +my/email-message-quiet-tags)) tags)
+                          " ")))
+    (propertize (concat (propertize "Tags:" 'face 'message-header-name) " " shown "\n")
+                '+my/email-tags t
+                'invisible (string-empty-p shown))))
+
+(defun +my/email--headers-a (fn headers)
+  "Around `notmuch-show-insert-headers': Tags: after them (see above)."
+  (funcall fn headers)
+  (when +my/email--tags
+    (insert (+my/email--tags-line (car +my/email--tags) (cdr +my/email--tags)))))
+
+(advice-add 'notmuch-show-insert-headers :around #'+my/email--headers-a)
+
+(defun +my/email--update-tags-a (&rest _)
+  "After notmuch wrote a message's From: again (its tags changed): its Tags:
+too."
+  (when +my/email--tags
+    (save-excursion
+      (pcase-let* ((`(,top . ,bottom) (notmuch-show-message-extent))
+                   (start (text-property-any top bottom '+my/email-tags t)))
+        (when start
+          (let ((inhibit-read-only t)
+                (length (- (next-single-property-change start '+my/email-tags nil bottom) start)))
+            (goto-char start)
+            (insert (+my/email--tags-line (car +my/email--tags) (cdr +my/email--tags)))
+            (delete-region (point) (+ (point) length))))))))
+
+(advice-add 'notmuch-show-update-tags :after #'+my/email--update-tags-a)
+
 ;; A THREAD: EVERY MESSAGE, EACH A CARD
 ;; Every message open, the thread shown from its first: notmuch opened only
 ;; those its list matched (from the inbox, your replies, tagged sent, not
 ;; inbox, were one line each), and began at the first of those. Each message
 ;; a card: a background a shade off the page's from its first line to its
-;; last (wrapped lines too), its first line (who, when, its tags) a shade
-;; more, a gap of the page's between cards, a column of it on their left and
-;; right; no indenting by depth (a back-and-forth was a staircase). Under
+;; last (wrapped lines too), its headers (From to Tags) a shade more, a gap
+;; of the page's between cards, a column of it on their left and right; no
+;; indenting by depth (a back-and-forth was a staircase). Under
 ;; what a message colours itself (the HTML drawn light, its own colours):
 ;; those come first. Text notmuch adds later (a part unfolded, a tag
 ;; changed) joins its card.
@@ -235,8 +302,11 @@ are unknown (no cards drawn, the gaps kept)."
   "The text from START to END in its message's card (see above), FACES
 `+my/email--card-faces'."
   (pcase-let* ((`(,page ,card ,first) (or faces (+my/email--card-faces)))
-               (`(,top . ,_) (save-excursion (goto-char start) (notmuch-show-message-extent)))
-               (first-end (save-excursion (goto-char top) (min (point-max) (1+ (line-end-position)))))
+               (`(,top . ,bottom) (save-excursion (goto-char start) (notmuch-show-message-extent)))
+               ;; Its headers, From to Tags (see A MESSAGE'S HEADERS).
+               (tags (text-property-any top (min bottom (point-max)) '+my/email-tags t))
+               (first-end (save-excursion (goto-char (or tags top))
+                                          (min (point-max) (1+ (line-end-position)))))
                (margin (concat (propertize " " 'face page) (propertize " " 'face card))))
     (when card
       (with-silent-modifications
@@ -271,12 +341,11 @@ are unknown (no cards drawn, the gaps kept)."
 
 (add-hook 'notmuch-show-hook #'+my/email--cards)
 
-;; A card's first line (who, when, its tags) in the theme's text colour, bold:
-;; the theme's notmuch-message-summary-face (doom-one's #3f444a, for a page
-;; with no card) barely showed on the card's shade. From the theme, on every
-;; change.
+;; Who sent it (From:'s name) in the theme's text colour, bold: the theme's
+;; notmuch-message-summary-face (doom-one's #3f444a, for a page with no card)
+;; barely showed on the card's shade. From the theme, on every change.
 (defun +my/email-summary-face-h ()
-  "A message's first line readable on its card (see above)."
+  "Who sent a message readable on its card (see above)."
   (when (facep 'notmuch-message-summary-face)
     (let ((text (face-foreground 'default nil t)))
       (when (and (stringp text) (string-prefix-p "#" text))
