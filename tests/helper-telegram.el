@@ -9,7 +9,12 @@
 ;; long polling), sendMessage, editMessageText, editMessageReplyMarkup,
 ;; answerCallbackQuery, sendDocument, sendPhoto, setMyCommands, getFile,
 ;; deleteMessage, createForumTopic, editForumTopic, deleteForumTopic,
-;; setMessageReaction, setMySettings; each call recorded. Topics in the bot's chat
+;; setMessageReaction, setMySettings, getChat, getChatMember, leaveChat,
+;; closeForumTopic, reopenForumTopic; each call recorded. Groups
+;; (`+test-telegram-bot-groups': a crew's, `+test-telegram-group', topics on,
+;; the bot an admin with Manage Topics as `+test-telegram-bot-member' says):
+;; messages fed there (`+test-telegram-bot-message' :chat), the bot added or
+;; removed (`+test-telegram-bot-membership'). Topics in the bot's chat
 ;; (`+test-telegram-bot-topics'): getMe says so, messages sent to one carry
 ;; it, and yours in one (`+test-telegram-bot-message' :thread) too. Updates fed by the test: a message from
 ;; you (`+test-telegram-bot-message'), a button pressed
@@ -59,6 +64,20 @@
   '(:id 6666 :is_bot nil :first_name "Stranger" :username "stranger")
   "Someone else writing to the bot.")
 
+(defconst +test-telegram-group
+  '(:id -1001500 :type "supergroup" :title "Crew proj" :is_forum t)
+  "A group of yours, its topics on: a crew's.")
+
+(defconst +test-telegram-other-group
+  '(:id -1001600 :type "supergroup" :title "Other" :is_forum t)
+  "Another group of yours, topics on.")
+
+(defvar +test-telegram-bot-groups (list +test-telegram-group +test-telegram-other-group)
+  "The groups the stand-in knows (getChat), as Telegram describes them.")
+
+(defvar +test-telegram-bot-member '(:status "administrator" :can_manage_topics t)
+  "The bot's membership in the groups (getChatMember), its :user added.")
+
 (defvar +test-telegram-bot-calls nil
   "The Bot API calls made, the latest first: (METHOD . PARAMS).")
 
@@ -103,9 +122,10 @@ once each, unless REPLY is a function.")
 (defun +test-telegram-bot--chat (params)
   "The chat PARAMS' :chat_id names, as Telegram describes it."
   (let ((id (plist-get params :chat_id)))
-    (if (equal id (plist-get +test-telegram-you :id))
-        (list :id id :type "private" :first_name "Me" :username "me")
-      (list :id id :type "private"))))
+    (cond ((equal id (plist-get +test-telegram-you :id))
+           (list :id id :type "private" :first_name "Me" :username "me"))
+          ((seq-find (lambda (chat) (equal (plist-get chat :id) id)) +test-telegram-bot-groups))
+          (t (list :id id :type "private")))))
 
 (defun +test-telegram-bot--message (params &rest extra)
   "A message the bot sent with PARAMS, as Telegram returns it."
@@ -155,8 +175,19 @@ once each, unless REPLY is a function.")
        (+test-telegram-bot--ok message)))
     ((or "editMessageText" "editMessageReplyMarkup")
      (+test-telegram-bot--ok (+test-telegram-bot--message params)))
-    ((or "answerCallbackQuery" "setMyCommands" "deleteMessage" "editForumTopic" "setMessageReaction" "deleteForumTopic")
+    ((or "answerCallbackQuery" "setMyCommands" "deleteMessage" "editForumTopic" "setMessageReaction" "deleteForumTopic"
+         "leaveChat" "closeForumTopic" "reopenForumTopic")
      (+test-telegram-bot--ok t))
+    ("getChat"
+     (if-let* ((chat (seq-find (lambda (chat) (equal (plist-get chat :id) (plist-get params :chat_id)))
+                               +test-telegram-bot-groups)))
+         (+test-telegram-bot--ok chat)
+       (list :ok nil :error_code 400 :description "Bad Request: chat not found")))
+    ("getChatMember"
+     (+test-telegram-bot--ok (append (list :user (if (equal (plist-get params :user_id) (plist-get +test-telegram-bot-me :id))
+                                                    +test-telegram-bot-me
+                                                  (list :id (plist-get params :user_id))))
+                                     +test-telegram-bot-member)))
     ("getFile"
      (+test-telegram-bot--ok (list :file_id (plist-get params :file_id) :file_unique_id "u"
                                    :file_size 1234 :file_path (format "voice/%s.oga" (plist-get params :file_id)))))
@@ -187,22 +218,26 @@ once each, unless REPLY is a function.")
                                    (+test-telegram-bot--ok (+test-telegram-bot--take-updates (car polling)))))
     update))
 
-(cl-defun +test-telegram-bot-message (text &key (from +test-telegram-you) reply-to voice thread)
+(cl-defun +test-telegram-bot-message (text &key (from +test-telegram-you) reply-to voice thread chat extra)
   "Feed a message TEXT to the bot from FROM (you): a reply to REPLY-TO (a
 message's id the bot sent), a voice note when VOICE (its seconds), in topic
 THREAD (not a reply: as Telegram's apps send it, a reply to the topic's
-first message). The update."
+first message), in CHAT (a group, as Telegram describes it; nil: FROM's
+chat with the bot), with EXTRA (a plist: more of the message). The
+update."
   (+test-telegram-bot-feed
    (list :message
          (append (list :message_id (cl-incf +test-telegram-bot--message-id)
                        :from from
-                       :chat (list :id (plist-get from :id) :type "private" :first_name (plist-get from :first_name))
+                       :chat (or chat (list :id (plist-get from :id) :type "private" :first_name (plist-get from :first_name)))
                        :date (cl-incf +test-telegram-bot--date))
+                 extra
                  (and text (list :text text))
                  (and thread (list :message_thread_id thread :is_topic_message t))
                  (and thread (not reply-to)
                       (list :reply_to_message
-                            (list :message_id thread :from from :chat (list :id (plist-get from :id) :type "private")
+                            (list :message_id thread :from from
+                                  :chat (or chat (list :id (plist-get from :id) :type "private"))
                                   :message_thread_id thread
                                   :forum_topic_created (list :name "topic" :icon_color 7322096))))
                  (and voice (list :voice (list :file_id (format "voice%d" +test-telegram-bot--message-id)
@@ -212,11 +247,12 @@ first message). The update."
                             (let ((sent (seq-find (lambda (params) (equal (plist-get params :message_id) reply-to))
                                                   +test-telegram-bot-sent)))
                               (list :message_id reply-to :from +test-telegram-bot-me
-                                    :chat (list :id (plist-get from :id) :type "private")
+                                    :chat (or chat (list :id (plist-get from :id) :type "private"))
                                     :text (or (plist-get sent :text) "")))))))))
 
-(cl-defun +test-telegram-bot-press (data message-id &key (from +test-telegram-you))
-  "Feed a button pressed: its DATA, on the bot's message MESSAGE-ID. The update."
+(cl-defun +test-telegram-bot-press (data message-id &key (from +test-telegram-you) chat)
+  "Feed a button pressed: its DATA, on the bot's message MESSAGE-ID (in
+CHAT, a group; nil: FROM's chat with the bot). The update."
   (let ((sent (seq-find (lambda (params) (equal (plist-get params :message_id) message-id))
                         +test-telegram-bot-sent)))
     (+test-telegram-bot-feed
@@ -224,10 +260,26 @@ first message). The update."
            (list :id (format "cb%d" (1+ +test-telegram-bot--update-id))
                  :from from
                  :message (list :message_id message-id :from +test-telegram-bot-me
-                                :chat (list :id (plist-get from :id) :type "private")
+                                :chat (or chat (list :id (plist-get from :id) :type "private"))
                                 :text (or (plist-get sent :text) ""))
                  :chat_instance "1"
                  :data data)))))
+
+(cl-defun +test-telegram-bot-membership (chat status &key (from +test-telegram-you) (old "left"))
+  "Feed the bot's membership in CHAT (a group) changed from OLD to STATUS
+\(member, administrator, left, kicked), by FROM. The update."
+  (+test-telegram-bot-feed
+   (list :my_chat_member
+         (list :chat chat :from from :date (cl-incf +test-telegram-bot--date)
+               :old_chat_member (list :user +test-telegram-bot-me :status old)
+               :new_chat_member (list :user +test-telegram-bot-me :status status)))))
+
+(defun +test-telegram-bot-sent-to (chat &optional thread)
+  "The PARAMS of the messages the bot sent to CHAT (an id), in THREAD if
+given, the oldest first."
+  (reverse (seq-filter (lambda (params) (and (equal (plist-get params :chat_id) chat)
+                                             (or (not thread) (equal (plist-get params :message_thread_id) thread))))
+                       +test-telegram-bot-sent)))
 
 (defun +test-telegram-bot-calls-of (method)
   "The PARAMS of each call of METHOD, the oldest first."
@@ -313,6 +365,10 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-bot--queue-timer)
 (defvar +my/telegram-bot-ignored)
 (defvar +my/telegram-bot-qrencode-program)
+(defvar +my/telegram-bot--ignored-chats)
+(defvar +my/telegram-groups--links)
+(defvar +my/telegram-groups--read)
+(defvar +my/telegram-groups-file)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -355,9 +411,14 @@ not polling, no pairing (its file gone), no message sent."
           +my/telegram-bot--queue nil
           +my/telegram-bot--sent-times nil
           +my/telegram-bot--queue-timer nil
-          +my/telegram-bot-ignored nil)
+          +my/telegram-bot-ignored nil
+          +my/telegram-bot--ignored-chats nil)
     (clrhash +my/telegram-bot--handles)
     (clrhash +my/telegram-bot--by-message))
+  (when (boundp '+my/telegram-groups--links)
+    (setq +my/telegram-groups--links nil
+          +my/telegram-groups--read nil)
+    (when (file-exists-p +my/telegram-groups-file) (delete-file +my/telegram-groups-file)))
   (when (boundp '+my/telegram-topics--threads)
     (+my/telegram-topics--retry-cancel)
     (setq +my/telegram-topics--enabled nil
