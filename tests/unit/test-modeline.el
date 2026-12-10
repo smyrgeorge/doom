@@ -1,8 +1,8 @@
 ;;; tests/unit/test-modeline.el -*- lexical-binding: t; -*-
 ;; config/editor/modeline.el: a space after the mode line's last item on the right,
 ;; in every doom-modeline layout; each window's mode line its own layout (narrow
-;; or not) and the path it has room for. As drawn, in pixels:
-;; tests/e2e/test-modeline.el.
+;; or not) and the path it has room for; iedit's match counter off an
+;; occurrence. As drawn, in pixels: tests/e2e/test-modeline.el.
 
 (+test-load "config/editor")
 
@@ -482,3 +482,34 @@ elsewhere (no view, a view saying nothing) the major mode."
       (should (equal (funcall said '(nil . "q close")) "q close"))
       (should (string-match-p "\\`Agent UI · 2 views +q close\\'" (funcall said '("Agent UI · 2 views" . "q close"))))
       (should (equal (funcall said nil) "Agent UI")))))
+
+;; ====== MATCHES IN IEDIT ======
+
+(ert-deftest modeline/iedit-s-counter-off-an-occurrence ()
+  "In iedit, the match counter says which occurrence the cursor is on, or
+the closest before it: off one, no error (doom-modeline called
+`iedit-prev-occurrence' with no argument, which iedit took for `(< nil 0)'),
+nothing said, iedit's index and wrapping left alone; before the first, -."
+  (require 'iedit)
+  (save-window-excursion
+   (with-temp-buffer
+    (switch-to-buffer (current-buffer))   ; iedit recenters its window
+    (insert "x foo bar foo baz foo y")
+    (iedit-start "foo" (point-min) (point-max))
+    (unwind-protect
+        (let ((counter (lambda (at)
+                         (goto-char at)
+                         (let ((index iedit-occurrence-index)
+                               (wraps (bound-and-true-p iedit-forward-success))
+                               (said (current-message)))
+                           (prog1 (string-trim (substring-no-properties (doom-modeline-segment--matches)))
+                             (should (= (point) at))
+                             (should (equal iedit-occurrence-index index))
+                             (should (equal (bound-and-true-p iedit-forward-success) wraps))
+                             (should (equal (current-message) said)))))))
+          (should (equal (funcall counter 4) "1/3"))       ; on the first foo
+          (should (equal (funcall counter 8) "1/3"))       ; on bar: the first before it
+          (should (equal (funcall counter 16) "2/3"))      ; on baz
+          (should (equal (funcall counter (point-max)) "3/3"))
+          (should (equal (funcall counter 1) "-/3")))      ; before the first
+      (iedit-done)))))

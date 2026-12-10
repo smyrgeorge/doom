@@ -258,6 +258,34 @@ window (`+my/modeline-fit-a'), kept while a scroll goes on
   (dolist (modeline doom-modeline--modelines)
     (+my/modeline-fit-layout-a (car modeline))))
 
+;; MATCHES IN IEDIT
+;; In iedit (evil-multiedit: M-d, R), doom-modeline's match counter says
+;; which occurrence the cursor is on; on none, the closest before it, found
+;; with (save-excursion (iedit-prev-occurrence)): no argument, which iedit's
+;; code takes for `(< nil 0)' (its docstring says 1). The mode line failed at
+;; each redisplay then ("Error during redisplay: (eval
+;; (doom-modeline-segment--matches) t) signaled (wrong-type-argument
+;; number-or-marker-p nil)"). Called so (only doom-modeline does: a key
+;; passes its number), it goes to the start of the closest occurrence before
+;; point, quietly: not round to the last (before the first: -), nothing said,
+;; iedit's index and wrapping left alone, as a mode line should.
+
+(defvar iedit-occurrences-overlays)
+
+(defun +my/modeline-iedit-prev-a (fn &optional arg)
+  "`iedit-prev-occurrence' (FN) with ARG; without one (doom-modeline's
+match counter): to the start of the closest occurrence before point,
+quietly (see above)."
+  (if arg
+      (funcall fn arg)
+    (when-let* ((starts (delq nil (mapcar (lambda (overlay)
+                                            (when-let* ((start (overlay-start overlay)))
+                                              (and (< start (point)) start)))
+                                          iedit-occurrences-overlays))))
+      (goto-char (apply #'max starts)))))
+
+(advice-add 'iedit-prev-occurrence :around #'+my/modeline-iedit-prev-a)
+
 ;; AGENT UI'S VIEWS
 ;; Under a session's Agent UI views (agent-ui-pane.el), doom-modeline's
 ;; mode line, as tall and coloured as the windows' beside them: Agent UI's
