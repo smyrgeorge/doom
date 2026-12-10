@@ -10,6 +10,7 @@ it needs them.
 | [`brainstorming`](../skills/brainstorming/SKILL.md) | Keeping a board of notes beside the conversation while you brainstorm |
 | [`databases`](../skills/databases/SKILL.md) | Writing a project's `.databases.eld`, the connections of the [database client](database.md) |
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
+| [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |
@@ -89,6 +90,25 @@ reads: its format, where the passwords go, how much an agent may do on each.
 - Start it in a session with `/doom-databases`, and what you want: `/doom-databases add the staging database, it's
   reached through a tunnel on port 6543` ([the / menu](#in-a-sessions--menu)). Outside Emacs, install it as above, with
   `databases` instead of `emacs-profiling`.
+
+## applescript
+
+`applescript` teaches an agent to drive your Mac's apps with AppleScript (`osascript`): Notes and Reminders (list,
+read, find, create, change, complete, delete), Shortcuts (list, see what one does, run), Voice Memos (its recordings,
+read from its database), Google Chrome (its tabs; opening, reading and using a page), and any other app that can be
+scripted.
+
+- It asks you first before deleting a note or a reminder, replacing a note's text, running a shortcut or changing
+  many items at once, with what it will do.
+- The first time it talks to an app, macOS asks you to let Emacs control it (Privacy & Security > Automation).
+- Voice Memos, and what a shortcut's actions are, need Full Disk Access for Emacs. The agent tells you when it lacks
+  it; granting it is your choice.
+- In Chrome it works in a tab of its own and leaves yours alone. It opens pages in the background, so Emacs keeps
+  your keyboard. Reading a page, clicking and filling need View > Developer > Allow JavaScript from Apple Events in
+  Chrome.
+- Start it in a session with `/doom-applescript` and what you want: `/doom-applescript what's due this week in my
+  Work list?` ([the / menu](#in-a-sessions--menu)). Outside Emacs, install it as above, with `applescript` instead
+  of `emacs-profiling`.
 
 ## agent-ui
 
