@@ -312,6 +312,7 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-bot--sent-times)
 (defvar +my/telegram-bot--queue-timer)
 (defvar +my/telegram-bot-ignored)
+(defvar +my/telegram-bot-qrencode-program)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -323,6 +324,20 @@ polling the stand-in."
   (setq +my/telegram-bot--token nil)
   (+my/telegram-bot-start)
   (+test-telegram-wait #'+test-telegram-bot-polling-p "the bot polling"))
+
+(defun +test-telegram-bot-setup-code ()
+  "Set the bot up on the stand-in (`+my/telegram-bot-setup'): the pairing's
+code, from the link *Telegram bot* shows (not popped up)."
+  (let (code)
+    (cl-letf (((symbol-function 'pop-to-buffer)
+               (lambda (buffer &rest _)
+                 (with-current-buffer buffer
+                   (goto-char (point-min))
+                   (re-search-forward "https://t\\.me/[A-Za-z0-9_]+\\?start=\\([A-Za-z0-9_-]+\\)")
+                   (setq code (match-string 1))))))
+      (+my/telegram-bot-setup +test-telegram-bot-token)
+      (+test-telegram-wait (lambda () code) "the pairing's link shown"))
+    code))
 
 (defun +test-telegram-bot--reset-module ()
   "The bot module's state (config/telegram/bot.el) emptied, if it's loaded:
@@ -387,6 +402,9 @@ functions stood in for would be its own again once it loaded."
      (+my/telegram-standin--reset)
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
+            ;; No qrencode run: a test wanting the pairing's QR code gives
+            ;; its stand-in.
+            (+my/telegram-bot-qrencode-program "+test-no-qrencode")
             (+my/telegram-topics +test-telegram-topics-on)
             (telega-directory (file-name-as-directory (make-temp-file (+test-tmp-file "telega/dir-") t))))
        (dlet ((telega-server-libs-prefix (expand-file-name "tdlib/" telega-directory)))

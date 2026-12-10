@@ -30,16 +30,21 @@ key; user app, your own app's \"API_ID:API_HASH\".")
   "The key of TDLib's database, from the keyring, or nil."
   (+my/keyring-get :host +my/telegram-keyring-host :user "database"))
 
-(defun +my/telegram--random-key ()
-  "A new key: 32 random bytes (the system's, /dev/urandom), base64 (TDLib's
-bytes)."
+(defun +my/telegram--random-bytes (n)
+  "N random bytes, the system's (/dev/urandom), as a unibyte string: for
+secrets (Emacs's `random' isn't made for them)."
   (with-temp-buffer
     (set-buffer-multibyte nil)
     (let ((coding-system-for-read 'binary))
-      (call-process "head" nil t nil "-c" "32" "/dev/urandom"))
-    (unless (= (buffer-size) 32)
+      (call-process "head" nil t nil "-c" (number-to-string n) "/dev/urandom"))
+    (unless (= (buffer-size) n)
       (error "No random bytes from /dev/urandom"))
-    (base64-encode-string (buffer-string) t)))
+    (buffer-string)))
+
+(defun +my/telegram--random-key ()
+  "A new key: 32 random bytes (the system's, /dev/urandom), base64 (TDLib's
+bytes)."
+  (base64-encode-string (+my/telegram--random-bytes 32) t))
 
 (defun +my/telegram--own-app ()
   "Your own app, from the keyring: (API_ID . API_HASH), or nil (telega's)."

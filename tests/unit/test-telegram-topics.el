@@ -108,15 +108,7 @@ itself, labelled."
   "The bot just set up: its topics off until you've paired, then turned
 on."
   (+test-telegram-with
-    (let (code)
-      (cl-letf (((symbol-function 'pop-to-buffer)
-                 (lambda (buffer &rest _)
-                   (with-current-buffer buffer
-                     (goto-char (point-min))
-                     (re-search-forward "/start \\([0-9]\\{6\\}\\)")
-                     (setq code (match-string 1))))))
-        (+my/telegram-bot-setup +test-telegram-bot-token)
-        (+test-telegram-wait (lambda () code) "the code shown"))
+    (let ((code (+test-telegram-bot-setup-code)))
       (+test-telegram-wait #'+test-telegram-bot-polling-p "polling")
       (+test-telegram-settle 0.05)
       (should-not (+test-telegram-bot-calls-of "setMySettings"))

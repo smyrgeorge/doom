@@ -29,8 +29,8 @@ Both go in Doom's data folder (`~/.config/emacs/.local/etc/telega/`), with your 
 
 Starting telega before they're installed says to run `scripts/telega.sh`.
 
-ffmpeg plays and records voice and video notes, `dwebp` draws stickers, and `qrencode` draws the QR code you log in
-with. `scripts/tools.sh` installs them.
+ffmpeg plays and records voice and video notes, `dwebp` draws stickers, and `qrencode` draws the QR codes you log in
+and pair your bot with. `scripts/tools.sh` installs them.
 
 ### With Docker instead
 
@@ -127,7 +127,8 @@ To set it up:
 
 1. In Telegram, open [@BotFather](https://t.me/BotFather), send `/newbot`, and follow its steps. It gives you a token.
 2. `M-x +my/telegram-bot-setup` and paste the token. It's checked with Telegram, then kept in your system's keyring.
-3. Emacs shows a code. From your Telegram account, send it to your bot: `/start 123456`.
+3. Emacs shows a QR code and a link. Scan the code with your phone, or open the link, then press **Start** in
+   Telegram. Its code is good for 10 minutes, and for 5 wrong tries: Emacs says who sent them.
 
 You're paired: the bot talks to you alone, and ignores anyone else. It runs while Emacs does.
 

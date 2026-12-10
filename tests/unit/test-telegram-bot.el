@@ -14,6 +14,8 @@
 (defvar +my/telegram-bot-retries)
 (defvar +my/telegram-bot-rate)
 (defvar +my/telegram-bot-rate-window)
+(defvar +my/telegram-bot--code)
+(defvar +my/telegram-bot-qrencode-program)
 
 (defun +test-telegram-bot--sent-texts ()
   "The texts the bot sent, the oldest first."
@@ -31,21 +33,14 @@
 code shown; polling; a wrong code nothing; the right one from you: paired,
 said, kept in its file (no secret)."
   (+test-telegram-with
-    (let (code)
-      (cl-letf (((symbol-function 'pop-to-buffer)
-                 (lambda (buffer &rest _)
-                   (with-current-buffer buffer
-                     (goto-char (point-min))
-                     (re-search-forward "/start \\([0-9]\\{6\\}\\)")
-                     (setq code (match-string 1))))))
-        (+my/telegram-bot-setup +test-telegram-bot-token)
-        (+test-telegram-wait (lambda () code) "the code shown"))
+    (let ((code (+test-telegram-bot-setup-code)))
       (should (equal (+test-telegram--keyring-get :host "api.telegram.org" :user "stand_in_emacs_bot")
                      +test-telegram-bot-token))
       (+test-telegram-wait #'+test-telegram-bot-polling-p "polling")
       (should-not (+my/telegram-bot-paired-p))
-      (+test-telegram-bot-message "/start 000000")
-      (+test-telegram-settle 0.1)
+      (let ((inhibit-message t))
+        (+test-telegram-bot-message "/start 000000")
+        (+test-telegram-settle 0.1))
       (should-not (+my/telegram-bot-paired-p))
       (+test-telegram-bot-message (concat "/start " code))
       (+test-telegram-wait #'+my/telegram-bot-paired-p "paired")
@@ -66,6 +61,86 @@ said, kept in its file (no secret)."
         (+test-telegram-wait (lambda () said) "said"))
       (should (string-search "refused" (car said))))
     (should-not +test-telegram-keyring)))
+
+(ert-deftest telegram-bot/pairing-by-a-link ()
+  "The pairing's code: 32 of a link's characters, the system's random, a new
+one each time; shown as the bot's link (a button opening it) and as the
+/start line; no QR code without qrencode."
+  (+test-telegram-with
+    (let ((code (+test-telegram-bot-setup-code))
+          (link nil))
+      (should (string-match-p "\\`[A-Za-z0-9_-]\\{32\\}\\'" code))
+      (with-current-buffer "*Telegram bot*"
+        (should (string-search (concat "/start " code) (buffer-string)))
+        (should-not (string-search "scan this" (buffer-string)))
+        (goto-char (point-min))
+        (search-forward "https://t.me/")
+        (let ((button (button-at (point))))
+          (should button)
+          (cl-letf (((symbol-function 'browse-url) (lambda (url &rest _) (setq link url))))
+            (button-activate button))))
+      (should (equal link (concat "https://t.me/stand_in_emacs_bot?start=" code)))
+      (+my/telegram-bot-stop)
+      (should-not (equal code (+test-telegram-bot-setup-code))))))
+
+(ert-deftest telegram-bot/pairing-qr-code ()
+  "With qrencode: the link drawn as a QR code (text in a batch Emacs), the
+link on qrencode's stdin, never on its command line."
+  (+test-telegram-with
+    (let ((qrencode (+test-tmp-file "telegram/qrencode")))
+      (with-temp-file qrencode
+        (insert "#!/bin/sh\nprintf 'ARGS[%s] ' \"$*\"; printf 'IN<'; cat; printf '>\\n'\n"))
+      (set-file-modes qrencode #o755)
+      (let* ((+my/telegram-bot-qrencode-program qrencode)
+             (code (+test-telegram-bot-setup-code))
+             (text (with-current-buffer "*Telegram bot*" (buffer-string))))
+        (should (string-search "scan this" text))
+        (should (string-search (format "IN<https://t.me/stand_in_emacs_bot?start=%s>" code) text))
+        (should (string-match "ARGS\\[\\([^]]*\\)\\]" text))
+        (should-not (string-search code (match-string 1 text)))))))
+
+(ert-deftest telegram-bot/wrong-pairing-codes-counted ()
+  "Wrong codes, from anyone, counted and said with who sent them; a bare
+/start not counted; at the fifth, the code dropped, said: the right one
+then pairs no one."
+  (+test-telegram-with
+    (let ((code (+test-telegram-bot-setup-code))
+          said warned)
+      (+test-telegram-wait #'+test-telegram-bot-polling-p "polling")
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (push (apply #'format format args) said)))
+                ((symbol-function 'display-warning)
+                 (lambda (_type text &rest _) (push text warned))))
+        (dotimes (i 4)
+          (+test-telegram-bot-message (format "/start wrong%d" i) :from +test-telegram-stranger)
+          (+test-telegram-settle 0.05))
+        (should (string-search "a wrong pairing code from stranger, id 6666 (4 of 5)" (car said)))
+        (+test-telegram-bot-message "/start" :from +test-telegram-stranger)
+        (+test-telegram-settle 0.05)
+        (should (= (length (plist-get +my/telegram-bot--code :wrong)) 4))
+        (should-not warned)
+        (+test-telegram-bot-message "/start wrong-again")
+        (+test-telegram-settle 0.05)
+        (should-not +my/telegram-bot--code)
+        (should (string-search "dropped after 5 wrong ones (from stranger, id 6666; me, id 4242)" (car warned)))
+        (+test-telegram-bot-message (concat "/start " code))
+        (+test-telegram-settle 0.1))
+      (should-not (+my/telegram-bot-paired-p)))))
+
+(ert-deftest telegram-bot/pairing-code-expired ()
+  "The right code after 10 minutes: not paired, said, the code dropped."
+  (+test-telegram-with
+    (let ((code (+test-telegram-bot-setup-code))
+          said)
+      (+test-telegram-wait #'+test-telegram-bot-polling-p "polling")
+      (plist-put +my/telegram-bot--code :until (time-subtract nil 1))
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (push (apply #'format format args) said))))
+        (+test-telegram-bot-message (concat "/start " code))
+        (+test-telegram-settle 0.1))
+      (should-not (+my/telegram-bot-paired-p))
+      (should-not +my/telegram-bot--code)
+      (should (seq-some (lambda (line) (string-search "expired" line)) said)))))
 
 (ert-deftest telegram-bot/only-you ()
   "Someone else writing: ignored, kept, never answered."
