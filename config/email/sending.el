@@ -1,6 +1,6 @@
 ;;; $DOOMDIR/config/email/sending.el -*- lexical-binding: t; -*-
-;; Mail sent through its account's Gmail; drafts opened for you. Loaded from
-;; config/email.el.
+;; Mail sent through its account's Gmail; drafts opened for you; your agent's
+;; sent once you approve. Loaded from config/email.el.
 
 ;; SENDING
 ;; `message-send-mail-function': the message's From finds its account (the
@@ -76,3 +76,36 @@ recipients if ALL, BODY its text above the quote, opened, not sent."
     (notmuch-mua-new-reply query nil all))
   (+my/email--insert-body body)
   (buffer-name))
+
+;; YOUR AGENT SENDS, ONCE YOU APPROVE
+;; Your agent writes a draft (`+my/email-draft', `+my/email-reply-draft'),
+;; shows it to you as it shows you anything (its Agent UI canvas, a confirm
+;; that reaches Telegram while you're away), and sends it only once you
+;; approve that mail, in your words or the confirm's answer (its
+;; instructions: the email skill): (+my/email-agent-send NAME) sends the
+;; draft NAME as C-c C-c does, no question asked; (+my/email-agent-discard
+;; NAME), your cancel, closes it unsent. Their names are none of the
+;; commands always asked (config/agent-shell/permissions.el): nothing more
+;; to answer.
+(defun +my/email--draft (name)
+  "The draft NAME, a buffer: refused if there's none."
+  (let ((buffer (get-buffer name)))
+    (unless (and buffer (with-current-buffer buffer (derived-mode-p 'message-mode)))
+      (user-error "Email: no draft %s" name))
+    buffer))
+
+(defun +my/email-agent-send (name)
+  "Send the draft NAME, your agent's, which you approved (see above): \"sent\"."
+  (with-current-buffer (+my/email--draft name)
+    (message-send-and-exit))
+  "sent")
+
+(defun +my/email-agent-discard (name)
+  "Close the draft NAME, your agent's, unsent (you cancelled it; see above):
+\"discarded\"."
+  (let ((buffer (+my/email--draft name)))
+    (with-current-buffer buffer
+      (set-buffer-modified-p nil))
+    (let ((kill-buffer-query-functions nil))
+      (kill-buffer buffer)))
+  "discarded")
