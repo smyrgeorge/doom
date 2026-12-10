@@ -852,6 +852,48 @@ force-pushed: origin has neither, anywhere."
       (should-not (+test-awfc--git-lines origin "log" "--format=%h" "-F" (concat "--grep=" old) "main")))
     (should-not (+test-awfc--git-lines clone "status" "--porcelain"))))
 
+(ert-deftest agent-workflow-config/leaks-rewrite-pushed-again ()
+  "leaks-rewrite.py pushed stopped between its rewrite and its push (the
+push refused, here): run again, it pushes what it rewrote, only if origin
+is where its backup saw it (moved meanwhile: 2, nothing pushed)."
+  (let* ((clone (+test-awfc--rewrite-repo "rewrite-pushed-again"))
+         (origin (expand-file-name "../origin.git" clone))
+         (old (car (+test-awfc--git-lines origin "rev-parse" "main")))
+         (block (expand-file-name "../block" clone))
+         (hook (expand-file-name ".git/hooks/pre-push" clone)))
+    (+test-awfc--rewrite clone "apply")
+    (should (eql (car (+test-awfc--rewrite clone "local")) 0))
+    (+test-awfc--file clone ".git/hooks/pre-push" (format "#!/bin/sh\n[ -f %s ] && exit 1\nexit 0\n"
+                                                         (shell-quote-argument block)))
+    (set-file-modes hook #o755)
+    (write-region "" nil block)
+    ;; Rewritten, the push refused: main moved, origin not.
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 2))
+      (should (string-match-p "git: 5 commit(s) rewritten from" out)))
+    (should (equal (car (+test-awfc--git-lines origin "rev-parse" "main")) old))
+    (should-not (+test-awfc--git-lines clone "log" "--format=%h" "-S" "ZORBLAX" "main"))
+    (delete-file block)
+    ;; origin moved meanwhile: refused.
+    (let ((default-directory origin))
+      (call-process "git" nil nil nil "update-ref" "refs/heads/main"
+                    (car (+test-awfc--git-lines origin "commit-tree" "-p" old "-m" "Theirs" (concat old "^{tree}")))))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 2))
+      (should (string-match-p "isn't where the last rewrite found it" out)))
+    ;; Back where it was: pushed.
+    (let ((default-directory origin)) (call-process "git" nil nil nil "update-ref" "refs/heads/main" old))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 0))
+      (should (string-match-p "git: main rewritten already, origin/main not: pushed now" out))
+      (should (string-match-p "git: force-pushed: origin/main now " out)))
+    (should (equal (+test-awfc--git-lines origin "rev-parse" "main") (+test-awfc--git-lines clone "rev-parse" "main")))
+    (should-not (+test-awfc--git-lines origin "log" "--format=%h" "-S" "ZORBLAX" "main"))
+    ;; Once more: nothing to do.
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 0))
+      (should (string-match-p "git: no commit holds one: nothing to rewrite" out)))))
+
 (ert-deftest agent-workflow-config/leaks-rewrite-refuses ()
   "leaks-rewrite.py: no replace.json, or a new holding its old: 1 (the
 agent's to fix); your file changed otherwise than by the replacements: 2,
@@ -910,8 +952,8 @@ holding ZORBLAX. (CLONE DB REMOTE)."
     (+test-awfc--dolt db "commit" "-m" "notes")
     (make-directory bin t)
     (let ((bd (expand-file-name "bd" bin)))
-      (write-region (format "#!/bin/sh\n[ \"$1 $2 $3\" = 'dolt push --force' ] || exit 3\ncd %s && exec dolt push --force origin main\n"
-                            (shell-quote-argument db))
+      (write-region (format "#!/bin/sh\n[ \"$1 $2 $3\" = 'dolt push --force' ] || exit 3\n[ -f %s ] && { echo refused >&2; exit 1; }\ncd %s && exec dolt push --force origin main\n"
+                            (shell-quote-argument (expand-file-name "../bd-refuses" clone)) (shell-quote-argument db))
                     nil bd)
       (set-file-modes bd #o755))
     (list clone db remote)))
@@ -926,7 +968,8 @@ name only in a commit not pushed, not in a table Dolt ignores; --check
 fails on them. The rewrite's local step takes the name out of the commit
 not pushed and both out of the issues now (the ignored table too), the
 pushed history kept; its pushed step rewrites every version and
-force-pushes it."
+force-pushes it (Beads first: its push refused, run again, it pushes
+what it rewrote, then git's)."
   (skip-unless (executable-find "dolt"))
   (pcase-let* ((`(,clone ,db ,_remote) (+test-awfc--beads-repo "leaks-beads"))
                (scan (lambda (&rest args)
@@ -955,11 +998,19 @@ force-pushes it."
     (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM events WHERE INSTR(new_value, 'ZORBLAX') > 0") 0))
     (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM issues AS OF 'remotes/origin/main' WHERE INSTR(description, 'ZORBLAX') > 0") 1))
     (should (eql (car (funcall scan "--check")) 0))
-    ;; pushed: every version, then pushed.
+    ;; pushed: every version, its push refused (git's not tried).
+    (write-region "" nil (expand-file-name "../bd-refuses" clone))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 2))
+      (should (string-match-p "Beads: its history rewritten after [0-9a-v]+; verified" out))
+      (should-not (string-match-p "git: " out)))
+    (delete-file (expand-file-name "../bd-refuses" clone))
+    ;; Again: pushed, then git's.
     (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
       (should (eql exit 0))
-      (should (string-match-p "Beads: its history rewritten after [0-9a-v]+; verified" out))
-      (should (string-match-p "Beads: force-pushed" out)))
+      (should (string-match-p "Beads: its history rewritten already, remotes/origin/main not: pushed now" out))
+      (should (string-match-p "Beads: force-pushed" out))
+      (should (string-match-p "git: force-pushed: origin/main now " out)))
     (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM dolt_diff_issues WHERE INSTR(CONCAT_WS(' ', to_description, to_notes), 'ZORBLAX') > 0") 0))
     (+test-awfc--dolt db "fetch" "origin")
     (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM issues AS OF 'remotes/origin/main' WHERE INSTR(description, 'MADEUPW') > 0") 1))))

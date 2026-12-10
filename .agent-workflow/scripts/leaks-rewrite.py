@@ -16,10 +16,13 @@ anything moves.
                             yours changes more than it did; Beads: its
                             commits not pushed rewritten the same, the rest
                             changed now (a Dolt commit)
-  leaks-rewrite.py pushed   once you said so: main rewritten from the first
+  leaks-rewrite.py pushed   once you said so: Beads' history rewritten,
+                            force-pushed; then main rewritten from the first
                             commit holding an OLD (FIX dropped: nothing left
-                            to fix), force-pushed with a lease; Beads'
-                            history the same, force-pushed
+                            to fix), force-pushed with a lease. Run again
+                            after it stopped (between a rewrite and its
+                            push): what it rewrote pushed, if the remote is
+                            still where its backup saw it
 
 replace.json: [{"old": "...", "new": "...", "why": "..."}...], applied in
 its order, literally (a multi-line OLD too), case and all; NEW never holding
@@ -320,6 +323,31 @@ def backup_refs(stamp, **refs):
             git("update-ref", f"refs/backup/leaks/{stamp}/{name}", sha)
 
 
+def new_stamp(main):
+    """This step's backups' name, their own: the time (then -2, -3...)."""
+    base = time.strftime("%Y%m%d-%H%M%S")
+    stamp, n = base, 1
+    while (git("for-each-ref", f"refs/backup/leaks/{stamp}/", check=False).strip()
+           or os.path.exists(os.path.join(main, ".agent-shell", "leaks", "backup", stamp))):
+        n += 1
+        stamp = f"{base}-{n}"
+    return stamp
+
+
+def last_backup(name):
+    """The commit of the newest refs/backup/leaks/STAMP/NAME, or None."""
+    for line in git("for-each-ref", "--sort=-refname", "--format=%(refname) %(objectname)", "refs/backup/leaks/",
+                    check=False).splitlines():
+        ref, _, sha = line.partition(" ")
+        if ref.endswith("/" + name):
+            return sha
+    return None
+
+
+def is_ancestor(commit, tip):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", commit, tip]).returncode == 0
+
+
 def checkout_on(main_branch):
     """Your checkout on MAIN_BRANCH: its HEAD."""
     if git("branch", "--show-current").strip() != main_branch:
@@ -617,7 +645,7 @@ def beads_local(main, pairs, stamp):
 
 def step_local(main):
     pairs = load_pairs(main)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
+    stamp = new_stamp(main)
     check_files(pairs)
     git_local(pairs, os.environ.get("MAIN_BRANCH") or "main", stamp)
     beads_local(main, pairs, stamp)
@@ -625,67 +653,122 @@ def step_local(main):
 
 def git_pushed(pairs, main_branch, stamp):
     """main rewritten with PAIRS from the first commit holding one, FIX
-dropped, force-pushed with a lease."""
+dropped, force-pushed with a lease.  main rewritten already, its remote
+not (a run stopped before its push): pushed now, if the remote is still
+where that rewrite found it."""
     head = checkout_on(main_branch)
     if dirty_files():
         raise CantNow("your checkout has changes not committed: commit them, then go on")
+    remote, branch, _ = upstream()
+    if remote:
+        git("fetch", "-q", remote)              # the remote as it is: the lease's
     remote, branch, upstream_sha = upstream()
     first = first_holding(pairs, head)
-    if not first:
-        say("git: no commit holds one: nothing to rewrite")
+    if first:
+        if upstream_sha and not is_ancestor(upstream_sha, head):
+            raise CantNow(f"{remote}/{branch} has commits main hasn't: pull them, then go on")
+        parents = git("rev-list", "--parents", "-1", first).split()[1:]
+        base = parents[0] if parents else None
+        backup_refs(stamp, main=head, **{"origin-main": upstream_sha})
+        mapping, dropped = rewrite(pairs, base, f"refs/heads/{main_branch}", drop=FIX)
+        new_tip = git("rev-parse", TARGET).strip()
+        git("update-ref", "-d", TARGET)
+        verify(pairs, base, head, new_tip, mapping, dropped=dropped)
+        if git("rev-parse", f"{new_tip}^{{tree}}") != git("rev-parse", f"{head}^{{tree}}"):
+            raise CantNow("the rewritten main's files aren't today's: nothing moved")
+        move_main(main_branch, head, new_tip)
+        say(f"git: {len(mapping)} commit(s) rewritten from {first[:7]}"
+            + (f", {len(dropped)} fix commit(s) dropped (nothing left to fix)" if dropped else "")
+            + f"; verified (before: refs/backup/leaks/{stamp}/main, origin-main)")
+        head = new_tip
+    if not upstream_sha or upstream_sha == head:
+        if not first:
+            say("git: no commit holds one: nothing to rewrite")
         return
-    parents = git("rev-list", "--parents", "-1", first).split()[1:]
-    base = parents[0] if parents else None
-    backup_refs(stamp, main=head, **{"origin-main": upstream_sha})
-    mapping, dropped = rewrite(pairs, base, f"refs/heads/{main_branch}", drop=FIX)
-    new_tip = git("rev-parse", TARGET).strip()
-    git("update-ref", "-d", TARGET)
-    verify(pairs, base, head, new_tip, mapping, dropped=dropped)
-    if git("rev-parse", f"{new_tip}^{{tree}}") != git("rev-parse", f"{head}^{{tree}}"):
-        raise CantNow("the rewritten main's files aren't today's: nothing moved")
-    move_main(main_branch, head, new_tip)
-    say(f"git: {len(mapping)} commit(s) rewritten from {first[:7]}"
-        + (f", {len(dropped)} fix commit(s) dropped (nothing left to fix)" if dropped else "")
-        + f"; verified (before: refs/backup/leaks/{stamp}/main, origin-main)")
-    if upstream_sha:
-        git("push", f"--force-with-lease=refs/heads/{branch}:{upstream_sha}", remote, f"{main_branch}:{branch}")
-        git("fetch", "-q", remote)
-        say(f"git: force-pushed: {remote}/{branch} now {new_tip[:7]}")
-        others = [b.strip() for b in git("branch", "-r", "--contains", first).splitlines()
-                  if b.strip() and "->" not in b and b.strip() != f"{remote}/{branch}"]
-        if others:
-            say(f"git: these still have the old history: {', '.join(others)}: rewrite or delete them")
+    if not first:
+        if not first_holding(pairs, upstream_sha):
+            say(f"git: no commit holds one, in main nor {remote}/{branch}: nothing to rewrite")
+            return
+        # Rewritten by a run stopped before its push.
+        if upstream_sha != last_backup("origin-main"):
+            raise CantNow(f"main has none of them, {remote}/{branch} still has, and it isn't where the last "
+                          f"rewrite found it (refs/backup/leaks/STAMP/origin-main): see what it has, then push "
+                          f"yourself")
+        say(f"git: main rewritten already, {remote}/{branch} not: pushed now")
+    git("push", f"--force-with-lease=refs/heads/{branch}:{upstream_sha}", remote, f"{main_branch}:{branch}")
+    git("fetch", "-q", remote)
+    say(f"git: force-pushed: {remote}/{branch} now {head[:7]}")
+    others = [b.strip() for b in git("branch", "-r", "--contains", first or upstream_sha).splitlines()
+              if b.strip() and "->" not in b and b.strip() != f"{remote}/{branch}"]
+    if others:
+        say(f"git: these still have the old history: {', '.join(others)}: rewrite or delete them")
+
+
+def beads_main_commits(db):
+    return {row["commit_hash"] for row in leaks_beads.query(db, "SELECT commit_hash FROM dolt_log('main')")}
+
+
+def beads_last_backup(main, db):
+    """The newest copy of DB the workflow kept (.agent-shell/leaks/backup/
+STAMP/beads-NAME), or None."""
+    folder = os.path.join(main, ".agent-shell", "leaks", "backup")
+    stamps = sorted(os.listdir(folder), reverse=True) if os.path.isdir(folder) else []
+    for stamp in stamps:
+        copy = os.path.join(folder, stamp, "beads-" + os.path.basename(db))
+        if os.path.isdir(os.path.join(copy, ".dolt")):
+            return copy
+    return None
 
 
 def beads_pushed(main, pairs, stamp):
-    """Beads' whole history rewritten with PAIRS, force-pushed."""
+    """Beads' whole history rewritten with PAIRS, force-pushed.  Rewritten
+already, its remote not (a run stopped before its push): pushed now, if
+the remote is where that rewrite found it."""
     db = leaks_beads.database(main)
     if not db or not leaks_beads.available():
         return
     found = beads_where(db, pairs)
     columns = set().union(*(f["columns"] for f in found.values()))
-    if not columns:
-        say("Beads: none of them there")
+    remote = leaks_beads.remote_branch(db)
+    if columns:
+        before = leaks_beads.remote_tip(db) if remote else None
+        if before and before not in beads_main_commits(db):
+            raise CantNow(f"Beads: {remote} has commits main hasn't: pull them (bd dolt pull), then go on")
+        copy = beads_backup(main, db, stamp)
+        base, _ = beads_tables_exist_from(db, columns)
+        beads_filter(db, pairs, base, columns)
+        beads_now(db, pairs)
+        left = [o for o, f in beads_where(db, pairs).items() if f["tables"]]
+        if left:
+            raise CantNow("Beads: still in its history: " + ", ".join(repr(o) for o in left)
+                          + f" (before {base[:8]}, where its tables were made?)")
+        say(f"Beads: its history rewritten after {base[:8]}; verified (before: {os.path.relpath(copy, main)})")
+    if not remote:
         return
-    copy = beads_backup(main, db, stamp)
-    base, _ = beads_tables_exist_from(db, columns)
-    beads_filter(db, pairs, base, columns)
-    beads_now(db, pairs)
-    left = [o for o, f in beads_where(db, pairs).items() if f["tables"]]
-    if left:
-        raise CantNow("Beads: still in its history: " + ", ".join(repr(o) for o in left)
-                      + f" (before {base[:8]}, where its tables were made?)")
-    say(f"Beads: its history rewritten after {base[:8]}; verified (before: {os.path.relpath(copy, main)})")
-    if leaks_beads.remote_branch(db):
-        run("bd", "dolt", "push", "--force", cwd=main)
-        say("Beads: force-pushed")
+    tip = leaks_beads.remote_tip(db)
+    if not tip or tip in beads_main_commits(db):
+        if not columns:
+            say("Beads: none of them in its history, nor in what its remote has: nothing to rewrite")
+        return
+    if not columns:
+        # Rewritten by a run stopped before its push.
+        copy = beads_last_backup(main, db)
+        if not copy or leaks_beads.remote_tip(copy) != tip:
+            raise CantNow(f"Beads: main has none of them, {remote} isn't main's, and isn't where the last rewrite "
+                          f"found it (.agent-shell/leaks/backup/): see what it has, then push yourself")
+        say(f"Beads: its history rewritten already, {remote} not: pushed now")
+    run("bd", "dolt", "push", "--force", cwd=main)
+    say("Beads: force-pushed")
 
 
 def step_pushed(main):
     pairs = load_pairs(main)
-    stamp = time.strftime("%Y%m%d-%H%M%S")
-    git_pushed(pairs, os.environ.get("MAIN_BRANCH") or "main", stamp)
+    stamp = new_stamp(main)
+    # Beads first: what stops the run between a rewrite and its push (a
+    # watch taking a rewritten main for a reset) stops it after git's, the
+    # last: run again, it pushes what it rewrote.
     beads_pushed(main, pairs, stamp)
+    git_pushed(pairs, os.environ.get("MAIN_BRANCH") or "main", stamp)
 
 
 def main():
