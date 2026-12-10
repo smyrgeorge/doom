@@ -39,9 +39,15 @@ lieer signs in with.")
     (:name "drafts"  :query "tag:draft"   :key "d"))
   "Saved searches over every account (notmuch's: :name, :query, :key).")
 
+;; An account's Sent, Trash and Spam: Gmail's labels (SENT, TRASH, SPAM), the
+;; tags lieer gives them. Trash and spam are left out of every other search
+;; (notmuch's search.exclude_tags), not out of one naming them.
 (defvar +my/email-account-searches
   '((:name "inbox"  :query "tag:inbox")
-    (:name "unread" :query "tag:unread"))
+    (:name "unread" :query "tag:unread")
+    (:name "sent"   :query "tag:sent")
+    (:name "trash"  :query "tag:trash")
+    (:name "spam"   :query "tag:spam"))
   "Each account's saved searches, named \"ACCOUNT NAME\": its mail only.")
 
 ;; THE LOOK (config/email/look.el)
@@ -66,7 +72,8 @@ lieer signs in with.")
 (defvar +my/email-search-icons
   '(("inbox" . "nf-md-inbox") ("unread" . "nf-md-email_mark_as_unread")
     ("flagged" . "nf-md-star_outline") ("sent" . "nf-md-send_outline")
-    ("drafts" . "nf-md-file_document_edit_outline"))
+    ("drafts" . "nf-md-file_document_edit_outline") ("trash" . "nf-md-trash_can_outline")
+    ("spam" . "nf-md-alert_octagon_outline"))
   "Each search's icon in the panel, by its name (nerd-icons' names); others a
 magnifier.")
 
