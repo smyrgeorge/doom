@@ -261,10 +261,13 @@ group linked to another crew before: that crew unlinked."
       (should (equal unlinked (list (list "/proj/" +test-telegram-groups--id) (list "/proj/" +test-telegram-groups--id)))))))
 
 (ert-deftest telegram-groups/link-and-unlink-in-groups-menus ()
-  "/link and /unlink registered for groups' menus when the bot starts."
+  "/link, /unlink, /reset and /stop registered for groups' menus when the
+bot starts."
   (+test-telegram-groups
-    (should (seq-some (lambda (params) (equal (plist-get params :scope) '(:type "all_group_chats")))
-                      (+test-telegram-bot-calls-of "setMyCommands")))))
+    (let ((registered (seq-find (lambda (params) (equal (plist-get params :scope) '(:type "all_group_chats")))
+                                (+test-telegram-bot-calls-of "setMyCommands"))))
+      (should (equal (mapcar (lambda (c) (plist-get c :command)) (plist-get registered :commands))
+                     '("link" "unlink" "reset" "stop"))))))
 
 ;; ====== ADDED, REMOVED ======
 

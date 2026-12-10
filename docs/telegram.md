@@ -174,6 +174,8 @@ minutes.
 |---|---|
 | `/link` (in the group) | Link it to a crew: a crew has one group, a group one crew |
 | `/unlink` (in the group) | Unlink it |
+| `/reset` (in an agent's topic), `/reset NAME` | Start the agent fresh, its conversation gone (asked first). Its worktree, branch and issue stay |
+| `/stop` (in an agent's topic), `/stop NAME` | Stop the agent's turn: its context is kept |
 | `M-x +my/telegram-crew-unlink` | Unlink a crew from its group, in Emacs |
 
 ## Back at Emacs

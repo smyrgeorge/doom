@@ -263,3 +263,72 @@ its question there, answered by what you write in the topic."
         (+test-telegram-wait (lambda () (file-exists-p (expand-file-name "status" dir))) "answered")
         (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "out" dir)) (buffer-string)) "main\n"))
         (should-not (+test-crew-talk--sent))))))
+
+;; ====== /RESET, /STOP ======
+
+(defun +test-crew-talk--press-on (regexp label)
+  "Press LABEL on the last message the bot sent the group matching REGEXP."
+  (let* ((params (car (last (seq-filter (lambda (params) (string-match-p regexp (plist-get params :text)))
+                                        (+test-telegram-bot-sent-to +test-crew-talk--group)))))
+         (button (seq-find (lambda (b) (equal (plist-get b :text) label))
+                           (apply #'append (plist-get (plist-get params :reply_markup) :inline_keyboard)))))
+    (should button)
+    (+test-telegram-bot-press (plist-get button :callback_data) (plist-get params :message_id) :chat +test-telegram-group)
+    (+test-telegram-settle 0.1)))
+
+(ert-deftest telegram-crew-talk/reset-asked-first ()
+  "/reset in ada's topic: asked there, Reset / Cancel; Reset: ada started
+again, fresh (its turn stopped, working); Cancel: nothing. /reset NAME in
+General: that agent."
+  (+test-crew-talk
+    (plist-put (+test-telegram-crew-agent "ada") :state 'working)
+    (+test-crew-talk--write "/reset" :thread (+test-telegram-crew-thread "ada"))
+    (+test-telegram-wait (lambda () (seq-some (lambda (text) (string-prefix-p "Reset ada?" text))
+                                              (+test-crew-talk--said (+test-telegram-crew-thread "ada"))))
+                         "asked in ada's topic")
+    (should-not (assq 'restart +test-telegram-crew-done))
+    (+test-crew-talk--press-on "\\`Reset ada?" "Reset")
+    (should (equal (assq 'restart +test-telegram-crew-done) '(restart "ada")))
+    (should (string-search "✓ ada started again, fresh (its turn stopped)"
+                           (plist-get (car (last (+test-telegram-bot-calls-of "editMessageText"))) :text)))
+    (+test-crew-talk--write "/reset ken")
+    (+test-telegram-wait (lambda () (member "Reset ken? Its conversation is lost; its worktree, branch and issue stay."
+                                            (+test-crew-talk--said)))
+                         "asked in General")
+    (+test-crew-talk--press-on "\\`Reset ken?" "Cancel")
+    (should-not (member '(restart "ken") +test-telegram-crew-done))))
+
+(ert-deftest telegram-crew-talk/stop-its-turn ()
+  "/stop in ada's topic while it works: its turn interrupted, said; not
+working: said, nothing done; /stop #ken in General: ken."
+  (+test-crew-talk
+    (plist-put (+test-telegram-crew-agent "ada") :state 'working)
+    (+test-crew-talk--write "/stop@stand_in_emacs_bot" :thread (+test-telegram-crew-thread "ada"))
+    (+test-telegram-wait (lambda () (member "Stopped ada's turn: its context is kept."
+                                            (+test-crew-talk--said (+test-telegram-crew-thread "ada"))))
+                         "stopped")
+    (should (member '(interrupt "ada") +test-telegram-crew-done))
+    (+test-crew-talk--write "/stop #ken")
+    (+test-telegram-wait (lambda () (member "ken isn't working: nothing to stop." (+test-crew-talk--said))) "said")
+    (should-not (member '(interrupt "ken") +test-telegram-crew-done))))
+
+(ert-deftest telegram-crew-talk/reset-said-when-it-can-t ()
+  "No name in General; an agent not in the crew; one gone (its topic's);
+in your chat with the bot: said, nothing reset."
+  (+test-crew-talk
+    (+test-crew-talk--write "/reset")
+    (+test-telegram-wait (lambda () (seq-some (lambda (text) (string-prefix-p "Say which" text)) (+test-crew-talk--said)))
+                         "which said")
+    (+test-crew-talk--write "/reset nobody")
+    (+test-telegram-wait (lambda () (member "No agent nobody in crew · proj." (+test-crew-talk--said))) "nobody said")
+    (let ((ada-thread (+test-telegram-crew-thread "ada")))
+      (setq +test-telegram-crew-agents (list (+test-telegram-crew-agent "ken")))
+      (+test-crew-talk--write "/stop" :thread ada-thread)
+      (+test-telegram-wait (lambda () (member "ada is no longer in crew · proj." (+test-crew-talk--said ada-thread)))
+                           "gone said"))
+    (+test-telegram-bot-message "/reset")
+    (+test-telegram-wait (lambda () (seq-some (lambda (params) (string-prefix-p "Send /reset in an agent's topic" (plist-get params :text)))
+                                              (+test-telegram-bot-sent-to 4242)))
+                         "where said")
+    (should-not (assq 'restart +test-telegram-crew-done))
+    (should-not (assq 'interrupt +test-telegram-crew-done))))
