@@ -121,14 +121,25 @@ mentions you; sent at DATE (default: now). Its id new."
     (set-file-modes +my/telegram-standin--server-script #o755))
   +my/telegram-standin--server-script)
 
+(defun +my/telegram-standin--ascii (text)
+  "TEXT (a printed object) with its non-ASCII characters escaped, \\uXXXX
+\(\\UXXXXXXXX past the BMP), as telega-server writes them: telega reads its
+output as bytes, a string's escapes making its characters."
+  (replace-regexp-in-string
+   "[^\0-\177]"
+   (lambda (char)
+     (let ((code (string-to-char char)))
+       (format (if (> code #xFFFF) "\\U%08X" "\\u%04X") code)))
+   text t t))
+
 (defun +my/telegram-standin--deliver (object &optional command)
   "OBJECT from the stand-in server: written to it, back as its output."
   (let ((proc (telega-server--proc))
-        (text (let ((print-circle nil) (print-level nil) (print-length nil))
-                (prin1-to-string object))))
+        (text (+my/telegram-standin--ascii
+               (let ((print-circle nil) (print-level nil) (print-length nil))
+                 (prin1-to-string object)))))
     (when (process-live-p proc)
-      (process-send-string proc (format "%s %d\n%s\n" (or command "event")
-                                        (string-bytes (encode-coding-string text 'utf-8)) text)))))
+      (process-send-string proc (format "%s %d\n%s\n" (or command "event") (length text) text)))))
 
 (defun +my/telegram-standin--sync ()
   "Wait until what was delivered so far is handled: a last answer delivered

@@ -139,3 +139,18 @@ is answered, kept in the history, recorded."
                    "Pong"))
     (should (equal (plist-get (plist-get (plist-get (car (alist-get 101 +my/telegram-standin-messages)) :content) :text) :text)
                    "Pong"))))
+
+(ert-deftest telegram-standin/telega-reads-any-character ()
+  "A message past ASCII (a crew's \"·\", a list's \"•\", an emoji) reaches
+telega as it was, as from telega-server (its \\uXXXX escapes), not as its
+bytes."
+  (+test-telegram-with
+    (+test-telega-start)
+    (let ((text "crew · shop: • done 🟣"))
+      (+my/telegram-standin-message 101 text :sender 101)
+      (+test-telegram-wait (lambda () (equal (plist-get (plist-get (plist-get (plist-get (telega-chat-get 101) :last_message)
+                                                                               :content)
+                                                                    :text)
+                                                         :text)
+                                              text))
+                           "the text as it was"))))
