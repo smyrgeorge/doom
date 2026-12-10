@@ -125,9 +125,12 @@ the agent runs refreshes the issue lists and issues you have open, so its change
 
 | Key | Action |
 |---|---|
-| `C-c C-i` (`SPC m i`), in a session | Pick one of the project's open issues for the prompt, ready ones first |
+| `C-c C-i` (`SPC m i`), in a session | Pick one of the project's open issues for the prompt, drawn as the issue list draws them |
 | `C-c C-a` (`SPC m a`), on an issue | Put it in the prompt of the project's session, from the list or the issue's own buffer |
 
+- The picker draws each issue as the [issue list](issues.md) does: its status, priority and type, its id and title,
+  an epic's progress, its labels as tags, and who has it. They're grouped as you'd take them: Ready (nothing open
+  blocks it), In progress, Blocked, Deferred, P0 first in each. A long title is cut to fit, so what follows it shows.
 - An issue goes into the prompt as `Beads issue ID: title`, for you to say what to do with it.
 - A session started in the project is told it uses Beads, with Beads' own guide for agents (`bd prime`).
 - Some projects' Claude Code settings run `bd prime` as a session starts, with a SessionStart hook. This config's

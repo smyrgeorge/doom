@@ -140,49 +140,158 @@ the agent's bd commands (see above)."
 (add-hook 'agent-shell-mode-hook #'+my/agent-shell-beads--watch-h)
 
 ;; AN ISSUE INTO THE PROMPT
+;; SPC m i: one of the project's open issues, picked, into the prompt. Each
+;; drawn as the issue list draws it (config/beads/look.el): its status icon
+;; (○ ready, ◔ in progress, ⊘2 blocked by 2), priority badge and type icon,
+;; its id and title, then an epic's progress (its issues done of all) and its
+;; labels as tags, who has it muted. Grouped as you'd take them, a title over
+;; each: Ready (open, nothing open blocking it, as the list says), In
+;; progress, Blocked, Deferred; P0 first in each. A row as wide as the
+;; minibuffer: a long title cut with … so what's after it shows, that dropped
+;; first when the title would be left under 20 columns.
 
 (defun +my/agent-shell-beads--text (issue)
   "How ISSUE (bd's JSON) goes into a prompt: Beads issue ID: title."
   (format "Beads issue %s: %s" (alist-get 'id issue) (alist-get 'title issue)))
 
-(defun +my/agent-shell-beads--candidates (root)
-  "ROOT's open issues as completion candidates (TEXT . ISSUE), the ready ones
-first, then by priority."
-  (let* ((default-directory root)
-         (ready (mapcar (lambda (issue) (alist-get 'id issue)) (beads-client-ready)))
-         (issues (seq-remove (lambda (issue) (equal (alist-get 'status issue) "closed"))
-                             (beads-client-list))))
-    (mapcar (lambda (issue)
-              (cons (format "%-10s P%s %-8s %-12s %s"
-                            (alist-get 'id issue)
-                            (alist-get 'priority issue)
-                            (alist-get 'issue_type issue)
-                            (if (member (alist-get 'id issue) ready) "ready" (alist-get 'status issue))
-                            (alist-get 'title issue))
-                    issue))
-            (sort issues
-                  (lambda (a b)
-                    (let ((ra (member (alist-get 'id a) ready))
-                          (rb (member (alist-get 'id b) ready)))
-                      (if (eq (not ra) (not rb))
-                          (< (or (alist-get 'priority a) 9) (or (alist-get 'priority b) 9))
-                        ra)))))))
+(defconst +my/agent-shell-beads--groups
+  '((ready . "Ready") (in_progress . "In progress") (blocked . "Blocked")
+    (deferred . "Deferred") (other . "Other"))
+  "The picker's groups, in their order: (GROUP . TITLE) (see above).")
+
+(defun +my/agent-shell-beads--group (issue)
+  "ISSUE's group in the picker (see above), its blockers counted as the issue
+list counts them (`+my/beads--statuses' bound)."
+  (pcase (alist-get 'status issue)
+    ("in_progress" 'in_progress)
+    ("deferred" 'deferred)
+    ("blocked" 'blocked)
+    ("open" (if (> (+my/beads--blockers issue) 0) 'blocked 'ready))
+    (_ 'other)))
+
+(defun +my/agent-shell-beads--picker (issues)
+  "ISSUES (bd's JSON, closed ones too) as the picker shows them (see above):
+a plist, :rows its open ones ((CANDIDATE ISSUE GROUP PREFIX AFTER)...) in
+their order, CANDIDATE \"ID  TITLE\" (the ids a column), PREFIX its icons and
+badge (a column too), AFTER what follows its title; :ids a table, id ->
+its row."
+  (let ((statuses (make-hash-table :test #'equal))
+        (children (make-hash-table :test #'equal)))
+    (dolist (issue issues)
+      (puthash (alist-get 'id issue) (alist-get 'status issue) statuses)
+      (when-let* ((parent (alist-get 'parent issue)))
+        (let ((counts (gethash parent children (cons 0 0))))
+          (puthash parent (cons (+ (car counts) (if (equal (alist-get 'status issue) "closed") 1 0))
+                                (1+ (cdr counts)))
+                   children))))
+    (let* ((+my/beads--statuses statuses)
+           (open (seq-remove (lambda (issue) (equal (alist-get 'status issue) "closed")) issues))
+           (grouped (mapcar (lambda (issue) (cons issue (+my/agent-shell-beads--group issue))) open))
+           (order (mapcar #'car +my/agent-shell-beads--groups))
+           (sorted (sort grouped
+                         (lambda (a b)
+                           (let ((ga (seq-position order (cdr a)))
+                                 (gb (seq-position order (cdr b))))
+                             (if (/= ga gb)
+                                 (< ga gb)
+                               (< (or (alist-get 'priority (car a)) 9)
+                                  (or (alist-get 'priority (car b)) 9)))))))
+           (id-width (apply #'max 0 (mapcar (lambda (issue) (string-width (alist-get 'id issue))) open)))
+           (cells (mapcar (lambda (entry)
+                            (let ((issue (car entry)))
+                              (list (+my/beads-format-status issue)
+                                    (+my/beads-format-priority issue)
+                                    (+my/beads-format-type issue))))
+                          sorted))
+           (widest (lambda (n) (apply #'max 0 (mapcar (lambda (cell) (string-width (nth n cell))) cells))))
+           (pad (lambda (text width) (concat text (make-string (max 0 (- width (string-width text))) ?\s))))
+           (status-width (funcall widest 0))
+           (type-width (funcall widest 2))
+           (ids (make-hash-table :test #'equal))
+           (rows
+            (cl-mapcar
+             (lambda (entry cell)
+               (let* ((issue (car entry))
+                      (counts (gethash (alist-get 'id issue) children))
+                      (assignee (alist-get 'assignee issue))
+                      (after (string-join
+                              (delq nil (append
+                                         (list (and counts (+my/beads--progress (car counts) (cdr counts))))
+                                         (mapcar #'+my/beads--label-tag (append (alist-get 'labels issue) nil))
+                                         (list (and (stringp assignee) (not (string-empty-p assignee))
+                                                    (propertize assignee 'face 'shadow)))))
+                              " "))
+                      (row (list (concat (funcall pad (alist-get 'id issue) id-width) "  "
+                                         (or (alist-get 'title issue) ""))
+                                 issue (cdr entry)
+                                 (concat (funcall pad (nth 0 cell) status-width)
+                                         (nth 1 cell) " "
+                                         (funcall pad (nth 2 cell) type-width) " ")
+                                 after)))
+                 (puthash (alist-get 'id issue) row ids)
+                 row))
+             sorted cells)))
+      (list :rows rows :ids ids :id-width id-width))))
+
+(defun +my/agent-shell-beads--row (picker candidate)
+  "CANDIDATE's row in PICKER (`+my/agent-shell-beads--picker'), by its id:
+CANDIDATE may be its text cut to fit."
+  (gethash (car (split-string candidate)) (plist-get picker :ids)))
+
+(defun +my/agent-shell-beads--fit (picker candidate width)
+  "CANDIDATE of PICKER as its row shows it, WIDTH columns at most:
+\(TEXT PREFIX SUFFIX), as an affixation function gives them (see above)."
+  (pcase-let* ((`(,_ ,_ ,_ ,prefix ,after) (+my/agent-shell-beads--row picker candidate))
+               (suffix (if (string-empty-p after) "" (concat "  " after)))
+               (room (- width (string-width prefix) (string-width suffix))))
+    ;; The title left under 20 columns: what's after it goes first.
+    (when (< (- room (plist-get picker :id-width) 2) 20)
+      (setq suffix ""
+            room (- width (string-width prefix))))
+    (list (if (> (string-width candidate) room)
+              (truncate-string-to-width candidate (max 1 room) nil nil "…")
+            candidate)
+          prefix suffix)))
+
+(defun +my/agent-shell-beads--table (picker)
+  "A completion table of PICKER's rows (`+my/agent-shell-beads--picker'),
+drawn and grouped (see above), in their order."
+  (let ((candidates (mapcar #'car (plist-get picker :rows))))
+    (lambda (string predicate action)
+      (if (eq action 'metadata)
+          `(metadata
+            (display-sort-function . identity)
+            (cycle-sort-function . identity)
+            (group-function
+             . ,(lambda (candidate transform)
+                  (if transform
+                      candidate
+                    (alist-get (nth 2 (+my/agent-shell-beads--row picker candidate))
+                               +my/agent-shell-beads--groups))))
+            (affixation-function
+             . ,(lambda (shown)
+                  (let ((width (1- (window-body-width (or (active-minibuffer-window) (minibuffer-window))))))
+                    (mapcar (lambda (candidate) (+my/agent-shell-beads--fit picker candidate width))
+                            shown)))))
+        (complete-with-action action candidates string predicate)))))
 
 (defun +my/agent-shell-beads-insert ()
   "One of the project's open issues, picked, into this session's prompt (see
-ISSUES FOR THE AGENT in config/agent-shell.el)."
+AN ISSUE INTO THE PROMPT, and ISSUES FOR THE AGENT in config/agent-shell.el)."
   (interactive)
   (let ((shell (if (derived-mode-p 'agent-shell-mode)
                    (current-buffer)
                  (user-error "Not in an agent-shell"))))
     (let* ((root (or (+my/agent-shell-beads--root)
                      (user-error "This session's project doesn't track its issues with Beads (bd init)")))
-           (candidates (progn (require 'beads)
-                              (+my/agent-shell-beads--candidates root)))
-           (choice (if candidates
-                       (completing-read "Issue: " candidates nil t)
+           (picker (progn (require 'beads)
+                          (+my/agent-shell-beads--picker (let ((default-directory root))
+                                                           (append (beads-client-list) nil)))))
+           (choice (if (plist-get picker :rows)
+                       (completing-read "Issue: " (+my/agent-shell-beads--table picker) nil t)
                      (user-error "No open issues"))))
-      (agent-shell-insert :text (+my/agent-shell-beads--text (cdr (assoc choice candidates)))
+      (agent-shell-insert :text (+my/agent-shell-beads--text
+                                 (nth 1 (+my/agent-shell-beads--row picker choice)))
                           :shell-buffer shell))))
 
 (defun +my/agent-shell-beads--issue-here ()
