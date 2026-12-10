@@ -958,7 +958,8 @@ headers a band, a gap between, none indented."
 (ert-deftest email/a-part-unfolded-on-its-card ()
   "A message's plain text unfolded (notmuch inserts it then, narrowed to
 it): on its card, a column on its left; folded again, its line's colour to
-the edge. The card's colour once, however often."
+the edge. The card's colour once, however often. Its HTML folded by its
+line, and unfolded."
   (skip-unless (executable-find "notmuch"))
   (+test-with-reset
     (+test-email '(("personal" . "me@gmail.com"))
@@ -991,7 +992,19 @@ the edge. The card's colour once, however often."
                   (notmuch-show-toggle-part-invisibility button)
                   (notmuch-show-toggle-part-invisibility button)
                   (let ((faces (funcall card (button-end button))))
-                    (should (= (length (seq-filter (lambda (face) (plist-get face :background)) faces)) 1)))))
+                    (should (= (length (seq-filter (lambda (face) (plist-get face :background)) faces)) 1))))
+                ;; The HTML folded by its line, and unfolded.
+                (goto-char (point-min))
+                (re-search-forward "^\\[ text/html \\]")
+                (let* ((html (button-at (match-beginning 0)))
+                       (shown (lambda () (save-excursion (goto-char (button-end html))
+                                                         (search-forward "HTML.")
+                                                         (not (invisible-p (match-beginning 0)))))))
+                  (should (funcall shown))
+                  (notmuch-show-toggle-part-invisibility html)
+                  (should-not (funcall shown))
+                  (notmuch-show-toggle-part-invisibility html)
+                  (should (funcall shown))))
             (kill-buffer "*test parts*")))))))
 
 (ert-deftest email/a-cards-first-line-readable ()
@@ -1153,8 +1166,9 @@ attachment after its last HTML part above the See more line."
         (should (equal (plist-get (get-text-property (point) :notmuch-part) :filename) "own.pdf"))))))
 
 (ert-deftest email/part-lines-only-where-of-use ()
-  "[ TYPE ] for an attachment and a folded part; not a message's structure,
-the text shown, an image its HTML shows."
+  "[ TYPE ] for an attachment, a folded part, a message's HTML (its first
+part); not a message's structure, the plain text shown, an image its HTML
+shows."
   (skip-unless (executable-find "notmuch"))
   (require 'notmuch)
   (should (eq notmuch-show-insert-header-p-function #'+my/email-part-button-p))
@@ -1163,7 +1177,14 @@ the text shown, an image its HTML shows."
                                      :content-disposition "attachment" :filename "a.pdf")
                                    nil))
   (should (+my/email-part-button-p '(:content-type "text/plain") t))
-  (should-not (+my/email-part-button-p '(:content-type "text/html") nil))
+  ;; A message's HTML: its first part's line folds it; not the next ones
+  ;; (Apple Mail's pieces), until the next message.
+  (let ((+my/email--html-button nil))
+    (should (+my/email-part-button-p '(:content-type "text/html") nil))
+    (should-not (+my/email-part-button-p '(:content-type "text/html") nil))
+    (+my/email--html-button-a
+     (lambda () (should (+my/email-part-button-p '(:content-type "text/html") nil)))))
+  (should-not (+my/email-part-button-p '(:content-type "text/plain") nil))
   (should-not (+my/email-part-button-p '(:content-type "multipart/alternative") nil))
   (should-not (+my/email-part-button-p '(:content-type "image/png" :content-id "image001.png"
                                          :filename "image001.png")

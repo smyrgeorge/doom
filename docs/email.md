@@ -50,12 +50,13 @@ and finishes its setup.
   count, your labels as small boxes, an attachment and a star as icons.
 - A thread opens in its list's place (`q` back to it), long quotes folded. In tiling's mail pane, threads and searches
   are its tabs.
-- A message shows its HTML; its plain text is folded under it (click to unfold).
+- A message shows its HTML; its plain text is folded under it. A click on `[ text/plain (hidden) ]` or `[ text/html ]`
+  unfolds the one or folds the other.
 - A thread shows every message from its first, yours too, each on a card of its own: its headers (From, Subject, To,
   Cc, Date, then its tags) on a band at the top.
 - A reply's quoted original is folded behind "See more from NAME", its attachments too; `RET` or a click shows it (a
   bar down its left) and folds it again. A forward's isn't folded. A reply's own attachments stay, above that line.
-- A `[ TYPE ]` line only for an attachment (a click opens or saves it) or a folded part (the plain text).
+- A `[ TYPE ]` line only for an attachment (a click opens or saves it), a folded part (the plain text) or the HTML.
 - A thread's toolbar, at its top: Reply, Reply all and Forward on its left (on the message the cursor is in); on its
   right, how it's shown:
 

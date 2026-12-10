@@ -254,11 +254,16 @@ too."
 (advice-add 'notmuch-show-update-tags :after #'+my/email--update-tags-a)
 
 ;; A MESSAGE'S PARTS
-;; notmuch's [ TYPE ] line before each part only where it's of use: an
-;; attachment (a click opens or saves it), a part folded (the plain text: a
-;; click unfolds it). Not a message's structure ([ multipart/alternative ]),
-;; the text shown ([ text/html ]), nor an image its HTML shows (a logo in a
-;; signature: an image with a content-id, not an attachment).
+;; notmuch's [ TYPE ] line before each part only where it's of use (a click
+;; on it folds the part, or unfolds it): an attachment (opened or saved), a
+;; part folded (the plain text), a message's HTML (its first HTML part: Apple
+;; Mail splits its HTML around attachments, a line a piece). Not a message's
+;; structure ([ multipart/alternative ]), the plain text shown, nor an image
+;; its HTML shows (a logo in a signature: an image with a content-id, not an
+;; attachment).
+(defvar +my/email--html-button nil
+  "Non-nil once the message being drawn has its HTML's [ text/html ] line.")
+
 (defun +my/email-part-button-p (part hide)
   "Whether PART (HIDE: folded) gets notmuch's [ TYPE ] line (see above);
 `notmuch-show-insert-header-p-function'."
@@ -269,8 +274,35 @@ too."
                 (not (equal (plist-get part :content-disposition) "attachment")))
            nil)
           (hide t)
+          ((equal type "text/html")
+           (unless +my/email--html-button
+             (setq +my/email--html-button t)))
           ((notmuch-match-content-type type "text/*") nil)
           (t t))))
+
+(defun +my/email--lazy-part-a (_part-args button)
+  "After notmuch drew a folded part, unfolding it: it ends with a line break,
+inside it (folded again, hidden with it). notmuch takes the one after it
+away: a part ending without one (most do, MIME's last line break the
+boundary's) had the next part's line on its last."
+  (when-let* ((overlay (button-get button 'overlay))
+              (end (overlay-end overlay))
+              ((not (eq (char-before end) ?\n))))
+    (let ((inhibit-read-only t))
+      (save-excursion
+        (goto-char end)
+        (insert "\n"))
+      (move-overlay overlay (overlay-start overlay) (1+ end)))))
+
+(advice-add 'notmuch-show-lazy-part :after #'+my/email--lazy-part-a)
+
+(defun +my/email--html-button-a (fn &rest args)
+  "Around `notmuch-show-insert-msg': its first HTML part a [ text/html ]
+line (see above)."
+  (let ((+my/email--html-button nil))
+    (apply fn args)))
+
+(advice-add 'notmuch-show-insert-msg :around #'+my/email--html-button-a)
 
 ;; A THREAD: EVERY MESSAGE, EACH A CARD
 ;; Every message open, the thread shown from its first: notmuch opened only
