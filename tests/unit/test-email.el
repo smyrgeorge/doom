@@ -927,10 +927,19 @@ headers a band, a gap between, none indented."
                 (should (equal (funcall background subject) (funcall background first)))
                 (should (funcall background text))
                 (should-not (equal (funcall background text) (funcall background first))))
-              (should (= (length (seq-filter (lambda (o) (overlay-get o '+my/email-gap))
-                                             (overlays-in (point-min) (point-max))))
-                         1))
+              (let ((gaps (seq-filter (lambda (o) (overlay-get o '+my/email-gap))
+                                      (overlays-in (point-min) (point-max)))))
+                (should (= (length gaps) 1))
+                ;; The gap: the first card's last line break, the page's,
+                ;; no left column (it took the next card's line's).
+                (let ((gap (overlay-start (car gaps))))
+                  (should (eq (char-after gap) ?\n))
+                  (should (equal (get-text-property gap 'line-prefix) ""))
+                  (should (equal (plist-get (get-text-property gap 'face) :background) "#282c34"))
+                  (should (string-prefix-p "From: Bob" (buffer-substring-no-properties (1+ gap) (+ gap 10))))))
+              ;; A column of each line's shade on the left, no fringe there.
               (should (get-text-property (point-min) 'line-prefix))
+              (should (eql left-fringe-width 0))
               ;; Not indented by its depth.
               (save-excursion
                 (goto-char (point-min))
