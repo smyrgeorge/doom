@@ -115,17 +115,24 @@ subject.")
 ;; it); mail with plain text only, that. The HTML follows the theme's look
 ;; (dark beside a dark theme): Dark, in the toolbar, turns every message dark
 ;; (the theme's colours) or light (the message's own, on a white page), for
-;; the session. Remote images stay off (the browser loads them). The
-;; toolbar, a thread's header line: Reply, Reply all, Forward │ Star,
-;; Archive, Delete │ Dark, Browser (the message's HTML in your browser); each
-;; on the message the cursor's in, Archive and Delete on the thread (back to
-;; its list). A message's subject with its headers, above To and Date. d (evil-collection's delete) tags trash,
-;; Gmail's, not "deleted" (a new label in Gmail).
+;; the session. Remote images stay off (the browser loads them). A thread:
+;; every message open, from its first (yours too, though a list of the inbox
+;; didn't match them), each a card (`+my/email-card-shade'), none indented.
+;; The toolbar, a thread's header line: Reply, Reply all, Forward │ Star,
+;; Archive, Delete │ Dark, Browser (the message's HTML in your browser);
+;; each on the message the cursor's in, Archive and Delete on the thread
+;; (back to its list). A message's subject with its headers, above To and
+;; Date. d (evil-collection's delete) tags trash, Gmail's, not "deleted" (a
+;; new label in Gmail).
 (defvar +my/email-look nil
   "A message's HTML: nil (the theme's look), `light' or `dark' (see above).")
 
 (defvar +my/email-light-page '("#ffffff" . "#1f2328")
   "A message's HTML drawn light: (BACKGROUND . TEXT), where it sets none.")
+
+(defvar +my/email-card-shade 0.05
+  "How far a message's card is from the page's background towards its text
+\(0 to 1); its first line twice as far (config/email/reading.el).")
 
 (defface +my/email-toolbar-button '((t :inherit header-line))
   "A button of a thread's toolbar.")
@@ -200,6 +207,8 @@ separators.")
                                        (+my/email--count-field . "%s ") ("tags" . "%s"))
         notmuch-tag-formats (+my/email-tag-formats)
         notmuch-message-headers '("Subject" "To" "Cc" "Date")
+        ;; Each message a card, none indented by its depth (see A THREAD).
+        notmuch-show-indent-messages-width 0
         ;; A message's HTML first, its plain text folded; the toolbar in
         ;; the header line, not the subject (see READING A MESSAGE).
         notmuch-multipart/alternative-discouraged '("text/plain")

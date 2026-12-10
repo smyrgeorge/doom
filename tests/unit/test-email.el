@@ -838,6 +838,73 @@ Dark, Browser (off without HTML); icons only when narrow; each a click's."
                (lambda () '(:body ((:id 1 :content-type "text/plain"))))))
       (should-error (+my/email-open-in-browser) :type 'user-error))))
 
+;; ====== A THREAD ======
+
+(defun +test-email--mail (dir name from subject &optional reply-to)
+  "A message NAME in DIR (a maildir's cur), from FROM, about SUBJECT, a
+reply to REPLY-TO's (a NAME) if given."
+  (with-temp-file (expand-file-name (concat name ":2,S") dir)
+    (insert "From: " from "\nTo: team@example.com\nSubject: " subject
+            "\nDate: Fri, 25 Sep 2026 12:00:00 +0000\nMessage-ID: <" name "@example.com>\n"
+            (if reply-to (concat "In-Reply-To: <" reply-to "@example.com>\n") "")
+            "\nThe text of " name ".\n")))
+
+(ert-deftest email/a-thread-every-message-each-a-card ()
+  "Opened from the inbox: your mail that started it (sent, not inbox) open
+and first, not one line; each message a card, a gap between, none indented."
+  (skip-unless (executable-find "notmuch"))
+  (+test-with-reset
+    (+test-email '(("personal" . "me@gmail.com"))
+      (+my/email--notmuch-setup "Me" "me@gmail.com")
+      (require 'notmuch)
+      (let ((cur (expand-file-name "personal/mail/cur" root)))
+        (+test-email--mail cur "first" "Me <me@gmail.com>" "Findings")
+        (+test-email--mail cur "reply" "Bob <bob@example.com>" "Re: Findings" "first"))
+      (should (zerop (call-process "notmuch" nil nil nil "new")))
+      (call-process "notmuch" nil nil nil "tag" "+sent" "-new" "--" "from:me@gmail.com")
+      (call-process "notmuch" nil nil nil "tag" "+inbox" "-new" "--" "from:bob@example.com")
+      (cl-letf (((symbol-function 'face-background) (lambda (&rest _) "#282c34"))
+                ((symbol-function 'face-foreground) (lambda (&rest _) "#bbc2cf")))
+      (let* ((thread (car (process-lines "notmuch" "search" "--output=threads" "from:bob@example.com")))
+             (buffer (notmuch-show thread nil nil "tag:inbox" "*test thread*")))
+        (unwind-protect
+            (with-current-buffer "*test thread*"
+              (should (string-prefix-p "Me <me@gmail.com>" (buffer-substring (point) (line-end-position))))
+              (let (shown)
+                (notmuch-show-mapc (lambda () (push (plist-get (notmuch-show-get-message-properties)
+                                                               :message-visible)
+                                                    shown)))
+                (should (equal shown '(t t))))
+              ;; Cards: the first line a shade more than the rest; a gap.
+              (let ((first (get-text-property (point-min) 'face))
+                    (text (save-excursion (goto-char (point-min)) (search-forward "The text of first")
+                                          (get-text-property (point) 'face))))
+                (should (plist-get first :background))
+                (should (plist-get (if (keywordp (car text)) text (car (last text))) :background))
+                (should-not (equal first text)))
+              (should (= (length (seq-filter (lambda (o) (overlay-get o '+my/email-gap))
+                                             (overlays-in (point-min) (point-max))))
+                         1))
+              (should (get-text-property (point-min) 'line-prefix))
+              ;; Not indented by its depth.
+              (save-excursion
+                (goto-char (point-min))
+                (search-forward "Bob <bob@example.com>")
+                (should (= (line-beginning-position) (match-beginning 0)))))
+          (when (buffer-live-p (get-buffer "*test thread*")) (kill-buffer "*test thread*"))
+          (ignore buffer)))))))
+
+(ert-deftest email/a-cards-shade ()
+  "A shade of the page towards its text; none where the colours are unknown
+\(a terminal's own)."
+  (cl-letf (((symbol-function 'face-background) (lambda (&rest _) "#000000"))
+            ((symbol-function 'face-foreground) (lambda (&rest _) "#ffffff")))
+    (should (member (+my/email--shade 0.5) '("#7f7f7f" "#808080"))))
+  (cl-letf (((symbol-function 'face-background) (lambda (&rest _) "unspecified-bg"))
+            ((symbol-function 'face-foreground) (lambda (&rest _) "unspecified-fg")))
+    (should-not (+my/email--shade 0.05))
+    (should-not (+my/email--card-faces))))
+
 ;; ====== DRAFTS ======
 
 (ert-deftest email/a-draft-opens-not-sent ()
