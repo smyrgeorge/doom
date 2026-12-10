@@ -37,6 +37,10 @@ functions waiting for it.")
 (defvar +my/telegram-crew-topics--refused nil
   "The groups where Telegram refused to make a topic, said once each.")
 
+(defvar +my/telegram-crew-topic-made-functions nil
+  "Functions called with (AGENT CHAT THREAD) once AGENT's topic THREAD is
+made in group CHAT.")
+
 (defun +my/telegram-crew-topics--title (agent)
   "AGENT's topic's name: its name and role."
   (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
@@ -91,7 +95,8 @@ refused (its group's General then). Its crew not linked: nothing."
        (let ((thread (plist-get (plist-get answer :result) :message_thread_id)))
          (cond ((and thread (equal (+my/telegram-group project) chat))
                 (setq +my/telegram-crew-topics--refused (delete chat +my/telegram-crew-topics--refused))
-                (+my/telegram-crew-topics--put project name (list :thread thread)))
+                (+my/telegram-crew-topics--put project name (list :thread thread))
+                (run-hook-with-args '+my/telegram-crew-topic-made-functions agent chat thread))
                (thread)
                (t (+my/telegram-crew-topics--refuse agent chat (or (plist-get answer :description) "no answer"))))
          (+my/telegram-crew-topics--ready agent chat thread))))))

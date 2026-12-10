@@ -156,6 +156,10 @@ Each agent of the crew gets a topic of its own, named by its name and role (`ada
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
 back: the same topics, after Emacs restarts too.
 
+What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
+the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
+`#all`. A reply to an agent's message goes to that agent, wherever it is.
+
 | Command | What |
 |---|---|
 | `/link` (in the group) | Link it to a crew: a crew has one group, a group one crew |
