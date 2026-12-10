@@ -6,7 +6,7 @@
 ;; config/agent-shell/permissions.el, the issue picker drawn as the issue
 ;; list (config/beads/look.el), the agent workspace's crew refusing the
 ;; pool, the runs' list's keys, the package's mode on; and this config's
-;; own workflows (.agent-workflow/: github, screenshots), their scripts.
+;; own workflows (.agent-workflow/: github, leaks, screenshots), their scripts.
 ;; Beads, its issue tracker: test-agent-workflow-beads.el.
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
@@ -206,16 +206,16 @@ its labels as tags after, an epic said; in bd's order (config/agent-workflow/bea
   (apply #'append (plist-get result :waves)))
 
 (ert-deftest agent-workflow-config/this-config-s-samples ()
-  "The workflows of this config (.agent-workflow/: github, screenshots,
-their agents ci and screenshots) checked, no problem; each walked to its
+  "The workflows of this config (.agent-workflow/: github, leaks,
+screenshots, their agents ci, leaks and screenshots) checked, no problem; each walked to its
 end, its branch deleted once merged."
   (let ((agent-workflow--definitions-cache (make-hash-table :test #'equal))
         (agent-workflow--workflows-cache (make-hash-table :test #'equal)))
     (should-not (agent-workflow-check-problems +test-root))
     (let ((workflows (agent-workflow-workflows +test-root)))
       (should (equal (mapcar #'car (seq-filter (lambda (w) (eq (plist-get (cdr w) :origin) 'project)) workflows))
-                     '("github" "screenshots")))
-      (dolist (name '("github" "screenshots"))
+                     '("github" "leaks" "screenshots")))
+      (dolist (name '("github" "leaks" "screenshots"))
         (ert-info (name :prefix "workflow: ")
           (let* ((workflow (cdr (assoc name workflows)))
                  (result (agent-workflow--dry-run workflow :info '(:id "demo-1" :type "task")
@@ -227,7 +227,7 @@ end, its branch deleted once merged."
             (should (plist-get workflow :ticketless))
             (pcase name
               ;; In your checkout: no branch, nothing merged.
-              ("github"
+              ((or "github" "leaks")
                (should (plist-get workflow :checkout))
                (should (equal (plist-get result :branch) "none: its commits are on your checkout's branch")))
               ;; No ticket: its merge merged, nothing to close.
@@ -235,7 +235,8 @@ end, its branch deleted once merged."
                (should (member "merge: merged (no ticket to close)" (+test-awfc--dry-lines result)))
                (should (equal (plist-get result :branch) "deleted, merged into the main branch"))))))))
     (should (assoc "screenshots" (agent-workflow-agent-definitions +test-root)))
-    (should (assoc "ci" (agent-workflow-agent-definitions +test-root)))))
+    (should (assoc "ci" (agent-workflow-agent-definitions +test-root)))
+    (should (assoc "leaks" (agent-workflow-agent-definitions +test-root)))))
 
 ;; github's scripts (check, push, watch): a stand-in gh (its runs and logs from
 ;; GH_RUNS, GH_PENDING, GH_LOGGED_OUT), a bare origin, a clone of it on main
@@ -527,3 +528,438 @@ emptied; the screenshots taken (0), or not (2: the run asks)."
   (pcase-let ((`(,exit ,out) (+test-awfc--screenshots "shots-failed" "screenshots.sh" nil 1)))
     (should (eql exit 2))
     (should (string-match-p "not every example was captured" out))))
+
+;; leaks's scan (leaks-scan.py): a bare origin, a clone of it on main standing
+;; in for your checkout (config.el saying who you are), commits pushed and
+;; not, a stand-in notmuch (your other address, someone you mail). Its fake
+;; secrets are made as the test runs: none is in this file whole.
+
+(defconst +test-awfc--leaks-token (concat "ghp_" (make-string 36 ?a))
+  "A fake GitHub token.")
+
+(defconst +test-awfc--leaks-bot (concat "123456789:" (make-string 35 ?B))
+  "A fake Telegram bot's token.")
+
+(defun +test-awfc--notmuch (bin)
+  "A stand-in notmuch in BIN: your addresses, one of yours not config.el's;
+those you mail: a person, and a service."
+  (make-directory bin t)
+  (let ((notmuch (expand-file-name "notmuch" bin)))
+    (write-region "#!/bin/bash
+case \"$1 $2 $3\" in
+  'config get user.primary_email') echo jo@mine.dev ;;
+  'config get user.other_email') echo jo@acme-corp.gr ;;
+  address*) echo '[{\"name\": \"Jane Roe\", \"address\": \"jane@acme-corp.gr\"},
+                 {\"name\": \"GitHub Notifications\", \"address\": \"notifications@github.com\"},
+                 {\"name\": \"Jo Doe\", \"address\": \"jo@mine.dev\"}]' ;;
+  *) exit 1 ;;
+esac
+" nil notmuch)
+    (set-file-modes notmuch #o755)
+    notmuch))
+
+(defun +test-awfc--leaks (name &rest setup)
+  "leaks-scan.py run in a clone NAME: two commits pushed, then those of
+SETUP's :commits ((FILES MESSAGE AUTHOR)...: FILES ((PATH . TEXT)...),
+AUTHOR \"NAME <ADDRESS>\" or nil) not; :args its arguments; :pushed its INPUT_PUSHED,
+:watch and :allow its leaks-watch and leaks-allow, :notmuch a stand-in
+notmuch (else none). (EXIT OUTPUT FINDINGS REPORT): FINDINGS its
+findings, (SEVERITY STATE WHERE WHAT VALUE) each; REPORT its report file's
+text."
+  (let* ((dir (+test-awfc--dir name))
+         (origin (expand-file-name "origin.git" dir))
+         (clone (file-name-as-directory (expand-file-name "clone" dir)))
+         (bin (expand-file-name "bin" dir))
+         (git (lambda (&rest args)
+                (let ((default-directory clone))
+                  (apply #'call-process "git" nil nil nil args))))
+         (commit (lambda (files message &optional author)
+                   (pcase-dolist (`(,path . ,text) files)
+                     (if (stringp text)
+                         (+test-awfc--file clone path text)
+                       (let ((coding-system-for-write 'binary))
+                         (write-region text nil (expand-file-name path clone)))))
+                   (funcall git "add" "-A")
+                   (apply git "commit" "-q" "-m" message (and author (list (concat "--author=" author)))))))
+    (let ((default-directory dir))
+      (call-process "git" nil nil nil "init" "-q" "--bare" "-b" "main" origin)
+      (call-process "git" nil nil nil "clone" "-q" origin clone))
+    (funcall git "checkout" "-q" "-b" "main")
+    (funcall git "config" "user.name" "Jo Doe")
+    (funcall git "config" "user.email" "jo@mine.dev")
+    (funcall commit `(("config.el" . "(setq user-full-name \"Jo Doe\"\n      user-mail-address \"jo@mine.dev\")\n")
+                      ("old.el" . ,(format "(setq old-token \"%s\")\n" (concat "ghp_" (make-string 36 ?c)))))
+             "First")
+    (funcall commit '(("pushed.el" . ";; from far@away.dev\n")) "Second")
+    (funcall git "push" "-q" "origin" "main")
+    (pcase-dolist (`(,files ,message ,author) (plist-get setup :commits))
+      (funcall commit files message author))
+    (when (plist-get setup :watch) (+test-awfc--file clone ".agent-shell/leaks-watch" (plist-get setup :watch)))
+    (when (plist-get setup :allow) (+test-awfc--file clone ".agent-shell/leaks-allow" (plist-get setup :allow)))
+    (when (plist-get setup :notmuch) (+test-awfc--notmuch bin))
+    (with-temp-buffer
+      (let* ((default-directory clone)
+             (process-environment
+              (append (list (concat "PATH=" bin ":" (getenv "PATH"))
+                            (concat "MAIN=" clone) "MAIN_BRANCH=main"
+                            (format "INPUT_PUSHED=%s" (or (plist-get setup :pushed) 0))
+                            (if (plist-get setup :notmuch) "LEAKS_NOTMUCH=1" "LEAKS_NOTMUCH=0")
+                            "LEAKS_BEADS=0")
+                      process-environment))
+             (exit (apply #'call-process (expand-file-name ".agent-workflow/scripts/leaks-scan.py" +test-root) nil t nil
+                          (plist-get setup :args)))
+             (out (buffer-string))
+             (report (expand-file-name ".agent-shell/leaks/scan.txt" clone))
+             (findings
+              (delq nil (mapcar (lambda (line)
+                                  (when (string-match "^  \\([a-z]+\\) +[0-9a-f]+ \\(not pushed\\|pushed\\) +\\(.+?\\)  \\(.+?\\): \\(.*\\)$" line)
+                                    (mapcar (lambda (i) (match-string i line)) '(1 2 3 4 5))))
+                                (split-string out "\n")))))
+        (list exit out findings
+              (and (file-exists-p report) (with-temp-buffer (insert-file-contents report) (buffer-string))))))))
+
+(defun +test-awfc--finding (findings what &optional where)
+  "The first of FINDINGS saying WHAT (at WHERE, a prefix): (SEVERITY STATE
+WHERE WHAT VALUE)."
+  (seq-find (lambda (f) (and (equal (nth 3 f) what) (or (not where) (string-prefix-p where (nth 2 f)))))
+            findings))
+
+(ert-deftest agent-workflow-config/leaks-scan-credentials ()
+  "leaks-scan.py: a token of a known shape, a bot's, a password given a
+value, a file of credentials, an image: found in the commits not pushed,
+each where it is, a secret never printed whole; a placeholder, a name and
+a path given to a token aren't; nothing pushed scanned (INPUT_PUSHED 0).
+A credential: the run fails at once (3), its last line why."
+  (pcase-let ((`(,exit ,out ,findings ,report)
+               (+test-awfc--leaks
+                "leaks-secrets"
+                :commits `(((("a.el" . ,(format "(setq gh \"%s\")\n(setq bot \"%s\")\n"
+                                                +test-awfc--leaks-token +test-awfc--leaks-bot))
+                             ("b.py" . "password = \"hunter2hunter2\"\n")
+                             ("c.el" . "(defvar x-token \"your-token-here\")\n(defvar y-client-secret \"~/Mail/client_secret.json\")\n(getenv \"GITHUB_TOKEN\")\n"))
+                            "Keys")
+                           (((".authinfo" . "machine x login y\n")
+                             ("shot.png" . ,(unibyte-string #x89 ?P ?N ?G 0 0 0 1 2 3)))
+                            "Files")))))
+    (should (eql exit 3))
+    (should (string-match-p "^leaks-scan: 3 credential(s) found: revoke each where it's issued" (car (last (split-string (string-trim out) "\n")))))
+    (should (equal (+test-awfc--finding findings "a GitHub token")
+                   '("critical" "not pushed" "a.el:1" "a GitHub token" "ghp_…(40 chars)")))
+    (should (equal (+test-awfc--finding findings "a Telegram bot token")
+                   '("critical" "not pushed" "a.el:2" "a Telegram bot token" "1234…(45 chars)")))
+    (should (equal (+test-awfc--finding findings "a password given a value")
+                   '("high" "not pushed" "b.py:1" "a password given a value" "hunt…(14 chars)")))
+    (should (equal (+test-awfc--finding findings "a file of credentials")
+                   '("critical" "not pushed" ".authinfo" "a file of credentials" ".authinfo")))
+    (should (equal (car (+test-awfc--finding findings "an image or document, to look at")) "look"))
+    ;; Not values: a placeholder, a path, an environment variable's name.
+    (should-not (+test-awfc--finding findings "a token given a value"))
+    (should-not (+test-awfc--finding findings "a client-secret given a value"))
+    ;; Never whole: not printed, not in the report.
+    (dolist (secret (list +test-awfc--leaks-token +test-awfc--leaks-bot "hunter2hunter2"))
+      (should-not (string-search secret out))
+      (should-not (string-search secret report)))
+    ;; Nothing pushed scanned: the first commit's token isn't found.
+    (should-not (seq-find (lambda (f) (equal (nth 1 f) "pushed")) findings))
+    (should (string-match-p "^leaks-scan: 2 commit(s) not pushed (origin/main\\.\\.HEAD), 0 pushed before them" out))
+    ;; Critical first.
+    (should (equal (car (car findings)) "critical"))
+    (should (equal report (substring out 0 (length report))))))
+
+(ert-deftest agent-workflow-config/leaks-scan-personal ()
+  "leaks-scan.py: an address not yours, an author not you, a phone number
+in a message, a card's number (not a number Luhn's check passes by chance): found; yours (config.el's) and no one's (example.com) not;
+with notmuch, your other address and its domain, someone you mail by
+name (not a service's); leaks-watch's words found, leaks-allow's dropped;
+the pushed ones INPUT_PUSHED says scanned too, said pushed."
+  (pcase-let ((`(,exit ,out ,findings)
+               (+test-awfc--leaks
+                "leaks-personal"
+                :pushed 1 :notmuch t
+                :watch "# your colleagues\nProject Falcon\n"
+                :allow "bob@friends\\.dev\n"
+                :commits `(((("d.el" . ,(concat ";; jo@mine.dev, alice@example.com, other@somewhere.dev, bob@friends.dev\n;; Thanks to Jane Roe; GitHub Notifications said so\n;; https://wiki.acme-corp.gr/page, jo@acme-corp.gr\n;; Project Falcon's hosts\n"
+                                                    ;; A Visa's number, its check right; then a
+                                                    ;; timestamp's, Luhn's check right, no network's.
+                                                    ";; paid with " (concat "4532" "0151" "1283" "0366") ", at 1006000000000000006\n")))
+                            "Call me: +30 210 1234567")
+                           ((("e.el" . ";; theirs\n")) "Theirs" "Other Person <other@corp.dev>")))))
+    (should (eql exit 0))
+    (should (equal (+test-awfc--finding findings "an address not yours" "d.el")
+                   '("medium" "not pushed" "d.el:1" "an address not yours" "other@somewhere.dev")))
+    (should (equal (+test-awfc--finding findings "an address not yours" "its author")
+                   '("medium" "not pushed" "its author" "an address not yours" "Other Person <other@corp.dev>")))
+    (should (equal (+test-awfc--finding findings "a phone number")
+                   '("medium" "not pushed" "message:1" "a phone number" "+30 210 1234567")))
+    (should (equal (+test-awfc--finding findings "your other address")
+                   '("high" "not pushed" "d.el:3" "your other address" "jo@acme-corp.gr")))
+    (should (equal (+test-awfc--finding findings "your other address's domain")
+                   '("high" "not pushed" "d.el:3" "your other address's domain" "acme-corp.gr")))
+    (should (equal (+test-awfc--finding findings "the name of someone you mail")
+                   '("medium" "not pushed" "d.el:2" "the name of someone you mail" "Jane Roe")))
+    (should (equal (+test-awfc--finding findings "a card's number")
+                   '("high" "not pushed" "d.el:5" "a card's number" "4532…(16 chars)")))
+    (should (= (seq-count (lambda (f) (equal (nth 3 f) "a card's number")) findings) 1))
+    (should (equal (+test-awfc--finding findings "a word you watch (leaks-watch)")
+                   '("high" "not pushed" "d.el:4" "a word you watch (leaks-watch)" "Project Falcon")))
+    ;; Yours, no one's, allowed, a service's name: none found.
+    (dolist (value '("jo@mine.dev" "alice@example.com" "bob@friends.dev" "GitHub Notifications" "Jo Doe"))
+      (should-not (seq-find (lambda (f) (equal (nth 4 f) value)) findings)))
+    ;; The last pushed one scanned too (its address), said pushed; the one
+    ;; before it not (its token).
+    (should (equal (+test-awfc--finding findings "an address not yours" "pushed.el")
+                   '("medium" "pushed" "pushed.el:1" "an address not yours" "far@away.dev")))
+    (should-not (+test-awfc--finding findings "a GitHub token"))
+    (should (string-match-p "^leaks-scan: 2 commit(s) not pushed (origin/main\\.\\.HEAD), 1 pushed before them" out))
+    (should (string-match-p "1 other address(es) of yours, 1 domain(s), 1 name(s) of people you mail, 1 word(s) of leaks-watch, 1 allowed" out))))
+
+(ert-deftest agent-workflow-config/leaks-scan-nothing ()
+  "leaks-scan.py: nothing to scan, none found (0); not in a git
+repository, the run fails (3)."
+  (pcase-let ((`(,exit ,out ,findings) (+test-awfc--leaks "leaks-nothing")))
+    (should (eql exit 0))
+    (should-not findings)
+    (should (string-match-p "^findings: none$" out)))
+  (let ((dir (+test-awfc--dir "leaks-no-git")))
+    (with-temp-buffer
+      (let ((default-directory dir)
+            (process-environment (cons "GIT_CEILING_DIRECTORIES=/" process-environment)))
+        (should (eql (call-process (expand-file-name ".agent-workflow/scripts/leaks-scan.py" +test-root) nil t nil) 3))
+        (should (string-match-p "^leaks-scan: git rev-parse --show-toplevel failed" (buffer-string)))))))
+
+(ert-deftest agent-workflow-config/leaks-scan-check ()
+  "leaks-scan.py --check (after the fix): a finding left in a commit not
+pushed, 1, its last line saying what to do; one only in what's pushed (the
+last pushed commit, scanned), 0."
+  (pcase-let ((`(,exit ,out) (+test-awfc--leaks "leaks-check-left" :args '("--check")
+                                                :commits '(((("e.el" . ";; other@somewhere.dev\n")) "Theirs")))))
+    (should (eql exit 1))
+    (should (string-match-p "^leaks-scan: 1 finding(s) left in what isn't pushed" (car (last (split-string (string-trim out) "\n"))))))
+  (pcase-let ((`(,exit ,out ,findings) (+test-awfc--leaks "leaks-check-pushed" :args '("--check") :pushed 1
+                                                         :commits '(((("e.el" . ";; nothing\n")) "Plain")))))
+    (should (eql exit 0))
+    (should (equal (nth 1 (car findings)) "pushed"))
+    (should (string-match-p "finding(s), written to" out))))
+
+;; leaks's rewrite (leaks-rewrite.py): a bare origin, a clone on main, a word
+;; pushed already (ZORBLAX: in a pushed commit's file, then again in one not
+;; pushed) and a name only in commits not pushed (a file and a message).
+
+(defun +test-awfc--rewrite-repo (name)
+  "A clone NAME (its origin bare, beside it) with commits pushed and not,
+its replace.json making up ZORBLAX and Jane Roe: the clone's folder."
+  (let* ((dir (+test-awfc--dir name))
+         (origin (expand-file-name "origin.git" dir))
+         (clone (file-name-as-directory (expand-file-name "clone" dir))))
+    (let ((default-directory dir))
+      (call-process "git" nil nil nil "init" "-q" "--bare" "-b" "main" origin)
+      (call-process "git" nil nil nil "clone" "-q" origin clone))
+    (let ((default-directory clone))
+      (dolist (args '(("checkout" "-q" "-b" "main") ("config" "user.name" "Jo Doe")
+                      ("config" "user.email" "jo@mine.dev")))
+        (apply #'call-process "git" nil nil nil args))
+      (pcase-dolist (`(,file ,text ,message ,push)
+                     '(("a.el" "one\n" "First") ("a.el" "one\nZORBLAX lives here\n" "Pushed leak")
+                       ("z.el" "tail\n" "After the leak" t)
+                       ("b.el" "thanks to Jane Roe\n" "Unpushed: a name\n\nJane Roe helped.")
+                       ("c.el" "more ZORBLAX\n" "Unpushed: the word again") ("d.el" "plain\n" "Unpushed: nothing")))
+        (+test-awfc--file clone file text)
+        (call-process "git" nil nil nil "add" "-A")
+        (call-process "git" nil nil nil "commit" "-q" "-m" message)
+        (when push (call-process "git" nil nil nil "push" "-q" "origin" "main")))
+      (call-process "git" nil nil nil "branch" "-q" "-u" "origin/main")
+      (+test-awfc--file clone ".git/info/exclude" ".agent-shell/\n")
+      (+test-awfc--file clone ".agent-shell/leaks/replace.json"
+                        "[{\"old\": \"Jane Roe\", \"new\": \"Clara Novak\"}, {\"old\": \"ZORBLAX\", \"new\": \"MADEUPW\"}]"))
+    clone))
+
+(defun +test-awfc--rewrite (clone &rest args)
+  "leaks-rewrite.py ARGS run in CLONE: (EXIT OUTPUT)."
+  (with-temp-buffer
+    (let* ((default-directory clone)
+           (process-environment (append (list (concat "MAIN=" clone) "MAIN_BRANCH=main" "LEAKS_NOTMUCH=0"
+                                              (concat "PATH=" (expand-file-name "bin" (file-name-directory (directory-file-name clone)))
+                                                      ":" (getenv "PATH")))
+                                        process-environment))
+           (exit (apply #'call-process (expand-file-name ".agent-workflow/scripts/leaks-rewrite.py" +test-root)
+                        nil t nil args)))
+      (list exit (string-trim (buffer-string))))))
+
+(defun +test-awfc--git-lines (dir &rest args)
+  "git ARGS' output in DIR, as lines."
+  (let ((default-directory dir))
+    (split-string (with-output-to-string (apply #'call-process "git" nil standard-output nil args)) "\n" t)))
+
+(ert-deftest agent-workflow-config/leaks-rewrite-local ()
+  "leaks-rewrite.py apply, then local: the replacements in your files; your
+commits not pushed rewritten, each changing what it did, on a commit put
+first making up what origin's main has (ZORBLAX); no OLD left in them, in
+their messages, in your files; who and when kept; your checkout clean; the
+commit before kept in refs/backup/leaks/."
+  (let* ((clone (+test-awfc--rewrite-repo "rewrite-local"))
+         (before (+test-awfc--git-lines clone "log" "--format=%an %ae %ad %cd %s" "origin/main..main"))
+         (head (car (+test-awfc--git-lines clone "rev-parse" "HEAD"))))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "apply")))
+      (should (eql exit 0))
+      (should (string-match-p "3 file(s) changed: a.el, b.el, c.el" out))
+      (should (string-match-p "'ZORBLAX' -> 'MADEUPW': pushed commits (origin/main); commits not pushed" out))
+      (should (string-match-p "'Jane Roe' -> 'Clara Novak': commits not pushed;" out))
+      (should (string-match-p "some are in what's pushed: end with pushed" out)))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "local")))
+      (should (eql exit 0))
+      (should (string-match-p "git: 3 of 3 commit(s) not pushed rewritten, on a commit making up what origin/main has" out)))
+    (should (equal (+test-awfc--git-lines clone "log" "--format=%s" "origin/main..main")
+                   '("Unpushed: nothing" "Unpushed: the word again" "Unpushed: a name"
+                     "Leaks: made up what pushed commits published (the leaks workflow)")))
+    ;; Who and when, as before.
+    (should (equal (butlast (+test-awfc--git-lines clone "log" "--format=%an %ae %ad %cd %s" "origin/main..main"))
+                   before))
+    ;; Nowhere: files, messages, what the commits add (the fix commit
+    ;; takes ZORBLAX away, the one change of it).
+    (should-not (+test-awfc--git-lines clone "grep" "-e" "ZORBLAX" "-e" "Jane Roe" "main"))
+    (should-not (+test-awfc--git-lines clone "log" "--format=%h" "-F" "--grep=Jane Roe" "origin/main..main"))
+    (should-not (+test-awfc--git-lines clone "log" "--format=%h" "-S" "Jane Roe" "origin/main..main"))
+    (should (equal (+test-awfc--git-lines clone "log" "--format=%s" "-S" "ZORBLAX" "origin/main..main")
+                   '("Leaks: made up what pushed commits published (the leaks workflow)")))
+    ;; Each changing what it did: one file.
+    (dolist (commit (+test-awfc--git-lines clone "rev-list" "origin/main..main"))
+      (should (= (length (+test-awfc--git-lines clone "show" "--format=" "--name-only" commit)) 1)))
+    (should (equal (+test-awfc--git-lines clone "log" "-1" "--format=%B" "main~2") '("Unpushed: a name" "Clara Novak helped.")))
+    (should-not (+test-awfc--git-lines clone "status" "--porcelain"))
+    (should (equal (+test-awfc--git-lines clone "for-each-ref" "--format=%(objectname)" "refs/backup/leaks/")
+                   (list head)))))
+
+(ert-deftest agent-workflow-config/leaks-rewrite-pushed ()
+  "leaks-rewrite.py pushed (after local): main rewritten from the first
+commit holding one (those before kept), the fix commit dropped, verified,
+force-pushed: origin has neither, anywhere."
+  (let* ((clone (+test-awfc--rewrite-repo "rewrite-pushed"))
+         (origin (expand-file-name "../origin.git" clone))
+         (first (car (+test-awfc--git-lines clone "rev-parse" "main~5"))))
+    (+test-awfc--rewrite clone "apply")
+    (should (eql (car (+test-awfc--rewrite clone "local")) 0))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 0))
+      (should (string-match-p "git: 5 commit(s) rewritten from [0-9a-f]+, 1 fix commit(s) dropped" out))
+      (should (string-match-p "git: force-pushed: origin/main now " out)))
+    (should (equal (+test-awfc--git-lines clone "log" "--format=%s" "main")
+                   '("Unpushed: nothing" "Unpushed: the word again" "Unpushed: a name" "After the leak"
+                     "Pushed leak" "First")))
+    (should (equal (car (+test-awfc--git-lines clone "rev-parse" "main~5")) first))
+    (should (equal (+test-awfc--git-lines origin "rev-parse" "main") (+test-awfc--git-lines clone "rev-parse" "main")))
+    (dolist (old '("ZORBLAX" "Jane Roe"))
+      (should-not (+test-awfc--git-lines origin "log" "--format=%h" "-S" old "main"))
+      (should-not (+test-awfc--git-lines origin "log" "--format=%h" "-F" (concat "--grep=" old) "main")))
+    (should-not (+test-awfc--git-lines clone "status" "--porcelain"))))
+
+(ert-deftest agent-workflow-config/leaks-rewrite-refuses ()
+  "leaks-rewrite.py: no replace.json, or a new holding its old: 1 (the
+agent's to fix); your file changed otherwise than by the replacements: 2,
+nothing rewritten."
+  (let ((clone (+test-awfc--rewrite-repo "rewrite-refuses")))
+    (delete-file (expand-file-name ".agent-shell/leaks/replace.json" clone))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "local")))
+      (should (eql exit 1))
+      (should (string-match-p "no .agent-shell/leaks/replace.json: write the replacements first" out)))
+    (+test-awfc--file clone ".agent-shell/leaks/replace.json" "[{\"old\": \"Roe\", \"new\": \"Roes\"}]")
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "local")))
+      (should (eql exit 1))
+      (should (string-match-p "its new holds its old" out)))
+    (+test-awfc--file clone ".agent-shell/leaks/replace.json" "[{\"old\": \"Jane Roe\", \"new\": \"Clara Novak\"}]")
+    (+test-awfc--file clone "d.el" "plain, and mine\n")
+    (let ((head (+test-awfc--git-lines clone "rev-parse" "HEAD")))
+      (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "local")))
+        (should (eql exit 2))
+        (should (string-match-p "d.el has changes other than the replacements" out)))
+      (should (equal (+test-awfc--git-lines clone "rev-parse" "HEAD") head)))))
+
+;; Beads: a Dolt database of its own (.beads/embeddeddolt/t: issues, and
+;; events, a table Dolt ignores), pushed to a folder; a stand-in bd pushing
+;; it (bd dolt push --force). Where there's dolt.
+
+(defun +test-awfc--dolt (db &rest args)
+  "dolt ARGS in DB: its output; an error if it fails."
+  (with-temp-buffer
+    (let ((default-directory db))
+      (unless (eql (apply #'call-process "dolt" nil t nil args) 0)
+        (error "dolt %s: %s" (string-join args " ") (buffer-string)))
+      (buffer-string))))
+
+(defun +test-awfc--beads-repo (name)
+  "The rewrite's clone NAME, with a Beads database: an issue pushed holding
+ZORBLAX, a change not pushed holding Jane Roe, an event (never pushed)
+holding ZORBLAX. (CLONE DB REMOTE)."
+  (let* ((clone (+test-awfc--rewrite-repo name))
+         (db (expand-file-name ".beads/embeddeddolt/t" clone))
+         (remote (expand-file-name "../dolt-remote" clone))
+         (bin (expand-file-name "../bin" clone)))
+    (make-directory db t)
+    (make-directory remote t)
+    (+test-awfc--file clone ".git/info/exclude" ".agent-shell/\n.beads/\n")
+    (+test-awfc--dolt db "init" "--name" "T" "--email" "t@t.example")
+    (+test-awfc--dolt db "sql" "-q" "CREATE TABLE issues (id varchar(20) PRIMARY KEY, title varchar(200), description text, notes text); INSERT INTO dolt_ignore VALUES ('events', true); CREATE TABLE events (id int PRIMARY KEY, new_value text)")
+    (+test-awfc--dolt db "add" ".")
+    (+test-awfc--dolt db "commit" "-m" "schema")
+    (+test-awfc--dolt db "sql" "-q" "INSERT INTO issues VALUES ('t-1', 'A title', 'the ZORBLAX host', ''), ('t-2', 'Other', 'plain', '')")
+    (+test-awfc--dolt db "add" ".")
+    (+test-awfc--dolt db "commit" "-m" "issues")
+    (+test-awfc--dolt db "remote" "add" "origin" (concat "file://" remote))
+    (+test-awfc--dolt db "push" "origin" "main")
+    (+test-awfc--dolt db "sql" "-q" "UPDATE issues SET notes = 'asked Jane Roe' WHERE id = 't-2'; INSERT INTO events VALUES (1, 'was ZORBLAX')")
+    (+test-awfc--dolt db "add" ".")
+    (+test-awfc--dolt db "commit" "-m" "notes")
+    (make-directory bin t)
+    (let ((bd (expand-file-name "bd" bin)))
+      (write-region (format "#!/bin/sh\n[ \"$1 $2 $3\" = 'dolt push --force' ] || exit 3\ncd %s && exec dolt push --force origin main\n"
+                            (shell-quote-argument db))
+                    nil bd)
+      (set-file-modes bd #o755))
+    (list clone db remote)))
+
+(defun +test-awfc--dolt-count (db query)
+  "QUERY's one number in DB."
+  (string-to-number (car (last (split-string (+test-awfc--dolt db "sql" "-r" "csv" "-q" query) "\n" t)))))
+
+(ert-deftest agent-workflow-config/leaks-beads ()
+  "Beads: the scan finds a word it watches in an issue pushed (now), a
+name only in a commit not pushed, not in a table Dolt ignores; --check
+fails on them. The rewrite's local step takes the name out of the commit
+not pushed and both out of the issues now (the ignored table too), the
+pushed history kept; its pushed step rewrites every version and
+force-pushes it."
+  (skip-unless (executable-find "dolt"))
+  (pcase-let* ((`(,clone ,db ,_remote) (+test-awfc--beads-repo "leaks-beads"))
+               (scan (lambda (&rest args)
+                       (with-temp-buffer
+                         (let* ((default-directory clone)
+                                (process-environment (append (list (concat "MAIN=" clone) "MAIN_BRANCH=main"
+                                                                   "LEAKS_NOTMUCH=0" "INPUT_PUSHED=0")
+                                                             process-environment))
+                                (exit (apply #'call-process (expand-file-name ".agent-workflow/scripts/leaks-scan.py" +test-root)
+                                             nil t nil args)))
+                           (list exit (buffer-string)))))))
+    (+test-awfc--file clone ".agent-shell/leaks-watch" "ZORBLAX\nJane Roe\n")
+    (pcase-let ((`(,exit ,out) (funcall scan)))
+      (should (eql exit 0))
+      (should (string-match-p "beads: [0-9]+ row(s), [0-9]+ text(s) they have had, every version (.beads/embeddeddolt/t); 1 Dolt commit(s) not pushed (remotes/origin/main..main)" out))
+      (should (string-match-p "high      beads pushed      issues t-1 description (now)  a word you watch (leaks-watch): ZORBLAX" out))
+      (should (string-match-p "high      beads not pushed  issues t-2 notes (now)  a word you watch (leaks-watch): Jane Roe" out))
+      (should-not (string-match-p "events" out)))
+    (should (eql (car (funcall scan "--check")) 1))
+    ;; local: the name out of the commit not pushed, both out of now.
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "local")))
+      (should (eql exit 0))
+      (should (string-match-p "Beads: its commits not pushed (1) rewritten" out)))
+    (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM dolt_diff_issues WHERE INSTR(CONCAT_WS(' ', to_description, to_notes), 'Jane Roe') > 0") 0))
+    (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM issues WHERE INSTR(CONCAT_WS(' ', description, notes), 'ZORBLAX') > 0") 0))
+    (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM events WHERE INSTR(new_value, 'ZORBLAX') > 0") 0))
+    (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM issues AS OF 'remotes/origin/main' WHERE INSTR(description, 'ZORBLAX') > 0") 1))
+    (should (eql (car (funcall scan "--check")) 0))
+    ;; pushed: every version, then pushed.
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 0))
+      (should (string-match-p "Beads: its history rewritten after [0-9a-v]+; verified" out))
+      (should (string-match-p "Beads: force-pushed" out)))
+    (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM dolt_diff_issues WHERE INSTR(CONCAT_WS(' ', to_description, to_notes), 'ZORBLAX') > 0") 0))
+    (+test-awfc--dolt db "fetch" "origin")
+    (should (= (+test-awfc--dolt-count db "SELECT COUNT(*) FROM issues AS OF 'remotes/origin/main' WHERE INSTR(description, 'MADEUPW') > 0") 1))))

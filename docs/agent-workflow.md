@@ -104,7 +104,7 @@ question): their run says what needs you.
 
 ## This config's own
 
-This config has two workflows of its own in `.agent-workflow/`, samples to start a project's from. They take no ticket
+This config has three workflows of its own in `.agent-workflow/`, samples to start a project's from. They take no ticket
 (`ticket: false`). They run once you trust this config (`M-x agent-ui-trust-project` in it, or asked as one first runs).
 
 | Key | Action |
@@ -112,12 +112,14 @@ This config has two workflows of its own in `.agent-workflow/`, samples to start
 | `M-x agent-workflow-run` | Pick one and start it |
 | `cmd/agent-workflow run --workflow screenshots` | Start screenshots from the shell |
 | `cmd/agent-workflow run --workflow github` | Start github from the shell |
+| `cmd/agent-workflow run --workflow leaks` | Start leaks from the shell (`--input pushed=20`: more pushed commits) |
 | `cmd/agent-workflow dry-run screenshots` | What it would do, nothing run |
 
 | Workflow | Jobs |
 |---|---|
 | screenshots | **capture**: its script takes the examples' screenshots again (`.agent-workflow/scripts/screenshots.sh`), then the `screenshots` agent looks at each changed one, commits the good ones and fixes what makes a wrong one so; those are taken again (`screenshots-retake.sh`) and looked at again. **review** (changes: capture again). **merge** |
 | github | Runs in your checkout (`runs-in: checkout`). **check**: gh is logged in and your checkout is on main (`.agent-workflow/scripts/github-check.sh`). **all-green**, after it: push your main (`github-push.sh`), then watch its GitHub Actions until they're done (`github-watch.sh`) |
+| leaks | Runs in your checkout. **audit**: a script scans your last commits and your Beads (`.agent-workflow/scripts/leaks-scan.py`; a credential fails the run there), then the `leaks` agent reads each. **fix**: the `leaks-fix` agent makes each leak up, `leaks-rewrite.py` rewrites what isn't pushed, the scan checks again. **history**, if some is pushed: it asks you. **rewrite**: if you said so, the pushed history rewritten and force-pushed |
 
 **screenshots:**
 
@@ -155,6 +157,64 @@ Its scripts read these from Emacs's environment (`(setenv "GITHUB_POLL" "60")`):
 | `GITHUB_APPEAR` | 300 | Seconds a pushed commit's Actions have to show up |
 | `GITHUB_LOG_LINES` | 150 | How many of a failed job's last lines the agent gets |
 
+
+**leaks:**
+
+The repository is public, and so are its Beads issues if their Dolt remote is: anything pushed is anyone's, forever.
+leaks audits your commits and issues before you push them, and makes up what mustn't be there.
+
+- It audits the commits not pushed yet (ahead of your main's upstream, else `origin/main`; nothing pushed: all of
+  them), then the last few pushed before them: 5 by default, its `pushed` input (asked as it starts; 0: none).
+- It audits Beads too: every text of its database (issues, comments, config), now and every version it has had
+  (Dolt's history), each said pushed to its Dolt remote or not. Not the tables Dolt ignores (events, wisps): they're
+  never pushed. It needs the `dolt` command. This config's git hook pushes Beads with each of your commits
+  (`.beads/hooks/post-commit`; `BEADS_NO_COMMIT_SYNC=1`: not), so an issue's leak is on its remote once you commit.
+- The scan looks for credentials first: tokens and keys by their shape (GitHub, Google, Anthropic, OpenAI, Slack,
+  Telegram bots, AWS...), a password, secret or token given a value, a URL with a password, a private key, a file
+  that holds them (`.authinfo`, `.netrc`, `.env`, lieer's credentials). Then personal data: an address other than
+  yours, a commit's author not you, a phone number, an IBAN, a card's number, mail files, and each image added (for
+  the agent to look at).
+- **A credential fails the run at once** (✗ failed, with a notification while Emacs isn't in front), before any agent
+  reads it: revoke it where it's issued, then take it out. So does one the `leaks` agent finds and the scan missed.
+- Yours, and never a finding: the name and address `config.el` sets, git's `user.email`, the names on your commits.
+- With notmuch, the scan also watches your other addresses (notmuch's `user.other_email`) and their domain, and the full
+  names of the people you mail. Their list stays on your machine, never in the repository.
+- The `leaks` agent reads the scan's report, every commit (its message, its diff, its images) and the issues changed
+  since the oldest of them. It finds what has no pattern: a first name, a mail's subject or attachment in a test, a
+  screenshot showing your inbox. It may only read: no edits, no commits, no web.
+
+What it finds is then fixed, as you would by hand:
+
+- The `leaks-fix` agent makes up each leak: a list of replacements (`.agent-shell/leaks/replace.json`: each leak as
+  written, and a made-up name, address, path or text), checked against the tests of every file it changes. What isn't
+  a leak goes in your `leaks-allow`. It never commits, rewrites or pushes.
+- A script then rewrites what isn't pushed (`leaks-rewrite.py local`). Your commits not pushed get every replacement,
+  in their files and messages, each still changing only what it did. What they had from pushed commits is made up in
+  one commit put first, after `origin/main`. Beads' commits not pushed get the same, and its text now.
+- Everything is verified before main moves: every commit's author, dates and parents kept, its files and message changed
+  only by the replacements, no leak left. Your checkout is left clean.
+- The scan then checks again. A finding left in what isn't pushed goes back to the agent, then the rewrite and the check
+  run again, twice at most; then the run asks you.
+- It edits your checkout, so the fix starts once you have no changes not committed.
+
+Some of it pushed already (in your commits on GitHub, on Beads' Dolt remote): the run asks you.
+
+| Answer | What happens |
+|---|---|
+| Rewrite and force-push | main from the first commit holding one, and Beads' whole history, rewritten and verified (the commit put first dropped: nothing left to fix), then force-pushed (git with a lease). Every commit after gets a new id; other clones must reset |
+| Keep the pushed history | What's pushed stays as it is. What isn't is fixed already |
+
+- Before anything is rewritten, what it was is kept: `refs/backup/leaks/STAMP/` (main, and origin's main), and a copy of
+  Beads' database in `.agent-shell/leaks/backup/STAMP/`.
+- A force-push doesn't unpublish: GitHub keeps serving the old commits by their id until its support purges them, and a
+  fork keeps its own copy. Other remote branches holding the old history are named in the run's log, to delete.
+
+Two files of yours, in `.agent-shell/` (kept out of git), a regexp a line, `#` a comment:
+
+| File | What |
+|---|---|
+| `.agent-shell/leaks-watch` | Words never to publish: a colleague's name, a client's, an internal host. Each found is a finding |
+| `.agent-shell/leaks-allow` | Findings you've looked at: one whose value matches is dropped |
 
 ## Files
 

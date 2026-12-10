@@ -90,7 +90,7 @@ TOOLS=(
   "config            | bd               | brew:beads            | npm:@beads/bd         | npm:@beads/bd          | issues: Beads (config/beads.el)"
   "config            | node:mathjax-full | npm:mathjax-full     | npm:mathjax-full      | npm:mathjax-full       | formulas typeset: Agent UI's math (agent-ui-math.el)"
   "config            | mmdc             | npm:@mermaid-js/mermaid-cli | apt:unzip npm:@mermaid-js/mermaid-cli | dnf:unzip npm:@mermaid-js/mermaid-cli | Markdown printed to PDF (config/markdown/pdf.el), Mermaid diagrams drawn (config/mermaid.el)"
-  "config            | python3          | builtin               | apt:python3           | dnf:python3            | treemacs's git status (config/treemacs.el)"
+  "config            | python3          | builtin               | apt:python3           | dnf:python3            | treemacs's git status (config/treemacs.el), the leaks workflow's scan (.agent-workflow/scripts/leaks-scan.py)"
   "config            | xdg-open         | -                     | apt:xdg-utils         | dnf:xdg-utils          | other apps, the file manager (config/emacs/os.el)"
   "config            | lp               | -                     | apt:cups-client       | dnf:cups-client        | printing PDFs (config/emacs/os.el)"
   "config            | wl-copy          | -                     | apt:wl-clipboard      | dnf:wl-clipboard       | copying images, Wayland (config/emacs/os.el)"
