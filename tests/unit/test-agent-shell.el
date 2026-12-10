@@ -872,4 +872,43 @@ under it; any other buffer, or a window dedicated to its own, nil."
       (should (eq (window-buffer) session))
       (should (eq (car (car (window-prev-buffers))) file)))))
 
+;; ====== TEXT PUT IN AN EMPTY PROMPT ======
+
+(defun +test-agent-shell--prompted (typed)
+  "A stand-in session at its prompt (agent-shell's mode, a session id, its
+prompt the last one), TYPED in it."
+  (require 'agent-shell)
+  (let ((buffer (generate-new-buffer "*Claude Code @ prompt*")))
+    (with-current-buffer buffer
+      (setq-local major-mode 'agent-shell-mode)
+      (setq-local agent-shell--state (list (cons :session (list (cons :id "s-1")))))
+      (insert (propertize "Some output\n" 'field 'output) "Claude> ")
+      (setq-local comint-last-prompt (cons (copy-marker (- (point) 8)) (copy-marker (point))))
+      (insert typed))
+    buffer))
+
+(ert-deftest agent-shell/text-put-in-an-empty-prompt ()
+  "Text put in the prompt, not sent (agent-shell's own insertion): in an
+empty prompt, or one holding only blanks, in their place, no blank line
+before it; after what was typed, two lines below as agent-shell puts it;
+sent: as agent-shell does."
+  (cl-letf (((symbol-function 'shell-maker-busy) #'ignore))
+    (let ((agent-shell-prefer-viewport-interaction nil)
+          (put (lambda (typed)
+                 (let ((shell (+test-agent-shell--prompted typed)))
+                   (unwind-protect
+                       (with-temp-buffer
+                         (let ((result (agent-shell-insert :text "Beads issue t-1: Fix it" :no-focus t
+                                                           :shell-buffer shell)))
+                           (with-current-buffer shell
+                             (list (buffer-substring-no-properties (marker-position (cdr comint-last-prompt))
+                                                                   (point-max))
+                                   (buffer-substring-no-properties (alist-get :start result)
+                                                                   (alist-get :end result))))))
+                     (kill-buffer shell))))))
+      (should (equal (funcall put "") '("Beads issue t-1: Fix it" "Beads issue t-1: Fix it")))
+      (should (equal (car (funcall put "  \n ")) "Beads issue t-1: Fix it"))
+      (should (equal (funcall put "Look at")
+                     '("Look at\n\nBeads issue t-1: Fix it" "\n\nBeads issue t-1: Fix it"))))))
+
 ;;; test-agent-shell.el ends here
