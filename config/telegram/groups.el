@@ -39,7 +39,9 @@ linked to group CHAT (its id).")
 
 (defconst +my/telegram-group-commands
   '(("link" . "Link this group to a crew of yours, open in Emacs")
-    ("unlink" . "Unlink this group from its crew"))
+    ("unlink" . "Unlink this group from its crew")
+    ("reset" . "Start an agent fresh: in its topic, or /reset NAME (asked first)")
+    ("stop" . "Stop an agent's turn, its context kept: in its topic, or /stop NAME"))
   "The bot's commands in groups, shown in their menu.")
 
 ;; KEPT

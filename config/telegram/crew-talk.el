@@ -21,6 +21,12 @@
 ;; presence, its raised hands too (config/telegram/crews.el). While the
 ;; bot's queue is long (`+my/telegram-crew-backlog'), an agent's answers
 ;; wait and go together. A reply to one goes to its agent.
+;;
+;; /RESET, /STOP: in an agent's topic, that agent; anywhere, /reset NAME.
+;; /reset starts it fresh, through its crew (agent-workspace-restart, the
+;; crew app's r: its worktree, branch and issue kept, the room told), asked
+;; first (its conversation lost); /stop interrupts its turn, its context
+;; kept.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core")
@@ -291,3 +297,77 @@ is longer than `+my/telegram-crew-backlog', a second later."
                           :about (list :agent agent)
                           :open (+my/telegram--agent-open agent)
                           where)))))))))
+
+;; /RESET, /STOP
+(declare-function agent-workspace-restart "agent-workspace-core")
+(declare-function agent-workspace-interrupt "agent-workspace-core")
+(declare-function agent-workspace-agent-state "agent-workspace-core")
+
+(defun +my/telegram-crew-talk--command-agent (message name)
+  "The agent a /reset or /stop in MESSAGE is for: NAME's, else its topic's.
+The agent, or why not (a string)."
+  (let* ((chat (plist-get (plist-get message :chat) :id))
+         (thread (plist-get message :message_thread_id))
+         (project (+my/telegram-group-crew chat))
+         (crew (+my/telegram-crew-name project))
+         (agent (cond ((not (string-empty-p name))
+                       (and (featurep 'agent-workspace-core) (agent-workspace-agent name project)))
+                      (thread (+my/telegram-crew-topic-agent chat thread)))))
+    (cond ((not (member project (and (featurep 'agent-workspace-core) (agent-workspace-crews))))
+           (format "%s isn't open in Emacs: open it (SPC o w in its project) first." crew))
+          ((stringp agent) (format "%s is no longer in %s." agent crew))
+          (agent)
+          ((not (string-empty-p name)) (format "No agent %s in %s." name crew))
+          (t "Say which: send it in the agent's topic, or add its name (/reset ada)."))))
+
+(defun +my/telegram-crew-talk--reset (agent)
+  "Ask whether to start AGENT fresh; Reset: started again (its turn
+stopped if it was working), said."
+  (let ((name (agent-workspace-agent-name agent))
+        handle)
+    (setq handle
+          (+my/telegram-bot-send
+           (format "Reset %s? Its conversation is lost; its worktree, branch and issue stay." name)
+           ;; Where you wrote: its topic, or General.
+           :chat +my/telegram-bot--reply-chat
+           :buttons '((("Reset" . reset) ("Cancel" . cancel)))
+           :callback
+           (lambda (value _about)
+             (if (eq value 'cancel)
+                 (+my/telegram-bot-settled handle "Not reset")
+               (let ((working (memq (agent-workspace-agent-state agent) '(working hand))))
+                 (condition-case err
+                     (progn (agent-workspace-restart agent)
+                            (+my/telegram-bot-settled
+                             handle (format "%s started again, fresh%s" name
+                                            (if working " (its turn stopped)" ""))))
+                   (user-error (+my/telegram-bot-settled
+                                handle (format "Not reset: %s" (error-message-string err))))))))))))
+
+(defun +my/telegram-crew-talk--stop (agent)
+  "Stop AGENT's turn, its context kept; not working: said."
+  (let ((name (agent-workspace-agent-name agent)))
+    (if (not (memq (agent-workspace-agent-state agent) '(working hand)))
+        (+my/telegram-bot-say (format "%s isn't working: nothing to stop." name))
+      (condition-case err
+          (progn (agent-workspace-interrupt agent)
+                 (+my/telegram-bot-say (format "Stopped %s's turn: its context is kept." name)))
+        (user-error (+my/telegram-bot-say (format "Not stopped: %s" (error-message-string err))))))))
+
+(defun +my/telegram-crew-talk--command-h (message &optional _about)
+  "Your MESSAGE, /reset or /stop (an agent's name after it, or none in its
+topic): done in a linked group, else where to send it said. Non-nil if it
+was one (`+my/telegram-bot-message-functions', before the others)."
+  (let ((text (string-trim (or (plist-get message :text) ""))))
+    (when (string-match "\\`/\\(reset\\|stop\\)\\(?:@[A-Za-z0-9_]+\\)?\\(?:\\s-+#?\\([^[:space:]]+\\)\\)?\\s-*\\'" text)
+      (let ((command (match-string 1 text))
+            (name (or (match-string 2 text) "")))
+        (if (not (+my/telegram-group-crew (plist-get (plist-get message :chat) :id)))
+            (+my/telegram-bot-say (format "Send /%s in an agent's topic, in its crew's group." command))
+          (let ((agent (+my/telegram-crew-talk--command-agent message name)))
+            (cond ((stringp agent) (+my/telegram-bot-say agent))
+                  ((equal command "reset") (+my/telegram-crew-talk--reset agent))
+                  (t (+my/telegram-crew-talk--stop agent))))))
+      t)))
+
+(add-hook '+my/telegram-bot-message-functions #'+my/telegram-crew-talk--command-h -55)

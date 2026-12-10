@@ -172,7 +172,9 @@ group's id and title, its agents' topics.")
 ;; What you write in an agent's topic goes to it (config/telegram/crew-
 ;; talk.el), as the crew's room sends yours (queued while it works; the room
 ;; says it's from Telegram), whatever your presence: linking the group was
-;; your consent. In General, the room's #name, #role and #all.
+;; your consent. In General, the room's #name, #role and #all. /reset in an
+;; agent's topic (or /reset NAME) starts it fresh, as the crew's r does,
+;; asked first; /stop (or /stop NAME) stops its turn, its context kept.
 
 ;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
 ;; Each turn of an agent answers you in its topic, whoever started it: what
