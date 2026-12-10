@@ -285,14 +285,16 @@ too."
 inside it (folded again, hidden with it). notmuch takes the one after it
 away: a part ending without one (most do, MIME's last line break the
 boundary's) had the next part's line on its last."
-  (when-let* ((overlay (button-get button 'overlay))
-              (end (overlay-end overlay))
-              ((not (eq (char-before end) ?\n))))
-    (let ((inhibit-read-only t))
-      (save-excursion
-        (goto-char end)
-        (insert "\n"))
-      (move-overlay overlay (overlay-start overlay) (1+ end)))))
+  (when-let* ((overlay (button-get button 'overlay)))
+    (let ((end (overlay-end overlay)))
+      (unless (eq (char-before end) ?\n)
+        (let ((inhibit-read-only t))
+          (save-excursion
+            (goto-char end)
+            (insert "\n"))
+          (move-overlay overlay (overlay-start overlay) (1+ end)))))
+    ;; Nor the gap after its card folded with it.
+    (+my/email--off-the-gap overlay)))
 
 (advice-add 'notmuch-show-lazy-part :after #'+my/email--lazy-part-a)
 
@@ -388,9 +390,28 @@ are unknown (no cards drawn, the gaps kept)."
                 (put-text-property pos stop 'wrap-prefix bar)
                 (setq pos stop)))))))))
 
-(defun +my/email--card-gap (end faces)
-  "The gap after the card ending at END (see above), FACES
-`+my/email--card-faces'."
+(defun +my/email--part-overlays (start end)
+  "The overlays notmuch folds parts with (each its [ TYPE ] button's), of the
+buttons from START to END."
+  (let ((button (next-button start t))
+        overlays)
+    (while (and button (< (button-start button) end))
+      (when-let* ((overlay (button-get button 'overlay)))
+        (push overlay overlays))
+      (setq button (next-button (button-end button))))
+    overlays))
+
+(defun +my/email--off-the-gap (overlay)
+  "OVERLAY, a part's fold, ending before the gap it reached (the part last
+in its message): folded, the gap went with it."
+  (when-let* ((gap (seq-find (lambda (other) (overlay-get other '+my/email-gap))
+                             (overlays-in (overlay-start overlay) (overlay-end overlay))))
+              ((< (overlay-start overlay) (overlay-start gap) (overlay-end overlay))))
+    (move-overlay overlay (overlay-start overlay) (overlay-start gap))))
+
+(defun +my/email--card-gap (top end faces)
+  "The gap after the card from TOP to END (see above), FACES
+`+my/email--card-faces'; the parts folding it with them ending before it."
   (when (eq (char-before end) ?\n)
     (pcase-let ((`(,page ,card ,_first) faces)
                 (newline (1- end)))
@@ -400,7 +421,8 @@ are unknown (no cards drawn, the gaps kept)."
         (put-text-property newline end 'wrap-prefix ""))
       (let ((gap (make-overlay newline newline)))
         (overlay-put gap '+my/email-gap t)
-        (overlay-put gap 'before-string (propertize "\n" 'face card))))))
+        (overlay-put gap 'before-string (propertize "\n" 'face card)))
+      (mapc #'+my/email--off-the-gap (+my/email--part-overlays top end)))))
 
 (defun +my/email--cards ()
   "A thread's messages, every one open, each a card (see above)."
@@ -417,7 +439,7 @@ are unknown (no cards drawn, the gaps kept)."
            (push extent extents))))
       (when faces
         (dolist (extent (cdr extents))     ; each but the last
-          (+my/email--card-gap (cdr extent) faces))
+          (+my/email--card-gap (car extent) (cdr extent) faces))
         (setq-local left-fringe-width 0))
       (setq-local right-margin-width 1)
       (dolist (window (get-buffer-window-list nil nil t))

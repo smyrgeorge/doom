@@ -959,7 +959,7 @@ headers a band, a gap between, none indented."
   "A message's plain text unfolded (notmuch inserts it then, narrowed to
 it): on its card, a column on its left; folded again, its line's colour to
 the edge. The card's colour once, however often. Its HTML folded by its
-line, and unfolded."
+line (not the gap after its card), and unfolded."
   (skip-unless (executable-find "notmuch"))
   (+test-with-reset
     (+test-email '(("personal" . "me@gmail.com"))
@@ -971,6 +971,8 @@ line, and unfolded."
                 "MIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b\"\n\n"
                 "--b\nContent-Type: text/plain\n\nThe plain text.\n"
                 "--b\nContent-Type: text/html\n\n<p>The HTML.</p>\n--b--\n"))
+      ;; A reply after it: a gap between their cards.
+      (+test-email--mail (expand-file-name "personal/mail/cur" root) "three" "Me <me@gmail.com>" "Re: Parts" "two")
       (should (zerop (call-process "notmuch" nil nil nil "new")))
       (cl-letf (((symbol-function 'face-background) (lambda (&rest _) "#282c34"))
                 ((symbol-function 'face-foreground) (lambda (&rest _) "#bbc2cf")))
@@ -1003,6 +1005,12 @@ line, and unfolded."
                   (should (funcall shown))
                   (notmuch-show-toggle-part-invisibility html)
                   (should-not (funcall shown))
+                  ;; The gap after its card not folded with it (the HTML
+                  ;; last in its message).
+                  (let ((gap (seq-find (lambda (o) (overlay-get o '+my/email-gap))
+                                       (overlays-in (point-min) (point-max)))))
+                    (should gap)
+                    (should-not (invisible-p (overlay-start gap))))
                   (notmuch-show-toggle-part-invisibility html)
                   (should (funcall shown))))
             (kill-buffer "*test parts*")))))))
