@@ -4,6 +4,8 @@
 
 (declare-function notmuch-search-show-thread "notmuch" (&optional elide-toggle))
 (declare-function notmuch-search "notmuch" (&optional query oldest-first hide-excluded target-thread target-line no-display))
+(declare-function notmuch-search-buffer-title "notmuch" (query &optional type))
+(declare-function widget-button-click "wid-edit" (event))
 (declare-function notmuch-hello-update "notmuch-hello" ())
 (declare-function notmuch-hello-query-counts "notmuch-hello" (query-list &rest options))
 (declare-function notmuch-hello-generate-tag-alist "notmuch-hello" (&optional hide-tags))
@@ -21,8 +23,9 @@
 ;; each account's under its address (one account: its searches alone), a row
 ;; each, the whole row a button: an icon, the search's name, its count on the
 ;; right (unread's in the accent colour); Search; your Gmail labels, folded
-;; under Labels (a click unfolds them); a line, then the keys of normal state
-;; at the panel's bottom, whatever its height (see THE KEYS AT THE BOTTOM).
+;; under Labels (a click unfolds them); at the panel's bottom, whatever its
+;; height (see THE KEYS AT THE BOTTOM), a sync's progress or when the last one
+;; was (config/email/progress.el), a line, then the keys of normal state.
 (defun +my/email--icon (name &optional face)
   "The nerd icon NAME (in FACE), or nothing without nerd-icons."
   (if (fboundp 'nerd-icons-mdicon)
@@ -77,9 +80,28 @@
       (widget-create 'push-button
                      :notify (lambda (&rest _) (notmuch-mua-new-mail))
                      :button-face '+my/email-button :mouse-face '+my/email-button
-                     :help-echo "Write a new message"
+                     :keymap +my/email-button-map :help-echo "Write a new message"
                      write))
     (widget-insert "\n")))
+
+;; A CLICK ON A BUTTON (a row, Write) presses it: evil's mouse-1 (normal
+;; state's) came first, only moving the cursor there, and widgets' own
+;; (`widget-button-click', in notmuch's keys) never ran. A button's keymap
+;; comes before evil's.
+(defvar +my/email-button-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map [down-mouse-1] #'widget-button-click)
+    map)
+  "Keys on the panel's buttons: a click presses them.")
+
+;; A SEARCH'S ROW: its list's tab focused when it's open, else its search run
+;; (the list opened in the main area, a tab there).
+(defun +my/email--open-search (query)
+  "QUERY's list: focused if it's open, else searched."
+  (let ((buffer (get-buffer (notmuch-search-buffer-title query))))
+    (cond ((not buffer) (notmuch-search query))
+          ((get-buffer-window buffer) (select-window (get-buffer-window buffer)))
+          (t (pop-to-buffer buffer)))))
 
 (defface +my/email-row '((t))
   "A row of the panel: its text's own faces (no button's).")
@@ -97,6 +119,7 @@ number, or nil) on the right, in COUNT-FACE (default: shadow)."
     (widget-create 'push-button
                    :notify (lambda (&rest _) (funcall action))
                    :button-face '+my/email-row :mouse-face '+my/email-hover
+                   :keymap +my/email-button-map
                    row)
     (widget-insert "\n")))
 
@@ -113,7 +136,7 @@ number, or nil) on the right, in COUNT-FACE (default: shadow)."
           (count (plist-get search :count)))
       (+my/email--row (+my/email--icon (or (cdr (assoc name +my/email-search-icons)) "nf-md-magnify"))
                       (upcase-initials name) count
-                      (lambda () (notmuch-search query))
+                      (lambda () (+my/email--open-search query))
                       (and (equal name "unread") (> count 0) '+my/email-unread)))))
 
 (defun +my/email--account-searches (account)
@@ -154,19 +177,30 @@ Labels, folded."
       (dolist (label labels)
         (let ((query (plist-get label :query)))
           (+my/email--row (+my/email--icon "nf-md-label_outline") (plist-get label :name)
-                          (plist-get label :count) (lambda () (notmuch-search query))))))))
+                          (plist-get label :count) (lambda () (+my/email--open-search query))))))))
 
 (defun +my/email--key (key what)
   "KEY and WHAT it does, as the panel's footer shows them."
   (concat (propertize key 'face 'help-key-binding) " " (propertize what 'face 'shadow)))
 
 (defun +my/email--hello-keys ()
-  "The keys of the panel (`+my/email-panel-keys'), under a line, after the
-empty line that puts them at its bottom. The line short of the panel's
-right edge: there, without a fringe, Emacs marks a line cut with a $."
-  (widget-insert (propertize "\n" '+my/email-fill t 'cursor-intangible t
-                             'front-sticky '(cursor-intangible) 'rear-nonsticky '(cursor-intangible))
-                 "  " (propertize " " 'display '(space :align-to (- right 2)) 'face '+my/email-rule) "\n")
+  "The keys of the panel (`+my/email-panel-keys'), under a line and some
+space, after the empty line that puts them at its bottom and the sync's
+block. The line short of
+the panel's right edge: there, without a fringe, Emacs marks a line cut with
+a $. The cursor never on the empty line or the line (see THE KEYS AT THE
+BOTTOM)."
+  (let ((skipped '(cursor-intangible t front-sticky (cursor-intangible)
+                   rear-nonsticky (cursor-intangible))))
+    (widget-insert (apply #'propertize "\n" '+my/email-fill t skipped))
+    ;; A sync's progress, or when the last one was (config/email/progress.el).
+    (when-let* ((sync (+my/email--sync-block)))
+      (widget-insert sync))
+    (widget-insert (apply #'propertize "  " skipped)
+                   (apply #'propertize " " 'display '(space :align-to (- right 2))
+                          'face '+my/email-rule skipped)
+                   ;; The space between the line and the keys.
+                   (apply #'propertize "\n" 'line-spacing 0.6 skipped)))
   (dolist (line +my/email-panel-keys)
     (widget-insert "  " (+my/email--key (car (car line)) (cdr (car line))))
     (when-let* ((second (cadr line)))
@@ -183,8 +217,8 @@ right edge: there, without a fringe, Emacs marks a line cut with a $."
 ;; The empty line above the keys made as tall as puts them at the panel's
 ;; bottom (its newline's line-height), once the panel's drawn, and when its
 ;; window changes size. Taller than its window (the labels unfolded): one
-;; line, the panel scrolls. The cursor never on it (cursor-intangible): a box
-;; cursor is as tall as its line, a tall bar there.
+;; line, the panel scrolls. The cursor never on it, nor on the line under it
+;; (cursor-intangible): a box cursor is as tall as its line, a tall bar there.
 (defun +my/email--panel-fit (&optional window)
   "The empty line above the panel's keys as tall as puts them at WINDOW's
 bottom (default: the panel's window)."

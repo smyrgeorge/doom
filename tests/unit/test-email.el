@@ -192,8 +192,10 @@ index, \"new\" dropped; it fails, since one did."
   (+test-email +test-email--two
     (+test-email--program bin "gmi" "case \"$*\" in *personal*) exit 1 ;; esac; exit 0")
     (+test-email--program bin "notmuch" "exit 0")
-    (let ((status (call-process "sh" nil nil nil "-c" (+my/email-sync-command))))
-      (should (= status 1)))
+    (with-temp-buffer
+      (should (= (call-process "sh" nil t nil "-c" (+my/email-sync-command)) 1))
+      ;; The panel's markers: each account, the one failing, the index.
+      (should (string-search "== personal\n!! personal\n== work\n-- indexing\n" (buffer-string))))
     (should (equal (+test-email--log bin "gmi")
                    (list (concat "sync -C " root "personal/")
                          (concat "sync -C " root "work/"))))
@@ -290,8 +292,102 @@ said."
                  (lambda (format &rest args) (when format (push (apply #'format-message format args) said)))))
         (+test-email--wait (+my/email-sync))
         (should (equal (car said) "Email: synced"))
-        (should (equal (length (+test-email--log bin "gmi")) 2))))
+        (should (equal (length (+test-email--log bin "gmi")) 2))
+        ;; No window: its progress in the panel, its log a click away.
+        (should-not (get-buffer-window "*email: sync*" t))
+        (should (plist-get +my/email--sync :ok))
+        (should-not (+my/email--sync-running-p))
+        (should-not (timerp +my/email--sync-clock))))
     (kill-buffer "*email: sync*")))
+
+(ert-deftest email/a-runs-output-read-as-it-comes ()
+  "A run's output given as it comes to its reader; hidden: not shown."
+  (+test-email nil
+    (let* (read
+           (buffer (+my/email-run "test" "echo one; echo two" nil
+                                  (lambda (output) (push output read)) t)))
+      (unwind-protect
+          (progn
+            (+test-email--wait buffer)
+            (should (string-search "one" (apply #'concat (reverse read))))
+            (should (string-search "two" (apply #'concat (reverse read))))
+            (should-not (get-buffer-window buffer t)))
+        (kill-buffer buffer)))))
+
+;; ====== A SYNC'S PROGRESS ======
+
+(defmacro +test-email--sync (&rest body)
+  "BODY with two accounts (personal, work), a sync started, its timers
+stopped after."
+  (declare (indent 0))
+  `(+test-email +test-email--two
+     (let ((+my/email--sync nil))
+       (+my/email--sync-start)
+       (unwind-protect (progn ,@body)
+         (dolist (timer (list +my/email--sync-clock +my/email--sync-soon))
+           (when (timerp timer) (cancel-timer timer)))
+         (setq +my/email--sync-clock nil +my/email--sync-soon nil)))))
+
+(defun +test-email--state (name)
+  "Account NAME's state in the sync."
+  (plist-get (cdr (assoc name (plist-get +my/email--sync :accounts))) :state))
+
+(ert-deftest email/a-syncs-progress-from-its-output ()
+  "Each account waiting, syncing (pushing, then pulling, lieer's bar's
+count, its carriage return not a whole line yet), done or failed; then the
+index. Output cut anywhere."
+  (+test-email--sync
+    (should (equal (mapcar #'car (plist-get +my/email--sync :accounts)) '("personal" "work")))
+    (should (eq (+test-email--state "work") 'waiting))
+    (+my/email--sync-output "== personal\r\npush: everything is up-to-date.\r\npu")
+    (should (eq (+test-email--state "personal") 'running))
+    (should (equal (plist-get (cdr (assoc "personal" (plist-get +my/email--sync :accounts))) :phase) "pushing"))
+    (+my/email--sync-output "ll: partial synchronization.. (hid: 1)\r\n")
+    (+my/email--sync-output "\rreceiving content:  11%|\u2588   | 118/1033 [00:10<01:20, 11.2it/s]")
+    (let ((personal (cdr (assoc "personal" (plist-get +my/email--sync :accounts)))))
+      (should (equal (plist-get personal :phase) "pulling"))
+      (should (equal (list (plist-get personal :done) (plist-get personal :total)) '(118 1033))))
+    (+my/email--sync-output "\r\n== work\r\n!! work\r\n-- indexing\r\n")
+    (should (eq (+test-email--state "personal") 'done))
+    (should (eq (+test-email--state "work") 'failed))
+    (should (eq (plist-get +my/email--sync :index) 'running))
+    (+my/email--sync-end nil)
+    (should-not (+my/email--sync-running-p))
+    (should (eq (plist-get +my/email--sync :index) 'failed))))
+
+(ert-deftest email/a-syncs-block-while-it-runs ()
+  "Syncing and its time; each account, its state; the one syncing, its bar
+and count; the index; a click, its log."
+  (+test-email--sync
+    (+my/email--sync-output "== personal\r\npull: x\r\n\rreceiving content:  50%|  | 500/1000 [00:01<00:01]")
+    (let ((block (+my/email--sync-block)))
+      (dolist (text '("Syncing" "0:0" "personal" "pulling" "500 / 1000" "▰" "▱" "○ work" "waiting" "Index"))
+        (should (string-search text block)))
+      (should (get-text-property 0 '+my/email-sync block))
+      (should (eq (lookup-key (get-text-property 0 'keymap block) [mouse-1]) #'+my/email-sync-log)))))
+
+(ert-deftest email/a-syncs-block-once-it-ended ()
+  "Ended well: when last synced and Sync (a click, a sync); failed: which
+account, until its log's opened (a click on it, the log, a tab)."
+  (+test-email--sync
+    (+my/email--sync-output "== personal\r\n!! personal\r\n")
+    (+my/email--sync-end nil)
+    (+test-with-reset
+      (let ((log (get-buffer-create "*email: sync*")))
+        (unwind-protect
+            (let ((block (+my/email--sync-block)))
+              (should (string-search "personal failed" block))
+              (should (eq (lookup-key (get-text-property 2 'keymap block) [mouse-1]) #'+my/email-sync-log))
+              (should (eq (lookup-key (get-text-property (string-search "Sync" block) 'keymap block) [mouse-1])
+                          #'+my/email-sync))
+              (+my/email-sync-log)
+              (should (eq (window-buffer (selected-window)) log))
+              (should (plist-get +my/email--sync :seen))
+              (setq block (+my/email--sync-block))
+              (should-not (string-search "failed" block))
+              (should (string-match-p "Not synced yet\\|Synced" block)))
+          (kill-buffer log))))))
+
 
 ;; ====== SENDING ======
 
@@ -452,20 +548,36 @@ of the right edge (there, without a fringe, a $ marked it cut)."
   (dolist (section +my/email-hello-sections)
     (should (fboundp section)))
   (require 'wid-edit)
-  (with-temp-buffer
+  (+test-email nil
+   (with-temp-buffer
     (+my/email--hello-keys)
     (dolist (key '("RET open" "J jump" "= refresh" "? help" "SPC m u sync" "SPC m q quit"))
       (should (string-search key (buffer-string))))
     (let ((fill (text-property-any (point-min) (point-max) '+my/email-fill t)))
       (should (= fill (point-min)))
       (should (eq (char-after fill) ?\n))
+      ;; The cursor never on it, nor on the line under it; on the keys.
       (should (get-pos-property fill 'cursor-intangible))
-      (should-not (get-pos-property (1+ fill) 'cursor-intangible)))
+      (should (get-pos-property (1+ fill) 'cursor-intangible))
+      (let ((keys (save-excursion (goto-char fill) (forward-line 2) (point))))
+        (should (string-prefix-p "  RET" (buffer-substring keys (+ keys 5))))
+        (should-not (get-pos-property keys 'cursor-intangible))
+        ;; Space between the line and the keys.
+        (should (get-text-property (1- keys) 'line-spacing))))
     (let (displays)
       (dotimes (i (buffer-size))
         (push (get-text-property (1+ i) 'display) displays))
       (should (member '(space :align-to (- right 2)) displays))
       (should-not (member '(space :align-to right) displays)))))
+  ;; With accounts: the sync's block between the empty line and the line,
+  ;; the cursor on it.
+  (+test-email +test-email--two
+    (with-temp-buffer
+      (+my/email--hello-keys)
+      (should (eq (get-text-property 2 '+my/email-sync) t))
+      (should-not (get-pos-property 2 'cursor-intangible))
+      (let ((after (next-single-property-change 2 '+my/email-sync)))
+        (should (get-pos-property after 'cursor-intangible))))))
 
 (ert-deftest email/a-row-each-search ()
   "The panel: a row each search, a button: its icon, its name, its count on
@@ -486,8 +598,38 @@ the right (unread's, when some, in the accent colour); a click searches."
         (forward-line 1)
         (let ((count (+ (line-beginning-position) (string-search "1234" (buffer-substring (point) (line-end-position))))))
           (should (eq (get-text-property count 'face) '+my/email-unread)))
+        ;; A click presses it (its keymap before evil's mouse-1).
+        (should (eq (lookup-key (get-char-property (point) 'keymap) [down-mouse-1])
+                    #'widget-button-click))
         (widget-apply (widget-at (point)) :notify (widget-at (point)))
         (should (equal searched "tag:unread"))))))
+
+(ert-deftest email/a-rows-list-focused-when-open ()
+  "A search's row: its list's window selected when it shows it, the list
+shown when it's open but not shown, else the search run."
+  (let (searched)
+    (cl-letf (((symbol-function 'notmuch-search-buffer-title)
+               (lambda (query &rest _) (format "*test-list-%s*" query)))
+              ((symbol-function 'notmuch-search) (lambda (query &rest _) (setq searched query))))
+      (+test-with-reset
+        (let ((open (get-buffer-create "*test-list-tag:inbox*"))
+              (other (get-buffer-create "*test-other*")))
+          (unwind-protect
+              (progn
+                (switch-to-buffer other)
+                (let ((shown (split-window)))
+                  (set-window-buffer shown open)
+                  (+my/email--open-search "tag:inbox")
+                  (should (eq (selected-window) shown)))
+                (delete-other-windows)
+                (switch-to-buffer other)
+                (+my/email--open-search "tag:inbox")
+                (should (eq (window-buffer (selected-window)) open))
+                (should-not searched)
+                (+my/email--open-search "tag:flagged")
+                (should (equal searched "tag:flagged")))
+            (kill-buffer open)
+            (kill-buffer other)))))))
 
 (ert-deftest email/notmuchs-logo-in-the-themes-colours ()
   "Its black in the text's colour, its envelope in the accent colour."

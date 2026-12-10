@@ -33,14 +33,17 @@ and finishes its setup.
 | Key | Action |
 |---|---|
 | `SPC o e` | Mail, in a pane of its own: every account's inbox, unread, flagged, sent and drafts, then each account's inbox and unread. Without `email` in `+my/tiling-apps`: in Doom's `*notmuch*` workspace |
-| `SPC m u` (mail) | Sync every account, then the index. One that fails doesn't stop the others |
+| `SPC m u` (mail) | Sync every account, then the index. One that fails doesn't stop the others. Its progress shows at the bottom of mail's panel |
 | `SPC m q` (mail) | Quit mail |
 | `?` (mail) | Mail's keys |
 | `=` (mail's panel) | Refresh it |
 
 - Mail's panel, on the left, stays open (`Esc` and `q` leave it): notmuch's logo, a Write button, a row each search
   (every account's, then each account's under its address) with its count, Search, your Gmail labels (folded: click
-  Labels), and its keys at the bottom.
+  Labels), and its keys at the bottom. A click on a search shows its list: its tab if it's open, else a new one.
+- Above the keys, a sync's progress: each account (waiting, syncing with lieer's bar, done, failed), then the index.
+  Otherwise, when you last synced and a Sync button, or which account failed last time. A click on it opens the sync's
+  log, as a tab.
 - Tabs have short names: `Inbox`, `Inbox · me` (an account's), a thread's subject.
 - The mode line says where you are (`Mail › me@gmail.com › Unread`), and a sync going on.
 - In the lists, a click on a subject opens its thread (the rest of the line isn't a link). They show the thread's
