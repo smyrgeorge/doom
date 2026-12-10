@@ -54,7 +54,7 @@ and finishes its setup.
 - A thread shows every message from its first, yours too, each on a card of its own: its headers (From, Subject, To,
   Cc, Date, then its tags) on a band at the top.
 - A reply's quoted original is folded behind "See more from NAME", its attachments too; `RET` or a click shows it (a
-  bar down its left) and folds it again. A forward's isn't folded. A reply's own attachments stay.
+  bar down its left) and folds it again. A forward's isn't folded. A reply's own attachments stay, above that line.
 - A `[ TYPE ]` line only for an attachment (a click opens or saves it) or a folded part (the plain text).
 - A thread's toolbar, at its top, acts on the message the cursor is in:
 

@@ -7,6 +7,7 @@
 (declare-function dom-texts "dom" (node &optional separator))
 (declare-function shr-generic "shr" (dom))
 (declare-function notmuch-show-message-extent "notmuch-show" ())
+(declare-function notmuch-match-content-type "notmuch-lib" (t1 t2))
 (defvar shr-external-rendering-functions)
 
 ;; THE QUOTED ORIGINAL, FOLDED
@@ -194,11 +195,51 @@ splitting it in parts)."
       (set-marker (plist-get fold :end) end)
       (+my/email--quote-show fold (plist-get fold :folded)))))
 
+(defun +my/email--attachments-above (fold bottom)
+  "The attachments after FOLD up to BOTTOM (its message's end: the reply's
+own, after its HTML) moved above its See more line, their buttons with them
+\(a part's found from its text's :notmuch-part, still there): under the
+line they read as the quote's."
+  (let ((inhibit-read-only t)
+        (scan (marker-position (plist-get fold :end)))
+        moves)
+    (while (< scan bottom)
+      (let ((next (next-single-property-change scan :notmuch-part nil bottom))
+            (part (get-text-property scan :notmuch-part)))
+        (when (and part (not (notmuch-match-content-type (plist-get part :content-type) "text/*")))
+          (push (cons scan next) moves))
+        (setq scan next)))
+    (dolist (move (nreverse moves))
+      (let* ((from (copy-marker (car move)))
+             (to (copy-marker (cdr move)))
+             (text (buffer-substring from to))
+             (buttons (seq-filter (lambda (overlay) (overlay-get overlay 'button))
+                                  (overlays-in from to)))
+             (offsets (mapcar (lambda (overlay)
+                                (list (- (overlay-start overlay) from) (- (overlay-end overlay) from)
+                                      (overlay-properties overlay)))
+                              buttons))
+             (line (plist-get fold :line))
+             (at (marker-position line)))
+        (mapc #'delete-overlay buttons)
+        (delete-region from to)
+        (save-excursion
+          (goto-char at)
+          (insert text)
+          (dolist (offset offsets)
+            (let ((overlay (make-overlay (+ at (nth 0 offset)) (+ at (nth 1 offset)) nil t nil)))
+              (cl-loop for (key value) on (nth 2 offset) by #'cddr
+                       do (overlay-put overlay key value))
+              ;; An overlay button's `button' is itself, not the one deleted.
+              (overlay-put overlay 'button overlay)))
+          ;; The See more line after them.
+          (set-marker line (point)))))))
+
 (defun +my/email--quotes-parts ()
   "A thread's folded quotes taking in the message's parts after them up to
 its last HTML part: Apple Mail splits a reply's HTML around the quoted
 original's attachments, the rest of the quote a part of its own. A reply's
-own attachments, after its HTML, stay."
+own attachments, after its HTML, moved above its See more line."
   (save-excursion
     (let ((pos (point-min)))
       (while (setq pos (text-property-not-all pos (point-max) '+my/email-quote nil))
@@ -214,7 +255,8 @@ own attachments, after its HTML, stay."
               (setq scan next)))
           (when last-html
             (+my/email--quote-extend fold last-html))
-          (setq pos (next-single-property-change pos '+my/email-quote nil (point-max))))))))
+          (+my/email--attachments-above fold bottom)
+          (setq pos (next-single-property-change (plist-get fold :line) '+my/email-quote nil (point-max))))))))
 
 (add-hook 'notmuch-show-hook #'+my/email--quotes-parts)
 
