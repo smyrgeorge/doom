@@ -446,7 +446,9 @@ as the files notmuch skips."
 
 (ert-deftest email/the-panels-sections-and-keys ()
   "The panel: its sections there to call; its footer the keys of normal
-state, after the line made as tall as puts them at the bottom."
+state, after the empty line made as tall as puts them at the bottom (the
+cursor never on it: a box cursor as tall as its line), under a line short
+of the right edge (there, without a fringe, a $ marked it cut)."
   (dolist (section +my/email-hello-sections)
     (should (fboundp section)))
   (require 'wid-edit)
@@ -454,7 +456,16 @@ state, after the line made as tall as puts them at the bottom."
     (+my/email--hello-keys)
     (dolist (key '("RET open" "J jump" "= refresh" "? help" "SPC m u sync" "SPC m q quit"))
       (should (string-search key (buffer-string))))
-    (should (= (text-property-any (point-min) (point-max) '+my/email-fill t) (point-min)))))
+    (let ((fill (text-property-any (point-min) (point-max) '+my/email-fill t)))
+      (should (= fill (point-min)))
+      (should (eq (char-after fill) ?\n))
+      (should (get-pos-property fill 'cursor-intangible))
+      (should-not (get-pos-property (1+ fill) 'cursor-intangible)))
+    (let (displays)
+      (dotimes (i (buffer-size))
+        (push (get-text-property (1+ i) 'display) displays))
+      (should (member '(space :align-to (- right 2)) displays))
+      (should-not (member '(space :align-to right) displays)))))
 
 (ert-deftest email/a-row-each-search ()
   "The panel: a row each search, a button: its icon, its name, its count on
