@@ -277,12 +277,17 @@ too."
 ;; those its list matched (from the inbox, your replies, tagged sent, not
 ;; inbox, were one line each), and began at the first of those. Each message
 ;; a card: a background a shade off the page's from its first line to its
-;; last (wrapped lines too), its headers (From to Tags) a shade more, a gap
-;; of the page's between cards, a column of it on their left and right; no
-;; indenting by depth (a back-and-forth was a staircase). Under
-;; what a message colours itself (the HTML drawn light, its own colours):
-;; those come first. Text notmuch adds later (a part unfolded, a tag
-;; changed) joins its card.
+;; last (wrapped lines too), its headers (From to Tags) a shade more, a
+;; column of each line's shade on its left; a gap of the page's between
+;; cards, a column of it on their right; no left fringe (with the page's
+;; column it was a grey bar down the left), no indenting by depth (a
+;; back-and-forth was a staircase). The gap is a card's last line break, in
+;; the page's colours, the line before it ended by a line break of the
+;; card's: a line's left column is drawn from the text it starts with, and a
+;; gap drawn at the next card's first line took that line's. Under what a
+;; message colours itself (the HTML drawn light, its own colours): those come
+;; first. Text notmuch adds later (a part unfolded, a tag changed) joins its
+;; card.
 (defvar-local +my/email--carding nil
   "Non-nil once a thread's cards are drawn: text added later joins them.")
 
@@ -308,54 +313,73 @@ are unknown (no cards drawn, the gaps kept)."
 (defun +my/email--card-text (start end &optional faces)
   "The text from START to END in its message's card (see above), FACES
 `+my/email--card-faces'."
-  (pcase-let* ((`(,page ,card ,first) (or faces (+my/email--card-faces)))
+  (pcase-let* ((`(,_page ,card ,first) (or faces (+my/email--card-faces)))
                (`(,top . ,bottom) (save-excursion (goto-char start) (notmuch-show-message-extent)))
                ;; Its headers, From to Tags (see A MESSAGE'S HEADERS).
                (tags (text-property-any top (min bottom (point-max)) '+my/email-tags t))
                (first-end (save-excursion (goto-char (or tags top))
-                                          (min (point-max) (1+ (line-end-position)))))
-               (margin (concat (propertize " " 'face page) (propertize " " 'face card))))
+                                          (min (point-max) (1+ (line-end-position))))))
     (when card
+      (let ((band (propertize " " 'face first))
+            (body (propertize " " 'face card)))
+        (with-silent-modifications
+          (when (< start first-end)
+            (add-face-text-property start (min end first-end) first t)
+            (put-text-property start (min end first-end) 'line-prefix band)
+            (put-text-property start (min end first-end) 'wrap-prefix band))
+          (when (> end first-end)
+            (add-face-text-property (max start first-end) end card t)
+            (put-text-property (max start first-end) end 'line-prefix body)
+            (put-text-property (max start first-end) end 'wrap-prefix body))
+          ;; A quoted original unfolded (config/email/quotes.el): a bar in
+          ;; the accent colour down its left.
+          (let ((bar (concat body
+                             (propertize "▎" 'face (append (list :foreground (face-foreground 'link nil t))
+                                                           card))
+                             body))
+                (pos start))
+            (while (setq pos (text-property-not-all pos end '+my/email-quoted nil))
+              (let ((stop (next-single-property-change pos '+my/email-quoted nil end)))
+                (put-text-property pos stop 'line-prefix bar)
+                (put-text-property pos stop 'wrap-prefix bar)
+                (setq pos stop)))))))))
+
+(defun +my/email--card-gap (end faces)
+  "The gap after the card ending at END (see above), FACES
+`+my/email--card-faces'."
+  (when (eq (char-before end) ?\n)
+    (pcase-let ((`(,page ,card ,_first) faces)
+                (newline (1- end)))
       (with-silent-modifications
-        (when (< start first-end)
-          (add-face-text-property start (min end first-end) first t))
-        (when (> end first-end)
-          (add-face-text-property (max start first-end) end card t))
-        (put-text-property start end 'line-prefix margin)
-        (put-text-property start end 'wrap-prefix margin)
-        ;; A quoted original unfolded (config/email/quotes.el): a bar in the
-        ;; accent colour down its left.
-        (let ((bar (concat (propertize " " 'face page)
-                           (propertize "▎" 'face (append (list :foreground (face-foreground 'link nil t))
-                                                         card))
-                           (propertize " " 'face card)))
-              (pos start))
-          (while (setq pos (text-property-not-all pos end '+my/email-quoted nil))
-            (let ((stop (next-single-property-change pos '+my/email-quoted nil end)))
-              (put-text-property pos stop 'line-prefix bar)
-              (put-text-property pos stop 'wrap-prefix bar)
-              (setq pos stop))))))))
+        (put-text-property newline end 'face page)
+        (put-text-property newline end 'line-prefix "")
+        (put-text-property newline end 'wrap-prefix ""))
+      (let ((gap (make-overlay newline newline)))
+        (overlay-put gap '+my/email-gap t)
+        (overlay-put gap 'before-string (propertize "\n" 'face card))))))
 
 (defun +my/email--cards ()
   "A thread's messages, every one open, each a card (see above)."
   (when (derived-mode-p 'notmuch-show-mode)
     (let ((faces (+my/email--card-faces))
           (inhibit-read-only t)
-          (first t))
+          extents)
       (remove-overlays (point-min) (point-max) '+my/email-gap t)
       (notmuch-show-mapc
        (lambda ()
          (let ((extent (notmuch-show-message-extent)))
            (notmuch-show-message-visible (notmuch-show-get-message-properties) t)
            (+my/email--card-text (car extent) (cdr extent) faces)
-           (unless first
-             (let ((gap (make-overlay (car extent) (car extent))))
-               (overlay-put gap '+my/email-gap t)
-               (overlay-put gap 'before-string (propertize "\n" 'face (car faces)))))
-           (setq first nil))))
+           (push extent extents))))
+      (when faces
+        (dolist (extent (cdr extents))     ; each but the last
+          (+my/email--card-gap (cdr extent) faces))
+        (setq-local left-fringe-width 0))
       (setq-local right-margin-width 1)
       (dolist (window (get-buffer-window-list nil nil t))
-        (set-window-margins window (car (window-margins window)) 1))
+        (set-window-margins window (car (window-margins window)) 1)
+        (when faces
+          (set-window-fringes window 0 (cadr (window-fringes window)))))
       (setq +my/email--carding t))))
 
 (add-hook 'notmuch-show-hook #'+my/email--cards)
