@@ -1041,7 +1041,8 @@ folds it; the rule it starts with hidden either way."
 (ert-deftest email/a-quote-split-by-attachments-folded-whole ()
   "Apple Mail's quote, its original's attachment splitting it in parts: the
 parts after it up to the message's last HTML folded too; a reply's own
-attachment after its last HTML part stays."
+attachment after its last HTML part above the See more line."
+  (require 'notmuch)
   (with-temp-buffer
     (let ((html '(:content-type "text/html"))
           quote-at html-end)
@@ -1050,8 +1051,11 @@ attachment after its last HTML part stays."
       (insert (propertize "-----\nFrom: Clara Novak <c@example.com>\nHello all\n" :notmuch-part html))
       (setq html-end (point))
       (insert (propertize "[ quoted.pdf: application/pdf ]\n" :notmuch-part '(:content-type "application/pdf"))
-              (propertize "Her signature\n" :notmuch-part '(:content-type "text/html"))
-              (propertize "[ own.pdf: application/pdf ]\n" :notmuch-part '(:content-type "application/pdf")))
+              (propertize "Her signature\n" :notmuch-part '(:content-type "text/html")))
+      (let ((own (point)))
+        (insert (propertize "[ own.pdf: application/pdf ]\n"
+                            :notmuch-part '(:content-type "application/pdf" :filename "own.pdf")))
+        (make-button own (+ own 28)))
       (put-text-property (point-min) (point-max) :notmuch-message-extent
                          (cons (copy-marker (point-min)) (copy-marker (point-max))))
       (let ((+my/email--quote-marker (copy-marker quote-at)))
@@ -1062,7 +1066,13 @@ attachment after its last HTML part stays."
         (should (string-search "See more from Clara Novak" shown))
         (should-not (string-search "quoted.pdf" shown))
         (should-not (string-search "Her signature" shown))
-        (should (string-search "own.pdf" shown))))))
+        ;; The reply's own attachment above the See more line, its button
+        ;; and part with it.
+        (should (< (string-search "own.pdf" shown) (string-search "See more" shown)))
+        (goto-char (point-min))
+        (search-forward "[ own.pdf")
+        (should (eq (overlay-buffer (button-at (point))) (current-buffer)))
+        (should (equal (plist-get (get-text-property (point) :notmuch-part) :filename) "own.pdf"))))))
 
 (ert-deftest email/part-lines-only-where-of-use ()
   "[ TYPE ] for an attachment and a folded part; not a message's structure,
