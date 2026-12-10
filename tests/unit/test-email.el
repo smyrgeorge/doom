@@ -793,30 +793,53 @@ message leaves out is the white page's, under the message's own."
                       (eq look 'light))))))))
 
 (ert-deftest email/a-threads-toolbar ()
-  "Reply, Reply all, Forward, Star (lit while starred), Archive, Delete,
-Dark, Browser (off without HTML); icons only when narrow; each a click's."
+  "Reply, Reply all, Forward on its left; Dark, Browser (off without HTML)
+at its right edge; nothing else; icons only when narrow; each a click's."
   (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
-             (lambda () '(:tags ("inbox" "flagged") :body ((:id 1 :content-type "text/plain"))))))
-    (let ((full (+my/email--toolbar-buttons nil)))
-      (dolist (label '("Reply" "Reply all" "Forward" "Star" "Archive" "Delete" "Browser"))
-        (should (string-search label full)))
-      (let ((star (string-search "Star" full)))
-        (should (memq '+my/email-toolbar-on (ensure-list (get-text-property star 'face full)))))
-      (let ((browser (string-search "Browser" full)))
-        (should-not (get-text-property browser 'local-map full)))
-      (let ((reply (string-search "Reply" full)))
-        (should (keymapp (get-text-property reply 'local-map full)))))
-    (should-not (string-search "Reply" (+my/email--toolbar-buttons t)))))
+             (lambda () '(:tags ("inbox") :body ((:id 1 :content-type "text/plain"))))))
+    (pcase-let ((`(,left . ,right) (+my/email--toolbar-buttons nil)))
+      (dolist (label '("Reply" "Reply all" "Forward"))
+        (should (string-search label left)))
+      (should (string-search "Browser" right))
+      (dolist (label '("Star" "Archive" "Delete"))
+        (should-not (string-search label (concat left right))))
+      (should-not (get-text-property (string-search "Browser" right) 'local-map right))
+      (should (keymapp (get-text-property (string-search "Reply" left) 'local-map left))))
+    (should-not (string-search "Reply" (car (+my/email--toolbar-buttons t))))
+    ;; Its right part aligned to the right edge.
+    (let ((toolbar (+my/email-toolbar)))
+      (should (cl-loop for i below (length toolbar)
+                       thereis (eq (car-safe (get-text-property i 'display toolbar)) 'space))))))
 
-(ert-deftest email/delete-a-thread-to-the-trash ()
-  "Gmail's trash, out of the inbox, back to the list."
-  (let (tagged left)
-    (cl-letf (((symbol-function 'notmuch-show-tag-all) (lambda (changes) (setq tagged changes)))
-              ((symbol-function 'notmuch-show-next-thread) (lambda (&rest _) (setq left t)))
-              ((symbol-function 'message) #'ignore))
-      (+my/email-trash-thread)
-      (should (equal tagged '("+trash" "-inbox")))
-      (should left))))
+(ert-deftest email/a-thread-opened-once ()
+  "Open already: its buffer shown, the window with it as a tab selected; not
+built again. Another thread, or a message alone: built."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (+test-with-reset
+    (let ((open (get-buffer-create "*test thread one*"))
+          (other (get-buffer-create "*test list*"))
+          built)
+      (unwind-protect
+          (progn
+            (with-current-buffer open
+              (notmuch-show-mode)
+              (setq-local notmuch-show-thread-id "thread:1"))
+            (switch-to-buffer other)
+            (let ((build (lambda (thread &rest _) (setq built thread) nil)))
+              (should (eq (+my/email--thread-once-a build "thread:1") open))
+              (should (eq (window-buffer (selected-window)) open))
+              (should-not built)
+              (+my/email--thread-once-a build "thread:2")
+              (should (equal built "thread:2"))
+              (+my/email--thread-once-a build "id:abc@example.com")
+              (should (equal built "id:abc@example.com"))))
+        (kill-buffer open)
+        (kill-buffer other))))
+  ;; q in a thread or a list: killed (notmuch's, unless another window
+  ;; shows it; evil-collection's q the same).
+  (dolist (map (list notmuch-show-mode-map notmuch-search-mode-map))
+    (should (eq (lookup-key map "q") #'notmuch-bury-or-kill-this-buffer))))
 
 (ert-deftest email/a-messages-html-in-the-browser ()
   "A file of its own, yours only, deleted as Emacs exits; none without HTML."

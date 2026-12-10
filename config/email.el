@@ -121,15 +121,16 @@ subject.")
 ;; the session. Remote images stay off (the browser loads them). A thread:
 ;; every message open, from its first (yours too, though a list of the inbox
 ;; didn't match them), each a card (`+my/email-card-shade'), none indented.
-;; The toolbar, a thread's header line: Reply, Reply all, Forward │ Star,
-;; Archive, Delete │ Dark, Browser (the message's HTML in your browser);
-;; each on the message the cursor's in, Archive and Delete on the thread
-;; (back to its list). A message's headers: From, Subject, To, Cc, Date,
-;; then its tags (notmuch's first line, who, when and its tags, gone). A
-;; reply's quoted original folded, as macOS's Mail does: See more from NAME
-;; (RET or a click) unfolds it, a bar down its left (config/email/quotes.el).
-;; A [ TYPE ] line only for an attachment or a folded part. d (evil-collection's delete) tags trash, Gmail's, not "deleted" (a
-;; new label in Gmail).
+;; The toolbar, a thread's header line: Reply, Reply all, Forward (each on
+;; the message the cursor's in) on its left; Dark, Browser (the message's
+;; HTML in your browser) on its right. A thread opened again: its tab shown,
+;; not another; q, s-w or a middle click on its tab kills it. A message's
+;; headers: From, Subject, To, Cc, Date, then its tags (notmuch's first line,
+;; who, when and its tags, gone). A reply's quoted original folded, as
+;; macOS's Mail does: See more from NAME (RET or a click) unfolds it, a bar
+;; down its left (config/email/quotes.el). A [ TYPE ] line only for an
+;; attachment or a folded part. d (evil-collection's delete) tags trash,
+;; Gmail's, not "deleted" (a new label in Gmail).
 (defvar +my/email-look nil
   "A message's HTML: nil (the theme's look), `light' or `dark' (see above).")
 
@@ -147,11 +148,10 @@ subject.")
   "A button of a thread's toolbar.")
 
 (defface +my/email-toolbar-on '((t :inherit (font-lock-keyword-face header-line)))
-  "A toolbar button lit: Star while starred, Dark while dark.")
+  "A toolbar button lit: Dark while dark.")
 
 (defface +my/email-toolbar-off '((t :inherit (shadow header-line)))
-  "A toolbar button that can't be used here (Browser, no HTML); its
-separators.")
+  "A toolbar button that can't be used here (Browser, no HTML).")
 
 ;; SYNC (SPC m u in mail; config/email/mail.el)
 ;; Every account, one after the other (Gmail's new mail and label changes
