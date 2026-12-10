@@ -141,7 +141,11 @@ the bot's own answer."
 and `ken-session' watched (agent-shell stood in for: a prompt sent is
 submitted at once), you away."
   (declare (indent 0))
-  `(let ((+test-crew-talk--subscribed nil))
+  `(let ((+test-crew-talk--subscribed nil)
+         (+test-telegram-crew-submitted-function
+          (lambda (agent text)
+            (when (plist-get agent :buffer)
+              (+test-crew-talk--fire (plist-get agent :buffer) 'input-submitted :prompt text)))))
      (cl-letf (((symbol-function 'agent-shell-subscribe-to)
                 (cl-function (lambda (&key shell-buffer event on-event &allow-other-keys)
                                (push (list shell-buffer event on-event) +test-crew-talk--subscribed)))))
@@ -195,8 +199,9 @@ answers you there, and its raised hand comes there too."
     (+test-crew-talk--turn ada-session "Not for Telegram.")
     (+test-telegram-settle 0.1)
     (should-not (member "Not for Telegram." (+test-crew-talk--said)))
+    ;; Submitted within the send, as agent-shell does.
     (+test-crew-talk--write "how far are you?" :thread (+test-telegram-crew-thread "ada"))
-    (+test-crew-talk--fire ada-session 'input-submitted :prompt "how far are you?")
+    (should-not (buffer-local-value '+my/telegram-crew--asked ada-session))
     (+test-telegram-crew-raise "ada" "req-1" "wants to run npm test")
     (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "ada (builder) wants to run npm test")
     (+test-crew-talk--fire ada-session 'agent-message-chunk :text-chunk "Halfway.")
