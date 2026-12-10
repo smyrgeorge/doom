@@ -63,7 +63,7 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `SPC o q` | `SPC o q` | A [database](database.md) session on one of the project's connections |
 | `SPC o Q` | `SPC o Q` | The [database explorer](database.md#explorer): the project's schemas, tables, functions and triggers, a table's rows, an ER diagram (`E`) |
 | `SPC o m` / `SPC o M` | `SPC o m` / `SPC o M` | [Telegram](telegram.md): its chat list in a new pane / a chat picked by name |
-| `SPC o e` | `SPC o e` | [Email](email.md): every account's mail, in a new pane |
+| `SPC o e` | `SPC o e` | [Email](email.md): every account's mail |
 | `C-c C-c`, `SPC m r` (a `.sql` file) | the same | Run the statement at point: its rows in a grid at the bottom of its pane |
 | `SPC m s` / `SPC m b` (a `.sql` file) | the same | Send the statement at point / the file to its connection's session |
 | `SPC o w` / `SPC o W` | `SPC o w` / `SPC o W` | The project's [agent crew](agent-workspace.md), in its own workspace / in the window you're in |

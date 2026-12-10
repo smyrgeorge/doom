@@ -231,13 +231,6 @@ the size for SPC w a and new panes, and returning what to say (\"Main pane:
 whose main pane is on top: its height); :resize-pane, also given the current
 pane, that pane within the others. Without one: nothing to resize, said.")
 
-;; Mail as an application: a thread opens where its list was, a tab of
-;; mail's pane (Doom's: a popup under it). See MAIL, AN APPLICATION in
-;; config/tiling/apps.el.
-(after! notmuch
-  (when (+my/tiling-email-p)
-    (set-popup-rule! "^\\*subject:" :ignore t)))
-
 ;; ====== KEY BINDINGS ======
 
 ;; In Evil's window map: SPC w ... and C-w ...
