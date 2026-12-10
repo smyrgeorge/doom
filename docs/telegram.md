@@ -15,7 +15,8 @@ telega talks to Telegram through TDLib, Telegram's own library, run by `telega-s
 
 - **TDLib comes prebuilt**, never compiled here: [prebuilt-tdlib](https://www.npmjs.com/package/prebuilt-tdlib)'s
   build for macOS (Apple Silicon, Intel) or Linux (x64, ARM). Homebrew's is too old for telega, and building TDLib
-  takes half an hour.
+  takes half an hour. Pinned: an exact release, none of its install scripts run, its library checked against the
+  sha256 `scripts/telega.sh` keeps for it; another is refused, and `--check` says when the one installed has changed.
 - **`telega-server` is built against it**, in seconds, with Xcode's command-line tools on macOS, or gcc on Linux.
 
 Both go in Doom's data folder (`~/.config/emacs/.local/etc/telega/`), with your session: never in this repository.

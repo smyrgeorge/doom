@@ -2,18 +2,18 @@
 # Telegram's server for telega.el (config/telegram.el): TDLib prebuilt, never
 # compiled here, and telega-server (telega's small C program) built against
 # it, in seconds. scripts/tools.sh runs it; run it alone after moving telega's
-# pin (packages.el) or TELEGA_TDLIB below.
+# pin (packages.el) or TDLib's below.
 #
 #   scripts/telega.sh           install, or update: nothing done when what's
 #                               there is these versions
-#   scripts/telega.sh --check   only check (exit 1: not there, or older)
+#   scripts/telega.sh --check   only check (exit 1: not there, older, or its
+#                               library not the one expected)
 #
 # TDLIB: prebuilt-tdlib (npm, by tdl's author: github.com/eilvelia/tdl),
 # libtdjson built for macOS (arm64, x64) and Linux (glibc: x64, arm64), a
-# dist-tag per TDLib version (td-1.8.70). Not Homebrew's: its bottle is
-# 1.8.0 (telega's pin needs 1.8.66 or later), its --HEAD compiles TDLib (half
-# an hour, gigabytes of memory). TELEGA_TDLIB: the version, moved with
-# telega's pin on purpose (the one its manual names).
+# release per TDLib version. Not Homebrew's: its bottle is 1.8.0 (telega's pin
+# needs 1.8.66 or later), its --HEAD compiles TDLib (half an hour, gigabytes
+# of memory). Pinned below: telega-server runs it with your Telegram session.
 # prebuilt-tdlib has no headers: telega-server includes two
 # (td/telegram/td_json_client.h, td_log.h), fetched from TDLib's repository at
 # the commit it was built from (its package.json says), and
@@ -34,7 +34,28 @@ set -euo pipefail
 # shellcheck source=scripts/os.sh
 . "$(dirname "$0")/os.sh"
 
-TELEGA_TDLIB=${TELEGA_TDLIB:-1.8.70}
+# THE PIN, moved with telega's (packages.el), on purpose, all of it at once:
+# - TELEGA_TDLIB: TDLib's version (the one telega's manual names);
+# - PREBUILT_TDLIB: prebuilt-tdlib's exact release of it, `npm view
+#   prebuilt-tdlib@td-X.Y.Z version` (never the td-X.Y.Z tag itself: its
+#   publisher can move a tag, not a published version);
+# - TDJSON_SHA256: each build's libtdjson's sha256, what's installed checked
+#   against it, anything else refused. A release's, its scripts never run:
+#     for p in darwin-arm64 darwin-x64 linux-x64-glibc linux-arm64-glibc; do
+#       npm pack --ignore-scripts --silent "@prebuilt-tdlib/$p@$PREBUILT_TDLIB" &&
+#         tar -xzf "prebuilt-tdlib-$p-$PREBUILT_TDLIB.tgz" &&
+#         echo "$p $(shasum -a 256 package/libtdjson.* | cut -d' ' -f1)"
+#       rm -rf package
+#     done   # in an empty temp folder
+TELEGA_TDLIB=1.8.70
+PREBUILT_TDLIB=0.1008070.0
+TDJSON_SHA256="
+darwin-arm64      a8692c7eac7c15325fea8eb4adf140131687f5565a7f73002b617e59e70aa968
+darwin-x64        3c7dc19d7fd7d64a4d82146b0b825b4a83656d772e911f8c8b9c7d8173730b07
+linux-x64-glibc   227bc538d0adf5a2627c9a2e88e192bfa802c93b91165275b68a9be5e79a39a2
+linux-arm64-glibc c7845c624c13e2bacd377b2e59f188b31b346b74724cb7fb75c918aee54ffb85
+"
+
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 EMACSDIR=${EMACSDIR:-$HOME/.config/emacs}
 DOOMLOCALDIR=${DOOMLOCALDIR:-$EMACSDIR/.local}
@@ -67,16 +88,37 @@ case "$OS:${ARCH:-$(uname -m)}" in
     ui_error "telega.sh: prebuilt-tdlib has no build for $OS on ${ARCH:-$(uname -m)}: telega-use-docker (docs/telegram.md)"
     exit 1 ;;
 esac
+SHA256=$(awk -v build="$PLATFORM" '$1 == build { print $2 }' <<<"$TDJSON_SHA256")
+if [ -z "$SHA256" ]; then
+  ui_error "telega.sh: no sha256 for $PLATFORM's libtdjson in TDJSON_SHA256"
+  exit 2
+fi
+
+# sha256 FILE: its sha256, or nothing (no such file).
+if command -v sha256sum >/dev/null 2>&1; then SHA256SUM=(sha256sum)
+elif command -v shasum >/dev/null 2>&1; then SHA256SUM=(shasum -a 256)
+else
+  ui_error "telega.sh: no sha256sum nor shasum, to check TDLib's library"
+  exit 1
+fi
+sha256() {
+  [ -f "$1" ] || return 0
+  "${SHA256SUM[@]}" "$1" | awk '{ print $1 }'
+}
 
 # What's there: VERSION's first word on its line "tdlib VERSION COMMIT" and
-# "telega COMMIT"; up to date when both are these and the files are there.
+# "telega COMMIT"; up to date when both are these, the files are there, and
+# the library is the one expected (its sha256).
 built() {  # built KEY: its value in VERSION (tdlib: the version), or nothing
   [ -f "$TELEGA_DIR/VERSION" ] || return 0
   awk -v key="$1" '$1 == key { print $2 }' "$TELEGA_DIR/VERSION"
 }
-up_to_date() {
+at_these_versions() {
   [ -x "$TELEGA_DIR/telega-server" ] && [ -f "$PREFIX/lib/$LIB" ] &&
     [ "$(built tdlib)" = "$TELEGA_TDLIB" ] && [ "$(built telega)" = "$PIN" ]
+}
+up_to_date() {
+  at_these_versions && [ "$(sha256 "$PREFIX/lib/$LIB")" = "$SHA256" ]
 }
 
 WHAT="Telegram's server: TDLib $TELEGA_TDLIB prebuilt, telega-server (config/telegram.el)"
@@ -85,6 +127,12 @@ if [ -n "$CHECK_ONLY" ]; then
   printf -v padded '%-30s' telega-server
   if up_to_date; then
     ui_ok "$padded $(ui_dim "$WHAT")"
+  elif at_these_versions; then
+    # Built at these versions, its library changed since (or never the one
+    # prebuilt-tdlib published).
+    actual=$(sha256 "$PREFIX/lib/$LIB")
+    ui_fail "$padded $WHAT: its $LIB (sha256 ${actual:0:12}) isn't prebuilt-tdlib $PREBUILT_TDLIB's (run scripts/telega.sh) $(ui_red "sha256 mismatch")"
+    exit 1
   elif [ -x "$TELEGA_DIR/telega-server" ]; then
     built_telega=$(built telega)
     ui_fail "$padded $WHAT: built for TDLib $(built tdlib), telega ${built_telega:0:12} (run scripts/telega.sh) $(ui_red outdated)"
@@ -105,25 +153,38 @@ fi
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/telega.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
-# TDLib: prebuilt-tdlib at its version, its build for this system alone (npm
-# installs only the optional package matching it).
+# TDLib: prebuilt-tdlib's release, its build for this system alone (npm
+# installs only the optional package matching it, at the release's exact
+# version), no package's install scripts run. Its library checked before
+# anything's installed: another's refused, what was there left as it was.
 if ! quiet npm install --prefix "$WORK/npm" --no-save --no-fund --no-audit --loglevel=error \
-    "prebuilt-tdlib@td-$TELEGA_TDLIB"; then
-  ui_fail "prebuilt-tdlib $TELEGA_TDLIB: npm install failed"
+    --ignore-scripts "prebuilt-tdlib@$PREBUILT_TDLIB"; then
+  ui_fail "prebuilt-tdlib $PREBUILT_TDLIB: npm install failed"
   exit 1
 fi
 modules=$WORK/npm/node_modules
+ui_cmd "check $LIB's sha256: $SHA256"
 COMMIT=COMMIT
 if [ -z "${DRY_RUN:-}" ]; then
   if [ ! -f "$modules/@prebuilt-tdlib/$PLATFORM/$LIB" ]; then
-    ui_fail "prebuilt-tdlib $TELEGA_TDLIB: no $LIB for $PLATFORM"
+    ui_fail "prebuilt-tdlib $PREBUILT_TDLIB: no $LIB for $PLATFORM"
     exit 1
   fi
-  # Its TDLib commit: "tdlib": {"commit": "...", "version": "..."}.
-  COMMIT=$(tr -d '\n' <"$modules/prebuilt-tdlib/package.json" |
-             sed -nE 's/.*"commit"[[:space:]]*:[[:space:]]*"([0-9a-f]{40})".*/\1/p')
+  actual=$(sha256 "$modules/@prebuilt-tdlib/$PLATFORM/$LIB")
+  if [ "$actual" != "$SHA256" ]; then
+    ui_fail "prebuilt-tdlib $PREBUILT_TDLIB: its $LIB for $PLATFORM has sha256 $actual, not the one pinned ($SHA256): refused, nothing installed"
+    exit 1
+  fi
+  # Its TDLib: "tdlib": {"commit": "...", "version": "..."}.
+  package=$(tr -d '\n' <"$modules/prebuilt-tdlib/package.json")
+  COMMIT=$(sed -nE 's/.*"commit"[[:space:]]*:[[:space:]]*"([0-9a-f]{40})".*/\1/p' <<<"$package")
   if [ -z "$COMMIT" ]; then
-    ui_fail "prebuilt-tdlib $TELEGA_TDLIB: its package.json names no TDLib commit"
+    ui_fail "prebuilt-tdlib $PREBUILT_TDLIB: its package.json names no TDLib commit"
+    exit 1
+  fi
+  tdlib_version=$(sed -nE 's/.*"tdlib"[[:space:]]*:[[:space:]]*\{[^}]*"version"[[:space:]]*:[[:space:]]*"([^"]*)".*/\1/p' <<<"$package")
+  if [ "$tdlib_version" != "$TELEGA_TDLIB" ]; then
+    ui_fail "prebuilt-tdlib $PREBUILT_TDLIB: TDLib ${tdlib_version:-of no version}, not $TELEGA_TDLIB (the pin in scripts/telega.sh)"
     exit 1
   fi
 fi
@@ -148,7 +209,7 @@ if [ -z "${DRY_RUN:-}" ]; then
 #endif
 EOF
 fi
-ui_ok "$(printf '%-30s' "TDLib $TELEGA_TDLIB") $(ui_dim "prebuilt ($PLATFORM), ${COMMIT:0:12}")"
+ui_ok "$(printf '%-30s' "TDLib $TELEGA_TDLIB") $(ui_dim "prebuilt-tdlib $PREBUILT_TDLIB ($PLATFORM, its sha256 checked), ${COMMIT:0:12}")"
 
 # telega's server/: Doom's build of telega when its repository is at the pin,
 # else downloaded at the pin (doom sync not run since the pin moved).

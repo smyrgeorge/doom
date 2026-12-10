@@ -57,7 +57,7 @@ case \"$2\" in */git) printf '\\t/gone/libgit2.1.9.dylib (compatibility version 
 
 (defconst +test-tools-script--unset
   '("EMACS_VERSION" "XWIDGETS" "NO_DOOM" "DRY_RUN" "OS" "ARCH" "EMACS" "DOOM_INIT" "AGENTS" "CONFIG_EL"
-    "TELEGA_TDLIB" "EMACSDIR" "DOOMLOCALDIR")
+    "EMACSDIR" "DOOMLOCALDIR")
   "What the scripts read from their environment, unset for each run (a bare
 name in `process-environment'): a test sets what it means to, not what
 the shell running the tests had (CI's).")
@@ -425,7 +425,7 @@ the others."
   (dolist (os '("macos" "apt" "dnf"))
     (let ((output (cdr (+test-tools-script--run os (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1"))))
       (should (string-match-p "^==> Telegram's server (TDLib [0-9.]+ prebuilt, telega [0-9a-f]\\{12\\})$" output))
-      (should (string-match-p "^  \\$ npm install --prefix .* prebuilt-tdlib@td-[0-9.]+$" output))
+      (should (string-match-p "^  \\$ npm install --prefix .* --ignore-scripts prebuilt-tdlib@[0-9]+\\.[0-9]+\\.[0-9]+$" output))
       (should (< (string-search "==> npm" output) (string-search "==> Telegram's server" output)
                  (string-search "==> Checking" output)))
       (should (string-match-p "^  ✖ telega-server .* missing$" output)))))
