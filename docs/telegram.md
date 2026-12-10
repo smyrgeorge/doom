@@ -140,6 +140,24 @@ You're paired: the bot talks to you alone, and ignores anyone else. It runs whil
 Its token is on no command line and in nothing Emacs says (`[redacted]`). It sends at most 20 messages a minute; more
 wait their turn.
 
+## A crew in a group
+
+A [crew](agent-workspace.md) can have a Telegram group of its own, where you talk to its agents. Set it up once per
+crew:
+
+1. In Telegram, make a group and turn its **Topics** on (its settings).
+2. Add your bot to it, and make it an admin with **Manage Topics**.
+3. Send `/link` there. The crews open in Emacs come as buttons: press the one to link.
+
+The bot hears you there, and you alone. Added to a group by anyone else, it leaves. @BotFather must let your bot join
+groups (`/setjoingroups`: Enable, its default).
+
+| Command | What |
+|---|---|
+| `/link` (in the group) | Link it to a crew: a crew has one group, a group one crew |
+| `/unlink` (in the group) | Unlink it |
+| `M-x +my/telegram-crew-unlink` | Unlink a crew from its group, in Emacs |
+
 ## Which agent
 
 All your agents share the bot's chat. Every message from or about a session starts with its label, in bold:

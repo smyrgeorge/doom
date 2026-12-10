@@ -1,0 +1,259 @@
+;;; $DOOMDIR/config/telegram/groups.el -*- lexical-binding: t; -*-
+;; A crew's group (config/telegram.el, A CREW'S GROUP): a Telegram group of
+;; yours, its topics on, the bot an admin with Manage Topics, linked to one
+;; crew (config/agent-workspace.el) by /link from you there. Loaded from
+;; config/telegram.el.
+;;
+;; LINKED: `+my/telegram-groups-file' keeps the links, with the bot's id (a
+;; new bot has none: its own to make): each crew's project, its group's
+;; chat id and title. A group per crew, a crew per group. The bot hears you
+;; in a linked group (`+my/telegram-bot-group-functions'), you alone.
+;;
+;; /link (from you, in a group): its topics on (its chat says is_forum) and
+;; the bot an admin with Manage Topics (getChatMember) checked, else said
+;; what to turn on; then the crews open in Emacs as buttons, the one pressed
+;; linked (a crew linked elsewhere, or this group to another crew: moved,
+;; said). /unlink there, or M-x +my/telegram-crew-unlink, undoes it.
+;; `+my/telegram-group-linked-functions' and
+;; `+my/telegram-group-unlinked-functions' are told.
+;;
+;; THE BOT ADDED OR REMOVED: added by you to a group not linked, it says
+;; how to link it; made an admin, to /link; removed from a linked group (or
+;; unable to write there), the link goes, said. Added by anyone else, it
+;; left already (config/telegram/bot.el).
+
+(declare-function agent-workspace-crews "agent-workspace-core")
+
+(defvar +my/telegram-groups--links nil
+  "The crews' groups: ((PROJECT :chat ID :title TITLE)...), from
+`+my/telegram-groups-file'.")
+(defvar +my/telegram-groups--read nil "Non-nil once `+my/telegram-groups-file' was read.")
+
+(defvar +my/telegram-group-linked-functions nil
+  "Functions called with (PROJECT CHAT) once PROJECT's crew is linked to
+group CHAT (its id).")
+
+(defvar +my/telegram-group-unlinked-functions nil
+  "Functions called with (PROJECT CHAT) once PROJECT's crew is no longer
+linked to group CHAT (its id).")
+
+(defconst +my/telegram-group-commands
+  '(("link" . "Link this group to a crew of yours, open in Emacs")
+    ("unlink" . "Unlink this group from its crew"))
+  "The bot's commands in groups, shown in their menu.")
+
+;; KEPT
+(defun +my/telegram-groups--read ()
+  "The links, from `+my/telegram-groups-file' (once): only the current
+bot's."
+  (unless +my/telegram-groups--read
+    (setq +my/telegram-groups--read t
+          +my/telegram-groups--links
+          (let ((kept (and (file-readable-p +my/telegram-groups-file)
+                           (ignore-errors
+                             (with-temp-buffer
+                               (insert-file-contents +my/telegram-groups-file)
+                               (read (current-buffer)))))))
+            (and (equal (plist-get kept :bot-id) (+my/telegram-bot-id))
+                 (plist-get kept :links)))))
+  +my/telegram-groups--links)
+
+(defun +my/telegram-groups--save ()
+  (make-directory (file-name-directory +my/telegram-groups-file) t)
+  (with-temp-file +my/telegram-groups-file
+    (insert ";; The crews' Telegram groups (config/telegram/groups.el): no secret.\n")
+    (prin1 (list :bot-id (+my/telegram-bot-id) :links +my/telegram-groups--links) (current-buffer))
+    (insert "\n")))
+
+(defun +my/telegram-group (project)
+  "The group PROJECT's crew is linked to (its chat id), or nil."
+  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :chat))
+
+(defun +my/telegram-group-crew (chat)
+  "The project whose crew group CHAT (its id) is linked to, or nil."
+  (car (seq-find (lambda (link) (equal (plist-get (cdr link) :chat) chat))
+                 (+my/telegram-groups--read))))
+
+(defun +my/telegram-group-title (project)
+  "The title of PROJECT's crew's group, as it was when linked."
+  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :title))
+
+(defun +my/telegram-crew-name (project)
+  "PROJECT's crew as Telegram names it: crew · NAME."
+  (format "crew · %s" (+my/telegram-project-name project)))
+
+(add-hook '+my/telegram-bot-group-functions #'+my/telegram-group-crew)
+
+;; LINKING
+(defun +my/telegram-groups--say (chat thread text)
+  "TEXT to group CHAT (its id), in topic THREAD (nil: its General)."
+  (+my/telegram-bot-send text :chat chat :thread thread))
+
+(defun +my/telegram-groups--crews ()
+  "The projects whose crews are open in Emacs."
+  (and (featurep 'agent-workspace-core) (agent-workspace-crews)))
+
+(defun +my/telegram-groups--link-ask (message)
+  "/link in MESSAGE's group: checked, then the crews to link it to, as
+buttons."
+  (let* ((chat (plist-get message :chat))
+         (id (plist-get chat :id))
+         (thread (plist-get message :message_thread_id)))
+    (cond
+     ((equal (plist-get chat :type) "private")
+      (+my/telegram-bot-say "Send /link in the group you want a crew in: your group, its topics on, me an admin with Manage Topics."))
+     ((not (plist-get chat :is_forum))
+      (+my/telegram-groups--say id thread "Turn this group's topics on first (its settings: Topics), then send /link again."))
+     (t
+      (+my/telegram-bot-call
+       "getChatMember" (list :chat_id id :user_id (+my/telegram-bot-id))
+       (lambda (answer)
+         (let ((member (plist-get answer :result))
+               (crews (+my/telegram-groups--crews)))
+           (cond
+            ((not (and (equal (plist-get member :status) "administrator") (plist-get member :can_manage_topics)))
+             (+my/telegram-groups--say id thread "Make me an admin of this group, with Manage Topics (its settings: Administrators), then send /link again."))
+            ((null crews)
+             (+my/telegram-groups--say id thread "No crew is open in Emacs: open one (SPC o w in its project), then send /link again."))
+            (t
+             (let (handle)
+               (setq handle
+                     (+my/telegram-bot-send
+                      "Link this group to which crew?"
+                      :chat id :thread thread
+                      :buttons (append (mapcar (lambda (project) (list (cons (+my/telegram-crew-name project) project)))
+                                               crews)
+                                       (list (list (cons "Cancel" :cancel))))
+                      :callback (lambda (value _about)
+                                  (if (eq value :cancel)
+                                      (+my/telegram--settled handle "Not linked")
+                                    (+my/telegram--settled handle (format "Linked to %s" (+my/telegram-crew-name value)))
+                                    (+my/telegram-groups--link value chat thread)))))))))))))))
+
+(defun +my/telegram-groups--link (project chat thread)
+  "Group CHAT (Telegram's) linked to PROJECT's crew, said there (in topic
+THREAD) and in Emacs; the crew's group before, or the group's crew before,
+unlinked."
+  (let* ((id (plist-get chat :id))
+         (title (or (plist-get chat :title) (format "%s" id)))
+         (before-group (+my/telegram-group project))
+         (before-crew (+my/telegram-group-crew id))
+         (said nil))
+    (when (and before-crew (not (equal before-crew project)))
+      (+my/telegram-groups--unlink before-crew)
+      (push (format "It was %s's: no longer." (+my/telegram-crew-name before-crew)) said))
+    (when (and before-group (not (equal before-group id)))
+      (let ((old-title (+my/telegram-group-title project)))
+        (+my/telegram-groups--unlink project)
+        (+my/telegram-groups--say before-group nil (format "%s is in another group now: this one is unlinked."
+                                                           (+my/telegram-crew-name project)))
+        (push (format "Its group was %s: no longer." old-title) said)))
+    (unless (equal before-group id)
+      (setq +my/telegram-groups--links
+            (cons (list project :chat id :title title) (assoc-delete-all project (+my/telegram-groups--read))))
+      (+my/telegram-groups--save)
+      (run-hook-with-args '+my/telegram-group-linked-functions project id))
+    (message "Telegram: %s linked to the group %s" (+my/telegram-crew-name project) title)
+    (+my/telegram-groups--say id thread
+                              (string-join (cons (format "Linked to %s: its agents come here, a topic each."
+                                                         (+my/telegram-crew-name project))
+                                                 (nreverse said))
+                                           " "))))
+
+(defun +my/telegram-groups--unlink (project)
+  "PROJECT's crew no longer linked to its group: its id, or nil."
+  (when-let* ((chat (+my/telegram-group project)))
+    (setq +my/telegram-groups--links (assoc-delete-all project (+my/telegram-groups--read)))
+    (+my/telegram-groups--save)
+    (run-hook-with-args '+my/telegram-group-unlinked-functions project chat)
+    chat))
+
+(defun +my/telegram-groups--unlink-here (message)
+  "/unlink in MESSAGE's group."
+  (let* ((id (plist-get (plist-get message :chat) :id))
+         (thread (plist-get message :message_thread_id))
+         (project (+my/telegram-group-crew id)))
+    (if (not project)
+        (+my/telegram-groups--say id thread "This group isn't linked to a crew: /link links it.")
+      (+my/telegram-groups--unlink project)
+      (message "Telegram: %s unlinked from its group" (+my/telegram-crew-name project))
+      (+my/telegram-groups--say id thread (format "Unlinked from %s." (+my/telegram-crew-name project))))))
+
+(defun +my/telegram-crew-unlink (project)
+  "Unlink PROJECT's crew from its Telegram group (read: the crews linked)."
+  (interactive
+   (let ((choices (or (mapcar (lambda (link) (cons (format "%s (%s)" (+my/telegram-crew-name (car link))
+                                                           (plist-get (cdr link) :title))
+                                                   (car link)))
+                              (+my/telegram-groups--read))
+                      (user-error "No crew is linked to a Telegram group"))))
+     (list (cdr (assoc (completing-read "Unlink from its Telegram group: " choices nil t) choices)))))
+  (when-let* ((chat (+my/telegram-groups--unlink project)))
+    (+my/telegram-groups--say chat nil (format "Unlinked from %s, in Emacs." (+my/telegram-crew-name project)))
+    (message "Telegram: %s unlinked from its group" (+my/telegram-crew-name project))))
+
+;; /LINK, /UNLINK
+(defun +my/telegram-groups--command-h (message &optional _about)
+  "Your MESSAGE, /link or /unlink: done. Non-nil if it was one (in
+`+my/telegram-bot-message-functions', before the others, and
+`+my/telegram-bot-unlinked-message-functions')."
+  (let ((text (string-trim (or (plist-get message :text) ""))))
+    (when (string-match "\\`/\\(link\\|unlink\\)\\(?:@[A-Za-z0-9_]+\\)?\\s-*\\'" text)
+      (if (equal (match-string 1 text) "link")
+          (+my/telegram-groups--link-ask message)
+        (if (equal (plist-get (plist-get message :chat) :type) "private")
+            (+my/telegram-bot-say "Send /unlink in the group, or M-x +my/telegram-crew-unlink in Emacs.")
+          (+my/telegram-groups--unlink-here message)))
+      t)))
+
+(add-hook '+my/telegram-bot-message-functions #'+my/telegram-groups--command-h -60)
+(add-hook '+my/telegram-bot-unlinked-message-functions #'+my/telegram-groups--command-h)
+
+(defun +my/telegram-groups--register-commands ()
+  "/link and /unlink in groups' menus (setMyCommands, all groups)."
+  (+my/telegram-bot-call "setMyCommands"
+                         (list :commands (mapcar (lambda (c) (list :command (car c) :description (cdr c)))
+                                                 +my/telegram-group-commands)
+                               :scope (list :type "all_group_chats"))))
+
+(add-hook '+my/telegram-bot-started-functions #'+my/telegram-groups--register-commands)
+(add-hook '+my/telegram-bot-paired-functions #'+my/telegram-groups--register-commands)
+
+;; THE BOT ADDED OR REMOVED
+(defun +my/telegram-groups--membership-h (chat _from status old)
+  "The bot's membership in CHAT (Telegram's) now STATUS, OLD before
+\(`+my/telegram-bot-membership-functions'): removed from a linked group,
+unlinked, said; added by you, or made an admin, how to link it said."
+  (let* ((id (plist-get chat :id))
+         (project (+my/telegram-group-crew id))
+         (in '("member" "administrator" "creator" "restricted")))
+    (cond
+     ((not (member status in))
+      (when project
+        (+my/telegram-groups--unlink project)
+        (display-warning 'telegram (format "The bot is no longer in %s's group (%s): unlinked"
+                                           (+my/telegram-crew-name project) (or (plist-get chat :title) id))
+                         :warning)))
+     (project)
+     ((not (member old in))
+      (+my/telegram-groups--say id nil "To talk to a crew here: turn this group's topics on (its settings: Topics), make me an admin with Manage Topics, then send /link."))
+     ((and (equal status "administrator") (not (equal old "administrator")))
+      (+my/telegram-groups--say id nil "Now send /link to link this group to a crew.")))))
+
+(add-hook '+my/telegram-bot-membership-functions #'+my/telegram-groups--membership-h)
+
+;; ANOTHER BOT, OR NONE
+(defun +my/telegram-groups--paired-h ()
+  "Paired (a bot set up again, maybe another): its links read again."
+  (setq +my/telegram-groups--read nil))
+
+(add-hook '+my/telegram-bot-paired-functions #'+my/telegram-groups--paired-h)
+
+(defun +my/telegram-groups--forget-h ()
+  "The bot forgotten: its groups' links too."
+  (setq +my/telegram-groups--links nil
+        +my/telegram-groups--read t)
+  (when (file-exists-p +my/telegram-groups-file)
+    (delete-file +my/telegram-groups-file)))
+
+(add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-groups--forget-h)

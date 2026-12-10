@@ -97,7 +97,8 @@ restarts, said once."
   (when (and (>= (cl-incf +my/telegram-topics--refused) 2) (not +my/telegram-topics--off))
     (setq +my/telegram-topics--off why)
     (message "Telegram bot: topics refused (%s): messages to the bot's chat itself until Emacs restarts" why)
-    (let ((+my/telegram-bot--reply-thread nil))
+    (let ((+my/telegram-bot--reply-chat nil)
+          (+my/telegram-bot--reply-thread nil))
       (+my/telegram-bot-say (format "Telegram refused a topic (%s): your agents' messages come here, labelled, until Emacs restarts."
                                     why)))))
 

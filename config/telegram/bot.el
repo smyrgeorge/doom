@@ -50,10 +50,11 @@ stand-in).")
 
 (defvar +my/telegram-bot--next 0 "The last handle given.")
 (defvar +my/telegram-bot--handles (make-hash-table)
-  "Each message sent, by handle: (:about :callback :values :message-id
-:text).")
-(defvar +my/telegram-bot--by-message (make-hash-table)
-  "Each message sent's handle, by its Telegram message id.")
+  "Each message sent, by handle: (:about :callback :values :chat
+:message-id :text).")
+(defvar +my/telegram-bot--by-message (make-hash-table :test #'equal)
+  "Each message sent's handle, by its chat and Telegram message id (an id
+is its chat's own): (CHAT . ID).")
 (defvar +my/telegram-bot--queue nil "Calls waiting for the rate: (METHOD PARAMS DONE).")
 (defvar +my/telegram-bot--sent-times nil "When the last calls went, the latest first.")
 (defvar +my/telegram-bot--queue-timer nil "The queue's next turn, when waiting.")
@@ -90,6 +91,37 @@ is sent again to the chat itself.")
 (defvar +my/telegram-bot--reply-thread nil
   "The topic of your message (or button) being handled: what the bot says
 meanwhile goes there.")
+
+(defvar +my/telegram-bot--reply-chat nil
+  "The group of your message (or button) being handled, nil in your chat
+with the bot: what the bot says meanwhile goes there.")
+
+(defvar +my/telegram-bot-group-functions nil
+  "Functions called with a group's chat id: non-nil if it's linked, a chat
+the bot hears you in besides yours with it (config/telegram/groups.el).")
+
+(defvar +my/telegram-bot-unlinked-message-functions nil
+  "Functions called with your MESSAGE in a group not linked: the first
+returning non-nil took it (/link); none did, it's ignored.")
+
+(defvar +my/telegram-bot-group-thread-about-function nil
+  "Function called with (CHAT THREAD): what your message in topic THREAD of
+linked group CHAT, not a reply, is about, or nil.")
+
+(defvar +my/telegram-bot-group-thread-failed-functions nil
+  "Functions called with (CHAT THREAD DESCRIPTION) when Telegram refused a
+message to topic THREAD of group CHAT. The message is sent again to the
+group's General.")
+
+(defvar +my/telegram-bot-membership-functions nil
+  "Functions called with (CHAT FROM STATUS OLD) when you add the bot to a
+group, change its rights or remove it, or it can't write there any more:
+CHAT Telegram's (a plist), FROM who did it (nil: unknown), STATUS its new
+one, OLD its one before (member, administrator, left, kicked; nil:
+unknown). Added by anyone else, it leaves.")
+
+(defvar +my/telegram-bot--ignored-chats nil
+  "The chats whose messages were ignored and said so: said once each.")
 
 (defvar +my/telegram-bot-forgotten-functions nil
   "Functions called with no argument once the bot is forgotten
@@ -143,6 +175,21 @@ and paired (its commands registered: config/telegram/commands.el).")
   "Non-nil if USER (Telegram's, a plist) is you."
   (and user (equal (plist-get user :id) (plist-get (+my/telegram-bot-pairing) :user-id))))
 
+(defun +my/telegram-bot-chat ()
+  "Your chat with the bot (its id), or nil."
+  (plist-get (+my/telegram-bot-pairing) :chat-id))
+
+(defun +my/telegram-bot-group-p (chat)
+  "Non-nil if CHAT (an id) is a linked group: the bot hears you there."
+  (and chat (not (equal chat (+my/telegram-bot-chat)))
+       (run-hook-with-args-until-success '+my/telegram-bot-group-functions chat)
+       t))
+
+(defun +my/telegram-bot--message-key (chat id)
+  "Message ID of CHAT (nil: yours with the bot), as
+`+my/telegram-bot--by-message' keys it: an id is its chat's own."
+  (cons (or chat (+my/telegram-bot-chat)) id))
+
 ;; RECEIVING
 (defun +my/telegram-bot-polling-p ()
   "Non-nil while the bot polls."
@@ -175,7 +222,7 @@ and paired (its commands registered: config/telegram/commands.el).")
       (+my/telegram-bot-call
        "getUpdates" (list :offset +my/telegram-bot--offset
                           :timeout +my/telegram-bot-poll-timeout
-                          :allowed_updates ["message" "callback_query"])
+                          :allowed_updates ["message" "callback_query" "my_chat_member"])
        (lambda (answer)
          (when (and +my/telegram-bot--polling (= generation +my/telegram-bot--generation))
            (+my/telegram-bot--polled answer)))))))
@@ -213,19 +260,42 @@ and paired (its commands registered: config/telegram/commands.el).")
     (+my/telegram-bot--poll-later (car (last +my/telegram-bot-retries))))))
 
 (defun +my/telegram-bot--update (update)
-  "One UPDATE: a message, or a button pressed."
+  "One UPDATE: a message, a button pressed, or the bot added to a group or
+removed."
   (cond ((plist-get update :message) (+my/telegram-bot--message (plist-get update :message)))
-        ((plist-get update :callback_query) (+my/telegram-bot--press (plist-get update :callback_query)))))
+        ((plist-get update :callback_query) (+my/telegram-bot--press (plist-get update :callback_query)))
+        ((plist-get update :my_chat_member) (+my/telegram-bot--membership (plist-get update :my_chat_member)))))
 
 (defun +my/telegram-bot--who (from)
   "FROM (Telegram's user, a plist) as Emacs says it: their username, else
 first name, and id."
   (format "%s, id %s" (or (plist-get from :username) (plist-get from :first_name) "?") (plist-get from :id)))
 
-(defun +my/telegram-bot--ignore (from text)
-  "Someone else wrote: kept in `+my/telegram-bot-ignored', said, unanswered."
-  (push (list :from from :text text) +my/telegram-bot-ignored)
-  (message "Telegram bot: a message from someone else (%s) ignored" (+my/telegram-bot--who from)))
+(defun +my/telegram-bot--ignore (from text chat)
+  "Someone else wrote, in CHAT (Telegram's): kept in
+`+my/telegram-bot-ignored', unanswered; said, in a group once."
+  (push (list :from from :text text :chat (plist-get chat :id)) +my/telegram-bot-ignored)
+  (if (equal (plist-get chat :type) "private")
+      (message "Telegram bot: a message from someone else (%s) ignored" (+my/telegram-bot--who from))
+    (+my/telegram-bot--ignore-chat chat)))
+
+(defun +my/telegram-bot--ignore-chat (chat)
+  "CHAT's messages (Telegram's chat: a group not linked, others' in a
+group) ignored: said once."
+  (unless (member (plist-get chat :id) +my/telegram-bot--ignored-chats)
+    (push (plist-get chat :id) +my/telegram-bot--ignored-chats)
+    (message "Telegram bot: messages in %s ignored (only yours, in your chat with it and in linked groups, are heard)"
+             (or (plist-get chat :title) (plist-get chat :id)))))
+
+(defconst +my/telegram-bot--content-keys
+  '(:text :caption :voice :audio :photo :document :video :video_note :sticker :animation
+    :location :venue :contact :poll :dice)
+  "A message's keys saying it has something in it: without one, it's
+Telegram's own (a member added, a topic made, a message pinned).")
+
+(defun +my/telegram-bot--content-p (message)
+  "Non-nil if MESSAGE has something in it (not one of Telegram's own)."
+  (seq-some (lambda (key) (plist-member message key)) +my/telegram-bot--content-keys))
 
 (defun +my/telegram-bot--start-code (text)
   "The code TEXT gives with /start (what the pairing's link sends, or
@@ -234,34 +304,60 @@ typed), or nil: a bare /start has none."
        (match-string 1 text)))
 
 (defun +my/telegram-bot--message (message)
-  "A MESSAGE to the bot: the pairing's code, yours, or someone else's."
-  (let ((from (plist-get message :from))
-        (text (string-trim (or (plist-get message :text) ""))))
+  "A MESSAGE to the bot: the pairing's code, yours (in your chat with it,
+or in a linked group), or someone else's. In a group not linked, yours
+only for /link (`+my/telegram-bot-unlinked-message-functions')."
+  (let* ((from (plist-get message :from))
+         (text (string-trim (or (plist-get message :text) "")))
+         (chat (plist-get message :chat))
+         (chat-id (plist-get chat :id)))
     (cond
-     ((and +my/telegram-bot--code (+my/telegram-bot--start-code text))
-      (+my/telegram-bot--pairing-try from (plist-get (plist-get message :chat) :id)
-                                     (+my/telegram-bot--start-code text)))
+     ((and +my/telegram-bot--code (equal (plist-get chat :type) "private")
+           (+my/telegram-bot--start-code text))
+      (+my/telegram-bot--pairing-try from chat-id (+my/telegram-bot--start-code text)))
      ;; Its own (a topic made or renamed, with topics on): nothing to it.
      ((and from (equal (plist-get from :id) (+my/telegram-bot-id))))
      ((not (+my/telegram-bot--you-p from))
-      (+my/telegram-bot--ignore from text))
-     (t
-      (let* ((thread (plist-get message :message_thread_id))
-             (replied (+my/telegram-bot--replied message))
-             (handle (and replied (gethash replied +my/telegram-bot--by-message)))
-             (about (if handle
-                        (plist-get (gethash handle +my/telegram-bot--handles) :about)
-                      (and thread (not replied) +my/telegram-bot-thread-about-function
-                           (funcall +my/telegram-bot-thread-about-function thread))))
-             (+my/telegram-bot--reply-thread thread))
-        (unless (run-hook-with-args-until-success '+my/telegram-bot-message-functions message about)
-          (+my/telegram-bot-say
-           (cond ((and (not replied) (string-prefix-p "/" text)) "Emacs doesn't know that command.")
-                 ((not replied)
-                  "To reach an agent, reply to one of its messages (swipe it left), press its buttons, or send /to NAME TEXT.")
-                 ((not handle)
-                  "That message is from before Emacs started: its agent can't get your reply.")
-                 (t "That message takes no answer: it only told you something.")))))))))
+      (+my/telegram-bot--ignore from text chat))
+     ;; Telegram's own (a member added, a topic made...): nothing to it.
+     ((not (+my/telegram-bot--content-p message)))
+     ((equal chat-id (+my/telegram-bot-chat))
+      (+my/telegram-bot--yours message nil))
+     ((+my/telegram-bot-group-p chat-id)
+      (+my/telegram-bot--yours message chat-id))
+     ((member (plist-get chat :type) '("group" "supergroup"))
+      (let ((+my/telegram-bot--reply-chat chat-id)
+            (+my/telegram-bot--reply-thread (plist-get message :message_thread_id)))
+        (unless (run-hook-with-args-until-success '+my/telegram-bot-unlinked-message-functions message)
+          (+my/telegram-bot--ignore-chat chat))))
+     (t (+my/telegram-bot--ignore-chat chat)))))
+
+(defun +my/telegram-bot--yours (message group)
+  "Your MESSAGE, in your chat with the bot (GROUP nil) or in linked GROUP
+\(its id): to `+my/telegram-bot-message-functions', with what the message
+it replies to, or its topic, is about; what the bot says meanwhile goes
+where you wrote. None took it: the bot says how to reach an agent."
+  (let* ((text (string-trim (or (plist-get message :text) "")))
+         (thread (plist-get message :message_thread_id))
+         (replied (+my/telegram-bot--replied message))
+         (handle (and replied (gethash (+my/telegram-bot--message-key group replied) +my/telegram-bot--by-message)))
+         (about (cond (handle (plist-get (gethash handle +my/telegram-bot--handles) :about))
+                      ((or (not thread) replied) nil)
+                      (group (and +my/telegram-bot-group-thread-about-function
+                                  (funcall +my/telegram-bot-group-thread-about-function group thread)))
+                      (+my/telegram-bot-thread-about-function
+                       (funcall +my/telegram-bot-thread-about-function thread))))
+         (+my/telegram-bot--reply-chat group)
+         (+my/telegram-bot--reply-thread thread))
+    (unless (run-hook-with-args-until-success '+my/telegram-bot-message-functions message about)
+      (+my/telegram-bot-say
+       (cond ((and (not replied) (string-prefix-p "/" text)) "Emacs doesn't know that command.")
+             ((and (not replied) group) "To reach an agent, write in its topic.")
+             ((not replied)
+              "To reach an agent, reply to one of its messages (swipe it left), press its buttons, or send /to NAME TEXT.")
+             ((not handle)
+              "That message is from before Emacs started: its agent can't get your reply.")
+             (t "That message takes no answer: it only told you something."))))))
 
 (defun +my/telegram-bot--replied (message)
   "The id of the message MESSAGE replies to, or nil. In a topic, the topic's
@@ -309,25 +405,49 @@ dropped. The code expired: dropped."
   (run-hooks '+my/telegram-bot-paired-functions))
 
 (defun +my/telegram-bot--press (query)
-  "A button pressed (QUERY): acknowledged at once (its spinner stopped);
-its message's callback called with the button's value and what the message
-is about. A message from before Emacs started: said, its buttons gone."
+  "A button pressed (QUERY), by you, on a message the bot sent: acknowledged
+at once (its spinner stopped); its message's callback called with the
+button's value and what the message is about, what the bot says
+meanwhile going where the message is. A message from before Emacs started:
+said, its buttons gone. Anyone else's press: nothing."
   (when (+my/telegram-bot--you-p (plist-get query :from))
     (pcase-let* ((`(,key ,index) (mapcar #'string-to-number (split-string (or (plist-get query :data) "") ":")))
                  (entry (gethash key +my/telegram-bot--handles))
-                 (message-id (plist-get (plist-get query :message) :message_id)))
-      (if (not (and entry (equal (plist-get entry :message-id) message-id)))
+                 (message-id (plist-get (plist-get query :message) :message_id))
+                 (chat (plist-get (plist-get (plist-get query :message) :chat) :id)))
+      (if (not (and entry (equal (plist-get entry :message-id) message-id)
+                    (equal (plist-get entry :chat) chat)))
           (progn
             (+my/telegram-bot-call "answerCallbackQuery"
                                    (list :callback_query_id (plist-get query :id)
                                          :text "From before Emacs started: answer it in Emacs."))
-            (+my/telegram-bot-call "editMessageReplyMarkup"
-                                   (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id)
-                                         :message_id message-id)))
+            (+my/telegram-bot-call "editMessageReplyMarkup" (list :chat_id chat :message_id message-id)))
         (+my/telegram-bot-call "answerCallbackQuery" (list :callback_query_id (plist-get query :id)))
         (when-let* ((callback (plist-get entry :callback)))
-          (let ((+my/telegram-bot--reply-thread (plist-get entry :thread)))
+          (let ((+my/telegram-bot--reply-chat (unless (equal chat (+my/telegram-bot-chat)) chat))
+                (+my/telegram-bot--reply-thread (plist-get entry :thread)))
             (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about))))))))
+
+(defun +my/telegram-bot--membership (change)
+  "The bot added to a chat or removed from it (CHANGE: Telegram's
+my_chat_member). Newly in a group or channel by anyone but you, or in a
+channel at all: it leaves, said. Else told
+`+my/telegram-bot-membership-functions'. Your chat with it (you blocked
+it, or not): nothing."
+  (let* ((chat (plist-get change :chat))
+         (from (plist-get change :from))
+         (in '("member" "administrator" "creator" "restricted"))
+         (status (plist-get (plist-get change :new_chat_member) :status))
+         (old (plist-get (plist-get change :old_chat_member) :status))
+         (added (and (member status in) (not (member old in)))))
+    (cond ((equal (plist-get chat :type) "private"))
+          ((and (member status in)
+                (or (equal (plist-get chat :type) "channel")
+                    (and added (not (+my/telegram-bot--you-p from)))))
+           (+my/telegram-bot-call "leaveChat" (list :chat_id (plist-get chat :id)) #'ignore)
+           (message "Telegram bot: added to %s by %s: left it (only you add it, and only to groups)"
+                    (or (plist-get chat :title) (plist-get chat :id)) (+my/telegram-bot--who from)))
+          (t (run-hook-with-args '+my/telegram-bot-membership-functions chat from status old)))))
 
 ;; SENDING
 (defun +my/telegram-bot--escape (text)
@@ -372,7 +492,7 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text sent)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text sent chat thread)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
@@ -383,7 +503,10 @@ commands.el), SESSION the agent's session it's from or about (its label in
 bold on top: config/telegram/sessions.el), else LABEL that line, TAKES-TEXT
 non-nil if a reply's text answers it (in a topic, what you write there
 does, while it waits), SENT called once Telegram answered: with nil (it
-has it all), or why not. A handle (for `+my/telegram-bot-edit')."
+has it all), or why not, CHAT a group to send it to (its id; nil: your
+chat with the bot), THREAD its topic there (nil: its General, or, while
+the bot answers you there, where you wrote). A handle (for
+`+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
@@ -394,11 +517,12 @@ has it all), or why not. A handle (for `+my/telegram-bot-edit')."
     (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
                        :label (if session (+my/telegram-session-label session) label)
                        :session session :time (float-time) :open open :answered nil :buttons buttons :still still
-                       :takes-text takes-text :sent sent)
+                       :takes-text takes-text :sent sent :chat (or chat (+my/telegram-bot-chat)))
              +my/telegram-bot--handles)
-    (if (and session +my/telegram-bot-thread-function)
-        (funcall +my/telegram-bot-thread-function session deliver)
-      (funcall deliver +my/telegram-bot--reply-thread))
+    (cond (thread (funcall deliver thread))
+          ((and session (not chat) +my/telegram-bot-thread-function)
+           (funcall +my/telegram-bot-thread-function session deliver))
+          (t (funcall deliver (and (equal chat +my/telegram-bot--reply-chat) +my/telegram-bot--reply-thread))))
     key))
 
 (defun +my/telegram-bot--shown-label (entry)
@@ -419,7 +543,8 @@ then sent to the chat itself."
   (when-let* ((entry (gethash key +my/telegram-bot--handles)))
     (plist-put entry :thread thread)
     (let* ((label (+my/telegram-bot--shown-label entry))
-           (where (append (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id))
+           (chat (plist-get entry :chat))
+           (where (append (list :chat_id chat)
                           (and thread (list :message_thread_id thread))))
            (chunks (+my/telegram-bot--chunks text (if attachment 1000 4000)))
            (calls (append
@@ -447,8 +572,11 @@ then sent to the chat itself."
             ((and thread (+my/telegram-bot--thread-refused-p answer))
              (unless again
                (setq again t)
-               (run-hook-with-args '+my/telegram-bot-thread-failed-functions
-                                   (plist-get entry :session) thread (plist-get answer :description))
+               (if (equal chat (+my/telegram-bot-chat))
+                   (run-hook-with-args '+my/telegram-bot-thread-failed-functions
+                                       (plist-get entry :session) thread (plist-get answer :description))
+                 (run-hook-with-args '+my/telegram-bot-group-thread-failed-functions
+                                     chat thread (plist-get answer :description)))
                (+my/telegram-bot--deliver key nil text attachment photo keyboard)))
             ((not (plist-get answer :ok))
              (+my/telegram-bot--sent-said entry (+my/telegram-bot-redact
@@ -457,7 +585,7 @@ then sent to the chat itself."
              (when (= (cl-decf left) 0)
                (+my/telegram-bot--sent-said entry nil))
              (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
-               (puthash id key +my/telegram-bot--by-message)
+               (puthash (+my/telegram-bot--message-key chat id) key +my/telegram-bot--by-message)
                (plist-put entry :message-id id)
                ;; An edit asked before it had its id: now.
                (when-let* ((pending (plist-get entry :pending)))
@@ -473,17 +601,20 @@ then sent to the chat itself."
 (defun +my/telegram-bot-react (message emoji)
   "EMOJI (one of Telegram's reactions) on your MESSAGE."
   (+my/telegram-bot--enqueue "setMessageReaction"
-                             (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id)
+                             (list :chat_id (plist-get (plist-get message :chat) :id)
                                    :message_id (plist-get message :message_id)
                                    :reaction (list (list :type "emoji" :emoji emoji)))
                              #'ignore))
 
-(defun +my/telegram-bot-waiting-text (thread)
-  "The latest message in topic THREAD whose reply's text answers it and that
-still waits (not answered, its :still saying so): its handle, or nil."
-  (let (found)
+(defun +my/telegram-bot-waiting-text (thread &optional chat)
+  "The latest message in topic THREAD of CHAT (a group's id; nil: your chat
+with the bot) whose reply's text answers it and that still waits (not
+answered, its :still saying so): its handle, or nil."
+  (let ((chat (or chat (+my/telegram-bot-chat)))
+        found)
     (maphash (lambda (handle entry)
-               (when (and (eql (plist-get entry :thread) thread) (plist-get entry :takes-text)
+               (when (and (eql (plist-get entry :thread) thread) (equal (plist-get entry :chat) chat)
+                          (plist-get entry :takes-text)
                           (not (plist-get entry :answered))
                           (or (not (plist-get entry :still)) (ignore-errors (funcall (plist-get entry :still))))
                           (or (not found) (> handle found)))
@@ -492,8 +623,9 @@ still waits (not answered, its :still saying so): its handle, or nil."
     found))
 
 (defun +my/telegram-bot-say (text)
-  "Send TEXT to you, about nothing."
-  (+my/telegram-bot-send text))
+  "Send TEXT to you, about nothing: where you wrote, while the bot answers
+you, else in your chat with it."
+  (+my/telegram-bot-send text :chat +my/telegram-bot--reply-chat))
 
 (cl-defun +my/telegram-bot-edit (handle text &key buttons)
   "Change the message of HANDLE to TEXT, with BUTTONS (none: its buttons
@@ -508,7 +640,7 @@ gone). Not sent yet (no id from Telegram): changed once it is."
             (plist-put entry :text text)
             (+my/telegram-bot--enqueue
              "editMessageText"
-             (append (list :chat_id (plist-get (+my/telegram-bot-pairing) :chat-id) :message_id id
+             (append (list :chat_id (plist-get entry :chat) :message_id id
                            :text (+my/telegram-bot-html text (+my/telegram-bot--shown-label entry)) :parse_mode "HTML")
                      (and keyboard (list :reply_markup (car keyboard))))
              #'ignore)))))))
@@ -520,7 +652,7 @@ on it as on the first."
   (when-let* ((entry (gethash handle +my/telegram-bot--handles))
               (old (plist-get entry :message-id)))
     (let ((keyboard (and (plist-get entry :buttons) (+my/telegram-bot--keyboard handle (plist-get entry :buttons))))
-          (chat (plist-get (+my/telegram-bot-pairing) :chat-id)))
+          (chat (plist-get entry :chat)))
       (+my/telegram-bot--enqueue
        "editMessageText"
        (list :chat_id chat :message_id old
@@ -536,8 +668,8 @@ on it as on the first."
                (and keyboard (list :reply_markup (car keyboard))))
        (lambda (answer)
          (when-let* ((id (plist-get (plist-get answer :result) :message_id)))
-           (remhash old +my/telegram-bot--by-message)
-           (puthash id handle +my/telegram-bot--by-message)
+           (remhash (+my/telegram-bot--message-key chat old) +my/telegram-bot--by-message)
+           (puthash (+my/telegram-bot--message-key chat id) handle +my/telegram-bot--by-message)
            (plist-put entry :message-id id)))))))
 
 (defun +my/telegram-bot-waiting ()
@@ -628,6 +760,10 @@ retry_after; another error: said."
         ((and answer (not (plist-get answer :ok)))
          (message "Telegram bot: %s failed: %s" method
                   (+my/telegram-bot-redact (or (plist-get answer :description) "?")))
+         ;; A group it can't write to any more (removed, the group gone).
+         (let ((chat (plist-get params :chat_id)))
+           (when (and (eql (plist-get answer :error_code) 403) chat (not (equal chat (+my/telegram-bot-chat))))
+             (run-hook-with-args '+my/telegram-bot-membership-functions (list :id chat) nil "kicked" nil)))
          (funcall done answer))
         (t (funcall done answer))))
 

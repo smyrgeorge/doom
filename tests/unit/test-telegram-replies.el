@@ -59,7 +59,7 @@ reply to it reaching the session."
     (+test-telegram-replies--fire session 'turn-complete :stop-reason "end_turn")
     (+test-telegram-wait #'+test-telegram-replies--last "sent")
     (should (string-match-p "\\`<b>🟣 Claude[^<]*</b>\nAll <b>done</b>\\.\\'" (+test-telegram-replies--last)))
-    (let ((handle (+test-telegram-wait (lambda () (gethash (plist-get (+test-telegram-bot-last-sent) :message_id)
+    (let ((handle (+test-telegram-wait (lambda () (gethash (+my/telegram-bot--message-key nil (plist-get (+test-telegram-bot-last-sent) :message_id))
                                                            +my/telegram-bot--by-message))
                                        "its handle")))
       (should (eq (plist-get (plist-get (gethash handle +my/telegram-bot--handles) :about) :session) session)))

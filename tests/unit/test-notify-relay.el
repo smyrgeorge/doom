@@ -97,7 +97,8 @@ a reply to it goes there."
             (+my/notify 'agent-shell-message "shop: done" :title "Claude" :buffer session)
             (+test-telegram-wait #'+test-notify-relay--texts "sent")
             (let ((handle (+test-telegram-wait
-                           (lambda () (gethash (plist-get (+test-telegram-bot-last-sent) :message_id) +my/telegram-bot--by-message))
+                           (lambda () (gethash (+my/telegram-bot--message-key nil (plist-get (+test-telegram-bot-last-sent) :message_id))
+                                                     +my/telegram-bot--by-message))
                            "its handle")))
               (should (eq (plist-get (plist-get (gethash handle +my/telegram-bot--handles) :about) :session) session))
               ;; Its label on top, not its title.

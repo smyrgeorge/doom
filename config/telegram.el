@@ -183,6 +183,20 @@ more wait their turn.")
   "What Telegram may do with your agents: tell, answer or prompt (see
 above).")
 
+;; A CREW'S GROUP (config/telegram/groups.el)
+;; A crew of agents (config/agent-workspace.el) in a Telegram group of
+;; yours, each agent in a topic of its own. Once per crew: make a group in
+;; Telegram, turn its topics on (its settings: Topics), add the bot and make
+;; it an admin with Manage Topics, then send /link there: the crews open in
+;; Emacs come as buttons, the one you press is linked (kept across
+;; restarts). /unlink there, or M-x +my/telegram-crew-unlink, undoes it. A
+;; crew has one group, a group one crew. The bot hears you there, and you
+;; alone; added to a group by anyone else, it leaves (@BotFather must let it
+;; join groups: /setjoingroups, Enable, its default).
+(defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
+  "The crews' groups (no secret): the bot's id, each crew's project and its
+group's id and title.")
+
 ;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
 ;; chat's menu: /status (what waits for you, sent again with its buttons;
 ;; what your sessions, workflows' runs and crews' agents are doing; your
@@ -266,5 +280,6 @@ session ended.")
 (load! "telegram/replies")
 (load! "telegram/workflows")
 (load! "telegram/crews")
+(load! "telegram/groups")
 (load! "telegram/commands")
 (load! "telegram/agent")
