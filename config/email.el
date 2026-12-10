@@ -66,7 +66,8 @@ lieer signs in with.")
 
 ;; ====== KEY BINDINGS ======
 
-;; SPC o e: mail, in a pane of its own (Doom's SPC o m is Telegram here).
+;; SPC o e: mail, in Doom's *notmuch* workspace, or a pane of its own as one of
+;; tiling's applications (Doom's SPC o m is Telegram here).
 (map! :leader :desc "Email" "o e" #'+my/email-open)
 
 ;; SPC m u in mail (Doom's key): this config's sync, in its own buffer.
@@ -79,10 +80,11 @@ lieer signs in with.")
         notmuch-always-prompt-for-sender t
         ;; Doom's own sync (M-x +notmuch/update, through `compile'), the same.
         +notmuch-sync-backend (+my/email-sync-command)
-        message-send-mail-function #'+my/email-send)
-  ;; A thread opens where its list was, as a tab of mail's pane (Doom's: a
-  ;; popup under it).
-  (set-popup-rule! "^\\*subject:" :ignore t))
+        message-send-mail-function #'+my/email-send
+        ;; Doom's =notmuch: the inbox shown at once, not Doom's dashboard.
+        +notmuch-home-function #'+my/email-home)
+  ;; Lists opened from Doom's mail panel: in the main area, not a new split.
+  (+my/email-lists-in-main))
 
 ;; ====== CODE ======
 

@@ -32,7 +32,7 @@ and finishes its setup.
 
 | Key | Action |
 |---|---|
-| `SPC o e` | Mail, in a pane of its own: every account's inbox, unread, flagged, sent and drafts, then each account's inbox and unread |
+| `SPC o e` | Mail, in a pane of its own: every account's inbox, unread, flagged, sent and drafts, then each account's inbox and unread. Without `email` in `+my/tiling-apps`: in Doom's `*notmuch*` workspace |
 | `SPC m u` (mail) | Sync every account, then the index. One that fails doesn't stop the others |
 
 - A new message asks which of your addresses it's from. A reply is from the one it was sent to.

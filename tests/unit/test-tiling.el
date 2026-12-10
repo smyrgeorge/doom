@@ -2140,8 +2140,37 @@ ones it knows; all, or known names: none."
                                (const email)))))
   (should (custom-variable-p '+my/tiling-apps)))
 
+(ert-deftest tiling/mail-in-a-pane-when-an-application ()
+  "Doom's =notmuch (SPC o e): mail one of the applications, its first page
+in a pane (as an application's, by its mode), Doom's own not run; left out,
+Doom's (its workspace)."
+  (skip-unless (locate-library "notmuch"))
+  (require 'notmuch)
+  (should (advice-member-p #'+my/tiling-email-open-a '=notmuch))
+  (+test-tiling
+    (let (ran shown)
+      (cl-letf (((symbol-function 'notmuch-hello)
+                 (lambda (&rest _) (setq shown (+test-tiling--major-mode "*notmuch-hello*")))))
+        (let ((+my/tiling-apps 'all))
+          (+my/tiling-email-open-a (lambda () (setq ran t)))
+          (should-not ran)
+          (should (eq shown 'notmuch-hello-mode))
+          (should (get-buffer-window "*notmuch-hello*")))
+        (let ((+my/tiling-apps '(agent-shell telegram)))
+          (should-not (+my/tiling-email-p))
+          (+my/tiling-email-open-a (lambda () (setq ran t)))
+          (should ran))
+        (let ((+my/tiling-apps '(email)))
+          (should (+my/tiling-email-p)))))
+    (kill-buffer "*notmuch-hello*")))
+
+(defun +test-tiling--major-mode (buffer)
+  "BUFFER's major mode."
+  (buffer-local-value 'major-mode (get-buffer buffer)))
+
 (ert-deftest tiling/config-el-chooses-the-apps-before-loading ()
-  "config.el chooses the applications (all) before it loads config/tiling.el."
+  "config.el chooses the applications (all, or known ones) before it loads
+config/tiling.el."
   (let (forms)
     (with-temp-buffer
       (insert-file-contents (expand-file-name "config.el" +test-root))
@@ -2149,10 +2178,15 @@ ones it knows; all, or known names: none."
           (while t (push (read (current-buffer)) forms))
         (end-of-file)))
     (setq forms (nreverse forms))
-    (let ((setq-at (seq-position forms '(setq +my/tiling-apps 'all)))
-          (load-at (seq-position forms '(load! "config/tiling"))))
+    (let* ((setq-at (cl-position-if (lambda (form) (and (eq (car-safe form) 'setq)
+                                                        (eq (cadr form) '+my/tiling-apps)))
+                                    forms))
+           (chosen (and setq-at (eval (nth 2 (nth setq-at forms)) t)))
+           (load-at (seq-position forms '(load! "config/tiling"))))
       (should setq-at)
-      (should (< setq-at load-at)))))
+      (should (< setq-at load-at))
+      (should (or (eq chosen 'all)
+                  (seq-every-p (lambda (name) (assq name +my/tiling-known-apps)) chosen))))))
 
 (ert-deftest tiling/what-is-an-application ()
   (+test-tiling-first
