@@ -377,7 +377,10 @@ account, until its log's opened (a click on it, the log, a tab)."
         (unwind-protect
             (let ((block (+my/email--sync-block)))
               (should (string-search "personal failed" block))
-              (should (eq (lookup-key (get-text-property 2 'keymap block) [mouse-1]) #'+my/email-sync-log))
+              (should (eq (lookup-key (get-text-property (string-search "personal failed" block) 'keymap block) [mouse-1]) #'+my/email-sync-log))
+              ;; Its mark and words the link, not the room before them.
+              (should (get-text-property 2 'mouse-face block))
+              (should-not (get-text-property 1 'mouse-face block))
               (should (eq (lookup-key (get-text-property (string-search "Sync" block) 'keymap block) [mouse-1])
                           #'+my/email-sync))
               (+my/email-sync-log)
@@ -598,6 +601,10 @@ the right (unread's, when some, in the accent colour); a click searches."
         (forward-line 1)
         (let ((count (+ (line-beginning-position) (string-search "1234" (buffer-substring (point) (line-end-position))))))
           (should (eq (get-text-property count 'face) '+my/email-unread)))
+        ;; A column of room before it, not the button's (highlighted under
+        ;; the pointer, the room either side the same).
+        (should-not (widget-at (point)))
+        (forward-char 1)
         ;; A click presses it (its keymap before evil's mouse-1), looking as
         ;; under the pointer, not widgets' red, while it runs.
         (should (eq (lookup-key (get-char-property (point) 'keymap) [down-mouse-1])

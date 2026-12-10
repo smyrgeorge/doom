@@ -202,24 +202,26 @@ block redrawn soon."
          (button (propertize (concat (+my/email--icon "nf-md-sync") " Sync")
                              'keymap +my/email-sync-start-map 'mouse-face '+my/email-hover
                              'pointer 'hand 'help-echo "Sync every account"))
-         (left (if failed
-                   (let ((names (mapcar #'car (seq-filter (lambda (entry) (eq (plist-get (cdr entry) :state) 'failed))
-                                                          (plist-get +my/email--sync :accounts)))))
-                     (concat "  " (propertize "✗" 'face 'error) " "
-                             (propertize (truncate-string-to-width
-                                          (if names (format "%s failed" (string-join names ", ")) "Indexing failed")
-                                          (- (+my/email--sync-width) 14) nil nil "…")
-                                         'face 'error)))
-                 (concat "  " (propertize "✓" 'face 'success) " "
-                         (propertize (if-let* ((time (+my/email--last-synced)))
-                                         (format "Synced %s" (+my/email--ago time))
-                                       "Not synced yet")
-                                     'face 'shadow))))
-         (left (if (get-buffer "*email: sync*")
-                   (propertize left 'keymap +my/email-sync-log-map 'mouse-face '+my/email-hover
-                               'pointer 'hand 'help-echo "The sync's log")
-                 left)))
-    (concat left
+         (label (if failed
+                    (let ((names (mapcar #'car (seq-filter (lambda (entry) (eq (plist-get (cdr entry) :state) 'failed))
+                                                           (plist-get +my/email--sync :accounts)))))
+                      (concat (propertize "✗" 'face 'error) " "
+                              (propertize (truncate-string-to-width
+                                           (if names (format "%s failed" (string-join names ", ")) "Indexing failed")
+                                           (- (+my/email--sync-width) 14) nil nil "…")
+                                          'face 'error)))
+                  (concat (propertize "✓" 'face 'success) " "
+                          (propertize (if-let* ((time (+my/email--last-synced)))
+                                          (format "Synced %s" (+my/email--ago time))
+                                        "Not synced yet")
+                                      'face 'shadow))))
+         ;; Its mark and words a link to the log (as Sync, its icon and word:
+         ;; under the pointer only they're highlighted), not the room before.
+         (label (if (get-buffer "*email: sync*")
+                    (propertize label 'keymap +my/email-sync-log-map 'mouse-face '+my/email-hover
+                                'pointer 'hand 'help-echo "The sync's log")
+                  label)))
+    (concat "  " label
             (propertize " " 'display `(space :align-to (- right ,(+ 3 (string-width button)))))
             button " \n")))
 
