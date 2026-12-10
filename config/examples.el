@@ -41,7 +41,7 @@
 ;;   database-explorer  the database explorer (config/database.el): a shop's
 ;;               tables in its tree, a table's rows a page at a time
 ;;   telegram    Telegram (config/telegram.el) on a made-up account, offline:
-;;               the chat list, the bot's chat with an agent's permission
+;;               the chat list, a crew's group with its agent's raised hand
 ;; An example may define `+my/example-NAME-ready': non-nil once it's drawn
 ;; (a WebKit page loaded...), which the screenshots wait for.
 (defvar +my/examples-dir (expand-file-name "examples/" doom-user-dir)

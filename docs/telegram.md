@@ -4,7 +4,7 @@ Telegram in Emacs, through [telega.el](https://github.com/zevlg/telega.el): your
 Telegram's own apps. And a bot of yours, through which your [crews](agent-workspace.md)' agents reach you on your
 phone, each in a topic of its crew's group, and you talk to them.
 
-![The chat list and, beside it, the bot's chat: an agent's permission waiting, with Allow, Always and Reject](../examples/telegram.png)
+![The chat list and, beside it, a crew's group: what you wrote ada, its answer, then its raised hand, with Allow and Reject](../examples/telegram.png)
 
 Try it offline, no login: `M-x +my/example-telegram`.
 
@@ -116,7 +116,7 @@ oldest first. They go to the project's session, else the one you used last.
 
 ## The bot: your agents reach you
 
-Your agents don't use your account. They reach you through a bot you make, which Emacs runs:
+Your crews' agents don't use your account. They reach you through a bot you make, which Emacs runs:
 
 - Telegram notifies your phone of a bot's messages (not of your own, sent to Saved Messages).
 - A bot's message can carry buttons: Allow / Reject, a question's options.

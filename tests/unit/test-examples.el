@@ -408,8 +408,8 @@ pane beside it, its own statement answered; everything gone once closed."
 (require 'telega)
 
 (ert-deftest examples/telegram-offline ()
-  "telega on a made-up account (the stand-in): the chat list in a pane, the
-bot's chat beside it with an agent's permission and its buttons; Maya's
+  "telega on a made-up account (the stand-in): the chat list in a pane, a
+crew's group beside it with its agent's raised hand and its buttons; Maya's
 message a moment later; closed, the stand-in off and the keyring's step
 back; refused while a telega runs."
   (+test-examples
@@ -421,8 +421,9 @@ back; refused while a telega runs."
           (let ((chat (window-buffer (selected-window))))
             (with-current-buffer chat
               (should (derived-mode-p 'telega-chat-mode))
-              (should (string-search "npm install" (buffer-string)))
-              (should (string-search "Always" (buffer-string)))))
+              (should (string-search "wants to run npm install" (buffer-string)))
+              (should (string-search "Reject" (buffer-string)))
+              (should (string-search "Fixed the parser test" (buffer-string)))))
           (should (+test-wait-for (lambda () (equal (plist-get (plist-get (telega-chat-get 201) :last_message) :sender_id)
                                                     '(:@type "messageSenderUser" :user_id 201)))
                                   5))
