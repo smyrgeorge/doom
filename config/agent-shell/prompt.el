@@ -1,5 +1,6 @@
 ;;; $DOOMDIR/config/agent-shell/prompt.el -*- lexical-binding: t; -*-
-;; Typing in a session's prompt. Loaded from config/agent-shell.el.
+;; Typing in a session's prompt, and text put there. Loaded from
+;; config/agent-shell.el.
 
 ;; NO SNIPPETS IN THE PROMPT
 ;; Typing stalled in a long session: each pause (corfu's completion, 0.4 s)
@@ -40,3 +41,48 @@
   ;; After Doom's, which adds it.
   (add-hook 'yas-minor-mode-hook #'+my/agent-shell-no-snippet-capf-h 90)
   (+my/agent-shell-snippets-off))
+
+;; TEXT PUT IN AN EMPTY PROMPT
+;; agent-shell puts text in the prompt, not sent, two lines below what's
+;; there: an issue picked (SPC m i, C-c C-a on one), a Telegram message, a
+;; query's results, a drawing, what an agent workspace hands an agent. Its
+;; newlines went first even in an empty prompt: a blank line, then the text.
+;; Put in a prompt holding nothing but blanks, the text now takes their
+;; place; after what you typed, it still goes two lines below.
+
+(declare-function agent-shell--prompt-input-start "agent-shell-prompt")
+(declare-function agent-shell--shell-buffer "agent-shell")
+
+(defun +my/agent-shell-blank-prompt-start (shell)
+  "Where SHELL's prompt input starts, if it holds nothing but blanks; else nil."
+  (when (buffer-live-p shell)
+    (with-current-buffer shell
+      (when-let* ((start (and (fboundp 'agent-shell--prompt-input-start)
+                              (agent-shell--prompt-input-start))))
+        (and (string-blank-p (buffer-substring-no-properties start (point-max)))
+             start)))))
+
+(defun +my/agent-shell-insert-in-empty-prompt-a (fn &rest args)
+  "`agent-shell--insert-to-shell-buffer' (FN) with ARGS; text not to be sent
+put in a prompt holding nothing but blanks: in their place, without the
+newlines before it (see above). What it returns, its places moved too."
+  (let* ((shell (or (plist-get args :shell-buffer)
+                    (ignore-errors (agent-shell--shell-buffer :no-create t))))
+         (blank (and (not (plist-get args :submit))
+                     (+my/agent-shell-blank-prompt-start shell)))
+         (result (apply fn args))
+         (inserted (alist-get :start result)))
+    (if (and blank inserted (buffer-live-p shell)
+             (with-current-buffer shell
+               (and (<= blank inserted)
+                    (equal (buffer-substring-no-properties inserted (min (point-max) (+ inserted 2)))
+                           "\n\n"))))
+        (let ((gone (- (+ inserted 2) blank)))
+          (with-current-buffer shell
+            (let ((inhibit-read-only t))
+              (delete-region blank (+ inserted 2))))
+          `((:buffer . ,shell) (:start . ,blank)
+            (:end . ,(and (alist-get :end result) (- (alist-get :end result) gone)))))
+      result)))
+
+(advice-add 'agent-shell--insert-to-shell-buffer :around #'+my/agent-shell-insert-in-empty-prompt-a)
