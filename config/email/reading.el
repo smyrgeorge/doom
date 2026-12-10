@@ -8,6 +8,9 @@
 (declare-function notmuch-show-tag-all "notmuch-show" (tag-changes))
 (declare-function notmuch-show-next-thread "notmuch-show" (&optional show previous))
 (declare-function notmuch-show-refresh-view "notmuch-show" (&optional reset-state))
+(declare-function notmuch-show-mapc "notmuch-show" (function))
+(declare-function notmuch-show-message-extent "notmuch-show" ())
+(declare-function notmuch-show-message-visible "notmuch-show" (props visible-p))
 (declare-function notmuch-get-bodypart-text "notmuch-lib" (msg part process-crypto &optional cache))
 (defvar notmuch-show-process-crypto)
 (defvar shr-use-colors)
@@ -194,6 +197,100 @@ toolbar's; Nerd's moon where SVG can't be drawn."
   "A thread's header line (`notmuch-show-header-line', config/email.el): the
 toolbar, not its subject."
   '(:eval (+my/email-toolbar)))
+
+;; A THREAD: EVERY MESSAGE, EACH A CARD
+;; Every message open, the thread shown from its first: notmuch opened only
+;; those its list matched (from the inbox, your replies, tagged sent, not
+;; inbox, were one line each), and began at the first of those. Each message
+;; a card: a background a shade off the page's from its first line to its
+;; last (wrapped lines too), its first line (who, when, its tags) a shade
+;; more, a gap of the page's between cards, a column of it on their left and
+;; right; no indenting by depth (a back-and-forth was a staircase). Under
+;; what a message colours itself (the HTML drawn light, its own colours):
+;; those come first. Text notmuch adds later (a part unfolded, a tag
+;; changed) joins its card.
+(defvar-local +my/email--carding nil
+  "Non-nil once a thread's cards are drawn: text added later joins them.")
+
+(defun +my/email--shade (amount)
+  "The page's background AMOUNT (0 to 1) of the way to its text's colour,
+or nil (colours unknown: a terminal's own)."
+  (require 'color)
+  (let ((page (ignore-errors (color-name-to-rgb (face-background 'default nil t))))
+        (text (ignore-errors (color-name-to-rgb (face-foreground 'default nil t)))))
+    (when (and page text)
+      (apply #'color-rgb-to-hex
+             (append (cl-mapcar (lambda (a b) (+ a (* amount (- b a)))) page text) '(2))))))
+
+(defun +my/email--card-faces ()
+  "The cards' faces: (PAGE CARD FIRST-LINE), plists; nil where the colours
+are unknown (no cards drawn, the gaps kept)."
+  (let ((card (+my/email--shade +my/email-card-shade)))
+    (when card
+      (list `(:background ,(face-background 'default nil t) :extend t)
+            `(:background ,card :extend t)
+            `(:background ,(+my/email--shade (* 2 +my/email-card-shade)) :extend t)))))
+
+(defun +my/email--card-text (start end &optional faces)
+  "The text from START to END in its message's card (see above), FACES
+`+my/email--card-faces'."
+  (pcase-let* ((`(,page ,card ,first) (or faces (+my/email--card-faces)))
+               (`(,top . ,_) (save-excursion (goto-char start) (notmuch-show-message-extent)))
+               (first-end (save-excursion (goto-char top) (min (point-max) (1+ (line-end-position)))))
+               (margin (concat (propertize " " 'face page) (propertize " " 'face card))))
+    (when card
+      (with-silent-modifications
+        (when (< start first-end)
+          (add-face-text-property start (min end first-end) first t))
+        (when (> end first-end)
+          (add-face-text-property (max start first-end) end card t))
+        (put-text-property start end 'line-prefix margin)
+        (put-text-property start end 'wrap-prefix margin)))))
+
+(defun +my/email--cards ()
+  "A thread's messages, every one open, each a card (see above)."
+  (when (derived-mode-p 'notmuch-show-mode)
+    (let ((faces (+my/email--card-faces))
+          (inhibit-read-only t)
+          (first t))
+      (remove-overlays (point-min) (point-max) '+my/email-gap t)
+      (notmuch-show-mapc
+       (lambda ()
+         (let ((extent (notmuch-show-message-extent)))
+           (notmuch-show-message-visible (notmuch-show-get-message-properties) t)
+           (+my/email--card-text (car extent) (cdr extent) faces)
+           (unless first
+             (let ((gap (make-overlay (car extent) (car extent))))
+               (overlay-put gap '+my/email-gap t)
+               (overlay-put gap 'before-string (propertize "\n" 'face (car faces)))))
+           (setq first nil))))
+      (setq-local right-margin-width 1)
+      (dolist (window (get-buffer-window-list nil nil t))
+        (set-window-margins window (car (window-margins window)) 1))
+      (setq +my/email--carding t))))
+
+(add-hook 'notmuch-show-hook #'+my/email--cards)
+
+(defun +my/email--card-change-h (start end _length)
+  "Text notmuch added to a thread after its cards: in its card."
+  (when (and +my/email--carding (< start end)
+             ;; In a message (text added has no extent of its own yet).
+             (save-excursion (goto-char start) (ignore-errors (notmuch-show-message-extent))))
+    (+my/email--card-text start end)))
+
+(defun +my/email--cards-h ()
+  "A thread: text added later joins its card (see above)."
+  (add-hook 'after-change-functions #'+my/email--card-change-h nil t))
+
+(add-hook 'notmuch-show-mode-hook #'+my/email--cards-h)
+
+(defun +my/email--rebuild-a (fn &rest args)
+  "Around notmuch's (re)building of a thread: no card per piece of text it
+inserts; the cards drawn once it's done (`notmuch-show-hook')."
+  (setq +my/email--carding nil)
+  (apply fn args))
+
+(advice-add 'notmuch-show--build-buffer :around #'+my/email--rebuild-a)
 
 ;; ITS COMMANDS
 (defun +my/email-toggle-star ()
