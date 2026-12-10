@@ -80,6 +80,7 @@
       (widget-create 'push-button
                      :notify (lambda (&rest _) (notmuch-mua-new-mail))
                      :button-face '+my/email-button :mouse-face '+my/email-button
+                     :pressed-face '+my/email-button
                      :keymap +my/email-button-map :help-echo "Write a new message"
                      write))
     (widget-insert "\n")))
@@ -87,7 +88,9 @@
 ;; A CLICK ON A BUTTON (a row, Write) presses it: evil's mouse-1 (normal
 ;; state's) came first, only moving the cursor there, and widgets' own
 ;; (`widget-button-click', in notmuch's keys) never ran. A button's keymap
-;; comes before evil's.
+;; comes before evil's. Pressed, it looks as it does under the pointer:
+;; widgets' pressed face (red) stayed until its action returned (Write's
+;; question for the sender answered, a search run).
 (defvar +my/email-button-map
   (let ((map (make-sparse-keymap)))
     (define-key map [down-mouse-1] #'widget-button-click)
@@ -119,6 +122,7 @@ number, or nil) on the right, in COUNT-FACE (default: shadow)."
     (widget-create 'push-button
                    :notify (lambda (&rest _) (funcall action))
                    :button-face '+my/email-row :mouse-face '+my/email-hover
+                   :pressed-face '+my/email-hover
                    :keymap +my/email-button-map
                    row)
     (widget-insert "\n")))

@@ -598,9 +598,11 @@ the right (unread's, when some, in the accent colour); a click searches."
         (forward-line 1)
         (let ((count (+ (line-beginning-position) (string-search "1234" (buffer-substring (point) (line-end-position))))))
           (should (eq (get-text-property count 'face) '+my/email-unread)))
-        ;; A click presses it (its keymap before evil's mouse-1).
+        ;; A click presses it (its keymap before evil's mouse-1), looking as
+        ;; under the pointer, not widgets' red, while it runs.
         (should (eq (lookup-key (get-char-property (point) 'keymap) [down-mouse-1])
                     #'widget-button-click))
+        (should (eq (widget-get (widget-at (point)) :pressed-face) '+my/email-hover))
         (widget-apply (widget-at (point)) :notify (widget-at (point)))
         (should (equal searched "tag:unread"))))))
 
