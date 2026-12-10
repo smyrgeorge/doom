@@ -60,7 +60,7 @@
 
 (load! "agent-workflow/beads")          ; Beads, its issue tracker; the picker's look
 (load! "agent-workflow/context")        ; what an agent is told
-(load! "agent-workflow/crew")           ; no pool where a crew runs
+(load! "agent-workflow/crew")           ; no run on an issue a crew agent holds
 
 ;; ====== ON ======
 
@@ -76,8 +76,9 @@
 (add-hook '+my/agent-shell-context-functions #'agent-workflow-skill-context t)
 ;; An agent other than Claude Code: its requests answered by its rules.
 (setq agent-workflow-session-rules-function #'+my/agent-shell-session-rules)
-;; A project whose agent-workspace crew runs: no pool there.
-(add-hook 'agent-workflow-project-busy-functions #'+my/agent-workflow-crew-running)
+;; A project whose agent-workspace crew runs: its runs too, but none on an
+;; issue one of its agents holds.
+(add-hook 'agent-workflow-issue-busy-functions #'+my/agent-workflow-crew-holds)
 
 ;; Runs not over come back once Emacs has started (and been idle a second);
 ;; the pool's sessions end with Emacs, asking nothing.

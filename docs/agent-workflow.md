@@ -83,8 +83,9 @@ rules, in Claude Code's syntax, as an agent workspace's role's are (`config/agen
 
 ## The agent workspace
 
-A project whose [agent workspace](agent-workspace.md) crew runs has no agents of the pool: its loops would take the same
-issues. A run refused there says so (`agent-workflow-project-busy-functions`).
+Workflows run beside a project's [agent workspace](agent-workspace.md) crew. Only a run on an issue one of its agents
+holds is refused, saying whose it is: both would work on it. A run on no ticket takes no issue, and one on an issue no
+agent holds marks it in progress, which the crew's loops leave.
 
 ## Trust
 
@@ -227,7 +228,7 @@ Two files of yours, in `.agent-shell/` (kept out of git), a regexp a line, `#` a
 | `config/agent-workflow.el` | This config's layer over it: settings, hooks, keys |
 | `config/agent-workflow/beads.el` | Beads as its issue tracker; the picker's look |
 | `config/agent-workflow/context.el` | What an agent of a run is told |
-| `config/agent-workflow/crew.el` | No pool where the agent workspace's crew runs |
+| `config/agent-workflow/crew.el` | No run on an issue an agent of the agent workspace's crew holds |
 | `cmd/agent-workflow` | The package's command line (its `bin/agent-workflow`), for this config's docs and scripts |
 | `.agent-workflow/` | This config's own workflows, agents and scripts |
 | `config/notify/agent-workflow.el` | Its notifications |
