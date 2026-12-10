@@ -948,6 +948,45 @@ headers a band, a gap between, none indented."
           (when (buffer-live-p (get-buffer "*test thread*")) (kill-buffer "*test thread*"))
           (ignore buffer)))))))
 
+(ert-deftest email/a-part-unfolded-on-its-card ()
+  "A message's plain text unfolded (notmuch inserts it then, narrowed to
+it): on its card, a column on its left; folded again, its line's colour to
+the edge. The card's colour once, however often."
+  (skip-unless (executable-find "notmuch"))
+  (+test-with-reset
+    (+test-email '(("personal" . "me@gmail.com"))
+      (+my/email--notmuch-setup "Me" "me@gmail.com")
+      (require 'notmuch)
+      (with-temp-file (expand-file-name "personal/mail/cur/two:2,S" root)
+        (insert "From: Bob <bob@example.com>\nTo: me@gmail.com\nSubject: Parts\n"
+                "Date: Fri, 25 Sep 2026 12:00:00 +0000\nMessage-ID: <two@example.com>\n"
+                "MIME-Version: 1.0\nContent-Type: multipart/alternative; boundary=\"b\"\n\n"
+                "--b\nContent-Type: text/plain\n\nThe plain text.\n"
+                "--b\nContent-Type: text/html\n\n<p>The HTML.</p>\n--b--\n"))
+      (should (zerop (call-process "notmuch" nil nil nil "new")))
+      (cl-letf (((symbol-function 'face-background) (lambda (&rest _) "#282c34"))
+                ((symbol-function 'face-foreground) (lambda (&rest _) "#bbc2cf")))
+        (let ((thread (car (process-lines "notmuch" "search" "--output=threads" "from:bob@example.com"))))
+          (notmuch-show thread nil nil nil "*test parts*")
+          (unwind-protect
+              (with-current-buffer "*test parts*"
+                (goto-char (point-min))
+                (re-search-forward "^\\[ text/plain (hidden) \\]")
+                (let* ((button (button-at (match-beginning 0)))
+                       (card (lambda (pos)
+                               (let ((face (get-text-property pos 'face)))
+                                 (if (keywordp (car-safe face)) (list face) face)))))
+                  (notmuch-show-toggle-part-invisibility button)
+                  (let ((text (save-excursion (search-forward "The plain text") (match-beginning 0))))
+                    (should (seq-some (lambda (face) (plist-get face :background)) (funcall card text)))
+                    (should (get-text-property text 'line-prefix)))
+                  (notmuch-show-toggle-part-invisibility button)
+                  (notmuch-show-toggle-part-invisibility button)
+                  (notmuch-show-toggle-part-invisibility button)
+                  (let ((faces (funcall card (button-end button))))
+                    (should (= (length (seq-filter (lambda (face) (plist-get face :background)) faces)) 1)))))
+            (kill-buffer "*test parts*")))))))
+
 (ert-deftest email/a-cards-first-line-readable ()
   "Who, when and its tags in the theme's text colour, bold, on every theme."
   (skip-unless (executable-find "notmuch"))
