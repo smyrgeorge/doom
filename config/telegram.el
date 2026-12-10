@@ -207,6 +207,13 @@ above).")
 ;; and what it sends with cmd/telegram. A turn you started from Telegram
 ;; answers you there whatever your presence. While the bot's queue holds
 ;; more than this many messages, an agent's answers wait and go together.
+;; What the crew's room says of it (config/telegram/crew-room.el) goes to
+;; the group's General meanwhile: agents joining, leaving, stuck, what they
+;; did to issues, their messages to each other; the first at once, more
+;; within this many seconds together.
+(defvar +my/telegram-crew-room-batch 60
+  "Seconds after the room's news goes to a crew's General during which more
+waits, then goes together.")
 (defvar +my/telegram-crew-backlog 3
   "Messages waiting in the bot's queue beyond which a crew agent's answers
 wait, then go together.")
@@ -313,5 +320,6 @@ session ended.")
 (load! "telegram/crew-topics")
 (load! "telegram/crew-talk")
 (load! "telegram/voice")
+(load! "telegram/crew-room")
 (load! "telegram/commands")
 (load! "telegram/agent")
