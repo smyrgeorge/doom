@@ -31,7 +31,7 @@
 (ert-deftest telegram-bot/set-up-and-paired ()
   "The token checked (getMe), kept in the keyring under the bot's name; a
 code shown; polling; a wrong code nothing; the right one from you: paired,
-said, kept in its file (no secret)."
+said, kept in its file (no secret), the window with its QR code closed."
   (+test-telegram-with
     (let ((code (+test-telegram-bot-setup-code)))
       (should (equal (+test-telegram--keyring-get :host "api.telegram.org" :user "stand_in_emacs_bot")
@@ -42,8 +42,12 @@ said, kept in its file (no secret)."
         (+test-telegram-bot-message "/start 000000")
         (+test-telegram-settle 0.1))
       (should-not (+my/telegram-bot-paired-p))
-      (+test-telegram-bot-message (concat "/start " code))
-      (+test-telegram-wait #'+my/telegram-bot-paired-p "paired")
+      (let ((window (display-buffer "*Telegram bot*" '(display-buffer-pop-up-window))))
+        (should (window-live-p window))
+        (+test-telegram-bot-message (concat "/start " code))
+        (+test-telegram-wait #'+my/telegram-bot-paired-p "paired")
+        (should-not (window-live-p window)))
+      (should-not (get-buffer "*Telegram bot*"))
       (should (equal (plist-get (+my/telegram-bot-pairing) :user-id) 4242))
       (+test-telegram-bot--wait-sent 1)
       (should (string-prefix-p "Paired" (car (+test-telegram-bot--sent-texts))))
