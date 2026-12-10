@@ -32,7 +32,7 @@ and finishes its setup.
 
 | Key | Action |
 |---|---|
-| `SPC o e` | Mail, in a pane of its own: every account's inbox, unread, flagged, sent and drafts, then each account's inbox and unread. Without `email` in `+my/tiling-apps`: in Doom's `*notmuch*` workspace |
+| `SPC o e` | Mail, in a pane of its own: every account's inbox, unread, flagged, sent and drafts, then each account's inbox, unread, sent, trash and spam (Gmail's Sent, Trash and Spam). Without `email` in `+my/tiling-apps`: in Doom's `*notmuch*` workspace |
 | `SPC m u` (mail) | Sync every account, then the index. One that fails doesn't stop the others. Its progress shows at the bottom of mail's panel |
 | `SPC m q` (mail) | Quit mail |
 | `?` (mail) | Mail's keys |

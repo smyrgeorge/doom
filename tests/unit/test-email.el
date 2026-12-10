@@ -89,8 +89,12 @@ folders, files and dotted folders aren't."
     (let ((searches (+my/email-saved-searches)))
       (should (equal (mapcar (lambda (s) (plist-get s :name)) searches)
                      '("inbox" "unread" "flagged" "sent" "drafts"
-                       "personal inbox" "personal unread" "work inbox" "work unread")))
+                       "personal inbox" "personal unread" "personal sent" "personal trash"
+                       "personal spam"
+                       "work inbox" "work unread" "work sent" "work trash" "work spam")))
       (should (equal (plist-get (nth 5 searches) :query) "(tag:inbox) and path:personal/**"))
+      (should (equal (plist-get (nth 8 searches) :query) "(tag:trash) and path:personal/**"))
+      (should (equal (plist-get (nth 9 searches) :query) "(tag:spam) and path:personal/**"))
       (should (equal (plist-get (car searches) :key) "i")))))
 
 (ert-deftest email/one-account-no-searches-of-its-own ()
