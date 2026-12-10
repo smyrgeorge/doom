@@ -937,6 +937,163 @@ headers a band, a gap between, none indented."
     (should-not (+my/email--shade 0.05))
     (should-not (+my/email--card-faces))))
 
+;; ====== A REPLY'S QUOTED ORIGINAL ======
+
+(defconst +test-email--outlook
+  "<html><body><div>Thanks, see you then.</div><div>Dana</div><div id=\"appendonsend\"></div><hr><div id=\"divRplyFwdMsg\"><b>From:</b> Yorgos Smyrnaios &lt;george@example.com&gt;<br><b>Sent:</b> Friday</div><div>Hello all,</div></body></html>"
+  "A reply from Outlook: its original after an <hr> and a From: block.")
+
+(defun +test-email--dom (html)
+  (with-temp-buffer (insert html) (libxml-parse-html-region (point-min) (point-max))))
+
+(ert-deftest email/where-a-quoted-original-starts ()
+  "Outlook's, Gmail's, Apple Mail's quote found in the HTML; none in a mail
+that quotes nothing."
+  (skip-unless (and (fboundp 'libxml-available-p) (libxml-available-p)))
+  (require 'dom)
+  (should (equal (dom-attr (+my/email--quote-node (+test-email--dom +test-email--outlook)) 'id) "appendonsend"))
+  (should (equal (dom-attr (+my/email--quote-node (+test-email--dom "<div>Thanks</div><div class=\"gmail_quote gmail_quote_container\"><div class=\"gmail_attr\">On Fri, X &lt;x@y&gt; wrote:</div><blockquote class=\"gmail_quote\">old</blockquote></div>")) 'class)
+                 "gmail_quote gmail_quote_container"))
+  (should (eq (dom-tag (+my/email--quote-node (+test-email--dom "<div>Sure</div><div>El 25 sept, X &lt;x@y&gt; escribió:</div><blockquote type=\"cite\">old</blockquote>")))
+              'blockquote))
+  (should (eq (dom-tag (+my/email--quote-node (+test-email--dom "<p>Hi</p><hr><p><b>From:</b> X</p><p>old</p>")))
+              'hr))
+  (should-not (+my/email--quote-node (+test-email--dom "<p>Hi</p><hr><p>A rule, not a quote</p><blockquote>a quotation</blockquote>"))))
+
+(ert-deftest email/who-wrote-a-quoted-original ()
+  (dolist (case '(("From: Yorgos Smyrnaios <george@example.com>\nSent: Friday" . "Yorgos Smyrnaios")
+                  ("*From:* \"Clara Novak\" <c@example.com>" . "Clara Novak")
+                  ("On Fri, Sep 25, 2026 at 12:45 PM Yorgos Smyrnaios <george@example.com> wrote:" . "Yorgos Smyrnaios")
+                  ("El 2 nov 2026, a las 15:29, Daniel Ortiz <d@example.com> escribió:" . "Daniel Ortiz")
+                  ("Le 3 nov. 2026 à 10:00, Anne Martin <a@example.com> a écrit :" . "Anne Martin")
+                  ("Just some text" . nil)))
+    (with-temp-buffer
+      (insert (car case))
+      (should (equal (+my/email--quote-name (point-min) (point-max)) (cdr case))))))
+
+(defun +test-email--draw (html &optional subject)
+  "HTML drawn as notmuch draws a message's HTML part (its quote folded), in
+the current buffer; SUBJECT its message's."
+  (+my/email--quotes-a (lambda (&rest _) (shr-insert-document (+test-email--dom html)))
+                       (list :headers (list :Subject (or subject "Re: Findings"))) nil))
+
+(defun +test-email--visible (start end)
+  "The text from START to END that isn't invisible."
+  (let ((text (buffer-substring start end)) (shown ""))
+    (dotimes (i (length text))
+      (unless (get-text-property i 'invisible text)
+        (setq shown (concat shown (string (aref text i))))))
+    shown))
+
+(ert-deftest email/a-quoted-original-folded ()
+  "Folded behind See more from NAME (only those words highlighted under the
+pointer); RET unfolds it (See less, a bar down its left on a card), again
+folds it; the rule it starts with hidden either way."
+  (skip-unless (and (fboundp 'libxml-available-p) (libxml-available-p)))
+  (require 'shr)
+  (with-temp-buffer
+    (+test-email--draw +test-email--outlook)
+    (goto-char (point-min))
+    ;; Who: its first name (batch's window, a few columns wide, wraps the
+    ;; rest; email/who-wrote-a-quoted-original has whole names).
+    (should (search-forward "See more from Yorgos" nil t))
+    (let* ((fold (get-text-property (point) '+my/email-quote))
+           (start (plist-get fold :start))
+           (line (plist-get fold :line))
+           (line-end (plist-get fold :newline)))
+      (should (string-match-p "\\`.?.? ?See more from Yorgos" (+test-email--visible line line-end)))
+      (should (get-text-property start 'invisible))
+      ;; Folded, no line starts in it (a line takes its bar from where it
+      ;; starts): hidden from its line's end to its own last line's end.
+      (let ((end (plist-get fold :end)))
+        (should (get-text-property (plist-get fold :newline) 'invisible))
+        (should (equal (+test-email--visible (plist-get fold :newline) end) "\n"))
+        (should-not (get-text-property end '+my/email-quoted)))
+      (should (string-search "Hello" (buffer-substring start (plist-get fold :end))))
+      (should-not (get-text-property (save-excursion (goto-char (point-min)) (search-forward "Thank") (point))
+                                     'invisible))
+      ;; Under the pointer: the words, not the arrow nor the line's end.
+      (should-not (get-text-property line 'mouse-face))
+      (should-not (get-text-property line-end 'mouse-face))
+      (should (get-text-property (- (save-excursion (goto-char line) (search-forward "See more")) 2) 'mouse-face))
+      (should (eq (lookup-key (get-text-property line 'keymap) (kbd "RET")) #'+my/email-toggle-quote))
+      (goto-char line)
+      (+my/email-toggle-quote)
+      (should-not (get-text-property start 'invisible))
+      (should (string-match-p "See less" (+test-email--visible line line-end)))
+      (should-not (string-match-p "See more" (+test-email--visible line line-end)))
+      (should (get-text-property start '+my/email-quoted))
+      ;; The rule (shr's <hr>) hidden, the quote starting at its From:.
+      (should-not (string-match-p "---" (+test-email--visible line-end (plist-get fold :end))))
+      (should (string-prefix-p "From:" (+test-email--visible start (plist-get fold :end))))
+      (+my/email-toggle-quote)
+      (should (get-text-property start 'invisible))
+      (should (string-match-p "See more" (+test-email--visible line line-end)))
+      ;; A click on it: where it was clicked, wherever the cursor is.
+      (set-window-buffer (selected-window) (current-buffer))
+      (goto-char (point-max))
+      (let ((click (save-excursion (goto-char line) (search-forward "See more") (point))))
+        ;; A click's position there (batch's window, a few lines, shows
+        ;; none: no `posn-at-point').
+        (+my/email-toggle-quote (list 'mouse-1 (list (selected-window) click '(0 . 0) 0 nil click))))
+      (should-not (get-text-property start 'invisible)))))
+
+(ert-deftest email/a-quote-split-by-attachments-folded-whole ()
+  "Apple Mail's quote, its original's attachment splitting it in parts: the
+parts after it up to the message's last HTML folded too; a reply's own
+attachment after its last HTML part stays."
+  (with-temp-buffer
+    (let ((html '(:content-type "text/html"))
+          quote-at html-end)
+      (insert (propertize "Sure, Wednesday.\n" :notmuch-part html))
+      (setq quote-at (point))
+      (insert (propertize "-----\nFrom: Clara Novak <c@example.com>\nHello all\n" :notmuch-part html))
+      (setq html-end (point))
+      (insert (propertize "[ quoted.pdf: application/pdf ]\n" :notmuch-part '(:content-type "application/pdf"))
+              (propertize "Her signature\n" :notmuch-part '(:content-type "text/html"))
+              (propertize "[ own.pdf: application/pdf ]\n" :notmuch-part '(:content-type "application/pdf")))
+      (put-text-property (point-min) (point-max) :notmuch-message-extent
+                         (cons (copy-marker (point-min)) (copy-marker (point-max))))
+      (let ((+my/email--quote-marker (copy-marker quote-at)))
+        (+my/email--fold-quote (point-min) html-end))
+      (+my/email--quotes-parts)
+      (let ((shown (+test-email--visible (point-min) (point-max))))
+        (should (string-search "Sure, Wednesday." shown))
+        (should (string-search "See more from Clara Novak" shown))
+        (should-not (string-search "quoted.pdf" shown))
+        (should-not (string-search "Her signature" shown))
+        (should (string-search "own.pdf" shown))))))
+
+(ert-deftest email/part-lines-only-where-of-use ()
+  "[ TYPE ] for an attachment and a folded part; not a message's structure,
+the text shown, an image its HTML shows."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (should (eq notmuch-show-insert-header-p-function #'+my/email-part-button-p))
+  (should (+my/email-part-button-p '(:content-type "application/pdf" :filename "a.pdf") nil))
+  (should (+my/email-part-button-p '(:content-type "application/pdf" :content-id "f_1"
+                                     :content-disposition "attachment" :filename "a.pdf")
+                                   nil))
+  (should (+my/email-part-button-p '(:content-type "text/plain") t))
+  (should-not (+my/email-part-button-p '(:content-type "text/html") nil))
+  (should-not (+my/email-part-button-p '(:content-type "multipart/alternative") nil))
+  (should-not (+my/email-part-button-p '(:content-type "image/png" :content-id "image001.png"
+                                         :filename "image001.png")
+                                       t)))
+
+(ert-deftest email/a-quoted-original-left-as-it-is ()
+  "Not folded: a forward's original (what it's for), a quote with nothing of
+the reply's above it."
+  (skip-unless (and (fboundp 'libxml-available-p) (libxml-available-p)))
+  (require 'shr)
+  (with-temp-buffer
+    (+test-email--draw +test-email--outlook "Fwd: Findings")
+    (should-not (string-search "See more" (buffer-string)))
+    (should-not (text-property-any (point-min) (point-max) 'invisible t)))
+  (with-temp-buffer
+    (+test-email--draw "<hr><div id=\"divRplyFwdMsg\"><b>From:</b> X</div><div>old</div>")
+    (should-not (string-search "See more" (buffer-string)))))
+
 ;; ====== DRAFTS ======
 
 (ert-deftest email/a-draft-opens-not-sent ()
