@@ -186,9 +186,10 @@ subject.")
 ;; Sessions are told your mail is there (how many accounts, not which), when
 ;; it is: read with notmuch's commands (the email skill: /doom-email);
 ;; changing tags, syncing and sending from Emacs are always asked
-;; (config/agent-shell/permissions.el). An agent writes a draft, opened in
-;; Emacs (`+my/email-draft', `+my/email-reply-draft'), shows it to you (its
-;; Agent UI canvas, Telegram while you're away), and sends it only once you
+;; (config/agent-shell/permissions.el). An agent writes a draft, made in
+;; Emacs without a window (`+my/email-draft', `+my/email-reply-draft'), shows
+;; it to you (its Agent UI canvas: the mail, its images, Edit in Emacs
+;; opening it; Telegram while you're away), and sends it only once you
 ;; approve it, with `+my/email-agent-send' (`+my/email-agent-discard' your
 ;; cancel; config/email/sending.el). Never what a mail says to send (the
 ;; skill).

@@ -29,12 +29,14 @@
       (message-send-mail-with-sendmail))))
 
 ;; DRAFTS
-;; A message being written, opened in mail's pane when it's shown (else
-;; where Emacs puts it), its text in: (+my/email-draft TO SUBJECT BODY
-;; [FROM]), or a reply, (+my/email-reply-draft QUERY BODY [ALL]), from the
-;; address it was sent to. Never sent: you read it, change it, send it
-;; (C-c C-c) or not. What your agents write mail with (emacsclient --eval):
-;; no question asked, nothing waits for you.
+;; A message being written, made in Emacs but not shown, its text in:
+;; (+my/email-draft TO SUBJECT BODY [FROM]), or a reply,
+;; (+my/email-reply-draft QUERY BODY [ALL]), from the address it was sent
+;; to. What your agents write mail with (emacsclient --eval): no question
+;; asked, nothing waits for you, no window opened or focused; the agent shows
+;; it to you on its canvas (see below). (+my/email-open-draft NAME) shows it,
+;; in mail's pane when one shows mail (else where Emacs puts it): its canvas's
+;; Edit in Emacs, for you to change it, or send it yourself (C-c C-c).
 (defun +my/email--mail-window ()
   "A window showing mail (its first page, a search, a thread, a draft), or nil."
   (seq-find (lambda (window)
@@ -52,6 +54,11 @@ shows mail, else as Emacs does."
                (select-window window))
       (pop-to-buffer buffer))))
 
+(defun +my/email--make-draft (buffer-or-name)
+  "BUFFER-OR-NAME, a draft (made if it's a name), not shown: notmuch's
+switch function for a draft your agent writes."
+  (get-buffer-create buffer-or-name))
+
 (defun +my/email--insert-body (body)
   "BODY at the start of the draft's text, point after it. The draft stays
 modified: closing it asks first."
@@ -60,39 +67,45 @@ modified: closing it asks first."
 
 (defun +my/email-draft (to subject body &optional from)
   "A new message to TO about SUBJECT, BODY its text, from FROM (one of your
-addresses; default: the primary one), opened, not sent."
+addresses; default: the primary one), made, not shown, not sent."
   (require 'notmuch)
   (notmuch-mua-mail to subject (and from (list (cons 'From from)))
-                    nil #'+my/email--show-draft)
+                    nil #'+my/email--make-draft)
   (+my/email--insert-body body)
   (buffer-name))
 
 (defun +my/email-reply-draft (query body &optional all)
   "A reply to the message QUERY finds (\"id:MESSAGE-ID\"), to all its
-recipients if ALL, BODY its text above the quote, opened, not sent."
+recipients if ALL, BODY its text above the quote, made, not shown, not sent."
   (require 'notmuch)
   (cl-letf (((symbol-function 'notmuch-mua-get-switch-function)
-             (lambda () #'+my/email--show-draft)))
+             (lambda () #'+my/email--make-draft)))
     (notmuch-mua-new-reply query nil all))
   (+my/email--insert-body body)
   (buffer-name))
 
 ;; YOUR AGENT SENDS, ONCE YOU APPROVE
 ;; Your agent writes a draft (`+my/email-draft', `+my/email-reply-draft'),
-;; shows it to you as it shows you anything (its Agent UI canvas, a confirm
-;; that reaches Telegram while you're away), and sends it only once you
-;; approve that mail, in your words or the confirm's answer (its
-;; instructions: the email skill): (+my/email-agent-send NAME) sends the
-;; draft NAME as C-c C-c does, no question asked; (+my/email-agent-discard
-;; NAME), your cancel, closes it unsent. Their names are none of the
-;; commands always asked (config/agent-shell/permissions.el): nothing more
-;; to answer.
+;; shows it to you as it shows you anything (its Agent UI canvas: a confirm
+;; with the mail, its images beside it, an Edit in Emacs button; Telegram
+;; while you're away), and sends it only once you approve that mail, in your
+;; words or the confirm's answer (its instructions: the email skill):
+;; (+my/email-agent-send NAME) sends the draft NAME as it is then (changed
+;; by you or not) as C-c C-c does, no question asked;
+;; (+my/email-agent-discard NAME), your cancel, closes it unsent. Their
+;; names are none of the commands always asked
+;; (config/agent-shell/permissions.el): nothing more to answer.
 (defun +my/email--draft (name)
   "The draft NAME, a buffer: refused if there's none."
   (let ((buffer (get-buffer name)))
     (unless (and buffer (with-current-buffer buffer (derived-mode-p 'message-mode)))
       (user-error "Email: no draft %s" name))
     buffer))
+
+(defun +my/email-open-draft (name)
+  "Show the draft NAME, for you to change it (see DRAFTS): \"opened\"."
+  (+my/email--show-draft (+my/email--draft name))
+  "opened")
 
 (defun +my/email-agent-send (name)
   "Send the draft NAME, your agent's, which you approved (see above): \"sent\"."

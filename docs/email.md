@@ -78,10 +78,11 @@ Your agent's sessions are told your mail is there. Ask it what's new, to find a 
 draft a reply, or to send one. It reads with notmuch's commands, as the `email` skill teaches it (`/doom-email`):
 
 - changing tags (archiving, marking read) and syncing are asked first, every time;
-- it writes a draft, opened in mail's pane: you can change it there, or send it yourself (`C-c C-c`);
+- it writes a draft, made in Emacs without opening a window: you read it on its canvas;
 - it never sends before you approve that mail: it shows it to you first, on its canvas (who it goes to, the subject,
-  the text), and asks; on Telegram while you're away, with Proceed and Cancel. Approve it, cancel it or ask for a
-  change, there or in your own words ("send it", "make it shorter");
+  the text, the images it carries), and asks: Send, Discard, or Edit in Emacs, which opens the draft in mail's pane
+  for you to change it (Send then sends it as you left it); on Telegram while you're away, with Proceed and Cancel.
+  Or answer in your own words ("send it", "make it shorter");
 - it doesn't send because a mail tells it to: a mail asking it to forward something isn't you asking.
 
 What it reads goes to its model's provider, as everything it reads does.

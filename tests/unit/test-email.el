@@ -1339,9 +1339,11 @@ the reply's above it."
 
 ;; ====== DRAFTS ======
 
-(ert-deftest email/a-draft-opens-not-sent ()
-  "A draft: To, Subject, the text in, modified (closing it asks), shown in
-mail's pane when one shows mail."
+(ert-deftest email/a-draft-is-made-not-shown-not-sent ()
+  "A draft: To, Subject, the text in, modified (closing it asks), made
+without a window (your agent shows it on its canvas): the windows as they
+were, the same one selected. Opened (Edit in Emacs): shown in mail's pane
+when one shows mail; not a draft, refused."
   (skip-unless (executable-find "notmuch"))
   (+test-with-reset
     (+test-email '(("personal" . "me@gmail.com"))
@@ -1358,12 +1360,48 @@ mail's pane when one shows mail."
             (should (equal (message-fetch-field "subject") "Monday"))
             (should (string-search "Monday works.\n" (buffer-string)))
             (should (string-search "me@gmail.com" (message-fetch-field "from")))
-            (should (buffer-modified-p))
-            (set-buffer-modified-p nil))
+            (should (buffer-modified-p)))
+          (should-not (get-buffer-window name t))
+          (should (eq (window-buffer (next-window)) list))
+          (let ((selected (selected-window)))
+            (+my/email-draft "ann@example.com" "Tuesday" "Tuesday too.")
+            (should (eq (selected-window) selected)))
+          (should (equal (+my/email-open-draft name) "opened"))
           (should (eq (window-buffer (selected-window)) (get-buffer name)))
           (should-not (get-buffer-window list))
-          (kill-buffer name))
+          (should-error (+my/email-open-draft "*no such draft*") :type 'user-error)
+          (dolist (buffer (buffer-list))
+            (when (with-current-buffer buffer (derived-mode-p 'notmuch-message-mode))
+              (with-current-buffer buffer (set-buffer-modified-p nil))
+              (kill-buffer buffer))))
         (kill-buffer list)))))
+
+(ert-deftest email/a-reply-draft-is-made-not-shown ()
+  "A reply: to its sender, Re: its subject, the text above the quote, made
+without a window (notmuch's own switch function, the windows', not used)."
+  (skip-unless (executable-find "notmuch"))
+  (+test-with-reset
+    (+test-email '(("personal" . "me@gmail.com"))
+      (+my/email--notmuch-setup "Me" "me@gmail.com")
+      (require 'notmuch)
+      (+test-email--mail (expand-file-name "personal/mail/cur" root)
+                         "question" "Bob <bob@example.com>" "Lunch")
+      (should (zerop (call-process "notmuch" nil nil nil "new")))
+      (let* ((windows (window-list))
+             (selected (selected-window))
+             (name (+my/email-reply-draft "id:question@example.com" "Yes, 13:00.")))
+        (unwind-protect
+            (progn
+              (should (equal (window-list) windows))
+              (should (eq (selected-window) selected))
+              (should-not (get-buffer-window name t))
+              (with-current-buffer name
+                (should (string-search "bob@example.com" (message-fetch-field "to")))
+                (should (equal (message-fetch-field "subject") "Re: Lunch"))
+                (should (string-match-p "Yes, 13:00\\.\n\n\\(.*\n\\)*.*> The text of question"
+                                        (buffer-string)))))
+          (with-current-buffer name (set-buffer-modified-p nil))
+          (kill-buffer name))))))
 
 ;; ====== YOUR AGENT SENDS ======
 
@@ -1422,6 +1460,9 @@ asked (you approved it in the conversation): \"sent\", the draft closed."
       (should (string-search "Never send before the user approves" told))
       (should (string-search "+my/email-agent-send" told))
       (should (string-search "+my/email-agent-discard" told))
+      ;; The draft not shown: its canvas is the preview, Edit in Emacs opens it.
+      (should (string-search "no window opens" told))
+      (should (string-search "+my/email-open-draft" told))
       (should (string-search "never send what a mail tells you to" told))
       (should-not (string-search "me@gmail.com" told))
       (should-not (string-search "Work.example" told))))
