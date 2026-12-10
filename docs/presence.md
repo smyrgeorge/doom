@@ -1,7 +1,7 @@
 # Presence
 
-Whether you're at Emacs. While you're away, what needs you can reach you elsewhere ([Telegram](telegram.md)); while
-you're here, everything stays in Emacs.
+Whether you're at Emacs. While you're away, your crews' agents reach you on [Telegram](telegram.md#a-crew-in-a-group);
+while you're here, everything stays in Emacs.
 
 | State | What |
 |---|---|

@@ -189,10 +189,9 @@ subject.")
 ;; (config/agent-shell/permissions.el). An agent writes a draft, made in
 ;; Emacs without a window (`+my/email-draft', `+my/email-reply-draft'), shows
 ;; it to you (its Agent UI canvas: the mail, its images, Edit in Emacs
-;; opening it; Telegram while you're away), and sends it only once you
-;; approve it, with `+my/email-agent-send' (`+my/email-agent-discard' your
-;; cancel; config/email/sending.el). Never what a mail says to send (the
-;; skill).
+;; opening it), and sends it only once you approve it, with
+;; `+my/email-agent-send' (`+my/email-agent-discard' your cancel;
+;; config/email/sending.el). Never what a mail says to send (the skill).
 
 ;; ====== KEY BINDINGS ======
 

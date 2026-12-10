@@ -1,8 +1,8 @@
 # Telegram
 
 Telegram in Emacs, through [telega.el](https://github.com/zevlg/telega.el): your chats, groups and channels, as in
-Telegram's own apps. And a bot of yours, through which your agents reach you on your phone while you're
-[away](presence.md), and you answer them.
+Telegram's own apps. And a bot of yours, through which your [crews](agent-workspace.md)' agents reach you on your
+phone, each in a topic of its crew's group, and you talk to them.
 
 ![The chat list and, beside it, the bot's chat: an agent's permission waiting, with Allow, Always and Reject](../examples/telegram.png)
 
@@ -121,7 +121,7 @@ Your agents don't use your account. They reach you through a bot you make, which
 - Telegram notifies your phone of a bot's messages (not of your own, sent to Saved Messages).
 - A bot's message can carry buttons: Allow / Reject, a question's options.
 - Your agents never touch your account, and a bot's token is revoked in a minute.
-- It works without telega running. Its chat shows in telega too, and is never notified there.
+- It works without telega running.
 
 To set it up:
 
@@ -176,126 +176,10 @@ minutes.
 | `/unlink` (in the group) | Unlink it |
 | `M-x +my/telegram-crew-unlink` | Unlink a crew from its group, in Emacs |
 
-## Which agent
+## Back at Emacs
 
-All your agents share the bot's chat. Every message from or about a session starts with its label, in bold:
-
-```text
-🟣 Claude · doom
-Wants your permission: Bash
-```
-
-| Part | What |
-|---|---|
-| Marker | A colour of its own among the sessions running, kept until the session ends |
-| Title | The session's name, or a workflow run's run and job |
-| Project | Its folder's git repository, left out when the title already says it |
-
-A message from a script (`cmd/telegram` run outside a session) says its project instead: `doom (a script)`. `/status`
-numbers the sessions, and `/to 2 TEXT` reaches the second.
-
-Set the markers in `config.el`:
-
-```emacs-lisp
-(setq +my/telegram-markers '("🟣" "🔵" "🟢" "🟡" "🟠" "🔴" "🟤" "⚫" "⚪"))
-```
-
-### A topic per session
-
-Each session gets a topic of its own in the bot's chat, named by its label. Topics are on by default: the bot turns
-them on for itself when it starts, listed on the side of its chat, so there's nothing to set.
-
-- Its messages go there, without the label.
-- What you write there goes to that session, no swipe-reply needed: as its next prompt with `prompt` (a 👀 on your
-  message says it went), or as the answer to its question while one waits for text.
-- The bot's chat itself keeps the commands and what comes from no session. The bot answers in the topic you wrote in.
-- A session that ends: its topic is renamed `🟣 Claude · doom (ended)`. Topics left when Emacs quit are renamed so the
-  next time it starts.
-- Ended topics are deleted, their messages too, 7 days after their session ended. `/clean` in the bot's chat deletes
-  them all now, after asking.
-
-| Command | What |
-|---|---|
-| `M-x +my/telegram-topics-enable` | Turn topics on again now: after Telegram refused them, or once you turned them on in @BotFather |
-| `M-x +my/telegram-topics-clean` | Delete every ended session's topic now, after asking |
-
-Keep ended topics longer, or for good (`nil`), in `config.el`:
-
-```emacs-lisp
-(setq +my/telegram-topics-delete-after 30)
-```
-
-Forgetting the bot forgets its topics too.
-
-If Telegram refuses to turn topics on, Emacs says so, and messages stay in the bot's chat itself, labelled. If it
-refuses a topic twice, messages go back there until Emacs restarts. To keep one chat for everything:
-
-```emacs-lisp
-(setq +my/telegram-topics nil)
-```
-
-## While you're away
-
-While you're [away](presence.md) (`SPC t a`, or by itself when you leave Emacs), what needs you reaches you through the
-bot: a session's permission or question, a crew's raised hand, a workflow run waiting for you, an agent's own message.
-The first comes at once; more within a minute come together, a line each.
-
-Back at Emacs, a notice says how much went, how much you answered there, and what still waits. "Show" lists them, and
-`RET` on one opens what it's about. `M-x +my/telegram-away-show` shows the list again.
-
-Set which kinds go in `config.el`, from [the notifications' kinds](notifications.md#kinds):
-
-```emacs-lisp
-(setq +my/notify-relay-kinds '(agent-shell-permission agent-shell-question agent-workspace-hand))
-```
-
-Turns done aren't sent by default: add `agent-shell-turn-done` to be told when each session finishes.
-
-## Answering from Telegram
-
-While you're away, a session waiting on you reaches you with buttons, and what you press answers it in Emacs, as at its
-pane:
-
-| It asks | On Telegram |
-|---|---|
-| Your permission | Its options: Allow, Always, Reject |
-| A question (AskUserQuestion) | One part at a time: its options as buttons, several picked then Done; Other or free text by replying to the message |
-| A choice or a confirm on its canvas | Its options; Proceed / Cancel. Other questions on a canvas: answer them in Emacs |
-
-A [workflow](agent-workflow.md)'s run waiting for you comes with the same choices as its pane:
-
-| It waits for | On Telegram |
-|---|---|
-| Your approval | Approve / Reject…: reply to the next message with why (its agent is told) |
-| An `ask:` step | Its options; several picked, then Done |
-| A step that broke, its retries used up, a merge | Go on / Skip its step / Stop |
-| Its budget | Answer it in Emacs |
-
-A run that failed is told. A run's agent asking in its session comes as a session's, titled by its run and job.
-
-A [crew](agent-workspace.md)'s agent raising its hand comes as "ada (builder) wants to run npm install", with its
-options (Allow, Reject, a choice's). One whose only option is to go to it: answer it in Emacs. With `prompt`, your
-reply to a hand goes to that agent, as yours, and the room says it came from Telegram.
-
-Answered in Emacs first, the message says so and its buttons go.
-
-What Telegram may do with your agents, in `config.el`:
-
-| `+my/telegram-control` | What |
-|---|---|
-| `tell` | Only tell you: permissions and questions come as plain messages |
-| `answer` | Also answer what asks you (the default) |
-| `prompt` | Also send a session a new prompt: your reply to one of its messages, queued while it works. Its answer comes back to Telegram |
-
-Its answer to that prompt comes back to you on Telegram, from the session: what it said last, after its last tool call.
-Stopped (cancelled, an error), it says so. What you type in Emacs isn't sent.
-
-A session's messages are the ones it sent with `cmd/telegram send` and its notifications. With `answer`, a reply to
-one gets you a line saying it can't reach the session. A reply to a message that takes no answer, or to one from before
-Emacs started, is told so too.
-
-Telegram is then a second way into the agents on this machine. Only your account is heard, so keep Telegram's
-two-step verification on.
+Back from [away](presence.md), a notice says how much went to Telegram, how much you answered there, and what still
+waits. "Show" lists them, and `RET` on one opens what it's about. `M-x +my/telegram-away-show` shows the list again.
 
 ## The bot's commands
 
@@ -303,10 +187,10 @@ From your phone, in the bot's chat (its menu lists them):
 
 | Command | What |
 |---|---|
-| `/status` | What waits for you (each sent again, with its buttons), then what your sessions, workflow runs and crews are doing, and whether you're away |
-| `/away [note]` | You're away: what needs you comes here |
+| `/status` | What waits for you (each sent again, with its buttons), then your crews, their groups and agents, and whether you're away |
+| `/away [note]` | You're away: your crews' agents answer you in their topics |
 | `/quiet [08:00 or 2h]` | Nothing reaches you until then (08:00 by default) |
-| `/here` | You're back: nothing comes here until you're away again |
-| `/to NAME TEXT` | A message to an agent: a session's number in `/status`, a crew's agent or role, else the session whose name has NAME (with `prompt`) |
-| `/clean` | Delete the ended sessions' topics, their messages too (asked first) |
+| `/here` | You're back: nothing comes, but answers to what you wrote from Telegram |
 | `/help` | The commands |
+
+Sessions outside a crew, and workflows' runs, don't reach Telegram: answer them in Emacs.

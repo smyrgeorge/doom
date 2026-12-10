@@ -51,7 +51,7 @@ frame (it's no window: its focus is never known)."
 (defvar +my/notify-functions nil
   "Functions called with (KIND TEXT PLIST) for every notification asked for,
 shown or not (Emacs in front, its kind off): PLIST its :buffer, :action,
-:title. The relay (config/notify/relay.el) sends some on while you're away.")
+:title.")
 
 (cl-defun +my/notify (kind text &key buffer action title)
   "Notify of KIND, TEXT, if notifications and KIND are on and Emacs isn't in

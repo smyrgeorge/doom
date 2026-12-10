@@ -15,18 +15,17 @@
 ;; was about; a button pressed, to the callback of the message it's on.
 ;;
 ;; SENDING: `+my/telegram-bot-send' (text, buttons, a file or a photo, what
-;; it's about, a callback for its buttons, the session it's from: its label
-;; on top, config/telegram/sessions.el), queued, at most
+;; it's about, a callback for its buttons, a label on top; to your chat
+;; with it, or a linked group's topic), queued, at most
 ;; `+my/telegram-bot-rate' a minute (Telegram's own limit: a 429's
 ;; retry_after, waited for). It returns a handle: `+my/telegram-bot-edit'
 ;; changes the message later (a question answered in Emacs meanwhile: its
 ;; buttons gone).
 ;;
-;; TOPICS (config/telegram/topics.el): a message from a session may go to
-;; that session's topic (`+my/telegram-bot-thread-function'), without its
-;; label (the topic's name says it); your message in a topic is about what
-;; the topic is (`+my/telegram-bot-thread-about-function'); what the bot
-;; says while handling it goes to that topic too.
+;; GROUPS (config/telegram/groups.el): your message in a linked group's
+;; topic is about what the topic is (`+my/telegram-bot-group-thread-about-
+;; function'); what the bot says while handling it goes to that topic
+;; too.
 
 (defvar +my/telegram-bot--pairing nil
   "Who the bot talks to: (:bot NAME :bot-id ID :user-id ID :chat-id ID
@@ -72,21 +71,6 @@ bot: MESSAGE Telegram's (a plist: :text, :voice, :reply_to_message...),
 ABOUT what the message it replies to was about (nil: no reply, or one to a
 message sent before Emacs started). The first returning non-nil took it;
 none did: the bot says how to answer.")
-
-(defvar +my/telegram-bot-thread-function nil
-  "Function called with (SESSION DELIVER): DELIVER called, at once or once
-SESSION's topic is made, with the topic SESSION's messages go to (its
-message_thread_id), or nil (the chat itself). nil: the chat itself.")
-
-(defvar +my/telegram-bot-thread-about-function nil
-  "Function called with a topic's message_thread_id: what your message
-there, not a reply, is about (as `+my/telegram-bot-message-functions' get
-it), or nil.")
-
-(defvar +my/telegram-bot-thread-failed-functions nil
-  "Functions called with (SESSION THREAD DESCRIPTION) when Telegram refused
-a message to SESSION's topic THREAD (DESCRIPTION its reason). The message
-is sent again to the chat itself.")
 
 (defvar +my/telegram-bot--reply-thread nil
   "The topic of your message (or button) being handled: what the bot says
@@ -342,11 +326,9 @@ where you wrote. None took it: the bot says how to reach an agent."
          (replied (+my/telegram-bot--replied message))
          (handle (and replied (gethash (+my/telegram-bot--message-key group replied) +my/telegram-bot--by-message)))
          (about (cond (handle (plist-get (gethash handle +my/telegram-bot--handles) :about))
-                      ((or (not thread) replied) nil)
-                      (group (and +my/telegram-bot-group-thread-about-function
-                                  (funcall +my/telegram-bot-group-thread-about-function group thread)))
-                      (+my/telegram-bot-thread-about-function
-                       (funcall +my/telegram-bot-thread-about-function thread))))
+                      ((or (not thread) replied (not group)) nil)
+                      (+my/telegram-bot-group-thread-about-function
+                       (funcall +my/telegram-bot-group-thread-about-function group thread))))
          (+my/telegram-bot--reply-chat group)
          (+my/telegram-bot--reply-thread thread))
     (unless (run-hook-with-args-until-success '+my/telegram-bot-message-functions message about)
@@ -354,7 +336,7 @@ where you wrote. None took it: the bot says how to reach an agent."
        (cond ((and (not replied) (string-prefix-p "/" text)) "Emacs doesn't know that command.")
              ((and (not replied) group) "To reach an agent, write in its topic.")
              ((not replied)
-              "To reach an agent, reply to one of its messages (swipe it left), press its buttons, or send /to NAME TEXT.")
+              "Your agents are in their crews' groups: write to one in its topic there. Here: /status, /away, /quiet, /here, /help.")
              ((not handle)
               "That message is from before Emacs started: its agent can't get your reply.")
              (t "That message takes no answer: it only told you something."))))))
@@ -492,15 +474,14 @@ button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still session label takes-text sent chat thread reply-to)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still label takes-text sent chat thread reply-to)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
 \(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
 caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
 with (VALUE ABOUT) when a button is pressed, OPEN a function showing its
 subject in Emacs (back at Emacs: config/telegram/away.el), STILL a function
 saying whether what it asks still waits (/status: config/telegram/
-commands.el), SESSION the agent's session it's from or about (its label in
-bold on top: config/telegram/sessions.el), else LABEL that line, TAKES-TEXT
+commands.el), LABEL a line in bold on top (who it's from), TAKES-TEXT
 non-nil if a reply's text answers it (in a topic, what you write there
 does, while it waits), SENT called once Telegram answered: with nil (it
 has it all), or why not, CHAT a group to send it to (its id; nil: your
@@ -510,20 +491,15 @@ there it replies to. A handle (for `+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
-         (session (and (buffer-live-p session) session))
          (keyboard (and buttons (+my/telegram-bot--keyboard key buttons)))
          (deliver (lambda (thread)
                     (+my/telegram-bot--deliver key thread (or text "") (or file photo) (and photo t) keyboard))))
     (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
-                       :label (if session (+my/telegram-session-label session) label)
-                       :session session :time (float-time) :open open :answered nil :buttons buttons :still still
+                       :label label :time (float-time) :open open :answered nil :buttons buttons :still still
                        :takes-text takes-text :sent sent :chat (or chat (+my/telegram-bot-chat))
                        :reply-to reply-to)
              +my/telegram-bot--handles)
-    (cond (thread (funcall deliver thread))
-          ((and session (not chat) +my/telegram-bot-thread-function)
-           (funcall +my/telegram-bot-thread-function session deliver))
-          (t (funcall deliver (and (equal chat +my/telegram-bot--reply-chat) +my/telegram-bot--reply-thread))))
+    (funcall deliver (or thread (and (equal chat +my/telegram-bot--reply-chat) +my/telegram-bot--reply-thread)))
     key))
 
 (defun +my/telegram-bot--shown-label (entry)
@@ -539,8 +515,8 @@ there it replies to. A handle (for `+my/telegram-bot-edit')."
 (defun +my/telegram-bot--deliver (key thread text attachment photo keyboard)
   "KEY's message sent: TEXT, with ATTACHMENT (a PHOTO or a file), KEYBOARD
 on its last part; to THREAD (a topic), else the chat itself, its label on
-top. Refused in its topic: told (`+my/telegram-bot-thread-failed-functions'),
-then sent to the chat itself."
+top. Refused in its topic: told (`+my/telegram-bot-group-thread-failed-
+functions'), then sent to the chat itself."
   (when-let* ((entry (gethash key +my/telegram-bot--handles)))
     (plist-put entry :thread thread)
     (let* ((label (+my/telegram-bot--shown-label entry))
@@ -575,11 +551,8 @@ then sent to the chat itself."
             ((and thread (+my/telegram-bot--thread-refused-p answer))
              (unless again
                (setq again t)
-               (if (equal chat (+my/telegram-bot-chat))
-                   (run-hook-with-args '+my/telegram-bot-thread-failed-functions
-                                       (plist-get entry :session) thread (plist-get answer :description))
-                 (run-hook-with-args '+my/telegram-bot-group-thread-failed-functions
-                                     chat thread (plist-get answer :description)))
+               (run-hook-with-args '+my/telegram-bot-group-thread-failed-functions
+                                   chat thread (plist-get answer :description))
                (+my/telegram-bot--deliver key nil text attachment photo keyboard)))
             ((not (plist-get answer :ok))
              (+my/telegram-bot--sent-said entry (+my/telegram-bot-redact
@@ -705,9 +678,14 @@ under its text, its buttons gone, so it isn't answered twice."
   (when-let* ((entry (gethash handle +my/telegram-bot--handles)))
     (plist-put entry :answered where)))
 
+(defun +my/telegram-bot-settled (handle text)
+  "HANDLE's message settled from Telegram: TEXT under it, its buttons gone."
+  (+my/telegram-bot-mark-answered handle 'telegram)
+  (+my/telegram-bot-edit handle (format "%s\n\n✓ %s" (+my/telegram-bot-handle-text handle) text)))
+
 (defun +my/telegram-bot-sent-since (time)
   "What the bot sent since TIME (`float-time'): (HANDLE . ENTRY) each, the
-oldest first; ENTRY's :text, :label (its session's), :time, :open,
+oldest first; ENTRY's :text, :label, :time, :open,
 :answered (emacs, telegram, or nil), :values (its buttons')."
   (let (sent)
     (maphash (lambda (handle entry)

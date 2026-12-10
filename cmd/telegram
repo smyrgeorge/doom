@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# cmd/telegram: reach the user on Telegram, through their bot, from a coding
-# agent or a script (config/telegram.el, FOR YOUR AGENTS; docs/cmd.md).
+# cmd/telegram: reach the user on Telegram, through their bot, from a crew's
+# agent (config/telegram.el, FOR YOUR AGENTS; docs/cmd.md).
 #
 #   cmd/telegram send [TEXT] [--file PATH] [--photo PATH]
 #                                   a message (TEXT, or on stdin), a file or a
@@ -11,9 +11,10 @@
 #                                   their reply's text): printed
 #   cmd/telegram presence           here, away or quiet (and away's note)
 #
-# Run from an agent's session (its AGENT_UI_SESSION), the user's reply to a
-# message sent goes to that session, as its next prompt, when they let
-# Telegram prompt agents.
+# Only from a crew agent's session (its AGENT_UI_SESSION), its crew linked to
+# a Telegram group: in its topic there, the user's reply to it its next
+# prompt. From anything else (another session, a script), send and ask are
+# refused; presence answers anyone.
 #
 # While the user is at Emacs (here), ask is refused: ask them the usual way
 # (AskUserQuestion, a question on your canvas). While quiet, nothing is sent.

@@ -81,7 +81,7 @@ draft a reply, or to send one. It reads with notmuch's commands, as the `email` 
 - it writes a draft, made in Emacs without opening a window: you read it on its canvas;
 - it never sends before you approve that mail: it shows it to you first, on its canvas (who it goes to, the subject,
   the text, the images it carries), and asks: Send, Discard, or Edit in Emacs, which opens the draft in mail's pane
-  for you to change it (Send then sends it as you left it); on Telegram while you're away, with Proceed and Cancel.
+  for you to change it (Send then sends it as you left it).
   Or answer in your own words ("send it", "make it shorter");
 - it doesn't send because a mail tells it to: a mail asking it to forward something isn't you asking.
 

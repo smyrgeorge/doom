@@ -90,6 +90,11 @@ bot's."
     (setcdr link (plist-put (cdr link) :topics topics))
     (+my/telegram-groups--save)))
 
+(defun +my/telegram-project-name (dir)
+  "The name of DIR's project: its git root's, else DIR's."
+  (let ((root (or (and (not (file-remote-p dir)) (locate-dominating-file dir ".git")) dir)))
+    (file-name-nondirectory (directory-file-name (expand-file-name root)))))
+
 (defun +my/telegram-crew-name (project)
   "PROJECT's crew as Telegram names it: crew · NAME."
   (format "crew · %s" (+my/telegram-project-name project)))
@@ -138,8 +143,8 @@ buttons."
                                        (list (list (cons "Cancel" :cancel))))
                       :callback (lambda (value _about)
                                   (if (eq value :cancel)
-                                      (+my/telegram--settled handle "Not linked")
-                                    (+my/telegram--settled handle (format "Linked to %s" (+my/telegram-crew-name value)))
+                                      (+my/telegram-bot-settled handle "Not linked")
+                                    (+my/telegram-bot-settled handle (format "Linked to %s" (+my/telegram-crew-name value)))
                                     (+my/telegram-groups--link value chat thread)))))))))))))))
 
 (defun +my/telegram-groups--link (project chat thread)

@@ -14,9 +14,9 @@
 ;; (`+test-telegram-bot-groups': a crew's, `+test-telegram-group', topics on,
 ;; the bot an admin with Manage Topics as `+test-telegram-bot-member' says):
 ;; messages fed there (`+test-telegram-bot-message' :chat), the bot added or
-;; removed (`+test-telegram-bot-membership'). Topics in the bot's chat
-;; (`+test-telegram-bot-topics'): getMe says so, messages sent to one carry
-;; it, and yours in one (`+test-telegram-bot-message' :thread) too. Updates fed by the test: a message from
+;; removed (`+test-telegram-bot-membership'); messages sent to a topic
+;; carry it, and yours in one (`+test-telegram-bot-message' :thread) too.
+;; Updates fed by the test: a message from
 ;; you (`+test-telegram-bot-message'), a button pressed
 ;; (`+test-telegram-bot-press'). Errors on demand (`+test-telegram-bot-replies':
 ;; 401 a revoked token, 429 with retry_after, the network down). A method it
@@ -38,8 +38,7 @@
 ;; (`+test-telegram-keyring').
 ;;
 ;; `+test-telegram-with' runs a test's body with all of it, everything
-;; emptied before and after, the bot's topics left off unless
-;; `+test-telegram-topics-on'; `+test-telega-start' starts telega in it.
+;; emptied before and after; `+test-telega-start' starts telega in it.
 
 (require 'cl-lib)
 (require 'seq)
@@ -87,11 +86,6 @@ latest first: their PARAMS, with :message_id the one given.")
 
 (defvar +test-telegram-bot-topics nil
   "Non-nil: the bot has topics on (getMe's has_topics_enabled).")
-
-(defvar +test-telegram-topics-on nil
-  "`+my/telegram-topics' in `+test-telegram-with': nil, so the bot doesn't
-turn its topics on (the stand-in would take it) and a session's messages
-stay in its chat, labelled, as most tests expect. A topics test sets it.")
 
 (defvar +test-telegram-bot-updates nil
   "Updates fed, not taken by a getUpdates yet: oldest first.")
@@ -344,15 +338,6 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 ;; ====== THE BOT, SET UP ======
 
 (defvar +my/telegram-bot-file)
-(defvar +my/telegram-topics-file)
-(defvar +my/telegram-topics--enabled)
-(defvar +my/telegram-topics--off)
-(defvar +my/telegram-topics--refused)
-(defvar +my/telegram-topics--threads)
-(defvar +my/telegram-topics--sessions)
-(defvar +my/telegram-topics--waiting)
-(defvar +my/telegram-topics--kept)
-(defvar +my/telegram-topics--read)
 (defvar +my/telegram-bot--token)
 (defvar +my/telegram-bot--pairing)
 (defvar +my/telegram-bot--pairing-read)
@@ -423,18 +408,7 @@ not polling, no pairing (its file gone), no message sent."
   (when (boundp '+my/telegram-groups--links)
     (setq +my/telegram-groups--links nil
           +my/telegram-groups--read nil)
-    (when (file-exists-p +my/telegram-groups-file) (delete-file +my/telegram-groups-file)))
-  (when (boundp '+my/telegram-topics--threads)
-    (+my/telegram-topics--retry-cancel)
-    (setq +my/telegram-topics--enabled nil
-          +my/telegram-topics--off nil
-          +my/telegram-topics--refused 0)
-    (clrhash +my/telegram-topics--threads)
-    (clrhash +my/telegram-topics--sessions)
-    (clrhash +my/telegram-topics--waiting)
-    (clrhash +my/telegram-topics--kept)
-    (setq +my/telegram-topics--read nil)
-    (when (file-exists-p +my/telegram-topics-file) (delete-file +my/telegram-topics-file))))
+    (when (file-exists-p +my/telegram-groups-file) (delete-file +my/telegram-groups-file))))
 
 ;; ====== A CREW ======
 ;; The agent-workspace package stood in for (config/agent-workspace.el): a
@@ -574,7 +548,6 @@ functions stood in for would be its own again once it loaded."
             ;; No qrencode run: a test wanting the pairing's QR code gives
             ;; its stand-in.
             (+my/telegram-bot-qrencode-program "+test-no-qrencode")
-            (+my/telegram-topics +test-telegram-topics-on)
             (telega-directory (file-name-as-directory (make-temp-file (+test-tmp-file "telega/dir-") t))))
        (dlet ((telega-server-libs-prefix (expand-file-name "tdlib/" telega-directory)))
          (cl-letf (((symbol-function '+my/keyring-get) #'+test-telegram--keyring-get)

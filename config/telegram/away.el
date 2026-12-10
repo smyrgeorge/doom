@@ -4,14 +4,10 @@
 ;; config/telegram.el.
 ;;
 ;; From the moment you're away (or quiet) to the one you're back, what the
-;; bot sent you (config/telegram/bot.el) is counted: back, a notice in the
+;; bot sent you (config/telegram/bot.el: your crews' agents' answers and
+;; raised hands, in their groups) is counted: back, a notice in the
 ;; buffer you're in says how much went, how much you answered on Telegram,
 ;; and what still waits; "Show" lists them, each opening what it's about.
-
-(defvar +my/telegram-answered-kinds nil
-  "The kinds of notifications (config/notify.el) Telegram answers itself,
-with buttons (a permission, a question: config/telegram/answers.el, crews',
-workflows'): the relay (config/notify/relay.el) leaves them to it.")
 
 (defvar +my/telegram-away--since nil
   "When you went away (`float-time'), while you are; nil while here.")

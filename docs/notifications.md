@@ -40,11 +40,6 @@ happened there.
 - A crew's notifications come once per change. A click opens its crew with that agent selected.
 - A session's own notifications aren't sent for a crew's sessions, nor for a workflow run's.
 
-## While you're away
-
-While you're [away](presence.md), the kinds in `+my/notify-relay-kinds` also go to [Telegram](telegram.md#while-youre-away),
-through your bot, Emacs in front or not.
-
 ## Settings
 
 Set these in `config.el`:

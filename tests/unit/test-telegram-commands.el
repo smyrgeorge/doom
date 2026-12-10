@@ -1,9 +1,9 @@
 ;;; tests/unit/test-telegram-commands.el -*- lexical-binding: t; -*-
-;; config/telegram/commands.el, on the stand-in Telegram (tests/helper-
-;; telegram.el), the bot paired: /status (what waits for you, sent again
-;; with its buttons; your sessions; your presence), /away, /quiet, /here,
-;; /to (a session's next prompt, only with +my/telegram-control prompt),
-;; /help, an unknown command; the commands registered with Telegram.
+;; config/telegram/commands.el, on the stand-in Telegram and crew (tests/
+;; helper-telegram.el), the bot paired: /status (what waits for you, sent
+;; again with its buttons; each crew, its group, its agents; your
+;; presence), /away, /quiet, /here, /help, an unknown command; the commands
+;; registered with Telegram.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -13,8 +13,7 @@
   (declare (indent 0))
   `(+test-telegram-with
      (+test-telegram-bot-paired)
-     (let ((+my/telegram-control 'answer)
-           (+my/presence-change-functions nil))
+     (let ((+my/presence-change-functions nil))
        (+my/presence-set 'here)
        (unwind-protect (progn ,@body)
          (+my/presence-set 'here)))))
@@ -45,56 +44,33 @@
 
 (ert-deftest telegram-commands/status ()
   "What waits for you, sent again below with its buttons (the earlier
-one's gone); your sessions; your presence."
-  (+test-telegram-commands
-    (let ((session (+test-buffer "Claude Agent @ shop"))
+one's gone); each crew open, its group, its agents; your presence."
+  (+test-telegram-crew
+    (let ((+my/presence-change-functions nil)
           (waits t))
-      (unwind-protect
-          (progn
-            (with-current-buffer session
-              (setq major-mode 'agent-shell-mode)
-              (setq-local agent-shell--state (list (cons :tool-calls nil))))
-            (cl-letf (((symbol-function 'shell-maker-busy) (lambda () t)))
-              (+my/telegram-bot-send "Allow npm install?" :buttons '(("Allow"))
-                                     :still (lambda () waits))
-              (+my/telegram-bot-send "Answered already" :buttons '(("Yes")) :still (lambda () nil))
-              (+test-telegram-wait (lambda () (= (length +test-telegram-bot-sent) 2)) "both sent")
-              (let ((first-id (plist-get (car (last +test-telegram-bot-sent)) :message_id))
-                    (text (+test-telegram-commands--say "/status")))
-                (should (string-prefix-p "Waiting on you: 1 (sent again below)." text))
-                (should (string-match-p "Sessions:\n1\\. 🟣 Claude Agent @ shop\\( · [^:]+\\)?: working" text))
-                (should (string-suffix-p "You: here." text))
-                (+test-telegram-wait (lambda () (equal (plist-get (+test-telegram-bot-last-sent) :text) "Allow npm install?"))
-                                     "sent again")
-                (should (plist-get (+test-telegram-bot-last-sent) :reply_markup))
-                (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "editMessageText")) "the first one's gone")
-                (should (equal (plist-get (car (+test-telegram-bot-calls-of "editMessageText")) :message_id) first-id)))))
-        (kill-buffer session)))))
+      (+my/presence-set 'here)
+      (cl-letf (((symbol-function 'agent-workspace-state-text)
+                 (lambda (agent) (if (equal (plist-get agent :name) "ada") "working" "at the desk"))))
+        (+my/telegram-bot-send "Allow npm install?" :buttons '(("Allow")) :still (lambda () waits))
+        (+my/telegram-bot-send "Answered already" :buttons '(("Yes")) :still (lambda () nil))
+        (+test-telegram-wait (lambda () (= (length +test-telegram-bot-sent) 2)) "both sent")
+        (let ((first-id (plist-get (car (last +test-telegram-bot-sent)) :message_id))
+              (text (+test-telegram-commands--say "/status")))
+          (should (string-prefix-p "Waiting on you: 1 (sent again below)." text))
+          (should (string-search "crew · proj (no group: /link in one):\n• ada (builder): working\n• ken (reviewer): at the desk" text))
+          (should (string-suffix-p "You: here." text))
+          (+test-telegram-wait (lambda () (equal (plist-get (+test-telegram-bot-last-sent) :text) "Allow npm install?"))
+                               "sent again")
+          (should (plist-get (+test-telegram-bot-last-sent) :reply_markup))
+          (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "editMessageText")) "the first one's gone")
+          (should (equal (plist-get (car (+test-telegram-bot-calls-of "editMessageText")) :message_id) first-id)))
+        (+test-telegram-crew-link)
+        (should (string-search "crew · proj (Crew proj):" (+my/telegram-status-text nil)))))))
 
-(ert-deftest telegram-commands/status-nothing-running ()
+(ert-deftest telegram-commands/status-no-crew ()
   (+test-telegram-commands
-    (cl-letf (((symbol-function 'buffer-list) (lambda (&rest _) nil)))
-      (should (string-prefix-p "No agent is running." (+my/telegram-status-text nil))))))
-
-;; ====== /TO ======
-
-(ert-deftest telegram-commands/to-a-session ()
-  "/to NAME TEXT: with prompt, the session whose name has NAME gets it;
-with answer, said it may not; nobody: said."
-  (+test-telegram-commands
-    (let ((session (+test-buffer "Claude Agent @ shop"))
-          prompted)
-      (unwind-protect
-          (progn
-            (with-current-buffer session (setq major-mode 'agent-shell-mode))
-            (should (string-search "not prompt them" (+test-telegram-commands--say "/to shop run the tests")))
-            (setq +my/telegram-control 'prompt)
-            (cl-letf (((symbol-function '+my/telegram--prompt) (lambda (buffer text) (push (list buffer text) prompted))))
-              (should (string-prefix-p "→ 🟣 Claude Agent @ shop" (+test-telegram-commands--say "/to shop run the tests")))
-              (should (equal prompted (list (list session "run the tests"))))
-              (should (equal (+test-telegram-commands--say "/to nobody hi") "No session, agent or role nobody."))
-              (should (string-prefix-p "Say who and what" (+test-telegram-commands--say "/to")))))
-        (kill-buffer session)))))
+    (cl-letf (((symbol-function 'agent-workspace-crews) #'ignore))
+      (should (string-prefix-p "No crew is open in Emacs." (+my/telegram-status-text nil))))))
 
 ;; ====== /HELP, UNKNOWN, REGISTERED ======
 
@@ -103,10 +79,10 @@ with answer, said it may not; nobody: said."
 bot starts."
   (+test-telegram-commands
     (let ((help (+test-telegram-commands--say "/help")))
-      (dolist (command '("/status" "/away" "/quiet" "/here" "/to" "/help"))
+      (dolist (command '("/status" "/away" "/quiet" "/here" "/help"))
         (should (string-search command help))))
     (should (equal (+test-telegram-commands--say "/launch") "Emacs doesn't know that command."))
     (let ((registered (car (+test-telegram-bot-calls-of "setMyCommands"))))
       (should registered)
       (should (equal (mapcar (lambda (c) (plist-get c :command)) (plist-get registered :commands))
-                     '("status" "away" "quiet" "here" "to" "clean" "help"))))))
+                     '("status" "away" "quiet" "here" "help"))))))

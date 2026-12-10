@@ -167,8 +167,8 @@ cmd/agent-workflow check draft.yml                # one file: a workflow (.yml) 
 
 ## cmd/telegram
 
-`cmd/telegram` lets your agent, or a script, reach you on [Telegram](telegram.md) through your bot. Its token stays in
-Emacs.
+`cmd/telegram` lets a [crew](agent-workspace.md)'s agent reach you on [Telegram](telegram.md#a-crew-in-a-group),
+in its topic of its crew's group, through your bot. Its token stays in Emacs.
 
 ```sh
 cmd/telegram send "The deploy is done"
@@ -182,7 +182,8 @@ cmd/telegram presence                                     # here, away or quiet
 - `ask` works while you're [away](presence.md). At Emacs, it's refused: your agent asks you the usual way.
 - `ask` waits 10 minutes for your answer (`--timeout SECONDS`). Unanswered, it exits with 1, and the message says so.
 - Nothing goes while you're quiet, and at most 5 messages a minute.
-- Sent from an agent's session, your reply to its message goes to that session as its next prompt, with
-  `+my/telegram-control` set to `prompt` ([Telegram](telegram.md#answering-from-telegram)).
+- Your reply to its message, or what you write in its topic, goes to that agent.
+- Only a crew's agent sends or asks, its crew linked to a group: anything else (another session, a script) is refused.
+  `presence` answers anyone.
 - Exit codes: 0 done, 1 not done (why on stderr), 2 a wrong use, 3 no Emacs.
-- Sessions are told about it while your bot is set up.
+- A crew's agent is told about it while your bot is set up and its crew has a group.

@@ -247,7 +247,7 @@ answers it."
 its question there, answered by what you write in the topic."
   (+test-crew-talk-sessions
     (let (where)
-      (+my/telegram--agent-where ada-session "/proj/" (lambda (from about) (setq where (list from about))))
+      (+my/telegram--agent-where (+test-telegram-crew-agent "ada") (lambda (from about) (setq where (list from about))))
       (+test-telegram-wait (lambda () where) "where")
       (should (equal (car where) (list :chat +test-crew-talk--group :thread (+test-telegram-crew-thread "ada"))))
       (should (equal (cadr where) (list :agent (+test-telegram-crew-agent "ada"))))

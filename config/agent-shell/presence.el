@@ -18,19 +18,12 @@ run's (each an agent-shell session). In `+my/presence-busy-functions'."
 (add-hook '+my/presence-busy-functions #'+my/agent-shell-busy-p)
 
 (defun +my/agent-shell-presence-context ()
-  "What a session is told of your presence (nil without config/presence);
-with the Telegram bot set up (config/telegram.el), that what needs you
-reaches you there while you're away."
+  "What a session is told of your presence (nil without config/presence)."
   (when (fboundp '+my/presence)
     (concat
      "The user may be away from Emacs. `emacsclient --eval '(+my/presence)'` \
 prints here, away or quiet (away, and nothing is to reach them until a time \
 they set); `emacsclient --eval '(+my/presence-info)'` adds since when, until \
-when, and the note they left (\"back at 15:00\")."
-     (if (and (fboundp '+my/telegram-bot-paired-p) (+my/telegram-bot-paired-p))
-         " While they're away, what you ask them (a permission, AskUserQuestion, \
-a question on your canvas) and the messages you send them \
-reach them on Telegram: keep asking the usual way."
-       ""))))
+when, and the note they left (\"back at 15:00\").")))
 
 (add-hook '+my/agent-shell-context-functions #'+my/agent-shell-presence-context t)
