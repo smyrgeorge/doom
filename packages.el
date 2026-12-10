@@ -133,8 +133,9 @@
 ;; Telegram: telega.el, a full client in Emacs (config/telegram.el). Pinned:
 ;; it needs one TDLib (at least its telega-tdlib-min-version, 1.8.66 at this
 ;; commit; its manual names 1.8.70), prebuilt and its telega-server built
-;; against it by scripts/telega.sh (TELEGA_TDLIB there): both move together,
-;; on purpose. Its master, not its release branch (release-0.8.0, TDLib 1.8.0,
+;; against it by scripts/telega.sh (its pin: TELEGA_TDLIB, PREBUILT_TDLIB and
+;; TDJSON_SHA256, how to get them in its comment): both move together, on
+;; purpose. Its master, not its release branch (release-0.8.0, TDLib 1.8.0,
 ;; unchanged since 2022). What it needs (visual-fill-column, transient) comes
 ;; with it; its server/ and contrib/ (Org links, dired) too.
 (package! telega :pin "7ed9347ddd6e316c0353dfe986438bef4fc07a86")
