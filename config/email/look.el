@@ -162,9 +162,11 @@ Labels, folded."
 
 (defun +my/email--hello-keys ()
   "The keys of the panel (`+my/email-panel-keys'), under a line, after the
-space that puts them at its bottom."
-  (widget-insert (propertize " " '+my/email-fill t) "\n"
-                 (propertize " " 'display '(space :align-to right) 'face '+my/email-rule) "\n")
+empty line that puts them at its bottom. The line short of the panel's
+right edge: there, without a fringe, Emacs marks a line cut with a $."
+  (widget-insert (propertize "\n" '+my/email-fill t 'cursor-intangible t
+                             'front-sticky '(cursor-intangible) 'rear-nonsticky '(cursor-intangible))
+                 "  " (propertize " " 'display '(space :align-to (- right 2)) 'face '+my/email-rule) "\n")
   (dolist (line +my/email-panel-keys)
     (widget-insert "  " (+my/email--key (car (car line)) (cdr (car line))))
     (when-let* ((second (cadr line)))
@@ -179,11 +181,13 @@ space that puts them at its bottom."
 
 ;; THE KEYS AT THE BOTTOM
 ;; The empty line above the keys made as tall as puts them at the panel's
-;; bottom: once the panel's drawn, and when its window changes size. Taller
-;; than its window (the labels unfolded): one line, the panel scrolls.
+;; bottom (its newline's line-height), once the panel's drawn, and when its
+;; window changes size. Taller than its window (the labels unfolded): one
+;; line, the panel scrolls. The cursor never on it (cursor-intangible): a box
+;; cursor is as tall as its line, a tall bar there.
 (defun +my/email--panel-fit (&optional window)
-  "The space above the panel's keys as tall as puts them at WINDOW's bottom
-\(default: the panel's window)."
+  "The empty line above the panel's keys as tall as puts them at WINDOW's
+bottom (default: the panel's window)."
   (let ((window (or window (get-buffer-window "*notmuch-hello*"))))
     (when (window-live-p window)
       (with-current-buffer (window-buffer window)
@@ -191,20 +195,21 @@ space that puts them at its bottom."
           (with-silent-modifications
             (let ((inhibit-read-only t)
                   (line (default-line-height)))
-              (remove-text-properties fill (1+ fill) '(display nil))
+              (remove-text-properties fill (1+ fill) '(line-height nil))
               (let ((room (- (window-body-height window t)
                              (cdr (window-text-pixel-size window (point-min) (point-max)))
                              ;; The empty line after the keys.
                              line)))
                 (when (> room 0)
-                  (put-text-property fill (1+ fill) 'display
-                                     `(space :width (1) :height (,(+ line room)))))))))))))
+                  (put-text-property fill (1+ fill) 'line-height (+ line room)))))))))))
 
 (add-hook 'notmuch-hello-refresh-hook #'+my/email--panel-fit)
 
 (defun +my/email-panel-h ()
-  "Mail's panel: its keys kept at its bottom (see above), no tab line."
+  "Mail's panel: its keys kept at its bottom (see above), the cursor kept
+off the space above them, no tab line."
   (add-hook 'window-size-change-functions #'+my/email--panel-fit nil t)
+  (cursor-intangible-mode +1)
   (when (bound-and-true-p tab-line-mode)
     (tab-line-mode -1)))
 
