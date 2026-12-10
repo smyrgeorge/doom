@@ -201,6 +201,15 @@ above).")
 ;; talk.el), as the crew's room sends yours (queued while it works; the room
 ;; says it's from Telegram), whatever your presence: linking the group was
 ;; your consent. In General, the room's #name, #role and #all.
+;; While you're away, each turn of an agent there answers you in its topic,
+;; whoever started it: what it said after its last tool call, in full; its
+;; raised hands there too, with their buttons (config/telegram/crews.el),
+;; and what it sends with cmd/telegram. A turn you started from Telegram
+;; answers you there whatever your presence. While the bot's queue holds
+;; more than this many messages, an agent's answers wait and go together.
+(defvar +my/telegram-crew-backlog 3
+  "Messages waiting in the bot's queue beyond which a crew agent's answers
+wait, then go together.")
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project and its
 group's id and title.")

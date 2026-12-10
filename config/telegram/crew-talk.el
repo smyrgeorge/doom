@@ -12,6 +12,15 @@
 ;; whatever your presence: linking the group was your consent. Only text:
 ;; anything else said so. `+my/telegram-crew-sent-functions' told of each
 ;; message that went.
+;;
+;; AN AGENT TO YOU: while you're away, each turn of a linked crew's agent,
+;; whoever started it (you, a loop, an issue handed on, another agent),
+;; answers you in its topic: what it said after its last tool call, in
+;; full (long ones in several messages); stopped (cancelled, an error),
+;; said. A turn you started from Telegram answers you there whatever your
+;; presence, its raised hands too (config/telegram/crews.el). While the
+;; bot's queue is long (`+my/telegram-crew-backlog'), an agent's answers
+;; wait and go together. A reply to one goes to its agent.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core")
@@ -20,6 +29,9 @@
 (declare-function agent-workspace--recipients "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function agent-workspace-buffer-agent "agent-workspace-core")
+(declare-function agent-workspace-agent-buffer "agent-workspace-core")
+(declare-function agent-shell-subscribe-to "agent-shell")
 
 (defvar +my/telegram-crew-sent-functions nil
   "Functions called with (AGENT TEXT) for each message of yours from
@@ -117,3 +129,157 @@ theirs."
         t))))
 
 (add-hook '+my/telegram-bot-message-functions #'+my/telegram-crew-talk--message-h -10)
+
+;; AN AGENT TO YOU
+(defvar-local +my/telegram-crew--asked nil
+  "Your Telegram messages to this crew agent's session not submitted yet,
+oldest first.")
+(defvar-local +my/telegram-crew--from-telegram nil
+  "Non-nil while this session's turn is one you started from Telegram.")
+(defvar-local +my/telegram-crew--turn nil
+  "While this session's turn runs: what it said, a part per tool call, the
+latest first.")
+
+(defvar +my/telegram-crew-talk--outbox nil
+  "Answers waiting to go: ((AGENT . TEXTS)...), the oldest first.")
+(defvar +my/telegram-crew-talk--outbox-timer nil "The outbox's next look.")
+
+(defun +my/telegram-crew--agent-of (buffer)
+  "The crew agent whose session BUFFER is, its crew linked; else nil."
+  (when-let* (((featurep 'agent-workspace-core))
+              ((buffer-live-p buffer))
+              (agent (agent-workspace-buffer-agent buffer))
+              ((eq (agent-workspace-agent-buffer agent) buffer))
+              ((+my/telegram-group (agent-workspace-agent-project agent))))
+    agent))
+
+(defun +my/telegram-crew-from-telegram-p (agent)
+  "Non-nil if AGENT's turn now is one you started from Telegram."
+  (let ((buffer (agent-workspace-agent-buffer agent)))
+    (and (buffer-live-p buffer) (buffer-local-value '+my/telegram-crew--from-telegram buffer))))
+
+(defun +my/telegram-crew-talk--asked-h (agent text)
+  "TEXT went to AGENT from Telegram (`+my/telegram-crew-sent-functions'):
+the turn it starts answers you there."
+  (let ((buffer (agent-workspace-agent-buffer agent)))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer
+        (setq +my/telegram-crew--asked (append +my/telegram-crew--asked (list (string-trim text))))))))
+
+(add-hook '+my/telegram-crew-sent-functions #'+my/telegram-crew-talk--asked-h)
+
+(defun +my/telegram-crew-talk--submitted (buffer event)
+  "BUFFER's session got a prompt (EVENT): a new turn, yours from Telegram
+if it's one of those asked."
+  (with-current-buffer buffer
+    (let* ((prompt (string-trim (or (map-nested-elt event '(:data :prompt)) "")))
+           (asked (seq-find (lambda (text) (string-search text prompt)) +my/telegram-crew--asked)))
+      (setq +my/telegram-crew--asked (remove asked +my/telegram-crew--asked)
+            +my/telegram-crew--from-telegram (and asked t)
+            +my/telegram-crew--turn (list "")))))
+
+(defun +my/telegram-crew-talk--chunk (buffer event)
+  "A piece of BUFFER's session's answer (EVENT): kept."
+  (with-current-buffer buffer
+    (let ((text (map-nested-elt event '(:data :text-chunk))))
+      (when (stringp text)
+        (unless +my/telegram-crew--turn (setq +my/telegram-crew--turn (list "")))
+        (setcar +my/telegram-crew--turn (concat (car +my/telegram-crew--turn) text))))))
+
+(defun +my/telegram-crew-talk--tool (buffer _event)
+  "BUFFER's session runs a tool: what it says next is a new part."
+  (with-current-buffer buffer
+    (when (and +my/telegram-crew--turn (not (string-empty-p (string-trim (car +my/telegram-crew--turn)))))
+      (push "" +my/telegram-crew--turn))))
+
+(defun +my/telegram-crew-talk--stopped (reason)
+  "What a turn's stop REASON (agent-shell's) says, or nil: it ended well."
+  (pcase reason
+    ((or 'nil "end_turn") nil)
+    ("cancelled" "Cancelled.")
+    ("max_tokens" "Stopped: the answer was too long.")
+    ("max_turn_requests" "Stopped: too many steps.")
+    ("refusal" "Stopped: it refused.")
+    (_ (format "Stopped (%s)." reason))))
+
+(defun +my/telegram-crew-talk--ended (buffer text)
+  "BUFFER's turn ended, TEXT what it says: to you in its agent's topic, if
+you're away or it was yours from Telegram; the turn forgotten."
+  (with-current-buffer buffer
+    (let ((from-telegram +my/telegram-crew--from-telegram))
+      (setq +my/telegram-crew--turn nil
+            +my/telegram-crew--from-telegram nil)
+      (when-let* ((agent (+my/telegram-crew--agent-of buffer))
+                  ((+my/telegram-bot-paired-p))
+                  ((or from-telegram (and (fboundp '+my/presence) (eq (+my/presence) 'away)))))
+        (+my/telegram-crew-talk--post agent text)))))
+
+(defun +my/telegram-crew-talk--done (buffer event)
+  "BUFFER's session's turn ended (EVENT): its last part, or why it stopped."
+  (with-current-buffer buffer
+    (let ((said (seq-find (lambda (part) (not (string-empty-p part)))
+                          (mapcar #'string-trim +my/telegram-crew--turn)))
+          (stopped (+my/telegram-crew-talk--stopped (map-nested-elt event '(:data :stop-reason)))))
+      (+my/telegram-crew-talk--ended
+       buffer (cond ((and said stopped) (format "%s\n\n%s" said stopped))
+                    (said)
+                    (stopped)
+                    (t "Done (it said nothing)."))))))
+
+(defun +my/telegram-crew-talk--failed (buffer event)
+  "BUFFER's session stopped on an error (EVENT), in a turn: said."
+  (when (buffer-local-value '+my/telegram-crew--turn buffer)
+    (let ((message (map-nested-elt event '(:data :message))))
+      (+my/telegram-crew-talk--ended
+       buffer (if (and (stringp message) (not (string-empty-p (string-trim message))))
+                  (format "Stopped on an error: %s" (car (split-string (string-trim message) "\n")))
+                "Stopped on an error.")))))
+
+(defun +my/telegram-crew-talk--watch-h ()
+  "A new session: its turns watched, for a crew agent's answers."
+  (let ((buffer (current-buffer)))
+    (condition-case err
+        (dolist (watch `((input-submitted . +my/telegram-crew-talk--submitted)
+                         (agent-message-chunk . +my/telegram-crew-talk--chunk)
+                         (tool-call-update . +my/telegram-crew-talk--tool)
+                         (turn-complete . +my/telegram-crew-talk--done)
+                         (error . +my/telegram-crew-talk--failed)))
+          (let ((handler (cdr watch)))
+            (agent-shell-subscribe-to :shell-buffer buffer :event (car watch)
+                                      :on-event (lambda (event)
+                                                  (when (+my/telegram-crew--agent-of buffer)
+                                                    (funcall handler buffer event))))))
+      (error (message "Telegram: %s's answers won't reach its crew's group (%s)"
+                      (buffer-name buffer) (error-message-string err))))))
+
+(add-hook 'agent-shell-mode-hook #'+my/telegram-crew-talk--watch-h)
+
+;; THE OUTBOX
+(defun +my/telegram-crew-talk--post (agent text)
+  "AGENT's answer TEXT to go to its topic: at once, or with its others
+while the bot's queue is long."
+  (if-let* ((entry (assq agent +my/telegram-crew-talk--outbox)))
+      (setcdr entry (append (cdr entry) (list text)))
+    (setq +my/telegram-crew-talk--outbox (append +my/telegram-crew-talk--outbox (list (list agent text)))))
+  (unless +my/telegram-crew-talk--outbox-timer
+    (setq +my/telegram-crew-talk--outbox-timer (run-at-time 0 nil #'+my/telegram-crew-talk--flush))))
+
+(defun +my/telegram-crew-talk--flush ()
+  "The outbox sent, each agent's answers together; while the bot's queue
+is longer than `+my/telegram-crew-backlog', a second later."
+  (setq +my/telegram-crew-talk--outbox-timer nil)
+  (cond
+   ((null +my/telegram-crew-talk--outbox))
+   ((> (length +my/telegram-bot--queue) +my/telegram-crew-backlog)
+    (setq +my/telegram-crew-talk--outbox-timer (run-at-time 1 nil #'+my/telegram-crew-talk--flush)))
+   (t
+    (let ((outbox +my/telegram-crew-talk--outbox))
+      (setq +my/telegram-crew-talk--outbox nil)
+      (pcase-dolist (`(,agent . ,texts) outbox)
+        (let ((text (string-join texts "\n\n· · ·\n\n")))
+          (+my/telegram--crew-where
+           agent (lambda (where)
+                   (apply #'+my/telegram-bot-send text
+                          :about (list :agent agent)
+                          :open (+my/telegram--agent-open agent)
+                          where)))))))))

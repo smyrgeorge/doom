@@ -12,8 +12,9 @@
 ;; (last: cmd/telegram waits for it).
 ;; The bot's token never leaves Emacs. Sessions are told about it while the
 ;; bot is set up. From a session: its label on top (config/telegram/
-;; sessions.el), your reply to it its next prompt; from a script: its
-;; project's name.
+;; sessions.el), your reply to it its next prompt; from a crew's agent, its
+;; crew linked to a group (config/telegram/groups.el): in its topic there,
+;; your reply to it as yours there; from a script: its project's name.
 
 (defvar +my/telegram--agent-sent nil
   "When cmd/telegram sent its last messages (`float-time'), the latest first.")
@@ -66,6 +67,18 @@ another agent."
       (list :session session)
     (list :label (format "%s (a script)" (+my/telegram-project-name cwd)))))
 
+(defun +my/telegram--agent-where (session cwd then)
+  "Where cmd/telegram's message goes, to THEN as (FROM ABOUT): FROM
+`+my/telegram-bot-send''s arguments saying where and from whom, ABOUT what
+a reply to it is about. A crew's agent's SESSION, its crew linked: its
+topic there (its agent); another SESSION: its own; else a script of CWD's
+project."
+  (let ((agent (and session (featurep 'agent-workspace-core) (fboundp '+my/telegram-crew--agent-of)
+                    (+my/telegram-crew--agent-of session))))
+    (if agent
+        (+my/telegram--crew-where agent (lambda (where) (funcall then where (list :agent agent))))
+      (funcall then (+my/telegram--agent-from session cwd) (and session (list :session session))))))
+
 (defun +my/telegram--agent-refusal (op)
   "Why cmd/telegram's OP isn't done now, or nil."
   (cond ((not (+my/telegram-bot-paired-p))
@@ -107,20 +120,24 @@ user's answer. Returns at once."
               (push (float-time) +my/telegram--agent-sent)
               ;; Answered once Telegram has it (the file read by then): a
               ;; refusal said.
-              (let ((buffer (+my/telegram--agent-session session)))
-                (apply #'+my/telegram-bot-send text
-                       :about (and buffer (list :session buffer))
-                       :file (and allowed (string-empty-p photo) allowed)
-                       :photo (and allowed (not (string-empty-p photo)) allowed)
-                       :sent (lambda (why)
-                               (if why
-                                   (+my/telegram--agent-done dir 1 nil (format "Telegram didn't take it: %s" why))
-                                 (+my/telegram--agent-done dir 0 "sent\n")))
-                       (+my/telegram--agent-from buffer cwd))))))
+              (+my/telegram--agent-where
+               (+my/telegram--agent-session session) cwd
+               (lambda (from about)
+                 (apply #'+my/telegram-bot-send text
+                        :about about
+                        :file (and allowed (string-empty-p photo) allowed)
+                        :photo (and allowed (not (string-empty-p photo)) allowed)
+                        :sent (lambda (why)
+                                (if why
+                                    (+my/telegram--agent-done dir 1 nil (format "Telegram didn't take it: %s" why))
+                                  (+my/telegram--agent-done dir 0 "sent\n")))
+                        from))))))
          ((eq op 'ask)
           (push (float-time) +my/telegram--agent-sent)
-          (+my/telegram--agent-ask dir text options (equal multiple "multiple") (string-to-number timeout)
-                                   (+my/telegram--agent-from (+my/telegram--agent-session session) cwd)))
+          (+my/telegram--agent-where
+           (+my/telegram--agent-session session) cwd
+           (lambda (from _about)
+             (+my/telegram--agent-ask dir text options (equal multiple "multiple") (string-to-number timeout) from))))
          (t (+my/telegram--agent-done dir 2 nil (format "No command %s" op)))))
     (error (+my/telegram--agent-done dir 1 nil (error-message-string err))))
   t)
