@@ -51,7 +51,8 @@ and finishes its setup.
 - A thread opens in its list's place (`q` back to it), long quotes folded. In tiling's mail pane, threads and searches
   are its tabs.
 - A message shows its HTML; its plain text is folded under it (click to unfold).
-- A thread shows every message from its first, yours too, each on a card of its own.
+- A thread shows every message from its first, yours too, each on a card of its own: its headers (From, Subject, To,
+  Cc, Date, then its tags) on a band at the top.
 - A thread's toolbar, at its top, acts on the message the cursor is in:
 
 | Button | Action |

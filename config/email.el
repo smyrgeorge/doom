@@ -80,6 +80,9 @@ magnifier.")
 (defvar +my/email-quiet-tags '("inbox" "unread" "new" "signed" "important")
   "Tags not shown in mail's lists and threads (unread is bold already).")
 
+(defvar +my/email-message-quiet-tags '("new" "signed")
+  "Tags not on a message's Tags: line (notmuch's own; Gmail's are shown).")
+
 (defvar +my/email-hidden-tags
   '("inbox" "unread" "new" "sent" "draft" "trash" "spam" "important" "signed"
     "attachment" "flagged" "encrypted" "replied" "passed" "muted")
@@ -121,8 +124,8 @@ subject.")
 ;; The toolbar, a thread's header line: Reply, Reply all, Forward │ Star,
 ;; Archive, Delete │ Dark, Browser (the message's HTML in your browser);
 ;; each on the message the cursor's in, Archive and Delete on the thread
-;; (back to its list). A message's subject with its headers, above To and
-;; Date. d (evil-collection's delete) tags trash, Gmail's, not "deleted" (a
+;; (back to its list). A message's headers: From, Subject, To, Cc, Date,
+;; then its tags (notmuch's first line, who, when and its tags, gone). d (evil-collection's delete) tags trash, Gmail's, not "deleted" (a
 ;; new label in Gmail).
 (defvar +my/email-look nil
   "A message's HTML: nil (the theme's look), `light' or `dark' (see above).")

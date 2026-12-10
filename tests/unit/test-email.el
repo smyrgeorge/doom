@@ -851,7 +851,8 @@ reply to REPLY-TO's (a NAME) if given."
 
 (ert-deftest email/a-thread-every-message-each-a-card ()
   "Opened from the inbox: your mail that started it (sent, not inbox) open
-and first, not one line; each message a card, a gap between, none indented."
+and first, not one line; its headers From to Tags; each message a card, its
+headers a band, a gap between, none indented."
   (skip-unless (executable-find "notmuch"))
   (+test-with-reset
     (+test-email '(("personal" . "me@gmail.com"))
@@ -869,19 +870,40 @@ and first, not one line; each message a card, a gap between, none indented."
              (buffer (notmuch-show thread nil nil "tag:inbox" "*test thread*")))
         (unwind-protect
             (with-current-buffer "*test thread*"
-              (should (string-prefix-p "Me <me@gmail.com>" (buffer-substring (point) (line-end-position))))
+              (should (equal (buffer-substring-no-properties (point) (line-end-position))
+                             "From: Me <me@gmail.com>"))
               (let (shown)
                 (notmuch-show-mapc (lambda () (push (plist-get (notmuch-show-get-message-properties)
                                                                :message-visible)
                                                     shown)))
                 (should (equal shown '(t t))))
-              ;; Cards: the first line a shade more than the rest; a gap.
+              ;; Its headers, From to Tags, its tags but notmuch's own; a
+              ;; tag changed, written again.
+              (let ((headers (buffer-substring-no-properties
+                              (point-min) (save-excursion (goto-char (point-min))
+                                                          (search-forward "\n\n") (point)))))
+                (should (string-match-p "\\`From: Me <me@gmail.com>\nSubject: Findings\nTo: team@example.com\nDate: .*\nTags: +sent +\n\n\\'" headers)))
+              (save-excursion
+                (goto-char (point-min))
+                (search-forward "From: Bob")
+                (should (looking-at-p ".*\n\\(.*\n\\)*?Tags: +inbox"))
+                (notmuch-show-tag '("+work"))
+                (let ((tags (text-property-any (point) (point-max) '+my/email-tags t)))
+                  (should (string-match-p "inbox.*work\\|work.*inbox"
+                                          (buffer-substring-no-properties tags (save-excursion (goto-char tags) (line-end-position)))))
+                  (should (= 1 (how-many "^Tags:" (point) (point-max))))))
+              ;; Cards: the headers a shade more than the rest; a gap.
               (let ((first (get-text-property (point-min) 'face))
+                    (subject (save-excursion (goto-char (point-min)) (search-forward "Subject:")
+                                             (get-text-property (point) 'face)))
                     (text (save-excursion (goto-char (point-min)) (search-forward "The text of first")
-                                          (get-text-property (point) 'face))))
-                (should (plist-get first :background))
-                (should (plist-get (if (keywordp (car text)) text (car (last text))) :background))
-                (should-not (equal first text)))
+                                          (get-text-property (point) 'face)))
+                    (background (lambda (face) (plist-get (if (keywordp (car face)) face (car (last face)))
+                                                          :background))))
+                (should (funcall background first))
+                (should (equal (funcall background subject) (funcall background first)))
+                (should (funcall background text))
+                (should-not (equal (funcall background text) (funcall background first))))
               (should (= (length (seq-filter (lambda (o) (overlay-get o '+my/email-gap))
                                              (overlays-in (point-min) (point-max))))
                          1))
@@ -889,7 +911,7 @@ and first, not one line; each message a card, a gap between, none indented."
               ;; Not indented by its depth.
               (save-excursion
                 (goto-char (point-min))
-                (search-forward "Bob <bob@example.com>")
+                (search-forward "From: Bob <bob@example.com>")
                 (should (= (line-beginning-position) (match-beginning 0)))))
           (when (buffer-live-p (get-buffer "*test thread*")) (kill-buffer "*test thread*"))
           (ignore buffer)))))))
