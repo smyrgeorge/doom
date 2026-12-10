@@ -421,6 +421,11 @@ not polling, no pairing (its file gone), no message sent."
   "What the crew was asked, the latest first: (send NAME TEXT ARGS...),
 \(room :kind ...).")
 
+(defvar +test-telegram-crew-submitted-function nil
+  "Called with (AGENT TEXT) as the stand-in agent-workspace-send submits
+TEXT to AGENT (not working): within the call, as agent-shell's
+input-submitted comes.")
+
 (defun +test-telegram-crew-agent (name)
   "The stand-in crew's agent NAME."
   (seq-find (lambda (agent) (equal (plist-get agent :name) name)) +test-telegram-crew-agents))
@@ -487,7 +492,13 @@ not linked yet (`+test-telegram-crew-link')."
                     (when (memq (plist-get agent :state) '(home asleep))
                       (user-error "%s is %s" (plist-get agent :name) (plist-get agent :state)))
                     (push (append (list 'send (plist-get agent :name) text) args) +test-telegram-crew-done)
-                    (if (memq (plist-get agent :state) '(working hand)) 'queued 'sent)))
+                    (if (memq (plist-get agent :state) '(working hand))
+                        'queued
+                      ;; Submitted at once, as agent-shell does: its turn
+                      ;; starts within the call.
+                      (when +test-telegram-crew-submitted-function
+                        (funcall +test-telegram-crew-submitted-function agent text))
+                      'sent)))
                  ((symbol-function 'agent-workspace-room-post)
                   (lambda (_project &rest entry) (push (cons 'room entry) +test-telegram-crew-done))))
          (provide 'agent-workspace-core)

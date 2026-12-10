@@ -66,9 +66,14 @@ agent's."
 room told, from Telegram. ((AGENT . HOW)...): HOW `sent', `queued', or
 why not (a string)."
   (let ((how (mapcar (lambda (agent)
+                       ;; Expected before it's sent: agent-shell submits it
+                       ;; within the call, its turn starting there.
+                       (+my/telegram-crew-talk--expect agent text)
                        (cons agent (condition-case err
                                        (agent-workspace-send agent text :submit t)
-                                     (user-error (error-message-string err)))))
+                                     (user-error
+                                      (+my/telegram-crew-talk--expect agent text 'forget)
+                                      (error-message-string err)))))
                      agents)))
     (let ((queued (seq-filter (lambda (entry) (eq (cdr entry) 'queued)) how))
           (failed (seq-filter (lambda (entry) (stringp (cdr entry))) how)))
@@ -158,15 +163,18 @@ latest first.")
   (let ((buffer (agent-workspace-agent-buffer agent)))
     (and (buffer-live-p buffer) (buffer-local-value '+my/telegram-crew--from-telegram buffer))))
 
-(defun +my/telegram-crew-talk--asked-h (agent text)
-  "TEXT went to AGENT from Telegram (`+my/telegram-crew-sent-functions'):
-the turn it starts answers you there."
-  (let ((buffer (agent-workspace-agent-buffer agent)))
+(defun +my/telegram-crew-talk--expect (agent text &optional forget)
+  "TEXT about to go to AGENT from Telegram: the turn it starts answers you
+there (kept before it's sent: agent-shell submits it, and the turn starts,
+within the send). FORGET: it didn't go, no longer expected."
+  (let ((buffer (agent-workspace-agent-buffer agent))
+        (text (string-trim text)))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
-        (setq +my/telegram-crew--asked (append +my/telegram-crew--asked (list (string-trim text))))))))
-
-(add-hook '+my/telegram-crew-sent-functions #'+my/telegram-crew-talk--asked-h)
+        (setq +my/telegram-crew--asked
+              (if forget
+                  (remove text +my/telegram-crew--asked)
+                (append +my/telegram-crew--asked (list text))))))))
 
 (defun +my/telegram-crew-talk--submitted (buffer event)
   "BUFFER's session got a prompt (EVENT): a new turn, yours from Telegram
