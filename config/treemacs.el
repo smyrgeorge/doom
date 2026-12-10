@@ -116,3 +116,4 @@
 (load! "treemacs/expand")
 (load! "treemacs/menu")
 (load! "treemacs/copy")
+(load! "treemacs/processes")
