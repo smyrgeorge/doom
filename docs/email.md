@@ -56,16 +56,17 @@ and finishes its setup.
 - A reply's quoted original is folded behind "See more from NAME", its attachments too; `RET` or a click shows it (a
   bar down its left) and folds it again. A forward's isn't folded. A reply's own attachments stay, above that line.
 - A `[ TYPE ]` line only for an attachment (a click opens or saves it) or a folded part (the plain text).
-- A thread's toolbar, at its top, acts on the message the cursor is in:
+- A thread's toolbar, at its top: Reply, Reply all and Forward on its left (on the message the cursor is in); on its
+  right, how it's shown:
 
 | Button | Action |
 |---|---|
 | Reply, Reply all, Forward | Write it |
-| Star | Star the message, or unstar it (Gmail's star) |
-| Archive | Archive the thread, back to the list |
-| Delete | The thread to Gmail's trash, back to the list (`d` also trashes) |
 | Dark (the crescent) | Every message dark (the theme's colours) or light (its own, on a white page), for the session |
 | Browser | The message's HTML in your browser, which loads its remote images (Emacs doesn't) |
+
+- `d` moves a message to Gmail's trash (again: back).
+- A thread already open, opened again, shows its tab. `q`, `s-w` or a middle click on its tab closes it.
 
 - A new message asks which of your addresses it's from. A reply is from the one it was sent to.
 - It goes through that account's Gmail, which keeps it in Sent.

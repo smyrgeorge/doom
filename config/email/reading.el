@@ -3,10 +3,6 @@
 ;; config/email.el.
 
 (declare-function notmuch-show-get-message-properties "notmuch-show" ())
-(declare-function notmuch-show-get-tags "notmuch-show" ())
-(declare-function notmuch-show-tag "notmuch-show" (tag-changes))
-(declare-function notmuch-show-tag-all "notmuch-show" (tag-changes))
-(declare-function notmuch-show-next-thread "notmuch-show" (&optional show previous))
 (declare-function notmuch-show-refresh-view "notmuch-show" (&optional reset-state))
 (declare-function notmuch-show-mapc "notmuch-show" (function))
 (declare-function notmuch-show-message-extent "notmuch-show" ())
@@ -75,19 +71,14 @@ the white page's, not the theme's (shr fixes the other against it)."
 ;; THE TOOLBAR
 ;; A thread's header line, as the Markdown preview's and the images' (an
 ;; icon and a label, the header line's colours, the hand over them): Reply,
-;; Reply all, Forward │ Star (lit while starred), Archive, Delete │ Dark (the
-;; PDF viewer's crescent, lit while dark), Browser. The subject's with the
-;; message's headers, above To and Date (config/email.el). Each on
-;; the message the cursor's in; Archive and Delete the whole thread, as
-;; Gmail's, back to its list. In a narrow window, icons only.
+;; Reply all, Forward on its left, each on the message the cursor's in; how
+;; it's shown on its right: Dark (the PDF viewer's crescent, lit while dark),
+;; Browser. The subject's with the message's headers, above To and Date
+;; (config/email.el). In a narrow window, icons only.
 (defconst +my/email--tools
   '((reply     "nf-md-reply"                      "Reply"     "↩")
     (reply-all "nf-md-reply_all"                  "Reply all" "⇇")
     (forward   "nf-md-share"                      "Forward"   "↪")
-    (star      "nf-md-star_outline"               "Star"      "☆")
-    (starred   "nf-md-star"                       "Star"      "★")
-    (archive   "nf-md-archive_arrow_down_outline" "Archive"   "⇩")
-    (trash     "nf-md-delete_outline"             "Delete"    "✕")
     (browser   "nf-cod-link_external"             "Browser"   "↗"))
   "(NAME NERD-ICON LABEL TEXT): a button's icon and label; TEXT its icon
 where Nerd icons aren't loaded.")
@@ -166,36 +157,31 @@ toolbar's; Nerd's moon where SVG can't be drawn."
          (+my/email--html-part (plist-get part :content)))))
 
 (defun +my/email--toolbar-buttons (short)
-  "The toolbar's buttons (see above); SHORT, icons only."
+  "The toolbar's buttons (see above), (LEFT . RIGHT); SHORT, icons only."
   (let* ((message (ignore-errors (notmuch-show-get-message-properties)))
-         (starred (member "flagged" (plist-get message :tags)))
-         (html (+my/email--html-part (plist-get message :body)))
-         (separator (propertize " │ " 'face '+my/email-toolbar-off)))
-    (concat (+my/email--tool (+my/email--tool-icon 'reply short) "Reply to the sender"
-                             #'notmuch-show-reply-sender)
-            (+my/email--tool (+my/email--tool-icon 'reply-all short) "Reply to everyone"
-                             #'notmuch-show-reply)
-            (+my/email--tool (+my/email--tool-icon 'forward short) "Forward" #'notmuch-show-forward-message)
-            separator
-            (+my/email--tool (+my/email--tool-icon (if starred 'starred 'star) short)
-                             (if starred "Unstar" "Star") #'+my/email-toggle-star (and starred 'on))
-            (+my/email--tool (+my/email--tool-icon 'archive short) "Archive the thread, back to the list"
-                             #'notmuch-show-archive-thread-then-exit)
-            (+my/email--tool (+my/email--tool-icon 'trash short) "The thread to the trash, back to the list"
-                             #'+my/email-trash-thread)
-            separator
-            (+my/email--tool (+my/email--dark-icon) (if (+my/email-dark-p) "Light" "Dark")
-                             #'+my/email-toggle-dark (and (+my/email-dark-p) 'on))
-            (+my/email--tool (+my/email--tool-icon 'browser short)
-                             (if html "The message's HTML in your browser" "No HTML in this message")
-                             #'+my/email-open-in-browser (unless html 'off)))))
+         (html (+my/email--html-part (plist-get message :body))))
+    (cons (concat (+my/email--tool (+my/email--tool-icon 'reply short) "Reply to the sender"
+                                   #'notmuch-show-reply-sender)
+                  (+my/email--tool (+my/email--tool-icon 'reply-all short) "Reply to everyone"
+                                   #'notmuch-show-reply)
+                  (+my/email--tool (+my/email--tool-icon 'forward short) "Forward"
+                                   #'notmuch-show-forward-message))
+          (concat (+my/email--tool (+my/email--dark-icon) (if (+my/email-dark-p) "Light" "Dark")
+                                   #'+my/email-toggle-dark (and (+my/email-dark-p) 'on))
+                  (+my/email--tool (+my/email--tool-icon 'browser short)
+                                   (if html "The message's HTML in your browser" "No HTML in this message")
+                                   #'+my/email-open-in-browser (unless html 'off))))))
 
 (defun +my/email-toolbar ()
-  "A thread's header line: its toolbar (see above)."
-  (let ((full (+my/email--toolbar-buttons nil)))
-    (if (> (string-width full) (- (window-width) 2))
-        (+my/email--toolbar-buttons t)
-      full)))
+  "A thread's header line: its toolbar (see above), its right part at the
+window's right edge."
+  (pcase-let* ((`(,left . ,right) (+my/email--toolbar-buttons nil))
+               (`(,left . ,right) (if (> (+ (string-width left) (string-width right) 4) (window-width))
+                                      (+my/email--toolbar-buttons t)
+                                    (cons left right))))
+    (concat left
+            (propertize " " 'display `(space :align-to (- right (,(+ (string-pixel-width right) 4)))))
+            right)))
 
 (defun +my/email-toolbar-format (_subject)
   "A thread's header line (`notmuch-show-header-line', config/email.el): the
@@ -409,19 +395,37 @@ inserts; the cards drawn once it's done (`notmuch-show-hook')."
 
 (advice-add 'notmuch-show--build-buffer :around #'+my/email--rebuild-a)
 
-;; ITS COMMANDS
-(defun +my/email-toggle-star ()
-  "The message starred, or not (Gmail's star: the flagged tag)."
-  (interactive)
-  (notmuch-show-tag (if (member "flagged" (notmuch-show-get-tags)) '("-flagged") '("+flagged"))))
+;; A THREAD, ONCE
+;; A thread opened again (from its list, a search, the panel): its buffer
+;; shown, not another (notmuch named it *subject:...*<2>), in the window
+;; showing it, else the one with it as a tab, else where it was opened. Its
+;; tab kept (Doom counts mail's buffers as real ones): q (notmuch's), s-w or
+;; a middle click on its tab kills it.
+(defun +my/email--thread-buffer (thread)
+  "The buffer showing THREAD (a thread: query), or nil."
+  (seq-find (lambda (buffer)
+              (with-current-buffer buffer
+                (and (derived-mode-p 'notmuch-show-mode)
+                     (equal (bound-and-true-p notmuch-show-thread-id) thread))))
+            (buffer-list)))
 
-(defun +my/email-trash-thread ()
-  "The thread to Gmail's trash (tagged trash, out of the inbox), back to its
-list."
-  (interactive)
-  (notmuch-show-tag-all '("+trash" "-inbox"))
-  (notmuch-show-next-thread)
-  (message "Email: moved to the trash"))
+(defun +my/email--thread-once-a (fn thread &rest args)
+  "Around `notmuch-show': THREAD already open, its buffer shown (see above);
+a message alone (id:, notmuch's tree view) as it was."
+  (if-let* (((string-prefix-p "thread:" thread))
+            (buffer (+my/email--thread-buffer thread)))
+      (let ((window (or (get-buffer-window buffer)
+                        (seq-find (lambda (window)
+                                    (memq buffer (window-parameter window 'tab-line-buffers)))
+                                  (window-list nil 'nomini)))))
+        (if window
+            (progn (select-window window)
+                   (switch-to-buffer buffer nil t))
+          (pop-to-buffer-same-window buffer))
+        buffer)
+    (apply fn thread args)))
+
+(advice-add 'notmuch-show :around #'+my/email--thread-once-a)
 
 (defvar +my/email--browser-files nil
   "The files the browser was given (a message's HTML), deleted as Emacs
