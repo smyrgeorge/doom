@@ -2,7 +2,7 @@
 ;; config/editor/smooth.el: mouse-wheel notches glide (ultra-scroll), heavy idle jobs
 ;; wait for a glide to end, every window's scroll limit past the end, the line
 ;; you're on kept whole, good-scroll's timer only while scrolling, the wheel over
-;; the minibuffer.
+;; the minibuffer, good-scroll kept off the minibuffer.
 
 ;; What Doom's smooth-scroll module does to ultra-scroll; its config runs before
 ;; this config's `after!' blocks, as here.
@@ -10,6 +10,15 @@
   (add-hook 'ultra-scroll-hide-functions #'hl-todo-mode)
   (add-hook 'ultra-scroll-hide-functions #'jit-lock-mode)
   (setq ultra-scroll-throttle-mode-line t))
+
+;; And to good-scroll: every `scroll-up' and `scroll-down' handed to it.
+(with-eval-after-load 'good-scroll
+  (advice-add 'scroll-up :around
+              (defun +test-smooth--doom-scroll-up-a (fn &optional arg)
+                (if good-scroll-mode (good-scroll-move (* (or arg 1) (line-pixel-height))) (funcall fn arg))))
+  (advice-add 'scroll-down :around
+              (defun +test-smooth--doom-scroll-down-a (fn &optional arg)
+                (if good-scroll-mode (good-scroll-move (- (* (or arg 1) (line-pixel-height)))) (funcall fn arg)))))
 
 ;; As config.el: the stripe (its scroll limit), then the editor.
 (+test-load "config/emacs/childframe" "config/stripe" "config/editor")
@@ -656,6 +665,46 @@ when a scroll starts, off once it's done."
     (good-scroll-move 10)
     (should-not good-scroll--timer)
     (setq good-scroll-destination 0)))
+
+(ert-deftest smooth/minibuffer-scrolls-without-good-scroll ()
+  "A scroll in the minibuffer doesn't go to good-scroll (it would become
+its window); elsewhere it still does."
+  (should (advice-member-p '+my/smooth-minibuffer-plain-scroll-a 'scroll-up))
+  (should (advice-member-p '+my/smooth-minibuffer-plain-scroll-a 'scroll-down))
+  (let (moved)
+    (cl-letf (((symbol-function 'good-scroll-move) (lambda (step) (push step moved))))
+      (let ((good-scroll-mode t))
+        (with-selected-window (minibuffer-window)
+          (ignore-errors (scroll-up 1))
+          (ignore-errors (scroll-down 1)))
+        (should-not moved)
+        (with-temp-buffer
+          (insert (make-string 200 ?\n))
+          (goto-char (point-min))
+          (set-window-buffer nil (current-buffer))
+          (scroll-up 1)
+          (scroll-down 1))
+        (should (= (length moved) 2))))))
+
+(ert-deftest smooth/good-scroll-no-vscroll-back-on-the-minibuffer ()
+  "good-scroll keeping the minibuffer as its window, with a vscroll: none
+put back on it as a prompt opens (its input line was hidden); another
+window still gets its own back."
+  (should (advice-member-p '+my/good-scroll-not-in-minibuffer-a 'good-scroll--restore-vscroll))
+  (let (set)
+    (cl-letf (((symbol-function 'set-window-vscroll) (lambda (&rest args) (push args set))))
+      (let* ((mini (minibuffer-window))
+             (good-scroll--window mini)
+             (good-scroll--prev-window-start (window-start mini))
+             (good-scroll--prev-vscroll 16))
+        (with-selected-window mini
+          (good-scroll--restore-vscroll mini (window-start mini)))
+        (should-not set))
+      (let* ((good-scroll--window (selected-window))
+             (good-scroll--prev-window-start (window-start))
+             (good-scroll--prev-vscroll 16))
+        (good-scroll--restore-vscroll (selected-window) (window-start))
+        (should (equal set '((nil 16 t))))))))
 
 ;; ====== THE MINIBUFFER ======
 
