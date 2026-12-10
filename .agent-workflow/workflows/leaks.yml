@@ -1,0 +1,140 @@
+# A workflow of this config's own: your last commits and your Beads issues
+# audited before you push them (this repository is public, its Beads on a
+# Dolt remote), and what's found made up, everywhere it is.
+#
+# audit: a script scans them (.agent-workflow/scripts/leaks-scan.py: the
+# commits not pushed yet, the last few pushed; every text Beads' database
+# has had); a credential of a known shape fails the run there, before any
+# agent. Then the leaks agent (.agent-workflow/agents/leaks.md) reads each
+# commit and issue: clean, credentials (one the scan missed: the run fails)
+# or leaks.
+# fix: the leaks-fix agent makes up each leak (.agent-shell/leaks/
+# replace.json), its tests passing; a script rewrites what isn't pushed
+# (leaks-rewrite.py local: your commits not pushed, Beads' commits not
+# pushed, what they had from pushed ones made up in a commit put first),
+# and the scan checks again; what's left goes back to the agent.
+# history: some of it pushed already, you're asked; rewrite: if you said so,
+# main and Beads' history rewritten and force-pushed.
+# No ticket: M-x agent-workflow-run, or agent-workflow run --workflow leaks.
+
+name: leaks
+
+description: Your last commits and Beads issues audited for what a public repository mustn't have; a credential fails the run at once; the rest made up, in what isn't pushed, and in what is once you say so.
+
+ticket: false
+
+# runs-in: checkout: on your checkout's main, no branch of its own. audit
+# only reads (a snapshot: it starts at once); fix edits, so it starts once
+# your checkout has no changes not committed.
+runs-in: checkout
+
+concurrency: 1
+
+# Its agents read every diff, then fix. Used up, it asks you: more, or stop.
+budget: {cost: 20, time: 3h}
+
+inputs:
+
+  # pushed: how many commits already pushed it audits too, before those not
+  # pushed (0: none). Beads: every version, always.
+  pushed:
+    description: How many pushed commits to audit too, before those not pushed yet
+    type: number
+    default: 5
+
+jobs:
+
+  audit:
+    steps:
+
+      # scan: its report in .agent-shell/leaks/scan.txt (the snapshot's) and
+      # printed. 0; 3, a credential (or no git): the run fails, at once.
+      - name: scan
+        run: .agent-workflow/scripts/leaks-scan.py
+        timeout: 15m
+
+      # The leaks agent: reads the report, every commit, the issues changed
+      # since; it can't edit, commit or reach the web.
+      - agent: leaks
+        prompt: |
+          Audit the commits .agent-shell/leaks/scan.txt lists (those not pushed to origin's {main-branch} first,
+          then the {inputs.pushed} pushed before them) and the Beads issues changed since the oldest of them. The
+          scan's report has what its patterns found: judge each, then read every commit and issue yourself for
+          what they can't find. End with clean, credentials or leaks.
+
+    outcomes:
+      clean: continue
+      credentials: continue
+      leaks: continue
+
+  # credentials: one the agent found, the scan didn't: the run fails.
+  credentials:
+    needs: audit
+    if: (equal (job-outcome 'audit) "credentials")
+    elisp: |
+      (signal 'agent-workflow-abort
+              '("a credential in your commits or Beads: revoke it where it's issued, then take it out (the audit's notes say where)"))
+
+  # fix: made up, what isn't pushed rewritten, checked.
+  fix:
+    needs: audit
+    if: (equal (job-outcome 'audit) "leaks")
+    steps:
+
+      # The leaks-fix agent: replace.json, applied to your files, their
+      # tests passing; it never commits nor rewrites. Ends pushed (some of
+      # it is in what's pushed) or unpushed.
+      - agent: leaks-fix
+        prompt: |
+          Make up what the audit found: write .agent-shell/leaks/replace.json, allow what isn't a leak
+          (.agent-shell/leaks-allow), apply it (.agent-workflow/scripts/leaks-rewrite.py apply), and run the tests
+          of what it changed until they pass. End with pushed or unpushed.
+
+          The audit's notes:
+          {jobs.audit.notes}
+
+      # local: your commits not pushed and Beads' rewritten, verified,
+      # main moved (refs/backup/leaks/ has it as it was). 1: back to the
+      # agent; 2 (your checkout changed, Dolt busy): the run asks you.
+      - name: local
+        run: .agent-workflow/scripts/leaks-rewrite.py local
+        timeout: 30m
+        retries: 2
+
+      # check: the scan again; a finding left in what isn't pushed: 1, back
+      # to the agent, then local again.
+      - name: check
+        run: .agent-workflow/scripts/leaks-scan.py --check
+        timeout: 15m
+        retries: 2
+        retry-from: local
+
+    outcomes:
+      pushed: continue
+      unpushed: continue
+
+  # history: some of it pushed already (in commits, on Beads' remote): yours
+  # to say.
+  history:
+    needs: fix
+    if: (equal (job-outcome 'fix) "pushed")
+    ask: Some of what was made up is in what's pushed already (your commits on GitHub, your Beads on its Dolt remote). Rewrite that history too, and force-push it?
+    options:
+      - label: Rewrite and force-push
+        detail: main from the first commit holding one, and Beads' whole history, rewritten and verified, then force-pushed (git with a lease); every commit after gets a new id; other clones must reset; GitHub still serves the old commits by id until its support purges them
+        outcome: rewrite
+      - label: Keep the pushed history
+        detail: what's pushed stays as it is; what isn't is fixed already
+        outcome: keep
+    outcomes:
+      rewrite: continue
+      keep: continue
+
+  # rewrite: if you said so.
+  rewrite:
+    needs: history
+    if: (equal (job-outcome 'history) "rewrite")
+    steps:
+      - name: pushed
+        run: .agent-workflow/scripts/leaks-rewrite.py pushed
+        timeout: 2h
