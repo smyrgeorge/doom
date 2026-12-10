@@ -201,11 +201,14 @@ Some of it pushed already (in your commits on GitHub, on Beads' Dolt remote): th
 
 | Answer | What happens |
 |---|---|
-| Rewrite and force-push | main from the first commit holding one, and Beads' whole history, rewritten and verified (the commit put first dropped: nothing left to fix), then force-pushed (git with a lease). Every commit after gets a new id; other clones must reset |
+| Rewrite and force-push | Beads' whole history, then main from the first commit holding one, rewritten and verified (the commit put first dropped: nothing left to fix), each force-pushed (git with a lease). Every commit after gets a new id; other clones must reset |
 | Keep the pushed history | What's pushed stays as it is. What isn't is fixed already |
 
 - Before anything is rewritten, what it was is kept: `refs/backup/leaks/STAMP/` (main, and origin's main), and a copy of
   Beads' database in `.agent-shell/leaks/backup/STAMP/`.
+- Stopped between a rewrite and its push (Dolt busy, a push refused), the run asks you; **Go on** runs it again, and it
+  pushes what it rewrote, if the remote is still where the backup saw it (else it stops, and the push is yours). Until
+  then, don't commit here: your commit's hook runs `bd sync`, whose pull would bring Beads' old history back.
 - A force-push doesn't unpublish: GitHub keeps serving the old commits by their id until its support purges them, and a
   fork keeps its own copy. Other remote branches holding the old history are named in the run's log, to delete.
 

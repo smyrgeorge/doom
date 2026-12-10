@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 # The column naming a row, the first a table has.
 KEYS = ("id", "issue_id", "key", "name")
@@ -44,13 +45,24 @@ def available():
     return shutil.which("dolt") is not None
 
 
+# What dolt says while another process (bd, run by Emacs) holds the
+# database: tried again, a minute at most.
+BUSY = re.compile(r"read only|locked|lock file|another process", re.I)
+
+
 def dolt(db, *args, timeout=600):
-    """dolt's output in DB, ARGS its arguments; failing, DoltError."""
-    done = subprocess.run(["dolt", *args], cwd=db, capture_output=True, text=True, errors="replace",
-                          timeout=timeout)
-    if done.returncode != 0:
-        raise DoltError(f"dolt {' '.join(args)[:80]}: {(done.stderr or done.stdout).strip()[:300]}")
-    return done.stdout
+    """dolt's output in DB, ARGS its arguments; failing, DoltError (the
+database held by another process: tried again first)."""
+    for wait in (1, 2, 4, 8, 15, 30, None):
+        done = subprocess.run(["dolt", *args], cwd=db, capture_output=True, text=True, errors="replace",
+                              timeout=timeout)
+        if done.returncode == 0:
+            return done.stdout
+        said = (done.stderr or done.stdout).strip()
+        if wait is None or not BUSY.search(said):
+            raise DoltError(f"dolt {' '.join(args)[:80]}: {said[:300]}")
+        time.sleep(wait)
+    return ""
 
 
 def query(db, sql):

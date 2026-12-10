@@ -96,8 +96,10 @@ jobs:
       # local: your commits not pushed and Beads' rewritten, verified,
       # main moved (refs/backup/leaks/ has it as it was). 1: back to the
       # agent; 2 (your checkout changed, Dolt busy): the run asks you.
+      # rewrites-history: the commits it rewrites aren't a reset of yours.
       - name: local
         run: .agent-workflow/scripts/leaks-rewrite.py local
+        rewrites-history: true
         timeout: 30m
         retries: 2
 
@@ -130,11 +132,16 @@ jobs:
       rewrite: continue
       keep: continue
 
-  # rewrite: if you said so.
+  # rewrite: if you said so. Beads first, git last; stopped between a
+  # rewrite and its push (2: Dolt busy, a push refused), run again, it
+  # pushes what it rewrote, if the remote is where its backup saw it.
+  # rewrites-history: it edits (in your checkout, once you have no changes
+  # not committed), and main's commits it rewrites aren't a reset of yours.
   rewrite:
     needs: history
     if: (equal (job-outcome 'history) "rewrite")
     steps:
       - name: pushed
         run: .agent-workflow/scripts/leaks-rewrite.py pushed
+        rewrites-history: true
         timeout: 2h
