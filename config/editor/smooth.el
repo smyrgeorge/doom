@@ -208,6 +208,36 @@ command decides."
     (when (zerop good-scroll-destination)
       (+my/good-scroll-stop-timer))))
 
+;; GOOD-SCROLL AND THE MINIBUFFER
+;; good-scroll keeps the window it scrolled last, with its start and vscroll,
+;; and puts that vscroll back whenever the window's start comes back to it
+;; (`good-scroll--restore-vscroll', on `window-scroll-functions'). Once a scroll
+;; ran in the minibuffer (Doom sends every `scroll-up' and `scroll-down'
+;; through good-scroll), the minibuffer window was that window: a prompt
+;; opening after a message of several lines got the vscroll back, its input
+;; line hidden above the window until a key was pressed (SPC SPC, SPC .). The
+;; minibuffer scrolls plainly now, and good-scroll puts no vscroll back on it.
+(defvar good-scroll-mode)
+
+(defun +my/smooth-minibuffer-plain-scroll-a (fn &rest args)
+  "`scroll-up' or `scroll-down' (FN with ARGS) in a minibuffer window
+without good-scroll (see GOOD-SCROLL AND THE MINIBUFFER)."
+  (if (window-minibuffer-p)
+      (let ((good-scroll-mode nil))
+        (apply fn args))
+    (apply fn args)))
+
+(after! good-scroll
+  ;; Outermost: around Doom's own advice, which hands them to good-scroll.
+  (advice-add 'scroll-up :around #'+my/smooth-minibuffer-plain-scroll-a '((depth . -90)))
+  (advice-add 'scroll-down :around #'+my/smooth-minibuffer-plain-scroll-a '((depth . -90)))
+
+  (defadvice! +my/good-scroll-not-in-minibuffer-a (&rest _)
+    "No vscroll put back on a minibuffer window (see GOOD-SCROLL AND THE
+MINIBUFFER)."
+    :before-until #'good-scroll--restore-vscroll
+    (window-minibuffer-p)))
+
 ;; THE MINIBUFFER
 ;; The echo area / minibuffer window always fits what it shows, so scrolling it
 ;; only made it jump and come back. The wheel leaves it alone; with a
