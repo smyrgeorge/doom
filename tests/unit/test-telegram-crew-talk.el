@@ -123,3 +123,138 @@ the bot's own answer."
                                                 (+test-crew-talk--said)))
                            "not open said"))
     (should-not (+test-crew-talk--sent))))
+
+;; ====== AN AGENT TO YOU ======
+
+(defvar +test-crew-talk--subscribed nil
+  "agent-shell's subscriptions made: (BUFFER EVENT HANDLER), the latest first.")
+
+(defun +test-crew-talk--fire (buffer event &rest data)
+  "agent-shell's EVENT in BUFFER, with DATA (a plist): to its subscribers."
+  (let ((event-data (cl-loop for (key value) on data by #'cddr collect (cons key value))))
+    (pcase-dolist (`(,b ,e ,handler) (reverse +test-crew-talk--subscribed))
+      (when (and (eq b buffer) (eq e event))
+        (funcall handler (list (cons :event event) (cons :data event-data)))))))
+
+(defmacro +test-crew-talk-sessions (&rest body)
+  "BODY with the stand-in crew linked, its agents' sessions `ada-session'
+and `ken-session' watched (agent-shell stood in for: a prompt sent is
+submitted at once), you away."
+  (declare (indent 0))
+  `(let ((+test-crew-talk--subscribed nil))
+     (cl-letf (((symbol-function 'agent-shell-subscribe-to)
+                (cl-function (lambda (&key shell-buffer event on-event &allow-other-keys)
+                               (push (list shell-buffer event on-event) +test-crew-talk--subscribed)))))
+       (+test-crew-talk
+         (let ((ada-session (+test-buffer "ada · builder"))
+               (ken-session (+test-buffer "ken · reviewer")))
+           (plist-put (+test-telegram-crew-agent "ada") :buffer ada-session)
+           (plist-put (+test-telegram-crew-agent "ken") :buffer ken-session)
+           (dolist (buffer (list ada-session ken-session))
+             (with-current-buffer buffer (+my/telegram-crew-talk--watch-h)))
+           (+my/presence-set 'away)
+           (unwind-protect (progn ,@body)
+             (+my/presence-set 'here)
+             (clrhash +my/telegram--hands)
+             (kill-buffer ada-session)
+             (kill-buffer ken-session)))))))
+
+(defun +test-crew-talk--turn (session &rest parts)
+  "A turn of SESSION's, not from Telegram: PARTS said, a tool call between
+each, then its end."
+  (+test-crew-talk--fire session 'input-submitted :prompt "next issue")
+  (let ((first t))
+    (dolist (part parts)
+      (unless first (+test-crew-talk--fire session 'tool-call-update))
+      (setq first nil)
+      (+test-crew-talk--fire session 'agent-message-chunk :text-chunk part)))
+  (+test-crew-talk--fire session 'turn-complete :stop-reason "end_turn"))
+
+(defun +test-crew-talk--wait-said (thread text)
+  "Wait until the bot said TEXT in THREAD of the crew's group."
+  (+test-telegram-wait (lambda () (member text (+test-crew-talk--said thread))) text))
+
+(ert-deftest telegram-crew-talk/away-each-turn-answers-in-its-topic ()
+  "Away: a turn of ada's, whoever started it, answers in ada's topic, what
+it said after its last tool call, in full; a reply to it goes to ada."
+  (+test-crew-talk-sessions
+    (+test-crew-talk--turn ada-session "Let me look." "Fixed the parser test:\n- the lexer\n- its tests")
+    (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "Fixed the parser test:\n- the lexer\n- its tests")
+    (should-not (member "Let me look." (+test-crew-talk--said)))
+    (let ((answer (seq-find (lambda (params) (string-prefix-p "Fixed" (plist-get params :text)))
+                            (+test-telegram-bot-sent-to +test-crew-talk--group))))
+      (+test-crew-talk--write "thanks, now the docs" :reply-to (plist-get answer :message_id)
+                              :thread (+test-telegram-crew-thread "ada")))
+    (should (equal (+test-crew-talk--sent) '(("ada" "thanks, now the docs"))))))
+
+(ert-deftest telegram-crew-talk/here-only-turns-you-started-from-telegram ()
+  "Here: a turn not from Telegram, nothing; one you started from Telegram
+answers you there, and its raised hand comes there too."
+  (+test-crew-talk-sessions
+    (+my/presence-set 'here)
+    (+test-crew-talk--turn ada-session "Not for Telegram.")
+    (+test-telegram-settle 0.1)
+    (should-not (member "Not for Telegram." (+test-crew-talk--said)))
+    (+test-crew-talk--write "how far are you?" :thread (+test-telegram-crew-thread "ada"))
+    (+test-crew-talk--fire ada-session 'input-submitted :prompt "how far are you?")
+    (+test-telegram-crew-raise "ada" "req-1" "wants to run npm test")
+    (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "ada (builder) wants to run npm test")
+    (+test-crew-talk--fire ada-session 'agent-message-chunk :text-chunk "Halfway.")
+    (+test-crew-talk--fire ada-session 'turn-complete :stop-reason "end_turn")
+    (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "Halfway.")
+    (+test-crew-talk--turn ada-session "Not this one either.")
+    (+test-telegram-settle 0.1)
+    (should-not (member "Not this one either." (+test-crew-talk--said)))))
+
+(ert-deftest telegram-crew-talk/stopped-said ()
+  (+test-crew-talk-sessions
+    (+test-crew-talk--fire ada-session 'input-submitted :prompt "go")
+    (+test-crew-talk--fire ada-session 'agent-message-chunk :text-chunk "Started.")
+    (+test-crew-talk--fire ada-session 'turn-complete :stop-reason "cancelled")
+    (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "Started.\n\nCancelled.")
+    (+test-crew-talk--fire ken-session 'input-submitted :prompt "go")
+    (+test-crew-talk--fire ken-session 'error :message "rate limited\nretry later")
+    (+test-crew-talk--wait-said (+test-telegram-crew-thread "ken") "Stopped on an error: rate limited")))
+
+(ert-deftest telegram-crew-talk/away-a-raised-hand-in-its-topic ()
+  "Away: ken's hand in ken's topic, its options as buttons; a press
+answers it."
+  (+test-crew-talk-sessions
+    (+test-telegram-crew-raise "ken" "req-7" "wants to run rm -rf build")
+    (+test-crew-talk--wait-said (+test-telegram-crew-thread "ken") "ken (reviewer) wants to run rm -rf build")
+    (let* ((params (seq-find (lambda (params) (plist-get params :reply_markup))
+                             (+test-telegram-bot-sent-to +test-crew-talk--group (+test-telegram-crew-thread "ken"))))
+           (buttons (car (plist-get (plist-get params :reply_markup) :inline_keyboard))))
+      (should (equal (mapcar (lambda (b) (plist-get b :text)) buttons) '("Allow" "Reject")))
+      (+test-telegram-bot-press (plist-get (cadr buttons) :callback_data) (plist-get params :message_id)
+                                :chat +test-telegram-group)
+      (+test-telegram-wait (lambda () (member '(answer "ken" "Reject") +test-telegram-crew-done)) "answered"))))
+
+(ert-deftest telegram-crew-talk/a-backlog-goes-together ()
+  "The bot's queue long: an agent's answers wait, then go as one message."
+  (+test-crew-talk-sessions
+    (let ((+my/telegram-crew-backlog 0))
+      (setq +my/telegram-bot--queue (list (list "getMe" nil #'ignore)))
+      (+test-crew-talk--turn ada-session "First.")
+      (+test-crew-talk--turn ada-session "Second.")
+      (+test-telegram-settle 0.2)
+      (should-not (member "First." (+test-crew-talk--said)))
+      (setq +my/telegram-bot--queue nil)
+      (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "First.\n\n· · ·\n\nSecond."))))
+
+(ert-deftest telegram-crew-talk/cmd-telegram-from-an-agent-in-its-topic ()
+  "cmd/telegram from ada's session: in ada's topic, a reply to it to ada;
+its question there, answered by what you write in the topic."
+  (+test-crew-talk-sessions
+    (let (where)
+      (+my/telegram--agent-where ada-session "/proj/" (lambda (from about) (setq where (list from about))))
+      (+test-telegram-wait (lambda () where) "where")
+      (should (equal (car where) (list :chat +test-crew-talk--group :thread (+test-telegram-crew-thread "ada"))))
+      (should (equal (cadr where) (list :agent (+test-telegram-crew-agent "ada"))))
+      (let ((dir (make-temp-file (+test-tmp-file "telegram/ask-") t)))
+        (+my/telegram--agent-ask dir "Which branch?" nil nil 60 (car where))
+        (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "Which branch?\n\nReply to this message with your answer.")
+        (+test-crew-talk--write "main" :thread (+test-telegram-crew-thread "ada"))
+        (+test-telegram-wait (lambda () (file-exists-p (expand-file-name "status" dir))) "answered")
+        (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "out" dir)) (buffer-string)) "main\n"))
+        (should-not (+test-crew-talk--sent))))))

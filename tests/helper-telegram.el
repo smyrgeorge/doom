@@ -493,6 +493,20 @@ not linked yet (`+test-telegram-crew-link')."
                  ((symbol-function 'agent-workspace-agent-buffer) (lambda (agent) (plist-get agent :buffer)))
                  ((symbol-function 'agent-workspace-live-p)
                   (lambda (agent) (not (memq (plist-get agent :state) '(home asleep)))))
+                 ((symbol-function 'agent-workspace-buffer-agent)
+                  (lambda (&optional buffer)
+                    (seq-find (lambda (agent) (eq (plist-get agent :buffer) (or buffer (current-buffer))))
+                              +test-telegram-crew-agents)))
+                 ((symbol-function 'agent-workspace-agent-ask) (lambda (agent) (plist-get agent :ask)))
+                 ((symbol-function 'agent-workspace--ask-key) (lambda (ask) (plist-get ask :key)))
+                 ((symbol-function 'agent-workspace-state-text) (lambda (agent) (plist-get (plist-get agent :ask) :text)))
+                 ((symbol-function 'agent-workspace-hand-options)
+                  (lambda (_) (list (cons "Allow" #'ignore) (cons "Reject" #'ignore) (cons "Go to it" #'ignore))))
+                 ((symbol-function 'agent-workspace-hand-answer)
+                  (lambda (agent label key)
+                    (unless (equal key (plist-get (plist-get agent :ask) :key))
+                      (user-error "%s no longer asks that: nothing answered" (plist-get agent :name)))
+                    (push (list 'answer (plist-get agent :name) label) +test-telegram-crew-done)))
                  ((symbol-function 'agent-workspace--recipients) #'+test-telegram-crew--recipients)
                  ((symbol-function 'agent-workspace-send)
                   (lambda (agent text &rest args)
@@ -511,6 +525,15 @@ made."
   (+my/telegram-groups--link "/proj/" +test-telegram-group nil)
   (+test-telegram-wait (lambda () (= (length (+my/telegram-group-topics "/proj/")) (length +test-telegram-crew-agents)))
                        "the agents' topics"))
+
+(defun +test-telegram-crew-raise (name key text)
+  "Agent NAME raises its hand (its ask KEY saying TEXT): its state hand, the
+hooks told."
+  (let ((agent (+test-telegram-crew-agent name)))
+    (plist-put agent :ask (list :key key :text text))
+    (let ((old (plist-get agent :state)))
+      (plist-put agent :state 'hand)
+      (run-hook-with-args 'agent-workspace-state-change-functions agent old 'hand))))
 
 (defun +test-telegram-crew-thread (name)
   "Agent NAME's topic in the stand-in crew's group."
