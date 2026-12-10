@@ -369,6 +369,8 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-groups--links)
 (defvar +my/telegram-groups--read)
 (defvar +my/telegram-groups-file)
+(defvar +my/telegram-crew-topics--waiting)
+(defvar +my/telegram-crew-topics--refused)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -415,6 +417,9 @@ not polling, no pairing (its file gone), no message sent."
           +my/telegram-bot--ignored-chats nil)
     (clrhash +my/telegram-bot--handles)
     (clrhash +my/telegram-bot--by-message))
+  (when (boundp '+my/telegram-crew-topics--waiting)
+    (clrhash +my/telegram-crew-topics--waiting)
+    (setq +my/telegram-crew-topics--refused nil))
   (when (boundp '+my/telegram-groups--links)
     (setq +my/telegram-groups--links nil
           +my/telegram-groups--read nil)
@@ -430,6 +435,83 @@ not polling, no pairing (its file gone), no message sent."
     (clrhash +my/telegram-topics--kept)
     (setq +my/telegram-topics--read nil)
     (when (file-exists-p +my/telegram-topics-file) (delete-file +my/telegram-topics-file))))
+
+;; ====== A CREW ======
+;; The agent-workspace package stood in for (config/agent-workspace.el): a
+;; crew in /proj/, its agents plists (:name :role :colour :project :state),
+;; changed in place by the test; what it's asked recorded.
+
+(defvar +test-telegram-crew-agents nil "The stand-in crew's agents, in order.")
+
+(defvar +test-telegram-crew-done nil
+  "What the crew was asked, the latest first: (send NAME TEXT ARGS...),
+\(room :kind ...).")
+
+(defun +test-telegram-crew-agent (name)
+  "The stand-in crew's agent NAME."
+  (seq-find (lambda (agent) (equal (plist-get agent :name) name)) +test-telegram-crew-agents))
+
+(defun +test-telegram-crew--recipients (_project text)
+  "Who TEXT goes to, as the room's compose line says: #NAME, #ROLE (the
+first free), #all (those awake): (AGENTS . MESSAGE), or (nil . WHY)."
+  (if (not (string-match "\\`#\\([a-z][a-z0-9-]*\\)\\s-*" text))
+      (cons nil "Say who: #name, #role or #all")
+    (let ((name (match-string 1 text))
+          (message (string-trim (substring text (match-end 0)))))
+      (cond ((equal name "all")
+             (cons (seq-filter (lambda (agent) (not (memq (plist-get agent :state) '(home asleep))))
+                               +test-telegram-crew-agents)
+                   message))
+            ((+test-telegram-crew-agent name) (cons (list (+test-telegram-crew-agent name)) message))
+            ((seq-find (lambda (agent) (equal (plist-get agent :role) name)) +test-telegram-crew-agents)
+             (cons (list (seq-find (lambda (agent) (equal (plist-get agent :role) name)) +test-telegram-crew-agents))
+                   message))
+            (t (cons nil (format "No agent or role %s" name)))))))
+
+(defmacro +test-telegram-crew (&rest body)
+  "BODY on the stand-in Telegram, the bot paired, a crew in /proj/: ada
+\(builder, blue) and ken (reviewer, magenta), at their desks; its group
+not linked yet (`+test-telegram-crew-link')."
+  (declare (indent 0))
+  `(+test-telegram-with
+     (+test-telegram-bot-paired)
+     (let ((+test-telegram-crew-agents
+            (list (list :name "ada" :role "builder" :colour "blue" :project "/proj/" :state 'desk)
+                  (list :name "ken" :role "reviewer" :colour "magenta" :project "/proj/" :state 'desk)))
+           (+test-telegram-crew-done nil)
+           (inhibit-message t))
+       (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () '("/proj/")))
+                 ((symbol-function 'agent-workspace-agents)
+                  (lambda (&optional project) (and (equal project "/proj/") +test-telegram-crew-agents)))
+                 ((symbol-function 'agent-workspace-agent)
+                  (lambda (name &optional project) (and (equal project "/proj/") (+test-telegram-crew-agent name))))
+                 ((symbol-function 'agent-workspace-agent-name) (lambda (agent) (plist-get agent :name)))
+                 ((symbol-function 'agent-workspace-agent-role) (lambda (agent) (plist-get agent :role)))
+                 ((symbol-function 'agent-workspace-agent-colour) (lambda (agent) (plist-get agent :colour)))
+                 ((symbol-function 'agent-workspace-agent-project) (lambda (agent) (plist-get agent :project)))
+                 ((symbol-function 'agent-workspace-agent-state) (lambda (agent) (plist-get agent :state)))
+                 ((symbol-function 'agent-workspace-agent-buffer) (lambda (agent) (plist-get agent :buffer)))
+                 ((symbol-function 'agent-workspace-live-p)
+                  (lambda (agent) (not (memq (plist-get agent :state) '(home asleep)))))
+                 ((symbol-function 'agent-workspace--recipients) #'+test-telegram-crew--recipients)
+                 ((symbol-function 'agent-workspace-send)
+                  (lambda (agent text &rest args)
+                    (push (append (list 'send (plist-get agent :name) text) args) +test-telegram-crew-done)))
+                 ((symbol-function 'agent-workspace-room-post)
+                  (lambda (_project &rest entry) (push (cons 'room entry) +test-telegram-crew-done))))
+         (provide 'agent-workspace-core)
+         ,@body))))
+
+(defun +test-telegram-crew-link ()
+  "The stand-in crew linked to `+test-telegram-group': each agent's topic
+made."
+  (+my/telegram-groups--link "/proj/" +test-telegram-group nil)
+  (+test-telegram-wait (lambda () (= (length (+my/telegram-group-topics "/proj/")) (length +test-telegram-crew-agents)))
+                       "the agents' topics"))
+
+(defun +test-telegram-crew-thread (name)
+  "Agent NAME's topic in the stand-in crew's group."
+  (plist-get (cdr (assoc name (+my/telegram-group-topics "/proj/"))) :thread))
 
 ;; ====== BOTH ======
 

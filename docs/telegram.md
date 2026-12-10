@@ -152,6 +152,10 @@ crew:
 The bot hears you there, and you alone. Added to a group by anyone else, it leaves. @BotFather must let your bot join
 groups (`/setjoingroups`: Enable, its default).
 
+Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
+renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
+back: the same topics, after Emacs restarts too.
+
 | Command | What |
 |---|---|
 | `/link` (in the group) | Link it to a crew: a crew has one group, a group one crew |

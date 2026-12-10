@@ -32,7 +32,8 @@ your messages heard by `+test-telegram-groups--hear'."
      (let ((+test-telegram-groups--heard nil)
            (+my/telegram-bot-message-functions (cons #'+test-telegram-groups--hear +my/telegram-bot-message-functions))
            (inhibit-message t))
-       (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () '("/proj/" "/other/"))))
+       (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () '("/proj/" "/other/")))
+                 ((symbol-function 'agent-workspace-agents) #'ignore))
          (provide 'agent-workspace-core)
          ,@body))))
 

@@ -193,6 +193,10 @@ above).")
 ;; crew has one group, a group one crew. The bot hears you there, and you
 ;; alone; added to a group by anyone else, it leaves (@BotFather must let it
 ;; join groups: /setjoingroups, Enable, its default).
+;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
+;; "ada · builder", the colour nearest its own: made as the group is linked
+;; and as an agent joins, renamed with it, closed when it leaves or the crew
+;; closes, reopened when it's back; the same topics after Emacs restarts.
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project and its
 group's id and title.")
@@ -281,5 +285,6 @@ session ended.")
 (load! "telegram/workflows")
 (load! "telegram/crews")
 (load! "telegram/groups")
+(load! "telegram/crew-topics")
 (load! "telegram/commands")
 (load! "telegram/agent")

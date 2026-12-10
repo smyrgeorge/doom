@@ -78,6 +78,18 @@ bot's."
   "The title of PROJECT's crew's group, as it was when linked."
   (plist-get (cdr (assoc project (+my/telegram-groups--read))) :title))
 
+(defun +my/telegram-group-topics (project)
+  "The topics of PROJECT's crew's agents in its group, kept with its link:
+\((NAME :thread ID :closed BOOL)...)."
+  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :topics))
+
+(defun +my/telegram-group-set-topics (project topics)
+  "The topics of PROJECT's crew's agents now TOPICS (see
+`+my/telegram-group-topics'): kept, if it's linked."
+  (when-let* ((link (assoc project (+my/telegram-groups--read))))
+    (setcdr link (plist-put (cdr link) :topics topics))
+    (+my/telegram-groups--save)))
+
 (defun +my/telegram-crew-name (project)
   "PROJECT's crew as Telegram names it: crew · NAME."
   (format "crew · %s" (+my/telegram-project-name project)))
