@@ -376,15 +376,27 @@ dropped. The code expired: dropped."
            :warning)))))))
 
 (defun +my/telegram-bot--pair (from chat-id)
-  "You (FROM, in CHAT-ID) sent the pairing's code: paired."
+  "You (FROM, in CHAT-ID) sent the pairing's code: paired, the window
+showing its QR code closed."
   (setq +my/telegram-bot--code nil)
   (+my/telegram-bot--save-pairing
    (append (list :user-id (plist-get from :id) :chat-id chat-id :name (plist-get from :first_name))
            (cl-loop for key in '(:bot :bot-id)
                     append (list key (plist-get (+my/telegram-bot-pairing) key)))))
-  (+my/telegram-bot-say "Paired: Emacs reaches you here now, while you're away from it.")
+  (+my/telegram-bot--close-setup)
+  (+my/telegram-bot-say "Paired. Your crews' agents reach you in their groups: make a group, add me, then /link there.")
   (message "Telegram bot: paired with %s" (or (plist-get from :first_name) "you"))
   (run-hooks '+my/telegram-bot-paired-functions))
+
+(defun +my/telegram-bot--close-setup ()
+  "*Telegram bot* (the pairing's QR code and link), its code spent: its
+windows quit (a pane made for it closes, another shows what it showed
+before), the buffer killed."
+  (when-let* ((buffer (get-buffer "*Telegram bot*")))
+    (dolist (window (get-buffer-window-list buffer nil t))
+      (quit-window t window))
+    (when (buffer-live-p buffer)
+      (kill-buffer buffer))))
 
 (defun +my/telegram-bot--press (query)
   "A button pressed (QUERY), by you, on a message the bot sent: acknowledged
