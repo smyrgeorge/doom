@@ -310,6 +310,18 @@ are unknown (no cards drawn, the gaps kept)."
             `(:background ,card :extend t)
             `(:background ,(+my/email--shade (* 2 +my/email-card-shade)) :extend t)))))
 
+(defun +my/email--add-face (start end face)
+  "FACE under the text from START to END's own, where it isn't already
+\(text added in pieces had it once a piece)."
+  (let ((pos start))
+    (while (< pos end)
+      (let ((next (next-single-property-change pos 'face nil end))
+            (old (get-text-property pos 'face)))
+        (unless (or (equal old face)
+                    (and (consp old) (not (keywordp (car old))) (member face old)))
+          (add-face-text-property pos next face t))
+        (setq pos next)))))
+
 (defun +my/email--card-text (start end &optional faces)
   "The text from START to END in its message's card (see above), FACES
 `+my/email--card-faces'."
@@ -324,11 +336,11 @@ are unknown (no cards drawn, the gaps kept)."
             (body (propertize " " 'face card)))
         (with-silent-modifications
           (when (< start first-end)
-            (add-face-text-property start (min end first-end) first t)
+            (+my/email--add-face start (min end first-end) first)
             (put-text-property start (min end first-end) 'line-prefix band)
             (put-text-property start (min end first-end) 'wrap-prefix band))
           (when (> end first-end)
-            (add-face-text-property (max start first-end) end card t)
+            (+my/email--add-face (max start first-end) end card)
             (put-text-property (max start first-end) end 'line-prefix body)
             (put-text-property (max start first-end) end 'wrap-prefix body))
           ;; A quoted original unfolded (config/email/quotes.el): a bar in
@@ -380,6 +392,9 @@ are unknown (no cards drawn, the gaps kept)."
         (set-window-margins window (car (window-margins window)) 1)
         (when faces
           (set-window-fringes window 0 (cadr (window-fringes window)))))
+      ;; Text added later joins its card: from here, each build, not once as
+      ;; the mode starts (a buffer opened before kept none).
+      (add-hook 'after-change-functions #'+my/email--card-change-h nil t)
       (setq +my/email--carding t))))
 
 (add-hook 'notmuch-show-hook #'+my/email--cards)
@@ -399,17 +414,14 @@ are unknown (no cards drawn, the gaps kept)."
 (add-hook 'doom-load-theme-hook #'+my/email-summary-face-h)
 
 (defun +my/email--card-change-h (start end _length)
-  "Text notmuch added to a thread after its cards: in its card."
-  (when (and +my/email--carding (< start end)
-             ;; In a message (text added has no extent of its own yet).
-             (save-excursion (goto-char start) (ignore-errors (notmuch-show-message-extent))))
-    (+my/email--card-text start end)))
-
-(defun +my/email--cards-h ()
-  "A thread: text added later joins its card (see above)."
-  (add-hook 'after-change-functions #'+my/email--card-change-h nil t))
-
-(add-hook 'notmuch-show-mode-hook #'+my/email--cards-h)
+  "Text notmuch added to a thread after its cards: in its card. Widened: a
+part unfolded is inserted narrowed to itself (its message's start, where
+its extent is found, out of reach)."
+  (when (and +my/email--carding (< start end))
+    (save-restriction
+      (widen)
+      (when (save-excursion (goto-char start) (ignore-errors (notmuch-show-message-extent)))
+        (+my/email--card-text start end)))))
 
 (defun +my/email--rebuild-a (fn &rest args)
   "Around notmuch's (re)building of a thread: no card per piece of text it
