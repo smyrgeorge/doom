@@ -58,8 +58,8 @@ lieer signs in with.")
 ;; authors, subject (a click on it opens the thread, the rest of the line
 ;; isn't a link), a thread's count when more than one, tags as small labels
 ;; (an attachment and a star as icons, notmuch's and Gmail's own hidden); a
-;; thread in the list's place, not a popup under it, fewer headers, long
-;; quotes folded.
+;; thread in the list's place, not a popup under it, its headers Subject,
+;; To, Cc and Date, long quotes folded.
 (defvar +my/email-panel-width 42
   "The panel's width, in columns: an address and its counts fit.")
 
@@ -109,6 +109,33 @@ subject.")
 
 (defface +my/email-label '((t :inherit shadow :box (:line-width (1 . -1))))
   "One of your labels in mail's lists and threads: small, boxed.")
+
+;; READING A MESSAGE (config/email/reading.el)
+;; Its HTML part shown, its plain text one folded under it (a click unfolds
+;; it); mail with plain text only, that. The HTML follows the theme's look
+;; (dark beside a dark theme): Dark, in the toolbar, turns every message dark
+;; (the theme's colours) or light (the message's own, on a white page), for
+;; the session. Remote images stay off (the browser loads them). The
+;; toolbar, a thread's header line: Reply, Reply all, Forward │ Star,
+;; Archive, Delete │ Dark, Browser (the message's HTML in your browser); each
+;; on the message the cursor's in, Archive and Delete on the thread (back to
+;; its list). A message's subject with its headers, above To and Date. d (evil-collection's delete) tags trash,
+;; Gmail's, not "deleted" (a new label in Gmail).
+(defvar +my/email-look nil
+  "A message's HTML: nil (the theme's look), `light' or `dark' (see above).")
+
+(defvar +my/email-light-page '("#ffffff" . "#1f2328")
+  "A message's HTML drawn light: (BACKGROUND . TEXT), where it sets none.")
+
+(defface +my/email-toolbar-button '((t :inherit header-line))
+  "A button of a thread's toolbar.")
+
+(defface +my/email-toolbar-on '((t :inherit (font-lock-keyword-face header-line)))
+  "A toolbar button lit: Star while starred, Dark while dark.")
+
+(defface +my/email-toolbar-off '((t :inherit (shadow header-line)))
+  "A toolbar button that can't be used here (Browser, no HTML); its
+separators.")
 
 ;; SYNC (SPC m u in mail; config/email/mail.el)
 ;; Every account, one after the other (Gmail's new mail and label changes
@@ -172,7 +199,12 @@ subject.")
         notmuch-search-result-format '(("date" . "%12s  ") ("authors" . "%-28s  ") (+my/email--subject-field . "%s ")
                                        (+my/email--count-field . "%s ") ("tags" . "%s"))
         notmuch-tag-formats (+my/email-tag-formats)
-        notmuch-message-headers '("To" "Cc" "Date")
+        notmuch-message-headers '("Subject" "To" "Cc" "Date")
+        ;; A message's HTML first, its plain text folded; the toolbar in
+        ;; the header line, not the subject (see READING A MESSAGE).
+        notmuch-multipart/alternative-discouraged '("text/plain")
+        notmuch-show-header-line #'+my/email-toolbar-format
+        evil-collection-notmuch-delete-tag "trash"
         notmuch-wash-citation-lines-prefix 2
         notmuch-wash-citation-lines-suffix 1)
   ;; The panel wide enough for an address, kept open (Esc, q, SPC w o leave
@@ -192,5 +224,6 @@ subject.")
 (load! "email/mail")
 (load! "email/look")
 (load! "email/progress")
+(load! "email/reading")
 (load! "email/sending")
 (load! "email/agent")

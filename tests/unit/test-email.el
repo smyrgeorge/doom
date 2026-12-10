@@ -743,6 +743,101 @@ taken off; the panel without one."
                                                                          'face shown)))))
       (notmuch-tag-clear-cache))))
 
+;; ====== READING A MESSAGE ======
+
+(ert-deftest email/html-first-plain-text-folded ()
+  "A message's HTML shown, its plain text folded; d tags Gmail's trash; the
+toolbar in a thread's header line, the subject with the headers."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (should (equal notmuch-multipart/alternative-discouraged '("text/plain")))
+  (should (equal evil-collection-notmuch-delete-tag "trash"))
+  (should (eq notmuch-show-header-line #'+my/email-toolbar-format))
+  (should (equal (+my/email-toolbar-format "x") '(:eval (+my/email-toolbar))))
+  ;; The subject with the headers, above To and Date; not in the toolbar.
+  (should (equal notmuch-message-headers '("Subject" "To" "Cc" "Date")))
+  (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+             (lambda () '(:headers (:Subject "Monday") :tags nil :body nil))))
+    (should-not (string-search "Monday" (+my/email-toolbar)))))
+
+(ert-deftest email/a-messages-html-part-found ()
+  (let ((html '(:id 3 :content-type "text/html")))
+    (should (eq (+my/email--html-part
+                 `((:id 1 :content-type "multipart/alternative"
+                    :content ((:id 2 :content-type "text/plain" :content "hi") ,html))))
+                html))
+    (should-not (+my/email--html-part '((:id 1 :content-type "text/plain" :content "hi"))))))
+
+(ert-deftest email/dark-or-light ()
+  "The theme's look, until Dark chooses one; drawn light, a colour the
+message leaves out is the white page's, under the message's own."
+  (let ((+my/email-look 'dark)) (should (+my/email-dark-p)))
+  (let ((+my/email-look 'light)) (should-not (+my/email-dark-p)))
+  (let ((+my/email-look nil))
+    (should (eq (and (+my/email-dark-p) t) (eq (frame-parameter nil 'background-mode) 'dark))))
+  (let ((+my/email--light t))
+    (should (equal (+my/email--light-colors-a #'list nil "#000080")
+                   (list (cdr +my/email-light-page) "#000080"))))
+  (should (equal (+my/email--light-colors-a #'list nil nil) '(nil nil)))
+  ;; An HTML part drawn: light, on the page; dark, without its colours.
+  (require 'shr)
+  (dolist (look '(light dark))
+    (let ((+my/email-look look) colours)
+      (with-temp-buffer
+        (+my/email--html-a (lambda () (setq colours shr-use-colors) (insert "Hola")))
+        (should (eq colours (eq look 'light)))
+        (let ((page `(:background ,(car +my/email-light-page)
+                      :foreground ,(cdr +my/email-light-page) :extend t))
+              (face (get-text-property 1 'face)))
+          (should (eq (and (or (equal face page) (member page face)) t)
+                      (eq look 'light))))))))
+
+(ert-deftest email/a-threads-toolbar ()
+  "Reply, Reply all, Forward, Star (lit while starred), Archive, Delete,
+Dark, Browser (off without HTML); icons only when narrow; each a click's."
+  (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+             (lambda () '(:tags ("inbox" "flagged") :body ((:id 1 :content-type "text/plain"))))))
+    (let ((full (+my/email--toolbar-buttons nil)))
+      (dolist (label '("Reply" "Reply all" "Forward" "Star" "Archive" "Delete" "Browser"))
+        (should (string-search label full)))
+      (let ((star (string-search "Star" full)))
+        (should (memq '+my/email-toolbar-on (ensure-list (get-text-property star 'face full)))))
+      (let ((browser (string-search "Browser" full)))
+        (should-not (get-text-property browser 'local-map full)))
+      (let ((reply (string-search "Reply" full)))
+        (should (keymapp (get-text-property reply 'local-map full)))))
+    (should-not (string-search "Reply" (+my/email--toolbar-buttons t)))))
+
+(ert-deftest email/delete-a-thread-to-the-trash ()
+  "Gmail's trash, out of the inbox, back to the list."
+  (let (tagged left)
+    (cl-letf (((symbol-function 'notmuch-show-tag-all) (lambda (changes) (setq tagged changes)))
+              ((symbol-function 'notmuch-show-next-thread) (lambda (&rest _) (setq left t)))
+              ((symbol-function 'message) #'ignore))
+      (+my/email-trash-thread)
+      (should (equal tagged '("+trash" "-inbox")))
+      (should left))))
+
+(ert-deftest email/a-messages-html-in-the-browser ()
+  "A file of its own, yours only, deleted as Emacs exits; none without HTML."
+  (let (opened (+my/email--browser-files nil))
+    (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+               (lambda () '(:body ((:id 1 :content-type "text/html")))))
+              ((symbol-function 'notmuch-get-bodypart-text) (lambda (&rest _) "<p>Hola</p>"))
+              ((symbol-function 'browse-url-of-file) (lambda (file) (setq opened file))))
+      (+my/email-open-in-browser)
+      (unwind-protect
+          (progn
+            (should (member opened +my/email--browser-files))
+            (should (string-search "<p>Hola</p>" (with-temp-buffer (insert-file-contents opened) (buffer-string))))
+            (should (= (file-modes opened) #o600))
+            (+my/email--browser-files-delete-h)
+            (should-not (file-exists-p opened)))
+        (ignore-errors (delete-file opened))))
+    (cl-letf (((symbol-function 'notmuch-show-get-message-properties)
+               (lambda () '(:body ((:id 1 :content-type "text/plain"))))))
+      (should-error (+my/email-open-in-browser) :type 'user-error))))
+
 ;; ====== DRAFTS ======
 
 (ert-deftest email/a-draft-opens-not-sent ()

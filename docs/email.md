@@ -50,6 +50,18 @@ and finishes its setup.
   count, your labels as small boxes, an attachment and a star as icons.
 - A thread opens in its list's place (`q` back to it), long quotes folded. In tiling's mail pane, threads and searches
   are its tabs.
+- A message shows its HTML; its plain text is folded under it (click to unfold).
+- A thread's toolbar, at its top, acts on the message the cursor is in:
+
+| Button | Action |
+|---|---|
+| Reply, Reply all, Forward | Write it |
+| Star | Star the message, or unstar it (Gmail's star) |
+| Archive | Archive the thread, back to the list |
+| Delete | The thread to Gmail's trash, back to the list (`d` also trashes) |
+| Dark (the crescent) | Every message dark (the theme's colours) or light (its own, on a white page), for the session |
+| Browser | The message's HTML in your browser, which loads its remote images (Emacs doesn't) |
+
 - A new message asks which of your addresses it's from. A reply is from the one it was sent to.
 - It goes through that account's Gmail, which keeps it in Sent.
 
