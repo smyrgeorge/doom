@@ -104,6 +104,12 @@ CHAT Telegram's (a plist), FROM who did it (nil: unknown), STATUS its new
 one, OLD its one before (member, administrator, left, kicked; nil:
 unknown). Added by anyone else, it leaves.")
 
+(defvar +my/telegram-bot-chat-changed-functions nil
+  "Functions called with (MESSAGE), Telegram's own message saying a group
+the bot is in changed, whoever did it: renamed (its :new_chat_title), or
+made a supergroup, its id a new one (its :migrate_to_chat_id; turning a
+basic group's topics on does it).")
+
 (defvar +my/telegram-bot--ignored-chats nil
   "The chats whose messages were ignored and said so: said once each.")
 
@@ -299,6 +305,10 @@ only for /link (`+my/telegram-bot-unlinked-message-functions')."
      ((and +my/telegram-bot--code (equal (plist-get chat :type) "private")
            (+my/telegram-bot--start-code text))
       (+my/telegram-bot--pairing-try from chat-id (+my/telegram-bot--start-code text)))
+     ;; A group renamed, or made a supergroup (a new id): whoever did it,
+     ;; the bot itself too (it names a crew's group).
+     ((or (plist-get message :new_chat_title) (plist-get message :migrate_to_chat_id))
+      (run-hook-with-args '+my/telegram-bot-chat-changed-functions message))
      ;; Its own (a topic made or renamed, with topics on): nothing to it.
      ((and from (equal (plist-get from :id) (+my/telegram-bot-id))))
      ((not (+my/telegram-bot--you-p from))
@@ -384,15 +394,19 @@ showing its QR code closed."
            (cl-loop for key in '(:bot :bot-id)
                     append (list key (plist-get (+my/telegram-bot-pairing) key)))))
   (+my/telegram-bot--close-setup)
-  (+my/telegram-bot-say "Paired. Your crews' agents reach you in their groups: make a group, add me, then /link there.")
+  (+my/telegram-bot-say "Paired. Your crews' agents reach you in their groups: M-x +my/telegram-crew-link in Emacs links a crew to one.")
   (message "Telegram bot: paired with %s" (or (plist-get from :first_name) "you"))
   (run-hooks '+my/telegram-bot-paired-functions))
 
 (defun +my/telegram-bot--close-setup ()
-  "*Telegram bot* (the pairing's QR code and link), its code spent: its
-windows quit (a pane made for it closes, another shows what it showed
-before), the buffer killed."
-  (when-let* ((buffer (get-buffer "*Telegram bot*")))
+  "*Telegram bot* (the pairing's QR code and link), its code spent: closed."
+  (+my/telegram-bot--close-buffer "*Telegram bot*"))
+
+(defun +my/telegram-bot--close-buffer (name)
+  "Buffer NAME (a QR code and its link, its code spent): its windows quit
+\(a pane made for it closes, another shows what it showed before), the
+buffer killed."
+  (when-let* ((buffer (get-buffer name)))
     (dolist (window (get-buffer-window-list buffer nil t))
       (quit-window t window))
     (when (buffer-live-p buffer)
@@ -472,26 +486,30 @@ can be."
     (nreverse (cons text chunks))))
 
 (defun +my/telegram-bot--keyboard (key buttons)
-  "BUTTONS (rows of LABEL or (LABEL . VALUE)) as an inline keyboard, each
-button's data KEY:INDEX; and their values, in order. (KEYBOARD . VALUES)."
+  "BUTTONS (rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a link it
+opens, nothing pressed) as an inline keyboard, each button's data
+KEY:INDEX; and their values, in order (a link's none). (KEYBOARD . VALUES)."
   (let ((index -1) values)
     (cons (list :inline_keyboard
                 (mapcar (lambda (row)
                           (mapcar (lambda (button)
                                     (let ((label (if (consp button) (car button) button))
                                           (value (if (consp button) (cdr button) button)))
-                                      (push value values)
-                                      (list :text label :callback_data (format "%d:%d" key (cl-incf index)))))
+                                      (if (eq (car-safe value) :url)
+                                          (list :text label :url (cadr value))
+                                        (push value values)
+                                        (list :text label :callback_data (format "%d:%d" key (cl-incf index))))))
                                   row))
                         buttons))
           (nreverse values))))
 
 (cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still label takes-text sent chat thread reply-to)
   "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
-\(rows of LABEL or (LABEL . VALUE)), a FILE or a PHOTO (a path; TEXT its
-caption), ABOUT what it's about (a reply to it gets it), CALLBACK called
-with (VALUE ABOUT) when a button is pressed, OPEN a function showing its
-subject in Emacs (back at Emacs: config/telegram/away.el), STILL a function
+\(rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a link), a FILE or
+a PHOTO (a path; TEXT its caption), ABOUT what it's about (a reply to it
+gets it), CALLBACK called with (VALUE ABOUT) when a button is pressed, OPEN
+a function showing its subject in Emacs (back at Emacs: config/telegram/
+away.el), STILL a function
 saying whether what it asks still waits (/status: config/telegram/
 commands.el), LABEL a line in bold on top (who it's from), TAKES-TEXT
 non-nil if a reply's text answers it (in a topic, what you write there

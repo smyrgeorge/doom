@@ -146,11 +146,23 @@ A [crew](agent-workspace.md) can have a Telegram group of its own, where you tal
 crew:
 
 1. In Telegram, make a group and turn its **Topics** on (its settings).
-2. Add your bot to it, and make it an admin with **Manage Topics**.
-3. Send `/link` there. The crews open in Emacs come as buttons: press the one to link.
+2. In Emacs, in the crew's project, `M-x +my/telegram-crew-link`. It shows a QR code and a link, and sends the link to
+   your chat with the bot too.
+3. Scan the code with your phone, or open the link. Pick the group, then confirm the bot as its admin: **Manage
+   Topics** comes ticked.
+
+The crew is linked there at once. The link is good for 10 minutes. A group that isn't ready (its topics off, the bot
+not its admin) says what to turn on, with a **Check again** button. The group's name is yours: the bot never changes
+it.
+
+By hand instead: add the bot to the group, make it an admin with **Manage Topics**, then send `/link` there. The crews
+open in Emacs come as buttons: press the one to link.
 
 The bot hears you there, and you alone. Added to a group by anyone else, it leaves. @BotFather must let your bot join
 groups (`/setjoingroups`: Enable, its default).
+
+Each computer needs a bot of its own: Telegram gives a bot's messages to one program only, so two Emacs sharing a bot
+lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
@@ -172,7 +184,8 @@ minutes.
 
 | Command | What |
 |---|---|
-| `/link` (in the group) | Link it to a crew: a crew has one group, a group one crew |
+| `M-x +my/telegram-crew-link` | Link the crew to a group: a QR code and a link adding the bot to the one you pick |
+| `/link` (in the group) | Link it to a crew, by hand: a crew has one group, a group one crew |
 | `/unlink` (in the group) | Unlink it |
 | `/reset` (in an agent's topic), `/reset NAME` | Start the agent fresh, its conversation gone (asked first). Its worktree, branch and issue stay |
 | `/stop` (in an agent's topic), `/stop NAME` | Stop the agent's turn: its context is kept |

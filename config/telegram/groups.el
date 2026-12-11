@@ -6,8 +6,11 @@
 ;;
 ;; LINKED: `+my/telegram-groups-file' keeps the links, with the bot's id (a
 ;; new bot has none: its own to make): each crew's project, its group's
-;; chat id and title. A group per crew, a crew per group. The bot hears you
-;; in a linked group (`+my/telegram-bot-group-functions'), you alone.
+;; chat id and title (renamed in Telegram, or /link sent there again: as it
+;; is now). A group per crew, a crew per group. In one tap, M-x
+;; +my/telegram-crew-link (config/telegram/crew-link.el): /link is for a
+;; group set up by hand. The bot hears you in a linked group
+;; (`+my/telegram-bot-group-functions'), you alone.
 ;;
 ;; /link (from you, in a group): its topics on (its chat says is_forum) and
 ;; the bot an admin with Manage Topics (getChatMember) checked, else said
@@ -23,6 +26,7 @@
 ;; left already (config/telegram/bot.el).
 
 (declare-function agent-workspace-crews "agent-workspace-core")
+(declare-function +my/telegram-crew-link-expected-p "crew-link")
 
 (defvar +my/telegram-groups--links nil
   "The crews' groups: ((PROJECT :chat ID :title TITLE)...), from
@@ -88,8 +92,13 @@ bot's."
 (defun +my/telegram-group-set-topics (project topics)
   "The topics of PROJECT's crew's agents now TOPICS (see
 `+my/telegram-group-topics'): kept, if it's linked."
+  (+my/telegram-groups--set project :topics topics))
+
+(defun +my/telegram-groups--set (project prop value)
+  "PROP of PROJECT's link (:title, :topics) now VALUE: kept, if it's
+linked."
   (when-let* ((link (assoc project (+my/telegram-groups--read))))
-    (setcdr link (plist-put (cdr link) :topics topics))
+    (setcdr link (plist-put (cdr link) prop value))
     (+my/telegram-groups--save)))
 
 (defun +my/telegram-project-name (dir)
@@ -152,7 +161,7 @@ buttons."
 (defun +my/telegram-groups--link (project chat thread)
   "Group CHAT (Telegram's) linked to PROJECT's crew, said there (in topic
 THREAD) and in Emacs; the crew's group before, or the group's crew before,
-unlinked."
+unlinked. Linked there already: its title kept as it is now."
   (let* ((id (plist-get chat :id))
          (title (or (plist-get chat :title) (format "%s" id)))
          (before-group (+my/telegram-group project))
@@ -167,7 +176,9 @@ unlinked."
         (+my/telegram-groups--say before-group nil (format "%s is in another group now: this one is unlinked."
                                                            (+my/telegram-crew-name project)))
         (push (format "Its group was %s: no longer." old-title) said)))
-    (unless (equal before-group id)
+    (if (equal before-group id)
+        ;; Linked there already: its title as it is now (renamed meanwhile).
+        (+my/telegram-groups--set project :title title)
       (setq +my/telegram-groups--links
             (cons (list project :chat id :title title) (assoc-delete-all project (+my/telegram-groups--read))))
       (+my/telegram-groups--save)
@@ -242,7 +253,9 @@ unlinked."
 (defun +my/telegram-groups--membership-h (chat _from status old)
   "The bot's membership in CHAT (Telegram's) now STATUS, OLD before
 \(`+my/telegram-bot-membership-functions'): removed from a linked group,
-unlinked, said; added by you, or made an admin, how to link it said."
+unlinked, said; added by you, or made an admin, how to link it said
+\(not when a link of M-x +my/telegram-crew-link brought it there: that
+says what's next)."
   (let* ((id (plist-get chat :id))
          (project (+my/telegram-group-crew id))
          (in '("member" "administrator" "creator" "restricted")))
@@ -254,12 +267,26 @@ unlinked, said; added by you, or made an admin, how to link it said."
                                            (+my/telegram-crew-name project) (or (plist-get chat :title) id))
                          :warning)))
      (project)
+     ;; Brought there by M-x +my/telegram-crew-link: the link says what's
+     ;; next (config/telegram/crew-link.el).
+     ((+my/telegram-crew-link-expected-p id))
      ((not (member old in))
       (+my/telegram-groups--say id nil "To talk to a crew here: turn this group's topics on (its settings: Topics), make me an admin with Manage Topics, then send /link."))
      ((and (equal status "administrator") (not (equal old "administrator")))
       (+my/telegram-groups--say id nil "Now send /link to link this group to a crew.")))))
 
 (add-hook '+my/telegram-bot-membership-functions #'+my/telegram-groups--membership-h)
+
+;; RENAMED IN TELEGRAM
+(defun +my/telegram-groups--changed-h (message)
+  "A group renamed (MESSAGE's :new_chat_title,
+`+my/telegram-bot-chat-changed-functions'): a linked one's title kept, as
+/status and M-x +my/telegram-crew-unlink say it."
+  (when-let* ((title (plist-get message :new_chat_title))
+              (project (+my/telegram-group-crew (plist-get (plist-get message :chat) :id))))
+    (+my/telegram-groups--set project :title title)))
+
+(add-hook '+my/telegram-bot-chat-changed-functions #'+my/telegram-groups--changed-h)
 
 ;; ANOTHER BOT, OR NONE
 (defun +my/telegram-groups--paired-h ()
