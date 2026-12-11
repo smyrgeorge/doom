@@ -287,6 +287,12 @@ given, the oldest first."
   "Non-nil if a getUpdates is waiting (the bot polls)."
   (and +test-telegram-bot--polling t))
 
+(defun +test-telegram-bot-handled ()
+  "Wait until the bot has handled every update fed so far: its getUpdates'
+offset past the last one (set as each is handled, in the same turn)."
+  (+test-telegram-wait (lambda () (> +my/telegram-bot--offset +test-telegram-bot--update-id))
+                       "the bot handling the updates fed"))
+
 (defun +test-telegram-bot--reset ()
   (setq +test-telegram-bot-calls nil
         +test-telegram-bot-sent nil
