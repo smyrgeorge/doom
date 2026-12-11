@@ -34,7 +34,6 @@ This page is what this config adds on top of it (`config/agent-workspace.el`).
 | Key | Action |
 |---|---|
 | `SPC o w` | Open the project's crew, in a workspace of its own, `crew · doom` (outside a project, it asks which) |
-| `SPC o W` | Open it in the window you're in |
 | `SPC TAB d` (in its workspace) | Close the crew at once, as `Q` |
 | `SPC m w` + a key (`C-c w` in insert state) | In an agent's session: the app's key, for this agent |
 | `SPC m w ]` / `SPC m w [` | In an agent's session: the next / previous agent |

@@ -64,12 +64,13 @@ issue's type: as the issue list draws it, its own table."
   (should (eq agent-workspace-issue-types +my/beads--types-look)))
 
 (ert-deftest agent-workspace-config/its-keys ()
-  "SPC o w and SPC o W open the crew; C-c w in an agent's session its keys;
+  "SPC o w opens the crew, in its own workspace only (no SPC o W: in the
+window you're in); C-c w in an agent's session its keys;
 the app's keys in evil's normal and motion states too (c, q, a view's own
 j over evil's); the compose line typed in insert state, RET sending there
 and in normal state, q and Q there as in the app."
   (should (eq (lookup-key doom-leader-map (kbd "o w")) #'agent-workspace-open))
-  (should (eq (lookup-key doom-leader-map (kbd "o W")) #'agent-workspace-open-here))
+  (should-not (lookup-key doom-leader-map (kbd "o W")))
   (require 'agent-shell)
   (should (eq (lookup-key agent-shell-mode-map (kbd "C-c w")) agent-workspace-session-map))
   (should (eq (lookup-key agent-workspace-session-map "c") #'agent-workspace-new-here))

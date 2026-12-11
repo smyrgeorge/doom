@@ -22,9 +22,10 @@
 
 ;; ====== KEY BINDINGS ======
 
+;; Only in its own workspace, as mail opens in its own (SPC o e): no key to
+;; open it in the window you're in.
 (map! :leader
-      :desc "Agent crew"       "o w" #'agent-workspace-open
-      :desc "Agent crew, here" "o W" #'agent-workspace-open-here)
+      :desc "Agent crew" "o w" #'agent-workspace-open)
 
 ;; In an agent's own session (agent-shell's keys): the app's keys after
 ;; SPC m w or C-c w (`agent-workspace-session-map'). The app's own, in its
