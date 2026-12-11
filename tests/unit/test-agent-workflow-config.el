@@ -7,7 +7,8 @@
 ;; list (config/beads/look.el), runs beside the agent workspace's crew (but
 ;; not on an issue its agent holds), the runs' list's keys, the package's
 ;; mode on; and this config's
-;; own workflows (.agent-workflow/: github, leaks, screenshots), their scripts.
+;; own workflows (.agent-workflow/: github, leaks, publish, screenshots),
+;; their scripts.
 ;; Beads, its issue tracker: test-agent-workflow-beads.el.
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
@@ -209,16 +210,17 @@ its labels as tags after, an epic said; in bd's order (config/agent-workflow/bea
   (apply #'append (plist-get result :waves)))
 
 (ert-deftest agent-workflow-config/this-config-s-samples ()
-  "The workflows of this config (.agent-workflow/: github, leaks,
-screenshots, their agents ci, leaks and screenshots) checked, no problem; each walked to its
-end, its branch deleted once merged."
+  "The workflows of this config (.agent-workflow/: github, leaks, publish
+\(leaks's then github's jobs), screenshots, their agents ci, leaks and
+screenshots) checked, no problem; each walked to its end, its branch
+deleted once merged."
   (let ((agent-workflow--definitions-cache (make-hash-table :test #'equal))
         (agent-workflow--workflows-cache (make-hash-table :test #'equal)))
     (should-not (agent-workflow-check-problems +test-root))
     (let ((workflows (agent-workflow-workflows +test-root)))
       (should (equal (mapcar #'car (seq-filter (lambda (w) (eq (plist-get (cdr w) :origin) 'project)) workflows))
-                     '("github" "leaks" "screenshots")))
-      (dolist (name '("github" "leaks" "screenshots"))
+                     '("github" "leaks" "publish" "screenshots")))
+      (dolist (name '("github" "leaks" "publish" "screenshots"))
         (ert-info (name :prefix "workflow: ")
           (let* ((workflow (cdr (assoc name workflows)))
                  (result (agent-workflow--dry-run workflow :info '(:id "demo-1" :type "task")
@@ -228,9 +230,17 @@ end, its branch deleted once merged."
             (should-not (plist-get workflow :for))
             (should-not (plist-get result :stopped))
             (should (plist-get workflow :ticketless))
+            ;; publish: leaks's jobs, then github's, once leaks's last ones end.
+            (when (equal name "publish")
+              (let ((jobs (plist-get workflow :jobs)))
+                (should (equal (mapcar #'car jobs)
+                               '("leaks.audit" "leaks.credentials" "leaks.fix" "leaks.history" "leaks.rewrite"
+                                 "github.check" "github.all-green")))
+                (should (equal (plist-get (cdr (assoc "github.check" jobs)) :needs)
+                               '("leaks.credentials" "leaks.rewrite")))))
             (pcase name
               ;; In your checkout: no branch, nothing merged.
-              ((or "github" "leaks")
+              ((or "github" "leaks" "publish")
                (should (plist-get workflow :checkout))
                (should (equal (plist-get result :branch) "none: its commits are on your checkout's branch")))
               ;; No ticket: its merge merged, nothing to close.
