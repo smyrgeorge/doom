@@ -169,6 +169,8 @@ Your agent reads it too, and drafts replies it sends only once you approve them 
 
 ![Mail's panel on the left, every account's searches and their counts; every account's inbox beside it](examples/email.png)
 
+![A thread: three messages on their cards, the first's HTML, each reply's original folded behind See more from NAME, an attachment](examples/email-thread.png)
+
 ### Tiling window management
 
 Applications (your agent, the terminal, drawings) open in a new pane: the main one on the left, the others
