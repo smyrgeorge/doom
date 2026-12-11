@@ -767,11 +767,15 @@ shown when it's open but not shown, else the search run."
             (kill-buffer other)))))))
 
 (ert-deftest email/notmuchs-logo-in-the-themes-colours ()
-  "Its black in the text's colour, its envelope in the accent colour."
+  "Its black in the text's colour, its envelope in the accent colour; no
+logo where Emacs shows no images (a terminal: measuring it failed there)."
   (skip-unless (executable-find "notmuch"))
   (require 'notmuch)
   (let (svg)
-    (cl-letf (((symbol-function 'image-type-available-p) (lambda (_) t))
+    (cl-letf (((symbol-function 'display-images-p) #'ignore))
+      (should-not (+my/email--logo)))
+    (cl-letf (((symbol-function 'display-images-p) (lambda (&rest _) t))
+              ((symbol-function 'image-type-available-p) (lambda (_) t))
               ((symbol-function 'face-foreground)
                (lambda (face &rest _) (if (eq face 'default) "#bbc2cf" "#51afef")))
               ((symbol-function 'create-image) (lambda (data &rest _) (setq svg data) 'image)))

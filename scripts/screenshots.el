@@ -58,7 +58,7 @@ not selected (a hollow box in the panes), a cursor that doesn't blink."
               "config/excalidraw" "config/stripe" "config/tiling" "config/treemacs" "config/merge"
               "config/commit" "config/agent-ui"
               "config/beads" "config/agent-shell" "config/database" "config/agent-workspace"
-              "config/agent-workflow" "config/presence" "config/notify" "config/telegram" "config/examples")
+              "config/agent-workflow" "config/presence" "config/notify" "config/telegram" "config/email" "config/examples")
   (require 'mermaid-mode)               ; *.mmd in it (its autoloads)
   ;; treemacs's icons as Doom's treemacs module has them: nerd-icons' theme
   ;; (the commit panel's tree), not treemacs's default pictures.

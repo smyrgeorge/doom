@@ -28,6 +28,8 @@ The examples, and what to try in each:
 | `database` | [A database](database.md): a small shop's SQLite file, its queries, a usql session, a query's rows in the results grid (needs usql) | `C-c C-c` on another query, `S` sorts a column, `RET` a value, `M-p` / `M-n` the previous results, `SPC m s` to the session |
 | `database-explorer` | [The database explorer](database.md#explorer): a shop's tables in its tree, `orders` opened, its paid orders a page at a time (needs usql) | `]` / `[` the pages, `S` sorts on a column, `/` another condition, `e` its SELECT, `TAB` on a table in the tree |
 | `telegram` | [Telegram](telegram.md) on a made-up account, offline: the chat list, a crew's group with its agent's answer and raised hand, its buttons, a message arriving | `RET` on another chat, `C-j` / `C-k` its messages, `r` on one to reply, `i` to write |
+| `email` | [Mail](email.md) on a made-up mailbox (none of yours read): its panel, every account's inbox (needs notmuch) | Click a subject for its thread, a search in the panel, Labels |
+| `email-thread` | [A thread](email.md#reading-and-writing) of that mailbox: its messages on their cards, the replies' originals folded, an attachment (needs notmuch) | `RET` on See more from..., Dark and Browser in the toolbar, `q` back to the inbox |
 | `agent-workflow` | [A run's pane](https://github.com/smyrgeorge/agent-workflow/blob/main/docs/running.md) as it runs: its tiles, branch, flow, jobs, live boxes and Log, from its journal (no agent runs: its e2e script does) | `TAB` on a divider folds its section, `RET` on a commit or a file opens it, Show output, `q` closes it |
 
 `scripts/screenshots.sh [NAME...]` takes the screenshots. It runs on macOS only, with macOS's `screencapture`, and the
