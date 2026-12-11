@@ -1,0 +1,45 @@
+# A workflow of this config's own: leaks, then github, in one run. Your last
+# commits and Beads issues audited for what a public repository mustn't have,
+# what's found made up (leaks.yml); only then your main pushed and its
+# Actions watched until they pass (github.yml). Each still runs alone; this
+# one puts them in order. A credential found fails the run before anything is
+# pushed. No ticket: M-x agent-workflow-run, or agent-workflow run --workflow
+# publish.
+
+name: publish
+
+description: Your commits and Beads audited for leaks, what's found made up; then your main pushed and its Actions watched until they pass.
+
+ticket: false
+
+# runs-in: checkout, as leaks and github: a workflow a job runs works where
+# this one does.
+runs-in: checkout
+
+concurrency: 1
+
+# The run's, for both: leaks's and github's own budgets (20 each) aren't
+# counted, this one is.
+budget: {cost: 40, time: 7h}
+
+inputs:
+
+  # pushed: given to leaks (its input of the same name).
+  pushed:
+    description: How many pushed commits to audit too, before those not pushed yet
+    type: number
+    default: 5
+
+jobs:
+
+  # leaks: the whole leaks workflow, its jobs this run's (leaks.audit,
+  # leaks.fix, leaks.history, leaks.rewrite...), its inputs given by with:.
+  leaks:
+    workflow: leaks
+    with: {pushed: '{inputs.pushed}'}
+
+  # github: the whole github workflow (github.check, github.all-green), once
+  # every job of leaks is done or skipped.
+  github:
+    needs: leaks
+    workflow: github
