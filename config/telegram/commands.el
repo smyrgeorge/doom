@@ -87,7 +87,7 @@ line each."
            (+my/telegram-bot-say "Here: nothing comes to Telegram until you're away again.")
            t)
           ((or "help" "start")
-           (+my/telegram-bot-say (concat "Your crews' agents are in their groups, a topic each (/link in a group of yours). Here:\n\n"
+           (+my/telegram-bot-say (concat "Your crews' agents are in their groups, a topic each (M-x +my/telegram-crew-link in Emacs links one). Here:\n\n"
                                          (mapconcat (lambda (c) (format "/%s: %s" (car c) (cdr c)))
                                                     +my/telegram-commands "\n")))
            t))))))

@@ -356,6 +356,8 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-groups-file)
 (defvar +my/telegram-crew-topics--waiting)
 (defvar +my/telegram-crew-topics--refused)
+(defvar +my/telegram-crew-link--waiting)
+(defvar +my/telegram-crew-link--groups)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -405,6 +407,9 @@ not polling, no pairing (its file gone), no message sent."
   (when (boundp '+my/telegram-crew-topics--waiting)
     (clrhash +my/telegram-crew-topics--waiting)
     (setq +my/telegram-crew-topics--refused nil))
+  (when (boundp '+my/telegram-crew-link--waiting)
+    (setq +my/telegram-crew-link--waiting nil
+          +my/telegram-crew-link--groups nil))
   (when (boundp '+my/telegram-groups--links)
     (setq +my/telegram-groups--links nil
           +my/telegram-groups--read nil)

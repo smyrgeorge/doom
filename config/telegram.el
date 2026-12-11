@@ -149,18 +149,25 @@ more wait their turn.")
 (defvar +my/telegram-bot-rate-window 60
   "Seconds `+my/telegram-bot-rate' counts over.")
 
-;; A CREW'S GROUP (config/telegram/groups.el)
+;; A CREW'S GROUP (config/telegram/groups.el, config/telegram/crew-link.el)
 ;; Your agents reach you through the bot in their crew's group: a crew of
 ;; agents (config/agent-workspace.el) in a Telegram group of yours, each
-;; agent in a topic of its own. Once per crew: make a group in Telegram,
-;; turn its topics on (its settings: Topics), add the bot and make it an
-;; admin with Manage Topics, then send /link there: the crews open in Emacs
-;; come as buttons, the one you press is linked (kept across restarts).
-;; /unlink there, or M-x +my/telegram-crew-unlink, undoes it. A crew has
-;; one group, a group one crew. The bot hears you there, and you alone;
-;; added to a group by anyone else, it leaves (@BotFather must let it join
-;; groups: /setjoingroups, Enable, its default). Sessions outside a crew
-;; (and workflows' runs) don't reach Telegram.
+;; agent in a topic of its own. Once per crew: make a group in Telegram and
+;; turn its topics on (its settings: Topics), then M-x +my/telegram-crew-
+;; link (the crew of the project you're in): a link, and its QR code (in
+;; your chat with the bot too, a button), that has Telegram add the bot to
+;; the group you pick, as its admin (Manage Topics already ticked); the
+;; crew is linked there at once. Good for 10 minutes. The group's name is
+;; yours: the bot never changes it. By hand instead:
+;; add the bot, make it an admin with Manage Topics, send /link there: the
+;; crews open in Emacs come as buttons. Kept across restarts; renamed in
+;; Telegram, its new name kept. /unlink there, or M-x +my/telegram-crew-
+;; unlink, undoes it. A crew has one group, a group one crew. The bot hears
+;; you there, and you alone; added to a group by anyone else, it leaves
+;; (@BotFather must let it join groups: /setjoingroups, Enable, its
+;; default). Sessions outside a crew (and workflows' runs) don't reach
+;; Telegram. One bot per Emacs: Telegram gives a bot's messages to one
+;; program only, so each computer has a bot of its own.
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
 group's id and title, its agents' topics.")
@@ -252,6 +259,7 @@ waits, then goes together.")
 (load! "telegram/away")
 (load! "telegram/crews")
 (load! "telegram/groups")
+(load! "telegram/crew-link")
 (load! "telegram/crew-topics")
 (load! "telegram/crew-talk")
 (load! "telegram/voice")
