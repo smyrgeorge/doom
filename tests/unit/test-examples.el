@@ -15,7 +15,7 @@
 (+test-load "config/emacs" "config/banner" "config/tiling" "config/stripe"
             "config/editor" "config/merge" "config/commit" "config/agent-ui" "config/beads" "config/webkit"
             "config/mermaid" "config/agent-shell" "config/database" "config/agent-workspace"
-            "config/agent-workflow" "config/presence" "config/notify" "config/telegram" "config/examples")
+            "config/agent-workflow" "config/presence" "config/notify" "config/telegram" "config/email" "config/examples")
 (setq treemacs-persist-file (+test-tmp-file "treemacs/persist")
       treemacs-last-error-persist-file (+test-tmp-file "treemacs/last-error"))
 ;; Agent UI's parts, loaded with agent-shell or when first used: before a
@@ -186,7 +186,7 @@ images/, always that name."
 config/examples.el's list and docs/examples.md's table; the docs name the
 picker (M-x +my/example) too."
   (should (equal (sort (+my/examples) #'string<)
-                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "commit" "dashboard" "database" "database-explorer" "excalidraw" "image" "issues" "markdown" "merge"
+                 '("agent-ui" "agent-workflow" "agent-workspace" "banner" "commit" "dashboard" "database" "database-explorer" "email" "email-thread" "excalidraw" "image" "issues" "markdown" "merge"
                    "mermaid" "pdf" "stripe" "telegram" "tiling")))
   (let ((listed (with-temp-buffer
                   (insert-file-contents (expand-file-name "config/examples.el" +test-root))
@@ -461,6 +461,93 @@ next (the next example's words, in the tiling example's screenshot)."
         (when (fboundp '+my/telegram-standin--stop)
           (+my/telegram-standin--stop)))
       (should-not (seq-find (lambda (line) (string-search "telega-server" line)) said)))))
+
+;; ====== MAIL ======
+
+(defvar notmuch-command)
+
+(defun +test-examples--mail-buffers ()
+  "The live buffers of mail (notmuch's modes)."
+  (seq-filter (lambda (buffer)
+                (with-current-buffer buffer
+                  (derived-mode-p 'notmuch-hello-mode 'notmuch-search-mode 'notmuch-tree-mode 'notmuch-show-mode)))
+              (buffer-list)))
+
+(defun +test-examples--mail-close ()
+  "The mail example closed, as SPC m q does: mail's buffers killed."
+  (let ((kill-buffer-query-functions nil))
+    (mapc #'kill-buffer (+test-examples--mail-buffers))))
+
+(ert-deftest examples/email-a-made-up-mailbox ()
+  "Mail on a made-up mailbox: its panel on the left (the made-up accounts,
+none of yours), every account's inbox beside it, newest first, trash and
+spam left out; notmuch run on the example's config, never yours; refused
+while it's open; syncing off. Closed: your mail's settings back, its folder
+gone."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (+test-examples
+    (let ((folder +my/email-folder)
+          (command notmuch-command)
+          (every +my/email-sync-every)
+          (dir nil))
+      (unwind-protect
+          (progn
+            (+my/example-email)
+            (should (+test-wait-for #'+my/example-email-ready 10))
+            (setq dir (file-name-directory (directory-file-name (expand-file-name +my/email-folder))))
+            (should (string-prefix-p (file-truename temporary-file-directory) (file-truename dir)))
+            (should (string-prefix-p dir notmuch-command))
+            (should-not +my/email-sync-every)
+            (should (equal (mapcar (lambda (account) (plist-get account :address)) (+my/email-accounts))
+                           '("sam@lumenlabs.example" "sam@rivera.example")))
+            (let ((panel (get-buffer-window "*notmuch-hello*")))
+              (should panel)
+              (should (eq (window-parameter panel 'window-side) 'left))
+              (with-current-buffer "*notmuch-hello*"
+                (should (string-search "sam@rivera.example" (buffer-string)))
+                (should (string-search "sam@lumenlabs.example" (buffer-string)))))
+            (with-current-buffer (window-buffer (selected-window))
+              (should (derived-mode-p 'notmuch-search-mode))
+              (goto-char (point-min))
+              (should (string-search "Design review moved to Thursday"
+                                     (buffer-substring (line-beginning-position) (line-end-position))))
+              (should (string-search "Your trip to Lisbon" (buffer-string)))
+              (should-not (string-search "won a cruise" (buffer-string)))
+              (should-not (string-search "free trial" (buffer-string))))
+            ;; Its database alone, by its own program: 28 messages, trash
+            ;; and spam left out.
+            (should (equal (let ((default-directory temporary-file-directory))
+                             (car (process-lines notmuch-command "count" "--output=messages" "*")))
+                           "26"))
+            (should-error (+my/example-email) :type 'user-error))
+        (+test-examples--mail-close))
+      (should-not (+test-examples--mail-buffers))
+      (should (equal +my/email-folder folder))
+      (should (equal notmuch-command command))
+      (should (equal +my/email-sync-every every))
+      (should (and dir (not (file-exists-p dir)))))))
+
+(ert-deftest examples/email-thread ()
+  "A thread of the made-up mailbox, opened from its inbox: its three
+messages, the replies' originals folded, the agenda attached."
+  (skip-unless (executable-find "notmuch"))
+  (require 'notmuch)
+  (+test-examples
+    (unwind-protect
+        (progn
+          (+my/example-email-thread)
+          (should (+test-wait-for #'+my/example-email-thread-ready 10))
+          (with-current-buffer (window-buffer (selected-window))
+            (should (derived-mode-p 'notmuch-show-mode))
+            ;; Each reply's original folded (the name wraps in a batch
+            ;; Emacs's narrow window).
+            (should (= (how-many "See more from" (point-min) (point-max)) 2))
+            (let ((text (replace-regexp-in-string "[[:space:]]+" " " (buffer-string))))
+              (should (string-search "Thursday works" text))
+              (should (string-search "agenda.pdf" text)))))
+      (+test-examples--mail-close))
+    (should-not (+test-examples--mail-buffers))))
 
 ;; ====== NOTICES ======
 

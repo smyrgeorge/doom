@@ -41,12 +41,15 @@
   (concat (+my/email--center (string-pixel-width string)) string))
 
 (defun +my/email--logo ()
-  "notmuch's logo in the theme's colours, four lines tall, or nil (no SVG)."
+  "notmuch's logo in the theme's colours, four lines tall, or nil (no SVG,
+or no images: a terminal). A colour the theme doesn't give: the logo's
+own."
   (when-let* ((file (plist-get (cdr-safe notmuch-hello-logo) :file))
+              ((display-images-p))
               ((image-type-available-p 'svg))
               ((file-readable-p file)))
-    (let ((text (face-foreground 'default nil t))
-          (accent (face-foreground 'link nil t)))
+    (let ((text (or (face-foreground 'default nil t) "#000"))
+          (accent (or (face-foreground 'link nil t) "#fff")))
       (create-image (replace-regexp-in-string
                      "#\\(000\\|fff\\)\\>"
                      (lambda (color) (if (equal color "#000") text accent))

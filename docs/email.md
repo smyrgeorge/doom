@@ -5,6 +5,10 @@ Your Google accounts' mail in Emacs. [notmuch](https://notmuchmail.org) indexes 
 through it. Nothing about your accounts is in this repository: each is a folder of `~/Mail`, and your name and
 addresses are in notmuch's own `~/.notmuch-config`.
 
+![Mail's panel on the left, every account's searches and their counts; every account's inbox beside it](../examples/email.png)
+
+Try it on a made-up mailbox, none of your mail read: `M-x +my/example-email`.
+
 ## Setting up
 
 `scripts/tools.sh` installs notmuch and lieer. Then, once:
@@ -68,6 +72,10 @@ and finishes its setup.
 
 - `d` moves a message to Gmail's trash (again: back).
 - A thread already open, opened again, shows its tab. `q`, `s-w` or a middle click on its tab closes it.
+
+![A thread: three messages on their cards, the first's HTML, each reply's original folded behind See more from NAME, an attachment](../examples/email-thread.png)
+
+Try it: `M-x +my/example-email-thread`.
 
 - A new message asks which of your addresses it's from. A reply is from the one it was sent to.
 - It goes through that account's Gmail, which keeps it in Sent.

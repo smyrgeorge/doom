@@ -42,6 +42,10 @@
 ;;               tables in its tree, a table's rows a page at a time
 ;;   telegram    Telegram (config/telegram.el) on a made-up account, offline:
 ;;               the chat list, a crew's group with its agent's raised hand
+;;   email       mail (config/email.el) on a made-up mailbox: its panel,
+;;               every account's inbox; none of your mail read
+;;   email-thread  a thread of that mailbox: its messages on their cards,
+;;               the replies' originals folded, an attachment
 ;; An example may define `+my/example-NAME-ready': non-nil once it's drawn
 ;; (a WebKit page loaded...), which the screenshots wait for.
 (defvar +my/examples-dir (expand-file-name "examples/" doom-user-dir)

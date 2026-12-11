@@ -152,6 +152,23 @@ too, read only, its schema cached ([more](docs/database.md)).
 
 ![A query's rows in the results grid at the bottom of its file's pane, a usql session beside them](examples/database.png)
 
+### Mail
+
+Your Google accounts' mail in Emacs: [notmuch](https://notmuchmail.org) indexes it, and
+[lieer](https://github.com/gauteh/lieer) keeps each account in step with Gmail, labels both ways. A panel holds every
+account's searches and its sync; threads show each message on a card, HTML first, a reply's quoted original folded.
+Your agent reads it too, and drafts replies it sends only once you approve them ([more](docs/email.md)).
+
+| Key | Action |
+|---|---|
+| `SPC o e` | Mail: its panel, every account's inbox |
+| `SPC m u` | Sync every account (by itself every 5 minutes while mail's open) |
+| `RET` or a click (on a subject) | Open its thread |
+| `SPC m q` | Quit mail |
+| `M-x +my/example-email` | Try it on a made-up mailbox |
+
+![Mail's panel on the left, every account's searches and their counts; every account's inbox beside it](examples/email.png)
+
 ### Tiling window management
 
 Applications (your agent, the terminal, drawings) open in a new pane: the main one on the left, the others
