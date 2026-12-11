@@ -57,6 +57,13 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 - If a required sync or push is blocked, stop and report the exact command and error.
 <!-- END BEADS INTEGRATION -->
 
+## The agent libraries
+
+agent-ui, agent-workflow and agent-workspace are developed from here, in their working copies in `~/dev`, and loaded
+by this config. Before changing one (or something of this config that is really theirs), read
+[skills/agent-libraries/SKILL.md](skills/agent-libraries/SKILL.md): where a change goes, its checks
+(`scripts/lib-check.sh`), committing and pushing, its Beads issue, and bringing it into the running Emacs
+(`scripts/lib-reload.sh`).
 
 ## Build & Test
 

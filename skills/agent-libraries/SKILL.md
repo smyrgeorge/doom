@@ -1,0 +1,183 @@
+---
+name: agent-libraries
+description: >-
+  Develop and maintain agent-ui, agent-workflow and agent-workspace, the Emacs packages this Doom config loads from
+  their working copies in ~/dev, from a session in this config: where a change goes (the library or this config),
+  each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid clean), committing and pushing,
+  its Beads issue, bringing the change into the running Emacs (scripts/lib-reload.sh). Use when a task changes or
+  fixes one of them, or something of this config that is really theirs.
+---
+
+# The agent libraries
+
+Three Emacs packages are developed from this config, where they're used: the user opens an agent here and changes
+them in their working copies, and the session here runs them.
+
+| Library | What it is | Built on | Its layer in this config |
+|---|---|---|---|
+| `agent-ui` | The canvas agents show things on and ask on; `bin/agent-ui` | agent-shell | `config/agent-ui.el`, `cmd/agent-ui`, `.agent-ui/` |
+| `agent-workflow` | An issue's work as jobs and steps, some an agent's, run on a pool | agent-ui, agent-shell, yaml | `config/agent-workflow.el` and `config/agent-workflow/` (its Beads tracker), `.agent-workflow/` (this config's own workflows), `cmd/agent-workflow` |
+| `agent-workspace` | A crew of agents on one project, each in its worktree | agent-ui, agent-shell | `config/agent-workspace.el` and `config/agent-workspace/`, `cmd/agent-workspace` |
+
+- **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`). `packages.el`
+  installs each from there (`:local-repo`) when the folder exists.
+- **What Emacs loads:** straight's build folder, `~/.config/emacs/.local/straight/build-VERSION/NAME/`: links to the
+  working copy's files and `.elc` compiled there. The working copy's own `.elc` (from `make`) aren't loaded. A new file
+  isn't there until it's linked.
+- **Each library's rules:** its `AGENTS.md` and `CONTRIBUTING.md`. Read them before changing it: its style (structs
+  and plists, kebab-case keys, flat `when-let*`), its tests (`tests/NAME-AREA-tests.el`), its docs and the skills it
+  ships updated with what users or agents do, no new dependency, Emacs 29.1, its commit subjects. This skill adds only
+  what lies between them and this config.
+
+## Where a change goes
+
+- **In the library:** what any user of it would want. A bug, a feature, its docs, its skills.
+- **In this config:** what is this config's. Keys, settings, Doom and its look, the Beads tracker
+  (`config/agent-workflow/beads.el`), this project's workflows and agents (`.agent-workflow/`), presence and Telegram.
+- **Never a workaround here for a library's bug:** fix the library.
+- **The libraries use each other's public functions only** (`agent-ui-`, never `agent-ui--`). Needing another's
+  internals means changing that library.
+- **Several at once: agent-ui first.** The others are built on it, and their CI tests its latest pushed commit. Then
+  agent-workflow or agent-workspace, then this config.
+
+## Its issue: in Beads, here
+
+- **Filed here:** this project's Beads (`bd`), labelled with the library: `bd create ... --labels agent-workflow`.
+  One spanning several gets each label. The user may say not to open one; then don't.
+- **Its id stays out of the library's commits:** never in their messages. They're public repositories with their
+  own history. This config's commits name it as they always do.
+- **Closed** once the change is pushed and in the user's Emacs.
+- **Agent UI's own bug reports** (`agent-ui bug`, `b` on a component) land here too, labelled `agent-ui`.
+
+## Making the change
+
+- **Where:** edit in `~/dev/NAME`, never in straight's build folder (its files are links to the working copy).
+- **Tests come with it.** A fix comes with a test that fails without it: make sure it does.
+- **Docs and skills:** its `docs/`, `README.md` and its skills (`skills/`) change with what users or agents do. The
+  skill tests check the skills' workflows and commands.
+- **Upstream internals change without notice:** agent-shell's and acp's `--` functions. agent-shell's #797 removed
+  `agent-shell-elicitation--clearing`, which agent-workflow's pane called, a day before it broke it.
+  - Call one under `(fboundp '...)`, the older behaviour kept beside the newer.
+  - Declare none: melpazoid checks a declaration against the latest file.
+  - Your Emacs runs straight's agent-shell (often older); CI and MELPA run the latest. The code works with both.
+- **A file calling another file's function** it doesn't require gets a `declare-function`: melpazoid compiles each
+  file alone.
+
+## The checks: `scripts/lib-check.sh NAME`
+
+```sh
+scripts/lib-check.sh agent-workflow              # every check
+scripts/lib-check.sh agent-workflow --from test  # from that check on
+scripts/lib-check.sh agent-ui --no-update        # its .deps/ as they are (offline)
+scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
+```
+
+| Check | What | What it catches |
+|---|---|---|
+| `deps` | `make deps`, then each `.deps/` clone at its latest commit | CI tests against the latest agent-shell, acp, vertico... |
+| `compile` | `make compile`, a warning an error | The package and its tests |
+| `alone` | Each package file compiled alone | A function of another file without its `declare-function` |
+| `lint` | `make lint` | package-lint, checkdoc (docstrings within 80 columns) |
+| `test` | `make test` | Its tests |
+| `melpazoid` | `make melpazoid` (Docker) | MELPA's review. A section "with ..." in its report is a finding. Its forward declarations, package and layout are information |
+
+- **Everything passes before a push**, melpazoid with no finding. Its exit status alone doesn't say: the script reads
+  the report.
+- **agent-workflow and agent-workspace use `~/dev/agent-ui`.** A change of agent-ui they need is pushed before them.
+- **Timing:** agent-workflow takes about 10 minutes (its tests about 3.5, melpazoid about 5). Run it in the
+  background, then read its output.
+  - A late check failing: fix it, then `--from compile`, or `--from melpazoid` for a change that touches no code.
+  - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.
+- **One at a time.** The libraries' tests time their agents. Two checks at once, or Docker beside a test run, make
+  them miss.
+  - The script holds a lock while it runs, whoever starts it: you, the user, the crew's lead. A second check waits,
+    saying which one holds it, then runs.
+  - `--no-wait` fails at once instead. A lock left by a check that died is taken over.
+- **A test failing is a bug to fix,** in the code or in the test's timing. Never skip it, and never relax it to pass.
+
+## Committing and pushing
+
+- **No asking:** once `lib-check.sh` passes, commit on `main` in the library and push it. That's the user's standing
+  decision.
+- **Git in a library as `git -C ~/dev/NAME …`**, from this config's folder: `git -C ~/dev/agent-ui commit ...`,
+  `git -C ~/dev/agent-ui push origin main`. That's the form the crew's lead is allowed. `make` likewise:
+  `make -C ~/dev/NAME test`.
+- **A commit per concern.** A fix found along the way gets its own commit; `git apply --cached` on a hunk splits a
+  file between two.
+- **Messages in the library's style:**
+  - Subject: its area, then what's true after (`Pane: an agent's form answered there with agent-shell's forms since
+    #797 too`).
+  - Body: why, then what changed, then its test.
+  - No Beads id.
+- **Push refused** (the remote moved): `git pull --rebase`, `lib-check.sh` again, then push.
+- **This config's own changes** (its scripts, workflows, docs) are committed here only when the user asks, as this
+  repository's `AGENTS.md` says.
+
+## Into the user's Emacs: `scripts/lib-reload.sh NAME`
+
+```sh
+scripts/lib-reload.sh agent-workflow         # the working copy's code in the running Emacs
+scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
+```
+
+- **What it does:**
+  - Makes straight's build folder match the working copy: a new file linked (its recipe's `bin/`, `skills/`...
+    too), a link to a file gone removed.
+  - Compiles it there with the Emacs's own program, in a process of its own.
+  - Loads into Emacs the files it had loaded, in its `-parts.el` order, and empties its caches.
+  - About 2 seconds; Emacs waits a tenth of one.
+- **What keeps running:** runs, crews and canvases. Their functions change, their state doesn't.
+  - If a struct's slots, or the shape of a file a library saves, changed: check that its saved state still reads
+    back, or tell the user to restart.
+- **agent-ui changed a macro the others use:** reload them too. They're compiled against it.
+- **Then check a canvas still opens:** `cmd/agent-ui show` a line of text, and see no `hidden` in its reply.
+  agent-workflow and agent-workspace each take Agent UI's display function over by wrapping it. Reloaded in the wrong
+  order, they can wrap each other in a loop, and no canvas opens. That's an open bug in Beads.
+- **`--sync`** when an autoload cookie (`;;;###autoload`) was added or changed: the next start sees it only after
+  `doom sync`.
+- **Never:**
+  - `M-x straight-rebuild-package`: it compiles inside Emacs, which freezes.
+  - `doom sync` alone: it doesn't load into the running Emacs.
+  - Loading a library's `.el` from `~/dev`, or its tests, into Emacs: the tests rebind its folders.
+- **Then see it work** in the user's Emacs: `emacsclient --eval`, each eval quick, nothing that waits for input.
+
+## In a crew
+
+This project's crew can do library work through its lead (`ada`), never another agent: one agent at a time in
+`~/dev`, where nothing keeps two agents apart.
+
+- **The lead's role is this project's own:** `.agent-workspace/roles/lead.md`, agent-workspace's starter lead plus
+  library work.
+  - Its tools allow reading and editing `~/dev/agent-ui`, `~/dev/agent-workflow` and `~/dev/agent-workspace`.
+  - Git there, a rule per subcommand: status, diff, log, show, add, commit, `apply --cached`, `pull --rebase`,
+    `push origin main`. A `*` before the subcommand would allow git's `-c`, which runs anything unasked.
+  - `make -C ~/dev/NAME`, and the two scripts.
+  - What else it runs is checked before running, as anyone's: `emacsclient` included.
+- **The lead works in its worktree:** its branch needs this config's `main` merged in to have this skill and the
+  scripts. It asks the user if it hasn't.
+- **The lead's role says "commit in your worktree, the user merges":** that's this config's work. A library's is
+  committed and pushed in the library, as above.
+- **Another agent that finds a library's bug files it in Beads**, labelled with the library, for the user to give to
+  the lead. It changes nothing in `~/dev`.
+- **A change to the role's tools** reaches the lead's session as it starts again (`r` in the crew app).
+
+## Shell traps
+
+- **zsh doesn't split a variable's value into words**: `$FLAGS` holding `-L a -L b` is one argument. Use a bash
+  script, or an array.
+- **`cp`, `rm` and `mv` are aliased to their `-i`**: use `/bin/cp -f`, `/bin/rm -f`. A command waiting on a prompt
+  hangs the shell: give it `< /dev/null`.
+- **macOS's bash is 3.2:** no `mapfile`, no associative arrays. A here-document inside `$(...)` holding a backquote is
+  misread: put it in a function.
+- **Long runs go in the background**, `lib-check.sh` above all, then read their output.
+
+## Done
+
+- [ ] Its tests with it; a fix's failing without it
+- [ ] Its docs and skills, if users or agents do something new
+- [ ] `scripts/lib-check.sh NAME` passed, melpazoid without a finding
+- [ ] Committed (a concern each, no Beads id) and pushed
+- [ ] `scripts/lib-reload.sh NAME`, its effect checked in the user's Emacs, a canvas still opening
+- [ ] This config's users of it updated: `.agent-workflow/`, `config/agent-*.el`, its docs here
+- [ ] Its Beads issue closed
+- [ ] Told the user: the commits pushed (hashes), what's in their Emacs now, what's left

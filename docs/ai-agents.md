@@ -11,6 +11,7 @@ it needs them.
 | [`databases`](../skills/databases/SKILL.md) | Writing a project's `.databases.eld`, the connections of the [database client](database.md) |
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
 | [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
+| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow and agent-workspace from here: their checks, pushing, loading them into your Emacs |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |
@@ -109,6 +110,57 @@ scripted.
 - Start it in a session with `/doom-applescript` and what you want: `/doom-applescript what's due this week in my
   Work list?` ([the / menu](#in-a-sessions--menu)). Outside Emacs, install it as above, with `applescript` instead
   of `emacs-profiling`.
+
+## agent-libraries
+
+`agent-libraries` is for changing [Agent UI](agent-ui.md), [Agent workflow](agent-workflow.md) and
+[Agent workspace](agent-workspace.md) themselves, from a session here. Their working copies are in `~/dev`, and this
+config loads them from there.
+
+- **Where a change goes:** in the library when any user of it would want it, here when it's this config's.
+- **Its issue:** in this project's Beads, labelled with the library. Its id never goes in the library's commits.
+- **Pushed once the checks pass:** an agent runs `scripts/lib-check.sh`, then commits and pushes to the library's
+  `main` without asking. melpazoid must report no finding.
+- **Into your Emacs:** `scripts/lib-reload.sh` loads the change into your running Emacs, without a restart.
+- **In the crew:** its [lead](agent-workspace.md#this-projects-lead) does library work, one agent at a time in `~/dev`.
+- **How:** the agent reads the skill on its own (this config's `AGENTS.md` points to it), or start it in a session
+  with `/doom-agent-libraries` and the change ([the / menu](#in-a-sessions--menu)).
+
+You can run the two scripts yourself too:
+
+```sh
+scripts/lib-check.sh agent-workflow              # every check, as its CI runs them
+scripts/lib-check.sh agent-workflow --from test  # from that check on
+scripts/lib-check.sh agent-workflow --no-wait    # fail if another check runs
+scripts/lib-reload.sh agent-workflow             # your Emacs runs the working copy's code
+scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next start
+```
+
+| Check | What it is |
+|---|---|
+| `deps` | Its dependencies in `.deps/` at their latest commit, as its CI tests against them (`--no-update`: as they are) |
+| `compile` | `make compile`: the package and its tests, a warning an error |
+| `alone` | Each file of the package compiled alone, as melpazoid compiles it |
+| `lint` | `make lint`: package-lint and checkdoc |
+| `test` | `make test` |
+| `melpazoid` | `make melpazoid` (Docker), and no finding in its report |
+
+- `lib-check.sh` stops at the first check that fails and shows its log's end. Its logs are in
+  `$TMPDIR/lib-check/NAME/`.
+- Agent workflow and Agent workspace are checked against Agent UI's working copy.
+- One check runs at a time, whoever starts it (you, an agent, the crew's lead): the libraries' tests time their
+  agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
+  a check that died is taken over.
+- `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
+  your Emacs has loaded of the library and empties its caches.
+- What's running (a workflow's runs, a crew, a canvas) goes on. Only the code changes.
+
+| Setting | Default | What |
+|---|---|---|
+| `AGENT_LIBS` | `~/dev` | Where the working copies are |
+| `EMACSCLIENT` | `emacsclient` | How `lib-reload.sh` reaches your Emacs |
+| `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs |
+| `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time |
 
 ## agent-ui
 

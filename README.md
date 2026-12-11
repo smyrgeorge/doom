@@ -397,7 +397,8 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 - [Voice input](docs/voice.md): speak instead of typing (`SPC i v`), transcribed on this machine
 - [Notifications](docs/notifications.md): on the desktop while you're in another app (your agent finished, needs you)
 - [Issues](docs/issues.md): the project's Beads issues
-- [AI agents](docs/ai-agents.md): the `emacs-profiling` skill
+- [AI agents](docs/ai-agents.md): this config's skills for agents (profiling Emacs, brainstorming, databases, email,
+  AppleScript, changing the agent libraries)
 - [Terminal](docs/terminal.md): what differs in `emacs -nw`
 - [Examples](docs/examples.md): each feature on files of its own, with screenshots
 - [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workflow`, `cmd/database`,

@@ -1,0 +1,429 @@
+;;; tests/unit/test-lib-scripts.el -*- lexical-binding: t; -*-
+;; scripts/lib-check.sh and scripts/lib-reload.sh: the agent libraries'
+;; checks before a push, and one brought into your running Emacs
+;; (skills/agent-libraries/). On a stand-in library in a folder of the
+;; test's (AGENT_LIBS): its Makefile noting what it's asked, a dependency
+;; cloned from a remote of the test's, a stand-in emacsclient answering for
+;; your Emacs (noting what it's sent), a straight build folder of the
+;; test's. Nothing of yours touched: no make of a real library, no Emacs of
+;; yours reached.
+;;
+;; lib-check: deps (its clones at their latest, --no-update leaves them),
+;; compile, each file alone (a function of another file undeclared fails
+;; it), lint, test, melpazoid (a finding fails it, information doesn't), in
+;; order, stopping at the first failure; --from; Agent UI's working copy
+;; for the others; wrong uses. lib-reload: a file new in the working copy
+;; linked (its folders' too), one gone unlinked (its .elc too), all
+;; compiled, the form loading it sent; its form loads what's loaded in the
+;; order its -parts.el gives, leaves the rest, empties its caches; not
+;; built from the working copy, a file that doesn't compile, a load
+;; failing, no Emacs: said, nothing loaded.
+
+(defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
+(defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
+(defconst +test-lib--emacs (expand-file-name invocation-name invocation-directory))
+
+(defun +test-lib--write (file text &optional mode)
+  "FILE (its folders made) holding TEXT; MODE its permissions. FILE."
+  (make-directory (file-name-directory file) t)
+  (with-temp-file file (insert text))
+  (when mode (set-file-modes file mode))
+  file)
+
+(defun +test-lib--git (dir &rest args)
+  "git ARGS in DIR, its output; the test fails if it does."
+  (with-temp-buffer
+    (let ((default-directory (file-name-as-directory dir)))
+      (should (eql 0 (apply #'call-process "git" nil t nil
+                            "-c" "user.name=t" "-c" "user.email=t@t" "-c" "init.defaultBranch=main" args)))
+      (string-trim (buffer-string)))))
+
+(defconst +test-lib--makefile "ELS = agent-workflow.el agent-workflow-extra.el
+LOAD_PATH = -L .
+
+deps compile lint test:
+\t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
+\t@test \"$$FAIL_AT\" != \"$@\"
+
+melpazoid:
+\t@echo \"$@\" >> calls.log
+\t@cat \"$$MELPAZOID_REPORT\"
+"
+  "The stand-in library's Makefile: each target noted in calls.log (with
+the Agent UI it's given), failing when FAIL_AT names it; melpazoid's
+report MELPAZOID_REPORT's text.")
+
+(defconst +test-lib--clean-report "<!-- Running tests... -->
+
+━ `agent-workflow.el` forward declarations:
+```
+- agent-workflow.el:6:9: `defvar` on external private variable: compiler won't see breaking changes
+```
+
+━ Package and license:
+```
+- agent-workflow.el   GPL*, 10 loc
+```
+"
+  "A melpazoid report with nothing but information.")
+
+(defun +test-lib--libs ()
+  "A folder of working copies (AGENT_LIBS): agent-ui's main file, and a
+stand-in agent-workflow (its Makefile, two files and a -parts.el, a .deps/
+clone of a remote of the test's). The folder."
+  (let* ((libs (file-name-as-directory (make-temp-file (+test-tmp-file "lib-scripts/libs-") t)))
+         (dir (expand-file-name "agent-workflow/" libs))
+         (origin (expand-file-name "origin.git" libs))
+         (seed (expand-file-name "seed/" libs)))
+    (+test-lib--write (expand-file-name "agent-ui/agent-ui.el" libs) "(provide 'agent-ui)\n")
+    (+test-lib--write (expand-file-name "Makefile" dir) +test-lib--makefile)
+    (+test-lib--write (expand-file-name "agent-workflow.el" dir)
+                      ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-\n(defun agent-workflow--other () 1)\n(provide 'agent-workflow)\n")
+    (+test-lib--write (expand-file-name "agent-workflow-extra.el" dir)
+                      ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-\n(require 'agent-workflow)\n(defun agent-workflow-extra () (agent-workflow--other))\n(provide 'agent-workflow-extra)\n")
+    (+test-lib--write (expand-file-name "agent-workflow-parts.el" dir)
+                      "(require 'agent-workflow)\n(require 'agent-workflow-extra)\n(provide 'agent-workflow-parts)\n")
+    (+test-lib--write (expand-file-name "skills/agent-workflow/SKILL.md" dir) "---\nname: agent-workflow\n---\n")
+    ;; Its dependency: a clone of the test's remote, a commit behind once
+    ;; the remote has another.
+    (+test-lib--git libs "init" "-q" "--bare" origin)
+    (+test-lib--git libs "clone" "-q" origin seed)
+    (+test-lib--write (expand-file-name "a.txt" seed) "a\n")
+    (+test-lib--git seed "add" "a.txt")
+    (+test-lib--git seed "commit" "-q" "-m" "first")
+    (+test-lib--git seed "push" "-q" "origin" "HEAD:main")
+    (+test-lib--git origin "symbolic-ref" "HEAD" "refs/heads/main")
+    (+test-lib--git libs "clone" "-q" origin (expand-file-name ".deps/dep" dir))
+    (+test-lib--write (expand-file-name "b.txt" seed) "b\n")
+    (+test-lib--git seed "add" "b.txt")
+    (+test-lib--git seed "commit" "-q" "-m" "second")
+    (+test-lib--git seed "push" "-q" "origin" "HEAD:main")
+    libs))
+
+(defun +test-lib--split (args)
+  "ARGS split: (ENV . ARGUMENTS), ENV those looking like VAR=value."
+  (cons (seq-filter (lambda (arg) (string-match-p "\\`[A-Z_]+=" arg)) args)
+        (seq-remove (lambda (arg) (string-match-p "\\`[A-Z_]+=" arg)) args)))
+
+(defun +test-lib--environment (env)
+  "ENV (VAR=value each) before the scripts' defaults: a `process-environment'.
+A lock of its own unless ENV gives one: never the user's."
+  (append env
+          (unless (seq-some (lambda (var) (string-prefix-p "LIB_CHECK_LOCK=" var)) env)
+            (list (concat "LIB_CHECK_LOCK=" (make-temp-name (+test-tmp-file "lib-scripts/lock-")))))
+          (list "NO_COLOR=1" (concat "EMACS=" +test-lib--emacs)
+                ;; Not the shell's that runs the tests.
+                "FAIL_AT" "SLEEP_AT" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM" "LIB_CHECK_POLL")
+          process-environment))
+
+(defun +test-lib--run (script &rest args)
+  "Run SCRIPT with ARGS, those looking like VAR=value its environment:
+\(STATUS . OUTPUT, stderr too)."
+  (pcase-let ((`(,env . ,arguments) (+test-lib--split args)))
+    (with-temp-buffer
+      (let* ((process-environment (+test-lib--environment env))
+             (status (apply #'call-process "bash" nil t nil script arguments)))
+        (cons status (buffer-string))))))
+
+(defun +test-lib--calls (libs)
+  "The stand-in library's make targets run, as noted."
+  (let ((log (expand-file-name "agent-workflow/calls.log" libs)))
+    (and (file-exists-p log)
+         (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t))))
+
+(defun +test-lib--report (libs text)
+  "A melpazoid report holding TEXT, beside LIBS: its file."
+  (+test-lib--write (expand-file-name "report.txt" libs) text))
+
+(defun +test-lib--check-args (libs args)
+  "lib-check.sh's arguments and environment on agent-workflow of LIBS, ARGS
+added (a clean melpazoid report unless they give one)."
+  (append (list "agent-workflow" (concat "AGENT_LIBS=" libs)
+                (concat "LOG_DIR=" (make-temp-file (+test-tmp-file "lib-scripts/logs-") t)))
+          (unless (seq-some (lambda (arg) (string-prefix-p "MELPAZOID_REPORT=" arg)) args)
+            (list (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--clean-report))))
+          args))
+
+(defun +test-lib--check (libs &rest args)
+  "lib-check.sh on agent-workflow of LIBS, ARGS added: (STATUS . OUTPUT)."
+  (apply #'+test-lib--run +test-lib--check (+test-lib--check-args libs args)))
+
+;; ====== LIB-CHECK ======
+
+(ert-deftest lib-scripts/every-check-in-order ()
+  "Every check, in order, against Agent UI's working copy: its dependency
+at the remote's latest commit; every check passed."
+  (let* ((libs (+test-lib--libs))
+         (ui (concat "AGENT_UI=" libs "agent-ui"))
+         (run (+test-lib--check libs)))
+    (should (eql (car run) 0))
+    (should (equal (+test-lib--calls libs)
+                   (list (concat "deps " ui) (concat "compile " ui) (concat "lint " ui) (concat "test " ui) "melpazoid")))
+    (dolist (check '("deps" "compile" "alone" "lint" "test" "melpazoid"))
+      (should (string-match-p (concat "^  ✔ " check " ([0-9]+ s)$") (cdr run))))
+    (should (string-match-p "agent-workflow: every check passed" (cdr run)))
+    (should (equal (+test-lib--git (expand-file-name "agent-workflow/.deps/dep" libs) "log" "-1" "--format=%s")
+                   "second"))))
+
+(ert-deftest lib-scripts/stops-at-the-first-failure ()
+  "A check failing: said, with its log; none after it runs."
+  (let* ((libs (+test-lib--libs))
+         (run (+test-lib--check libs "FAIL_AT=lint")))
+    (should (eql (car run) 1))
+    (should (equal (mapcar (lambda (call) (car (split-string call))) (+test-lib--calls libs))
+                   '("deps" "compile" "lint")))
+    (should (string-match-p "^  ✖ lint ([0-9]+ s): .*/lint\\.log$" (cdr run)))
+    (should (string-match-p "lib-check.sh: agent-workflow: lint failed" (cdr run)))))
+
+(ert-deftest lib-scripts/a-file-alone ()
+  "A file calling another's function it doesn't require nor declare: it
+compiles with the others, not alone (as melpazoid compiles it)."
+  (let ((libs (+test-lib--libs)))
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow-extra.el" libs)
+                      ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-\n(defun agent-workflow-extra () (agent-workflow--other))\n(provide 'agent-workflow-extra)\n")
+    (let ((run (+test-lib--check libs)))
+      (should (eql (car run) 1))
+      (should (string-match-p "^  ✖ alone " (cdr run)))
+      (should (string-match-p "agent-workflow--other.*not known to be defined" (cdr run)))
+      (should-not (seq-some (lambda (call) (string-prefix-p "lint" call)) (+test-lib--calls libs))))))
+
+(ert-deftest lib-scripts/melpazoid-s-findings ()
+  "A section \"with ...\" in melpazoid's report fails it, though melpazoid
+exits 0: the finding shown. Information alone passes."
+  (let* ((libs (+test-lib--libs))
+         (run (+test-lib--check libs (concat "MELPAZOID_REPORT="
+                                             (+test-lib--report libs (concat "━ `agent-workflow-extra.el` with check-declare-file using Emacs 31.1:
+```
+agent-workflow-extra.el:3:Warning (check-declare): said `x' was defined in y.el: function not found
+```
+
+" +test-lib--clean-report))))))
+    (should (eql (car run) 1))
+    (should (string-match-p "^  ✖ melpazoid " (cdr run)))
+    (should (string-match-p "^    ━ `agent-workflow-extra.el` with check-declare-file" (cdr run)))
+    (should-not (string-match-p "forward declarations" (cdr run)))))
+
+(ert-deftest lib-scripts/from-a-check-and-no-update ()
+  "--from: the checks before it skipped, said; --no-update: its
+dependency left a commit behind."
+  (let* ((libs (+test-lib--libs))
+         (run (+test-lib--check libs "--from" "test")))
+    (should (eql (car run) 0))
+    (should (equal (mapcar (lambda (call) (car (split-string call))) (+test-lib--calls libs)) '("test" "melpazoid")))
+    (should (string-match-p "deps: skipped (--from test)" (cdr run)))
+    (let ((run (+test-lib--check libs "--no-update")))
+      (should (eql (car run) 0))
+      (should (equal (+test-lib--git (expand-file-name "agent-workflow/.deps/dep" libs) "log" "-1" "--format=%s")
+                     "first")))))
+
+(ert-deftest lib-scripts/one-check-at-a-time ()
+  "Another check holding the lock: --no-wait fails at once, saying which;
+else it waits, saying so, and runs once it's let go. A lock left by a
+check that died is taken over. A check lets go of it as it ends."
+  (let* ((libs (+test-lib--libs))
+         (lock (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+         (held (lambda (pid)
+                 (make-directory lock t)
+                 (+test-lib--write (expand-file-name "holder" lock) (format "%d agent-ui 10:00:00\n" pid)))))
+    ;; Held by a check alive (this Emacs stands for it).
+    (funcall held (emacs-pid))
+    (let ((run (+test-lib--check libs (concat "LIB_CHECK_LOCK=" lock) "--no-wait")))
+      (should (eql (car run) 1))
+      (should (string-search (format "another check runs: agent-ui (pid %d, since 10:00:00) (--no-wait)" (emacs-pid))
+                             (cdr run)))
+      (should-not (+test-lib--calls libs)))
+    ;; Waiting until it's let go, then running.
+    (pcase-let* ((`(,env . ,arguments) (+test-lib--split (+test-lib--check-args
+                                                           libs (list (concat "LIB_CHECK_LOCK=" lock)
+                                                                      "LIB_CHECK_POLL=0.2"))))
+                 (out (generate-new-buffer " *lib-check*"))
+                 (process (let ((process-environment (+test-lib--environment env)))
+                            (make-process :name "lib-check" :buffer out :connection-type 'pipe
+                                          :command (append (list "bash" +test-lib--check) arguments)))))
+      (unwind-protect
+          (progn
+            (should (+test-wait-for (lambda () (with-current-buffer out
+                                                 (string-search "waiting: another check runs: agent-ui" (buffer-string))))
+                                    10))
+            (should-not (+test-lib--calls libs))
+            (delete-directory lock t)
+            (should (+test-wait-for (lambda () (not (process-live-p process))) 30))
+            (should (eql (process-exit-status process) 0))
+            (should (string-search "every check passed" (with-current-buffer out (buffer-string))))
+            (should-not (file-exists-p lock)))
+        (when (process-live-p process) (delete-process process))
+        (kill-buffer out)))
+    ;; Left by a check that died: taken over, let go after.
+    (funcall held 999999)
+    (let ((run (+test-lib--check libs (concat "LIB_CHECK_LOCK=" lock))))
+      (should (eql (car run) 0))
+      (should (string-search "a check that ended without letting go held the lock: agent-ui (pid 999999" (cdr run)))
+      (should-not (file-exists-p lock)))))
+
+(ert-deftest lib-scripts/check-wrong-uses ()
+  "No library, one not of the three, two, a --from not a check, no
+working copy: 2, said."
+  (let ((libs (+test-lib--libs)))
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace")
+                    (("magit") "a library: agent-ui")
+                    (("agent-ui" "agent-workflow") "one library at a time")
+                    (("agent-workflow" "--from" "push") "--from push: one of deps, compile")
+                    (("agent-workspace") "no working copy of agent-workspace")))
+      (let ((run (apply #'+test-lib--run +test-lib--check (concat "AGENT_LIBS=" libs) (car case))))
+        (should (eql (car run) 2))
+        (should (string-match-p (regexp-quote (cadr case)) (cdr run)))))))
+
+;; ====== LIB-RELOAD ======
+
+(defun +test-lib--build (libs)
+  "A straight build folder of agent-workflow in LIBS, as straight made it
+from its working copy: its files linked; and a link to a file gone, its
+.elc beside it. The folder."
+  (let ((build (expand-file-name "straight/build-31.1/agent-workflow/" libs))
+        (dir (expand-file-name "agent-workflow/" libs)))
+    (make-directory build t)
+    (dolist (file '("agent-workflow.el" "agent-workflow-extra.el" "agent-workflow-parts.el"))
+      (make-symbolic-link (expand-file-name file dir) (expand-file-name file build)))
+    (make-symbolic-link (expand-file-name "agent-workflow-gone.el" dir) (expand-file-name "agent-workflow-gone.el" build))
+    (+test-lib--write (expand-file-name "agent-workflow-gone.elc" build) "")
+    (+test-lib--write (expand-file-name "packages.el" libs)
+                      "(package! agent-workflow\n  :recipe (:local-repo \"~/dev/agent-workflow\" :files (:defaults \"bin\" \"skills\")))\n")
+    build))
+
+(defun +test-lib--client (libs build &optional reply)
+  "A stand-in emacsclient in LIBS: each form it's sent noted in forms.log;
+where your Emacs has the library, BUILD's agent-workflow.elc and this
+Emacs's program; a load's reply, REPLY (default: loaded). No server with
+NO_SERVER set. Its file."
+  (+test-lib--write (expand-file-name "emacsclient" libs)
+                    (format "#!/bin/sh
+[ -n \"$NO_SERVER\" ] && exit 1
+printf '%%s\\n\\f\\n' \"$2\" >> %s
+case \"$2\" in
+  *locate-library*) printf '\"%%s|%%s\"\\n' %s %s ;;
+  *) printf '\"%%s\"\\n' %s ;;
+esac
+"
+                            (shell-quote-argument (expand-file-name "forms.log" libs))
+                            (shell-quote-argument (expand-file-name "agent-workflow.elc" build))
+                            (shell-quote-argument +test-lib--emacs)
+                            (shell-quote-argument (or reply "3 of its files in 0.01 s")))
+                    #o755))
+
+(defun +test-lib--forms (libs)
+  "The forms the stand-in emacsclient was sent, in order."
+  (let ((log (expand-file-name "forms.log" libs)))
+    (and (file-exists-p log)
+         (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n\f\n" t))))
+
+(defun +test-lib--reload (libs build &rest args)
+  "lib-reload.sh on agent-workflow of LIBS, its Emacs the stand-in's
+\(BUILD its build folder), ARGS added."
+  (apply #'+test-lib--run +test-lib--reload "agent-workflow"
+         (concat "AGENT_LIBS=" libs)
+         (concat "PACKAGES=" libs "packages.el")
+         (concat "EMACSCLIENT=" (or (seq-some (lambda (arg) (and (string-prefix-p "EMACSCLIENT=" arg) (substring arg 12)))
+                                              args)
+                                    (+test-lib--client libs build)))
+         (seq-remove (lambda (arg) (string-prefix-p "EMACSCLIENT=" arg)) args)))
+
+(ert-deftest lib-scripts/linked-compiled-loaded ()
+  "A file new in the working copy linked, its skills/ too; a link to one
+gone removed with its .elc; each file compiled there; the form loading it
+sent: its name and build folder."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs)))
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow-new.el" libs)
+                      ";;; agent-workflow-new.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workflow-new)\n")
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow-tests.el" libs) "(error \"a test file\")\n")
+    (let ((run (+test-lib--reload libs build)))
+      (should (eql (car run) 0))
+      (should (equal (file-symlink-p (expand-file-name "agent-workflow-new.el" build))
+                     (expand-file-name "agent-workflow/agent-workflow-new.el" libs)))
+      (should (equal (file-symlink-p (expand-file-name "skills/agent-workflow/SKILL.md" build))
+                     (expand-file-name "agent-workflow/skills/agent-workflow/SKILL.md" libs)))
+      (should-not (file-exists-p (expand-file-name "agent-workflow-tests.el" build)))
+      (should-not (file-symlink-p (expand-file-name "agent-workflow-gone.el" build)))
+      (should-not (file-exists-p (expand-file-name "agent-workflow-gone.elc" build)))
+      (dolist (file '("agent-workflow" "agent-workflow-extra" "agent-workflow-parts" "agent-workflow-new"))
+        (should (file-exists-p (expand-file-name (concat file ".elc") build))))
+      (should (string-match-p "linked agent-workflow-new\\.el" (cdr run)))
+      (should (string-match-p "removed agent-workflow-gone\\.el" (cdr run)))
+      (should (string-match-p "✔ 3 of its files in 0\\.01 s" (cdr run)))
+      (let ((load (cadr (+test-lib--forms libs))))
+        (should (string-search "(name \"agent-workflow\")" load))
+        (should (string-search (format "(build \"%s\")" (directory-file-name (file-truename build))) load))))))
+
+(ert-deftest lib-scripts/its-load-form ()
+  "The form sent: the library's files loaded, those loaded only, in its
+-parts.el's order (a new one with the file requiring it); its caches
+emptied; what it said."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (dir (expand-file-name "agent-workflow/" libs)))
+    (+test-lib--write (expand-file-name "agent-workflow-extra.el" dir)
+                      "(defvar +test-lib--order nil)\n(push 'extra +test-lib--order)\n(defun agent-workflow-extra () 'new)\n(provide 'agent-workflow-extra)\n")
+    (+test-lib--write (expand-file-name "agent-workflow.el" dir)
+                      "(defvar +test-lib--order nil)\n(push 'main +test-lib--order)\n(provide 'agent-workflow)\n")
+    (should (eql (car (+test-lib--reload libs build)) 0))
+    (let ((form (car (read-from-string (cadr (+test-lib--forms libs)))))
+          (cache (make-hash-table :test #'equal)))
+      (defvar +test-lib--order nil)
+      (setq +test-lib--order nil)
+      (puthash "x" 1 cache)
+      (set 'agent-workflow--test-cache cache)
+      (unwind-protect
+          (progn
+            ;; Loaded here: the main file and extra; parts not.
+            (provide 'agent-workflow)
+            (provide 'agent-workflow-extra)
+            (should (string-match-p "\\`2 of its files in [0-9.]+ s\\'" (eval form t)))
+            (should (equal +test-lib--order '(extra main)))
+            (should (eq (agent-workflow-extra) 'new))
+            (should-not (featurep 'agent-workflow-parts))
+            (should (zerop (hash-table-count cache))))
+        (setq features (seq-remove (lambda (feature) (string-prefix-p "agent-workflow" (symbol-name feature)))
+                                   features))
+        (makunbound 'agent-workflow--test-cache)))))
+
+(ert-deftest lib-scripts/reload-refused ()
+  "Not built from the working copy, a file that doesn't compile, a load
+failing: 1, said, nothing loaded (or said half loaded). No Emacs: 3."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs)))
+    ;; Built from elsewhere: its main file not a link to the working copy.
+    (delete-file (expand-file-name "agent-workflow.el" build))
+    (+test-lib--write (expand-file-name "agent-workflow.el" build) "(provide 'agent-workflow)\n")
+    (let ((run (+test-lib--reload libs build)))
+      (should (eql (car run) 1))
+      (should (string-match-p "isn't built from .*agent-workflow: packages.el's recipe" (cdr run)))
+      (should (= (length (+test-lib--forms libs)) 1)))
+    (delete-file (expand-file-name "agent-workflow.el" build))
+    (make-symbolic-link (expand-file-name "agent-workflow/agent-workflow.el" libs) (expand-file-name "agent-workflow.el" build))
+    ;; A file that doesn't compile: your Emacs left as it was.
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow-extra.el" libs) "(defun broken (\n")
+    (delete-file (expand-file-name "forms.log" libs))
+    (let ((run (+test-lib--reload libs build)))
+      (should (eql (car run) 1))
+      (should (string-match-p "it didn't compile" (cdr run)))
+      (should (string-match-p "not loaded: your Emacs runs it as it was" (cdr run)))
+      (should (= (length (+test-lib--forms libs)) 1)))
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow-extra.el" libs) "(provide 'agent-workflow-extra)\n")
+    ;; Its load failing.
+    (let ((run (+test-lib--reload libs build (concat "EMACSCLIENT=" (+test-lib--client libs build "error: boom")))))
+      (should (eql (car run) 1))
+      (should (string-match-p "✖ error: boom" (cdr run)))
+      (should (string-match-p "half loaded" (cdr run))))
+    ;; No Emacs.
+    (let ((run (+test-lib--reload libs build "NO_SERVER=1")))
+      (should (eql (car run) 3))
+      (should (string-match-p "no Emacs to reach" (cdr run))))))
+
+(ert-deftest lib-scripts/reload-wrong-uses ()
+  "No library, one not of the three, an unknown option: 2, said."
+  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace")
+                  (("magit") "a library")
+                  (("agent-workflow" "--now") "no option --now")))
+    (let ((run (apply #'+test-lib--run +test-lib--reload (car case))))
+      (should (eql (car run) 2))
+      (should (string-match-p (regexp-quote (cadr case)) (cdr run))))))
