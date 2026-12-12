@@ -4,7 +4,8 @@
 ;; voice note in an agent's topic, ✍ on it, downloaded, transcribed in the
 ;; agent's session (its project's words), the file deleted, heard back
 ;; replying to it with Send / Cancel; in General, an agent each and All; a
-;; reply to a raised hand naming an option; at once without confirming;
+;; reply to a raised hand naming an option; while the agent asks in its
+;; session, its answer, not a prompt; at once without confirming;
 ;; too long, voice input missing, a transcription failing, your chat with
 ;; the bot: said. The download through curl: the token on its stdin.
 
@@ -134,6 +135,19 @@ as text); pressed, the hand answered."
           (+test-telegram-wait (lambda () (member '(answer "ken" "Allow") +test-telegram-crew-done)) "answered")
           (should-not (+test-voice--sent)))
       (+my/presence-set 'here))))
+
+(ert-deftest telegram-voice/while-it-asks-its-answer ()
+  "ada asking in its session: Send answers it with what you said, not a
+prompt."
+  (+test-voice
+    (+test-telegram-crew-raise "ada" "q-1" "asks: Restore or rebuild?"
+                               :kind 'question :options '("Restore" "Rebuild") :takes-text t)
+    (+test-voice--note :thread (+test-telegram-crew-thread "ada"))
+    (+test-voice--press (+test-voice--heard-params) "Send")
+    (should (equal (seq-filter (lambda (done) (eq (car done) 'answer-text)) +test-telegram-crew-done)
+                   '((answer-text "ada" "run the tests"))))
+    (should-not (+test-voice--sent))
+    (should (string-search "✓ Answered ada" (plist-get (car (last (+test-telegram-bot-calls-of "editMessageText"))) :text)))))
 
 (ert-deftest telegram-voice/at-once-without-confirming ()
   (+test-voice

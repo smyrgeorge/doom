@@ -13,6 +13,15 @@
 ;; anything else said so. `+my/telegram-crew-sent-functions' told of each
 ;; message that went.
 ;;
+;; YOUR ANSWER: while an agent's hand is raised for a question in its
+;; session (Claude Code's AskUserQuestion), what you write in its topic, or
+;; a reply to its message (its hand's: that hand alone), is its answer, in
+;; your own words (config/telegram/crews.el), never a prompt queued behind
+;; the turn waiting on it: a 👀 on it, its hand's message settled, the rest
+;; of its turn answering you there. One your words can't answer (several
+;; questions, another kind of field): said, to answer it in Emacs; nothing
+;; sent. #name in General keeps the room's rules: a prompt.
+;;
 ;; AN AGENT TO YOU: while you're away, each turn of a linked crew's agent,
 ;; whoever started it (you, a loop, an issue handed on, another agent),
 ;; answers you in its topic: what it said after its last tool call, in
@@ -107,6 +116,23 @@ it; those it didn't reach, said."
     (when failed
       (+my/telegram-bot-say (format "Not sent: %s." (mapconcat #'cdr failed "; "))))))
 
+(defun +my/telegram-crew-talk--answer (message agent text &optional key)
+  "Your MESSAGE's TEXT to AGENT, its hand raised for a question in its
+session: its answer, never a prompt (`+my/telegram--hand-answer-text',
+only its hand KEY's if given); a 👀 on it, the rest of its turn answering
+you in its topic. Nil if answered, else why not: nothing sent."
+  (let ((name (agent-workspace-agent-name agent)))
+    (if (not (+my/telegram--hand-takes-text-p agent))
+        (format "Not sent: %s asks something your words can't answer from here. Answer it %s."
+                name (if (+my/telegram--hand-buttons-p agent) "with its buttons, or in Emacs" "in Emacs"))
+      (condition-case err
+          (progn
+            (+my/telegram--hand-answer-text agent text key)
+            (+my/telegram-bot-react message "👀")
+            (+my/telegram-crew-talk--yours agent)
+            nil)
+        (user-error (format "Not sent: %s." (error-message-string err)))))))
+
 (defun +my/telegram-crew-talk--message-h (message about)
   "Your MESSAGE in a linked group, ABOUT what (an agent, from its topic or
 the message it replies to): to that agent; in General, the room's rules
@@ -129,6 +155,9 @@ theirs."
           (+my/telegram-bot-say "Only text reaches your agents here."))
          ((plist-member about :gone)
           (+my/telegram-bot-say (format "%s is no longer in %s." (plist-get about :gone) crew)))
+         ((and (plist-get about :agent) (+my/telegram--hand-question-p (plist-get about :agent)))
+          (when-let* ((why (+my/telegram-crew-talk--answer message (plist-get about :agent) text (plist-get about :hand))))
+            (+my/telegram-bot-say why)))
          ((plist-get about :agent)
           (+my/telegram-crew-talk--to message project (list (plist-get about :agent)) text))
          ((and (not thread) (string-prefix-p "#" text))
@@ -168,6 +197,13 @@ latest first.")
   "Non-nil if AGENT's turn now is one you started from Telegram."
   (let ((buffer (agent-workspace-agent-buffer agent)))
     (and (buffer-live-p buffer) (buffer-local-value '+my/telegram-crew--from-telegram buffer))))
+
+(defun +my/telegram-crew-talk--yours (agent)
+  "AGENT's turn now yours from Telegram (its question answered there): it
+answers you there."
+  (let ((buffer (agent-workspace-agent-buffer agent)))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer (setq +my/telegram-crew--from-telegram t)))))
 
 (defun +my/telegram-crew-talk--expect (agent text &optional forget)
   "TEXT about to go to AGENT from Telegram: the turn it starts answers you
