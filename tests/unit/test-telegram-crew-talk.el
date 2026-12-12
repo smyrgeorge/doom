@@ -241,53 +241,16 @@ you write goes as one."
 
 ;; ====== AN AGENT TO YOU ======
 
-(defvar +test-crew-talk--subscribed nil
-  "agent-shell's subscriptions made: (BUFFER EVENT HANDLER), the latest first.")
-
-(defun +test-crew-talk--fire (buffer event &rest data)
-  "agent-shell's EVENT in BUFFER, with DATA (a plist): to its subscribers."
-  (let ((event-data (cl-loop for (key value) on data by #'cddr collect (cons key value))))
-    (pcase-dolist (`(,b ,e ,handler) (reverse +test-crew-talk--subscribed))
-      (when (and (eq b buffer) (eq e event))
-        (funcall handler (list (cons :event event) (cons :data event-data)))))))
-
-(defmacro +test-crew-talk-sessions (&rest body)
-  "BODY with the stand-in crew linked, its agents' sessions `ada-session'
-and `ken-session' watched (agent-shell stood in for: a prompt sent is
-submitted at once), you away."
-  (declare (indent 0))
-  `(let ((+test-crew-talk--subscribed nil)
-         (+test-telegram-crew-submitted-function
-          (lambda (agent text)
-            (when (plist-get agent :buffer)
-              (+test-crew-talk--fire (plist-get agent :buffer) 'input-submitted :prompt text)))))
-     (cl-letf (((symbol-function 'agent-shell-subscribe-to)
-                (cl-function (lambda (&key shell-buffer event on-event &allow-other-keys)
-                               (push (list shell-buffer event on-event) +test-crew-talk--subscribed)))))
-       (+test-crew-talk
-         (let ((ada-session (+test-buffer "ada · builder"))
-               (ken-session (+test-buffer "ken · reviewer")))
-           (plist-put (+test-telegram-crew-agent "ada") :buffer ada-session)
-           (plist-put (+test-telegram-crew-agent "ken") :buffer ken-session)
-           (dolist (buffer (list ada-session ken-session))
-             (with-current-buffer buffer (+my/telegram-crew-talk--watch-h)))
-           (+my/presence-set 'away)
-           (unwind-protect (progn ,@body)
-             (+my/presence-set 'here)
-             (clrhash +my/telegram--hands)
-             (kill-buffer ada-session)
-             (kill-buffer ken-session)))))))
-
 (defun +test-crew-talk--turn (session &rest parts)
   "A turn of SESSION's, not from Telegram: PARTS said, a tool call between
 each, then its end."
-  (+test-crew-talk--fire session 'input-submitted :prompt "next issue")
+  (+test-telegram-session-fire session 'input-submitted :prompt "next issue")
   (let ((first t))
     (dolist (part parts)
-      (unless first (+test-crew-talk--fire session 'tool-call-update))
+      (unless first (+test-telegram-session-fire session 'tool-call-update))
       (setq first nil)
-      (+test-crew-talk--fire session 'agent-message-chunk :text-chunk part)))
-  (+test-crew-talk--fire session 'turn-complete :stop-reason "end_turn"))
+      (+test-telegram-session-fire session 'agent-message-chunk :text-chunk part)))
+  (+test-telegram-session-fire session 'turn-complete :stop-reason "end_turn"))
 
 (defun +test-crew-talk--wait-said (thread text)
   "Wait until the bot said TEXT in THREAD of the crew's group."
@@ -296,7 +259,7 @@ each, then its end."
 (ert-deftest telegram-crew-talk/away-each-turn-answers-in-its-topic ()
   "Away: a turn of ada's, whoever started it, answers in ada's topic, what
 it said after its last tool call, in full; a reply to it goes to ada."
-  (+test-crew-talk-sessions
+  (+test-telegram-crew-sessions
     (+test-crew-talk--turn ada-session "Let me look." "Fixed the parser test:\n- the lexer\n- its tests")
     (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "Fixed the parser test:\n- the lexer\n- its tests")
     (should-not (member "Let me look." (+test-crew-talk--said)))
@@ -309,7 +272,7 @@ it said after its last tool call, in full; a reply to it goes to ada."
 (ert-deftest telegram-crew-talk/here-only-turns-you-started-from-telegram ()
   "Here: a turn not from Telegram, nothing; one you started from Telegram
 answers you there, and its raised hand comes there too."
-  (+test-crew-talk-sessions
+  (+test-telegram-crew-sessions
     (+my/presence-set 'here)
     (+test-crew-talk--turn ada-session "Not for Telegram.")
     (+test-telegram-settle 0.1)
@@ -319,27 +282,27 @@ answers you there, and its raised hand comes there too."
     (should-not (buffer-local-value '+my/telegram-crew--asked ada-session))
     (+test-telegram-crew-raise "ada" "req-1" "wants to run npm test")
     (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "ada (builder) wants to run npm test")
-    (+test-crew-talk--fire ada-session 'agent-message-chunk :text-chunk "Halfway.")
-    (+test-crew-talk--fire ada-session 'turn-complete :stop-reason "end_turn")
+    (+test-telegram-session-fire ada-session 'agent-message-chunk :text-chunk "Halfway.")
+    (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "end_turn")
     (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "Halfway.")
     (+test-crew-talk--turn ada-session "Not this one either.")
     (+test-telegram-settle 0.1)
     (should-not (member "Not this one either." (+test-crew-talk--said)))))
 
 (ert-deftest telegram-crew-talk/stopped-said ()
-  (+test-crew-talk-sessions
-    (+test-crew-talk--fire ada-session 'input-submitted :prompt "go")
-    (+test-crew-talk--fire ada-session 'agent-message-chunk :text-chunk "Started.")
-    (+test-crew-talk--fire ada-session 'turn-complete :stop-reason "cancelled")
+  (+test-telegram-crew-sessions
+    (+test-telegram-session-fire ada-session 'input-submitted :prompt "go")
+    (+test-telegram-session-fire ada-session 'agent-message-chunk :text-chunk "Started.")
+    (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "cancelled")
     (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "Started.\n\nCancelled.")
-    (+test-crew-talk--fire ken-session 'input-submitted :prompt "go")
-    (+test-crew-talk--fire ken-session 'error :message "rate limited\nretry later")
+    (+test-telegram-session-fire ken-session 'input-submitted :prompt "go")
+    (+test-telegram-session-fire ken-session 'error :message "rate limited\nretry later")
     (+test-crew-talk--wait-said (+test-telegram-crew-thread "ken") "Stopped on an error: rate limited")))
 
 (ert-deftest telegram-crew-talk/away-a-raised-hand-in-its-topic ()
   "Away: ken's hand in ken's topic, its options as buttons; a press
 answers it."
-  (+test-crew-talk-sessions
+  (+test-telegram-crew-sessions
     (+test-telegram-crew-raise "ken" "req-7" "wants to run rm -rf build")
     (+test-crew-talk--wait-said (+test-telegram-crew-thread "ken") "ken (reviewer) wants to run rm -rf build")
     (let* ((params (seq-find (lambda (params) (plist-get params :reply_markup))
@@ -352,7 +315,7 @@ answers it."
 
 (ert-deftest telegram-crew-talk/a-backlog-goes-together ()
   "The bot's queue long: an agent's answers wait, then go as one message."
-  (+test-crew-talk-sessions
+  (+test-telegram-crew-sessions
     (let ((+my/telegram-crew-backlog 0))
       (setq +my/telegram-bot--queue (list (list "getMe" nil #'ignore)))
       (+test-crew-talk--turn ada-session "First.")
@@ -365,7 +328,7 @@ answers it."
 (ert-deftest telegram-crew-talk/cmd-telegram-from-an-agent-in-its-topic ()
   "cmd/telegram from ada's session: in ada's topic, a reply to it to ada;
 its question there, answered by what you write in the topic."
-  (+test-crew-talk-sessions
+  (+test-telegram-crew-sessions
     (let (where)
       (+my/telegram--agent-where (+test-telegram-crew-agent "ada") (lambda (from about) (setq where (list from about))))
       (+test-telegram-wait (lambda () where) "where")
