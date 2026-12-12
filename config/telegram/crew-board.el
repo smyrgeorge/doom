@@ -76,7 +76,8 @@ the crew changed meanwhile.")
 
 (defconst +my/telegram-crew-board--states
   '((waking "🌅" "waking up") (desk "🪑" "at the desk") (working "⚙️" "working")
-    (hand "✋" "asks you something") (done "✅" "done") (nap "💤" "napping")
+    (hand "✋" "asks you something") (done "✅" "done") (waiting "⏳" "waiting on its background work")
+    (nap "💤" "napping")
     (stuck "⛔" "stuck") (asleep "🌙" "asleep") (home "🏠" "gone home"))
   "An agent's state: its emoji, and its words when agent-workspace has
 none.")
@@ -135,7 +136,7 @@ CHAT, its group: a raised hand's topic linked)."
                   ('stuck (if-let* ((error (agent-workspace-agent-error agent)))
                               (concat "stuck: " (+my/telegram-crew-board--cut error 120))
                             "stuck"))
-                  ((or 'hand 'nap) (and said (+my/telegram-crew-board--cut said 120)))
+                  ((or 'hand 'nap 'waiting) (and said (+my/telegram-crew-board--cut said 120)))
                   (_ nil)))
          (time (+my/telegram-crew-board--duration (- (float-time) (+my/telegram-crew-board--since agent))))
          (link (and (eq state 'hand)
@@ -383,7 +384,12 @@ message another, or none)."
        (when (and (plist-get answer :ok)
                   (+my/telegram-crew-board--current-p project board)
                   (equal id (plist-get board :message))
-                  (not (equal id (plist-get (plist-get (plist-get answer :result) :pinned_message) :message_id))))
+                  (let ((pinned (plist-get (plist-get (plist-get answer :result) :pinned_message) :message_id)))
+                    (not (or (equal id pinned)
+                             ;; An agent's card, pinned in its topic later:
+                             ;; the board can't be told pinned or not.
+                             (and pinned (fboundp '+my/telegram-crew-cards-messages)
+                                  (member pinned (+my/telegram-crew-cards-messages project)))))))
          (+my/telegram-crew-board--pin project board))))))
 
 ;; /STATUS
@@ -450,27 +456,42 @@ longer updated."
            +my/telegram-crew-board--boards)
   (clrhash +my/telegram-crew-board--boards))
 
+(defvar +my/telegram-crew-board-quit-functions nil
+  "Functions called with STATUS (\"⏹ Emacs closed at HH:MM\") as Emacs
+quits, the bot running: each makes its last calls with
+`+my/telegram-crew-board-quit-call' (the agents' cards:
+config/telegram/crew-cards.el), waited for with the boards'.")
+
+(defvar +my/telegram-crew-board--quit-left 0
+  "Emacs quitting: its last calls still on their way.")
+
+(defun +my/telegram-crew-board-quit-call (method params)
+  "METHOD with PARAMS, as Emacs quits: at once (not queued), waited for."
+  (cl-incf +my/telegram-crew-board--quit-left)
+  (+my/telegram-bot-call method params (lambda (_answer) (cl-decf +my/telegram-crew-board--quit-left))))
+
 (defun +my/telegram-crew-board--quit-h ()
-  "Emacs quitting: each board says so, Emacs waiting
+  "Emacs quitting: each board says so, the agents' cards too
+\(`+my/telegram-crew-board-quit-functions'), Emacs waiting
 `+my/telegram-crew-board--quit-wait' seconds at most for Telegram."
   (condition-case nil
-      (when (and +my/telegram-crew-board (+my/telegram-bot-polling-p) (+my/telegram-bot-paired-p))
-        (let ((left 0)
-              (end (+ (float-time) +my/telegram-crew-board--quit-wait))
+      (when (and (+my/telegram-bot-polling-p) (+my/telegram-bot-paired-p))
+        (let ((end (+ (float-time) +my/telegram-crew-board--quit-wait))
               (status (format "⏹ Emacs closed at %s" (format-time-string "%H:%M"))))
-          (maphash (lambda (project board)
-                     (when (timerp (plist-get board :timer)) (cancel-timer (plist-get board :timer)))
-                     (when (and (plist-get board :message) (+my/telegram-crew-board--current-p project board))
-                       (cl-incf left)
-                       (+my/telegram-bot-call
-                        "editMessageText"
-                        (list :chat_id (plist-get board :chat) :message_id (plist-get board :message)
-                              :text (+my/telegram-crew-board--text
-                                     project (or (plist-get board :body) (+my/telegram-crew-board--now project)) status)
-                              :parse_mode "HTML" :link_preview_options '(:is_disabled t))
-                        (lambda (_answer) (cl-decf left)))))
-                   +my/telegram-crew-board--boards)
-          (while (and (> left 0) (< (float-time) end))
+          (setq +my/telegram-crew-board--quit-left 0)
+          (when +my/telegram-crew-board
+            (maphash (lambda (project board)
+                       (when (timerp (plist-get board :timer)) (cancel-timer (plist-get board :timer)))
+                       (when (and (plist-get board :message) (+my/telegram-crew-board--current-p project board))
+                         (+my/telegram-crew-board-quit-call
+                          "editMessageText"
+                          (list :chat_id (plist-get board :chat) :message_id (plist-get board :message)
+                                :text (+my/telegram-crew-board--text
+                                       project (or (plist-get board :body) (+my/telegram-crew-board--now project)) status)
+                                :parse_mode "HTML" :link_preview_options '(:is_disabled t)))))
+                     +my/telegram-crew-board--boards))
+          (run-hook-with-args '+my/telegram-crew-board-quit-functions status)
+          (while (and (> +my/telegram-crew-board--quit-left 0) (< (float-time) end))
             (accept-process-output nil 0.05))))
     ;; Quitting goes on whatever happens.
     ((error quit) nil)))

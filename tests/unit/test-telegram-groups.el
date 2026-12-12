@@ -169,19 +169,19 @@ there and in Emacs, kept in its file with the bot's id; read again, still
 linked; another bot's file: none."
   (+test-telegram-groups
     (let (linked)
-      (add-hook '+my/telegram-group-linked-functions (lambda (project chat) (push (list project chat) linked)))
-      (unwind-protect
-          (progn
-            (+test-telegram-bot-message "/link@stand_in_emacs_bot" :chat +test-telegram-group :thread 5)
-            (+test-telegram-groups--wait-text +test-telegram-groups--id "which crew")
-            (let ((offer (car (last (+test-telegram-bot-sent-to +test-telegram-groups--id)))))
-              (should (equal (plist-get offer :message_thread_id) 5))
-              (should (equal (mapcar (lambda (row) (plist-get (car row) :text))
-                                     (plist-get (plist-get offer :reply_markup) :inline_keyboard))
-                             '("crew · proj" "crew · other" "Cancel"))))
-            (+test-telegram-groups--press +test-telegram-groups--id "crew · proj")
-            (+test-telegram-groups--wait-text +test-telegram-groups--id "Linked to crew · proj: its agents come here"))
-        (setq +my/telegram-group-linked-functions nil))
+      ;; Bound: its own hooks (the topics', the board's...) kept for the
+      ;; tests after it.
+      (let ((+my/telegram-group-linked-functions
+             (cons (lambda (project chat) (push (list project chat) linked)) +my/telegram-group-linked-functions)))
+        (+test-telegram-bot-message "/link@stand_in_emacs_bot" :chat +test-telegram-group :thread 5)
+        (+test-telegram-groups--wait-text +test-telegram-groups--id "which crew")
+        (let ((offer (car (last (+test-telegram-bot-sent-to +test-telegram-groups--id)))))
+          (should (equal (plist-get offer :message_thread_id) 5))
+          (should (equal (mapcar (lambda (row) (plist-get (car row) :text))
+                                 (plist-get (plist-get offer :reply_markup) :inline_keyboard))
+                         '("crew · proj" "crew · other" "Cancel"))))
+        (+test-telegram-groups--press +test-telegram-groups--id "crew · proj")
+        (+test-telegram-groups--wait-text +test-telegram-groups--id "Linked to crew · proj: its agents come here"))
       (should (equal linked (list (list "/proj/" +test-telegram-groups--id))))
       (should (equal (+my/telegram-group "/proj/") +test-telegram-groups--id))
       (should (equal (+my/telegram-group-crew +test-telegram-groups--id) "/proj/"))
@@ -243,31 +243,49 @@ group linked to another crew before: that crew unlinked."
   "/unlink in the group; M-x +my/telegram-crew-unlink, the group told."
   (+test-telegram-groups
     (let (unlinked)
-      (add-hook '+my/telegram-group-unlinked-functions (lambda (project chat) (push (list project chat) unlinked)))
-      (unwind-protect
-          (progn
-            (+test-telegram-groups--link)
-            (+test-telegram-bot-message "/unlink" :chat +test-telegram-group)
-            (+test-telegram-groups--wait-text +test-telegram-groups--id "Unlinked from crew · proj\\.")
-            (should-not (+my/telegram-group "/proj/"))
-            (+test-telegram-bot-message "/unlink" :chat +test-telegram-group)
-            (+test-telegram-groups--wait-text +test-telegram-groups--id "isn't linked")
-            (+test-telegram-groups--link)
-            (cl-letf (((symbol-function 'completing-read) (lambda (_prompt choices &rest _) (caar choices))))
-              (call-interactively #'+my/telegram-crew-unlink))
-            (+test-telegram-groups--wait-text +test-telegram-groups--id "Unlinked from crew · proj, in Emacs")
-            (should-not (+my/telegram-group "/proj/")))
-        (setq +my/telegram-group-unlinked-functions nil))
+      ;; Bound: its own hooks (the topics', the board's...) kept for the
+      ;; tests after it.
+      (let ((+my/telegram-group-unlinked-functions
+             (cons (lambda (project chat) (push (list project chat) unlinked)) +my/telegram-group-unlinked-functions)))
+        (+test-telegram-groups--link)
+        (+test-telegram-bot-message "/unlink" :chat +test-telegram-group)
+        (+test-telegram-groups--wait-text +test-telegram-groups--id "Unlinked from crew · proj\\.")
+        (should-not (+my/telegram-group "/proj/"))
+        (+test-telegram-bot-message "/unlink" :chat +test-telegram-group)
+        (+test-telegram-groups--wait-text +test-telegram-groups--id "isn't linked")
+        (+test-telegram-groups--link)
+        (cl-letf (((symbol-function 'completing-read) (lambda (_prompt choices &rest _) (caar choices))))
+          (call-interactively #'+my/telegram-crew-unlink))
+        (+test-telegram-groups--wait-text +test-telegram-groups--id "Unlinked from crew · proj, in Emacs")
+        (should-not (+my/telegram-group "/proj/")))
       (should (equal unlinked (list (list "/proj/" +test-telegram-groups--id) (list "/proj/" +test-telegram-groups--id)))))))
 
-(ert-deftest telegram-groups/link-and-unlink-in-groups-menus ()
-  "/status, /link, /unlink, /reset and /stop registered for groups' menus
-when the bot starts."
+(defun +test-telegram-groups--menu (scope)
+  "The commands of the last menu set for SCOPE (setMyCommands), or nil."
+  (when-let* ((set (car (last (seq-filter (lambda (params) (equal (plist-get params :scope) scope))
+                                          (+test-telegram-bot-calls-of "setMyCommands"))))))
+    (mapcar (lambda (c) (plist-get c :command)) (plist-get set :commands))))
+
+(ert-deftest telegram-groups/menus-per-group ()
+  "The groups not linked: /link alone in their menu, as the bot starts. A
+linked group: its own, the crew's commands (no /link, no /unlink), set as
+it's linked and as the bot starts; unlinked, its own deleted."
   (+test-telegram-groups
-    (let ((registered (seq-find (lambda (params) (equal (plist-get params :scope) '(:type "all_group_chats")))
-                                (+test-telegram-bot-calls-of "setMyCommands"))))
-      (should (equal (mapcar (lambda (c) (plist-get c :command)) (plist-get registered :commands))
-                     '("status" "link" "unlink" "reset" "stop"))))))
+    (let ((own (list :type "chat" :chat_id +test-telegram-groups--id)))
+      (should (equal (+test-telegram-groups--menu '(:type "all_group_chats")) '("link")))
+      (should-not (+test-telegram-groups--menu own))
+      (+test-telegram-groups--link)
+      (should (equal (+test-telegram-groups--menu own) '("status" "sleep" "wake" "loop" "reset" "stop")))
+      ;; The bot starting again: set again, the links' too.
+      (setq +test-telegram-bot-calls nil)
+      (+my/telegram-bot-stop)
+      (+my/telegram-bot-start)
+      (+test-telegram-wait (lambda () (+test-telegram-groups--menu own)) "set as it starts")
+      (should (equal (+test-telegram-groups--menu '(:type "all_group_chats")) '("link")))
+      ;; /unlink still works typed: its own menu deleted.
+      (+test-telegram-bot-message "/unlink" :chat +test-telegram-group)
+      (+test-telegram-groups--wait-text +test-telegram-groups--id "Unlinked from crew · proj.")
+      (should (equal (+test-telegram-bot-calls-of "deleteMyCommands") (list (list :scope own)))))))
 
 ;; ====== ADDED, REMOVED ======
 

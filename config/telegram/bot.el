@@ -80,6 +80,13 @@ meanwhile goes there.")
   "The group of your message (or button) being handled, nil in your chat
 with the bot: what the bot says meanwhile goes there.")
 
+(defvar +my/telegram-bot-button-functions nil
+  "Functions called with (DATA CHAT MESSAGE-ID) for a button of yours
+pressed whose data isn't a sent message's handle (KEY:INDEX): buttons
+that work whenever pressed, after Emacs restarts too (an agent's card's,
+config/telegram/crew-cards.el). The first returning non-nil took it;
+what the bot says meanwhile goes where the message is.")
+
 (defvar +my/telegram-bot-group-functions nil
   "Functions called with a group's chat id: non-nil if it's linked, a chat
 the bot hears you in besides yours with it (config/telegram/groups.el).")
@@ -412,29 +419,46 @@ buffer killed."
     (when (buffer-live-p buffer)
       (kill-buffer buffer))))
 
+(defun +my/telegram-bot--press-own (query)
+  "QUERY's button, its data not a handle's (KEY:INDEX): taken by
+`+my/telegram-bot-button-functions', what the bot says meanwhile going
+where its message is; non-nil if one did."
+  (let* ((data (or (plist-get query :data) ""))
+         (message (plist-get query :message))
+         (chat (plist-get (plist-get message :chat) :id)))
+    (and (not (string-match-p "\\`[0-9]+:[0-9]+\\'" data))
+         (let ((+my/telegram-bot--reply-chat (unless (equal chat (+my/telegram-bot-chat)) chat))
+               (+my/telegram-bot--reply-thread (plist-get message :message_thread_id)))
+           (run-hook-with-args-until-success '+my/telegram-bot-button-functions
+                                             data chat (plist-get message :message_id))))))
+
 (defun +my/telegram-bot--press (query)
   "A button pressed (QUERY), by you, on a message the bot sent: acknowledged
 at once (its spinner stopped); its message's callback called with the
 button's value and what the message is about, what the bot says
-meanwhile going where the message is. A message from before Emacs started:
+meanwhile going where the message is. Its data not a handle's: to
+`+my/telegram-bot-button-functions'. A message from before Emacs started:
 said, its buttons gone. Anyone else's press: nothing."
   (when (+my/telegram-bot--you-p (plist-get query :from))
     (pcase-let* ((`(,key ,index) (mapcar #'string-to-number (split-string (or (plist-get query :data) "") ":")))
                  (entry (gethash key +my/telegram-bot--handles))
                  (message-id (plist-get (plist-get query :message) :message_id))
                  (chat (plist-get (plist-get (plist-get query :message) :chat) :id)))
-      (if (not (and entry (equal (plist-get entry :message-id) message-id)
-                    (equal (plist-get entry :chat) chat)))
-          (progn
-            (+my/telegram-bot-call "answerCallbackQuery"
-                                   (list :callback_query_id (plist-get query :id)
-                                         :text "From before Emacs started: answer it in Emacs."))
-            (+my/telegram-bot-call "editMessageReplyMarkup" (list :chat_id chat :message_id message-id)))
+      (cond
+       ((+my/telegram-bot--press-own query)
+        (+my/telegram-bot-call "answerCallbackQuery" (list :callback_query_id (plist-get query :id))))
+       ((not (and entry (equal (plist-get entry :message-id) message-id)
+                  (equal (plist-get entry :chat) chat)))
+        (+my/telegram-bot-call "answerCallbackQuery"
+                               (list :callback_query_id (plist-get query :id)
+                                     :text "From before Emacs started: answer it in Emacs."))
+        (+my/telegram-bot-call "editMessageReplyMarkup" (list :chat_id chat :message_id message-id)))
+       (t
         (+my/telegram-bot-call "answerCallbackQuery" (list :callback_query_id (plist-get query :id)))
         (when-let* ((callback (plist-get entry :callback)))
           (let ((+my/telegram-bot--reply-chat (unless (equal chat (+my/telegram-bot-chat)) chat))
                 (+my/telegram-bot--reply-thread (plist-get entry :thread)))
-            (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about))))))))
+            (funcall callback (nth index (plist-get entry :values)) (plist-get entry :about)))))))))
 
 (defun +my/telegram-bot--membership (change)
   "The bot added to a chat or removed from it (CHANGE: Telegram's

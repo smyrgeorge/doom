@@ -7,7 +7,8 @@
 ;; here to `+test-telegram-bot-http', which answers them as Telegram does,
 ;; later (as curl would): getMe, getUpdates (held until an update is fed:
 ;; long polling), sendMessage, editMessageText, editMessageReplyMarkup,
-;; answerCallbackQuery, sendDocument, sendPhoto, setMyCommands, getFile,
+;; answerCallbackQuery, sendDocument, sendPhoto, setMyCommands,
+;; deleteMyCommands, getFile,
 ;; deleteMessage, createForumTopic, editForumTopic, deleteForumTopic,
 ;; setMessageReaction, setMySettings, getChat, getChatMember, leaveChat,
 ;; closeForumTopic, reopenForumTopic, pinChatMessage, unpinChatMessage;
@@ -193,8 +194,8 @@ once each, unless REPLY is a function.")
     ("unpinChatMessage"
      (setf (alist-get (plist-get params :chat_id) +test-telegram-bot-pinned nil t #'equal) nil)
      (+test-telegram-bot--ok t))
-    ((or "answerCallbackQuery" "setMyCommands" "editForumTopic" "setMessageReaction" "deleteForumTopic"
-         "leaveChat" "closeForumTopic" "reopenForumTopic")
+    ((or "answerCallbackQuery" "setMyCommands" "deleteMyCommands" "editForumTopic" "setMessageReaction"
+         "deleteForumTopic" "leaveChat" "closeForumTopic" "reopenForumTopic")
      (+test-telegram-bot--ok t))
     ("getChat"
      (if-let* ((chat (seq-find (lambda (chat) (equal (plist-get chat :id) (plist-get params :chat_id)))
@@ -271,18 +272,21 @@ update."
                                     :chat (or chat (list :id (plist-get from :id) :type "private"))
                                     :text (or (plist-get sent :text) "")))))))))
 
-(cl-defun +test-telegram-bot-press (data message-id &key (from +test-telegram-you) chat)
+(cl-defun +test-telegram-bot-press (data message-id &key (from +test-telegram-you) chat thread)
   "Feed a button pressed: its DATA, on the bot's message MESSAGE-ID (in
-CHAT, a group; nil: FROM's chat with the bot). The update."
-  (let ((sent (seq-find (lambda (params) (equal (plist-get params :message_id) message-id))
-                        +test-telegram-bot-sent)))
+CHAT, a group; nil: FROM's chat with the bot), in topic THREAD (nil: the
+one it was sent to, if any). The update."
+  (let* ((sent (seq-find (lambda (params) (equal (plist-get params :message_id) message-id))
+                         +test-telegram-bot-sent))
+         (thread (or thread (plist-get sent :message_thread_id))))
     (+test-telegram-bot-feed
      (list :callback_query
            (list :id (format "cb%d" (1+ +test-telegram-bot--update-id))
                  :from from
-                 :message (list :message_id message-id :from +test-telegram-bot-me
-                                :chat (or chat (list :id (plist-get from :id) :type "private"))
-                                :text (or (plist-get sent :text) ""))
+                 :message (append (list :message_id message-id :from +test-telegram-bot-me
+                                        :chat (or chat (list :id (plist-get from :id) :type "private"))
+                                        :text (or (plist-get sent :text) ""))
+                                  (and thread (list :message_thread_id thread :is_topic_message t)))
                  :chat_instance "1"
                  :data data)))))
 
@@ -395,6 +399,9 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-link--groups)
 (defvar +my/telegram-crew-board--boards)
 (defvar +my/telegram-crew-board)
+(defvar +my/telegram-crew-cards--cards)
+(defvar +my/telegram-crew-cards--pin-said)
+(defvar +my/telegram-crew-cards)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -451,6 +458,11 @@ not polling, no pairing (its file gone), no message sent."
     (maphash (lambda (_ board) (when (timerp (plist-get board :timer)) (cancel-timer (plist-get board :timer))))
              +my/telegram-crew-board--boards)
     (clrhash +my/telegram-crew-board--boards))
+  (when (boundp '+my/telegram-crew-cards--cards)
+    (maphash (lambda (_ card) (when (timerp (plist-get card :timer)) (cancel-timer (plist-get card :timer))))
+             +my/telegram-crew-cards--cards)
+    (clrhash +my/telegram-crew-cards--cards)
+    (setq +my/telegram-crew-cards--pin-said nil))
   (when (boundp '+my/telegram--hands)
     (clrhash +my/telegram--hands))
   (when (boundp '+my/telegram-groups--links)
@@ -460,14 +472,19 @@ not polling, no pairing (its file gone), no message sent."
 
 ;; ====== A CREW ======
 ;; The agent-workspace package stood in for (config/agent-workspace.el): a
-;; crew in /proj/, its agents plists (:name :role :colour :project :state),
-;; changed in place by the test; what it's asked recorded.
+;; crew in /proj/, its agents plists (:name :role :colour :project :state
+;; :branch :loop :events...), changed in place by the test; what it's asked
+;; recorded. Waking an agent whose role is in `+test-telegram-crew-full'
+;; refused, as at its max; looping one with :no-labels, refused.
 
 (defvar +test-telegram-crew-agents nil "The stand-in crew's agents, in order.")
 
 (defvar +test-telegram-crew-done nil
   "What the crew was asked, the latest first: (send NAME TEXT ARGS...),
 \(room :kind ...).")
+
+(defvar +test-telegram-crew-full nil
+  "Roles at their max in the stand-in crew: waking one of theirs refused.")
 
 (defvar +test-telegram-crew-submitted-function nil
   "Called with (AGENT TEXT) as the stand-in agent-workspace-send submits
@@ -506,6 +523,7 @@ not linked yet (`+test-telegram-crew-link')."
             (list (list :name "ada" :role "builder" :colour "blue" :project "/proj/" :state 'desk)
                   (list :name "ken" :role "reviewer" :colour "magenta" :project "/proj/" :state 'desk)))
            (+test-telegram-crew-done nil)
+           (+test-telegram-crew-full nil)
            (inhibit-message t))
        (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () '("/proj/")))
                  ((symbol-function 'agent-workspace-agents)
@@ -522,6 +540,25 @@ not linked yet (`+test-telegram-crew-link')."
                  ((symbol-function 'agent-workspace-agent-issue) (lambda (agent) (plist-get agent :issue)))
                  ((symbol-function 'agent-workspace-agent-issue-title) (lambda (agent) (plist-get agent :issue-title)))
                  ((symbol-function 'agent-workspace-agent-loop) (lambda (agent) (plist-get agent :loop)))
+                 ((symbol-function 'agent-workspace-agent-branch) (lambda (agent) (plist-get agent :branch)))
+                 ((symbol-function 'agent-workspace-inbox-count) (lambda (agent) (or (plist-get agent :events) 0)))
+                 ((symbol-function 'agent-workspace-sleep)
+                  (lambda (agent)
+                    (push (list 'sleep (plist-get agent :name)) +test-telegram-crew-done)
+                    (plist-put agent :state 'asleep)))
+                 ((symbol-function 'agent-workspace-wake)
+                  (lambda (agent)
+                    (when (member (plist-get agent :role) +test-telegram-crew-full)
+                      (user-error "1 %s runs already, as many as the role allows" (plist-get agent :role)))
+                    (push (list 'wake (plist-get agent :name)) +test-telegram-crew-done)
+                    (plist-put agent :state 'waking)))
+                 ((symbol-function 'agent-workspace-loop-set)
+                  (lambda (agent on &optional _why)
+                    (when (and on (plist-get agent :no-labels))
+                      (user-error "%s's role, %s, has no labels: no issue is its to take"
+                                  (plist-get agent :name) (plist-get agent :role)))
+                    (push (list 'loop (plist-get agent :name) (and on t)) +test-telegram-crew-done)
+                    (plist-put agent :loop (and on t))))
                  ((symbol-function 'agent-workspace-agent-buffer) (lambda (agent) (plist-get agent :buffer)))
                  ((symbol-function 'agent-workspace-live-p)
                   (lambda (agent) (not (memq (plist-get agent :state) '(home asleep)))))
@@ -640,9 +677,11 @@ functions stood in for would be its own again once it loaded."
      (+my/telegram-standin--reset)
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
-            ;; No crew's board in its group's General (posted and pinned
-            ;; as it's linked): a test of it turns it on.
+            ;; No crew's board in its group's General, no agent's card in
+            ;; its topic (posted and pinned as it's linked): a test of
+            ;; them turns them on.
             (+my/telegram-crew-board nil)
+            (+my/telegram-crew-cards nil)
             ;; No qrencode run: a test wanting the pairing's QR code gives
             ;; its stand-in.
             (+my/telegram-bot-qrencode-program "+test-no-qrencode")

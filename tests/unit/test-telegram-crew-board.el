@@ -228,16 +228,17 @@ can't once more."
         (should-not (plist-get (+my/telegram-group-board "/proj/") :pin-said))))))
 
 (ert-deftest telegram-crew-board/unpinned-pinned-again-on-status ()
-  "/status in an agent's topic: the board there as a new message; the
-board unpinned meanwhile, pinned again."
+  "/status in General: the board there as a new message; the board
+unpinned meanwhile, pinned again. (In an agent's topic, its card:
+config/telegram/crew-commands.el.)"
   (+test-crew-board
-    (let ((id (+test-crew-board--linked))
-          (thread (+test-telegram-crew-thread "ada")))
+    (let ((id (+test-crew-board--linked)))
       (setq +test-telegram-bot-pinned nil)
-      (+test-telegram-bot-message "/status" :chat +test-telegram-group :thread thread)
+      (+test-telegram-bot-message "/status" :chat +test-telegram-group)
       (+test-telegram-wait (lambda () (= (length (+test-telegram-bot-calls-of "pinChatMessage")) 2)) "pinned again")
       (should (equal (plist-get (cadr (+test-telegram-bot-calls-of "pinChatMessage")) :message_id) id))
-      (let ((shown (car (last (+test-telegram-bot-sent-to +test-crew-board--group thread)))))
+      (let ((shown (car (last (+test-crew-board--posts)))))
+        (should-not (equal (plist-get shown :message_id) id))
         (should (string-prefix-p "<b>crew · proj</b> · updated " (plist-get shown :text)))
         (should (string-search "🔵 <b>ada</b> · builder" (plist-get shown :text))))
       ;; Pinned: /status pins nothing.
@@ -245,7 +246,7 @@ board unpinned meanwhile, pinned again."
       (+test-telegram-wait (lambda () (>= (length (+test-telegram-bot-calls-of "getChat")) 2)) "checked")
       (+test-telegram-settle 0.1)
       (should (= (length (+test-telegram-bot-calls-of "pinChatMessage")) 2))
-      (should (= (length (+test-crew-board--posts)) 2)))))
+      (should (= (length (+test-crew-board--posts)) 3)))))
 
 (ert-deftest telegram-crew-board/emacs-quitting-says-so ()
   "Emacs quitting: the board says it closed, before Emacs goes on."

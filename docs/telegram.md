@@ -207,13 +207,26 @@ before you press. Notes are at most 5 minutes.
 
 | Command | What |
 |---|---|
-| `/status` (in the group, General or a topic) | The board as it is now, as a new message |
 | `M-x +my/telegram-crew-link` | Link the crew to a group: a QR code and a link adding the bot to the one you pick |
 | `/link` (in the group) | Link it to a crew, by hand: a crew has one group, a group one crew |
 | `/unlink` (in the group) | Unlink it |
-| `/reset` (in an agent's topic), `/reset NAME` | Start the agent fresh, its conversation gone (asked first). Its worktree, branch and issue stay |
-| `/stop` (in an agent's topic), `/stop NAME` | Stop the agent's turn: its context is kept |
 | `M-x +my/telegram-crew-unlink` | Unlink a crew from its group, in Emacs |
+
+The commands for an agent act on the agent whose topic you send them in. In General, add its name (`/sleep ada`);
+without one, the bot asks you to.
+
+| Command | What |
+|---|---|
+| `/status` | In an agent's topic, its card, as a new message with its buttons. In General, the crew's board |
+| `/sleep` | Put the agent to sleep. While it works, waits on its background work or asks you, the bot asks first |
+| `/wake` (or `/wakeup`) | Wake it, with a fresh session. With its role at its max, the bot says so and does nothing |
+| `/loop on`, `/loop off` | Turn its loop on or off. `/loop` alone says whether it's on, with a button to turn it |
+| `/reset` | Start it fresh, its conversation gone. Its worktree, branch and issue stay. While it works, asked first |
+| `/stop` | Stop its turn: its context is kept |
+
+Telegram gives a group one command menu, shared by General and every topic. A linked group's menu lists `/status`,
+`/sleep`, `/wake`, `/loop`, `/reset` and `/stop`. A group not linked lists `/link`. `/link` and `/unlink` still work
+when typed.
 
 ### The crew's board
 
@@ -237,16 +250,60 @@ Ready (1)
 • shop-9 · reviewer: Review the lexer
 ```
 
-Each agent, in its colour: its state and for how long (working, napping, done, at the desk, asleep, gone home), its
-issue, the file and line it's in, its changed files, its loop on or off. A raised hand shows ✋, what it asks and a link
-to its topic; a stuck agent ⛔ and why. Under the agents, the issues ready for the crew's roles.
+Each agent, in its colour: its state and for how long (working, waiting on its background work, napping, done, at the
+desk, asleep, gone home), its issue, the file and line it's in, its changed files, its loop on or off. A raised hand
+shows ✋, what it asks and a link to its topic; a stuck agent ⛔ and why. Under the agents, the issues ready for the
+crew's roles.
 
 It's edited at most once every 20 seconds (`+my/telegram-crew-board-interval`), always showing the latest. After Emacs
 restarts, the bot edits the same board. When Emacs quits, the board says when. Deleted, it's posted again; unpinned,
-the bot pins it again when it starts and on `/status`. Without **Pin Messages**, the bot says so once and leaves it
-unpinned. Once the group's unlinked, the board says it's no longer updated.
+the bot pins it again when it starts and on `/status` in General. Without **Pin Messages**, the bot says so once and
+leaves it unpinned. Once the group's unlinked, the board says it's no longer updated.
 
 `(setq +my/telegram-crew-board nil)` in `config.el`: no board.
+
+### An agent's card
+
+Each agent's topic has a card, pinned at its top: one message saying what the agent is doing now, edited in place as
+it changes.
+
+```text
+⚙️ building · 12m
+📋 shop-7 Fix the parser's last token
+⑂ feat/shop-7-parser
+📍 src/lexer.rs:120
+📝 lexer.rs, lexer_test.rs and 2 more
+🔁 loop on
+✉ 1 event waiting
+
+updated 14:32
+
+[💤 Sleep] [⏸ Loop off]
+[↺ Reset] [⏹ Stop]
+```
+
+It shows the agent's state and for how long, what it asks when its hand is raised, or what it waits on. Then come
+its issue, its branch, the file and line it's in, the files it changed, its loop, and the events waiting for it.
+
+| Button | What |
+|---|---|
+| **Sleep** / **Wake** | Put it to sleep, or wake it (whichever applies) |
+| **Loop on** / **Loop off** | Turn its loop on or off |
+| **Reset** | Start it fresh |
+| **Stop** | Stop its turn (only while it works) |
+
+They do what the commands do. An agent at rest (at the desk, done, napping) sleeps or resets at once. One working,
+waiting on its background work or asking you gets a question first (**Sleep** / **Cancel**, **Reset** / **Cancel**),
+and its turn is cut only then. Each action is said in its topic and in the crew's room, as yours from Telegram. The
+card updates to match. The buttons work after Emacs restarts too.
+
+Like the board, a card is edited at most once every 20 seconds (`+my/telegram-crew-board-interval`), and the same card
+is edited after Emacs restarts. When Emacs quits, it says when, and its buttons go. If you delete it, the bot posts it
+again. If you unpin it, the bot pins it again when it starts and on `/status` in the topic. An agent leaving the crew
+leaves its card saying so, without buttons. A new agent gets its card in its new topic. Once the group's unlinked, each
+card says it's no longer updated.
+
+`(setq +my/telegram-crew-cards nil)` in `config.el`: no cards.
 
 ## Back at Emacs
 
