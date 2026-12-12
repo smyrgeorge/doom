@@ -32,6 +32,16 @@
 # check that died is taken over. LIB_CHECK_LOCK (default
 # ~/.cache/agent-libraries/lib-check.lock) is the lock.
 #
+# What it passed on, for scripts/lib-push.sh, which pushes that commit and no
+# other: a check passing on a commit, nothing uncommitted before it and after
+# it (untracked files git ignores aside), is recorded in LIB_CHECK_STAMPS/NAME/
+# (default ~/.cache/agent-libraries/checked), a file a check holding the
+# commit. Once every check passed on the same commit (a --from run's skipped
+# ones in a run before it), the commit goes in its passed file too. Not
+# recorded: a working copy with changes, or one changed while checked;
+# --no-update's deps (not CI's dependencies). A check failing takes back what
+# passed on its commit.
+#
 # AGENT_LIBS (default ~/dev) has the working copies; EMACS (default emacs)
 # compiles and tests; LOG_DIR (default $TMPDIR/lib-check/NAME) gets a log a
 # check. Exit status: 0 every check passed, 1 one didn't, 2 a wrong use.
@@ -194,6 +204,69 @@ check_melpazoid() {
   fi
 }
 
+# ====== WHAT IT PASSED ON ======
+# The commit checked, if nothing was uncommitted: each check passing on it
+# recorded, for scripts/lib-push.sh.
+
+STAMPS=${LIB_CHECK_STAMPS:-$HOME/.cache/agent-libraries/checked}
+STAMPS=${STAMPS%/}/$name
+
+# The commit the working copy is at, nothing uncommitted (untracked files
+# git ignores aside); nothing if not so, or not a repository of its own.
+clean_commit() {
+  local top
+  top=$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null) || return 0
+  [ "$(cd "$top" && pwd -P)" = "$(cd "$DIR" && pwd -P)" ] || return 0
+  [ -z "$(git -C "$DIR" status --porcelain --untracked-files=normal 2>/dev/null || echo '?')" ] || return 0
+  git -C "$DIR" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true
+}
+
+# A stamp's commit: nothing if there's none.
+stamp() { head -n 1 "$1" 2>/dev/null || true; }
+
+# CHECK passed: recorded on the commit checked, the working copy still at
+# it, nothing uncommitted.
+record() {
+  [ -n "$commit" ] || return 0
+  if [ "$(clean_commit)" != "$commit" ]; then
+    unrecorded="the working copy changed while $1 checked it"
+    commit=''
+    return 0
+  fi
+  [ "$1" = deps ] && [ "$update" = 0 ] && return 0
+  mkdir -p "$STAMPS"
+  printf '%s\n' "$commit" >"$STAMPS/$1"
+}
+
+# CHECK failed: what passed on the commit checked taken back.
+forget() {
+  [ -n "$commit" ] || return 0
+  local file
+  for file in "$STAMPS/$1" "$STAMPS/passed"; do
+    [ "$(stamp "$file")" != "$commit" ] || rm -f "$file"
+  done
+}
+
+# Every check passed on the commit checked, this run or one before: it's
+# what lib-push.sh pushes. Said either way.
+passed() {
+  if [ -z "$commit" ]; then
+    ui_warn "not for lib-push.sh: $unrecorded"
+    return 0
+  fi
+  local check missing=''
+  for check in $STEPS; do
+    [ "$(stamp "$STAMPS/$check")" = "$commit" ] || missing="$missing, $check"
+  done
+  if [ -n "$missing" ]; then
+    ui_warn "not for lib-push.sh: ${missing#, } not passed on ${commit:0:7} (--from and --no-update leave a check to a run before)"
+    return 0
+  fi
+  printf '%s\n' "$commit" >"$STAMPS/passed.$$"
+  mv -f "$STAMPS/passed.$$" "$STAMPS/passed"
+  ui_ok "for lib-push.sh: every check passed on $(git -C "$DIR" log -1 --format='%h %s' "$commit")"
+}
+
 # ====== RUN ======
 
 run_check() {
@@ -201,7 +274,9 @@ run_check() {
   ui_step "$check"
   if (cd "$DIR" && "check_$check") >"$log" 2>&1 </dev/null; then
     ui_ok "$check ($((SECONDS - start)) s)"
+    record "$check"
   else
+    forget "$check"
     ui_fail "$check ($((SECONDS - start)) s): $log"
     if [ "$check" = melpazoid ] && grep -q '^Findings:' "$log"; then
       sed -n '/^Findings:/,$p' "$log" | sed 's/^/    /'
@@ -214,7 +289,9 @@ run_check() {
 }
 
 take_lock
-ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
+ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
+commit=$(clean_commit)
+unrecorded='uncommitted changes (or not a repository of its own): commit, then check'
 started=0
 for check in $STEPS; do
   [ "$check" = "$from" ] && started=1
@@ -224,4 +301,9 @@ for check in $STEPS; do
   fi
   run_check "$check"
 done
-ui_ok "$name: every check passed ($SECONDS s)"
+if [ "$from" = deps ]; then
+  ui_ok "$name: every check passed ($SECONDS s)"
+else
+  ui_ok "$name: the checks from $from on passed ($SECONDS s)"
+fi
+passed

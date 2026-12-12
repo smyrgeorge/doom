@@ -1,12 +1,14 @@
 ;;; tests/unit/test-lib-scripts.el -*- lexical-binding: t; -*-
-;; scripts/lib-check.sh and scripts/lib-reload.sh: the agent libraries'
-;; checks before a push, and one brought into your running Emacs
-;; (skills/agent-libraries/). On a stand-in library in a folder of the
-;; test's (AGENT_LIBS): its Makefile noting what it's asked, a dependency
-;; cloned from a remote of the test's, a stand-in emacsclient answering for
-;; your Emacs (noting what it's sent), a straight build folder of the
-;; test's. Nothing of yours touched: no make of a real library, no Emacs of
-;; yours reached.
+;; scripts/lib-check.sh, scripts/lib-push.sh and scripts/lib-reload.sh: the
+;; agent libraries' checks before a push, the commit they passed on pushed,
+;; and one brought into your running Emacs (skills/agent-libraries/). On a
+;; stand-in library in a folder of the test's (AGENT_LIBS): its Makefile
+;; noting what it's asked, a dependency cloned from a remote of the test's,
+;; its GitHub and agent-ui's remotes of the test's too, what lib-check
+;; passed on recorded there, a stand-in emacsclient answering for your
+;; Emacs (noting what it's sent), a straight build folder of the test's.
+;; Nothing of yours touched: no make of a real library, no push to GitHub,
+;; no Emacs of yours reached.
 ;;
 ;; lib-check: deps (its clones at their latest, --no-update leaves them),
 ;; compile, each file alone (a function of another file undeclared fails
@@ -20,10 +22,18 @@
 ;; buffer's own), a face whose spec changed (not one customized, a theme's,
 ;; set since), says which, and when it couldn't tell; not built from the
 ;; working copy, a file that doesn't compile, a load failing, no Emacs:
-;; said, nothing loaded.
+;; said, nothing loaded. What lib-check passed on: each check on a commit,
+;; nothing uncommitted, the commit once all did (not uncommitted changes,
+;; nor changed while checked, nor --no-update's deps; a failure takes it
+;; back). lib-push: that commit pushed, its commits said, reloaded (nothing
+;; to push: reloaded; no Emacs: 3); refused, nothing pushed: not on main,
+;; uncommitted changes, agent-ui's commits not on its GitHub, no check
+;; passed on HEAD (an older commit's, a --from run's), its GitHub moved
+;; (rebased; conflicts: left as it was); wrong uses.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
+(defconst +test-lib--push (expand-file-name "scripts/lib-push.sh" +test-root))
 (defconst +test-lib--emacs (expand-file-name invocation-name invocation-directory))
 
 (defun +test-lib--write (file text &optional mode)
@@ -47,14 +57,16 @@ LOAD_PATH = -L .
 deps compile lint test:
 \t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
 \t@test \"$$FAIL_AT\" != \"$@\"
+\t@test \"$$TOUCH_AT\" != \"$@\" || echo touched >> touched.txt
 
 melpazoid:
 \t@echo \"$@\" >> calls.log
 \t@cat \"$$MELPAZOID_REPORT\"
 "
   "The stand-in library's Makefile: each target noted in calls.log (with
-the Agent UI it's given), failing when FAIL_AT names it; melpazoid's
-report MELPAZOID_REPORT's text.")
+the Agent UI it's given), failing when FAIL_AT names it, a file added to
+the working copy when TOUCH_AT does; melpazoid's report MELPAZOID_REPORT's
+text.")
 
 (defconst +test-lib--clean-report "<!-- Running tests... -->
 
@@ -110,13 +122,18 @@ clone of a remote of the test's). The folder."
 
 (defun +test-lib--environment (env)
   "ENV (VAR=value each) before the scripts' defaults: a `process-environment'.
-A lock of its own unless ENV gives one: never the user's."
+A lock and stamps of its own unless ENV gives them: never the user's."
   (append env
           (unless (seq-some (lambda (var) (string-prefix-p "LIB_CHECK_LOCK=" var)) env)
             (list (concat "LIB_CHECK_LOCK=" (make-temp-name (+test-tmp-file "lib-scripts/lock-")))))
+          (unless (seq-some (lambda (var) (string-prefix-p "LIB_CHECK_STAMPS=" var)) env)
+            (list (concat "LIB_CHECK_STAMPS=" (make-temp-name (+test-tmp-file "lib-scripts/stamps-")))))
           (list "NO_COLOR=1" (concat "EMACS=" +test-lib--emacs)
+                ;; Who rebases, in lib-push.sh.
+                "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
                 ;; Not the shell's that runs the tests.
-                "FAIL_AT" "SLEEP_AT" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM" "LIB_CHECK_POLL")
+                "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
+                "LIB_CHECK_POLL" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE")
           process-environment))
 
 (defun +test-lib--run (script &rest args)
@@ -140,8 +157,10 @@ A lock of its own unless ENV gives one: never the user's."
 
 (defun +test-lib--check-args (libs args)
   "lib-check.sh's arguments and environment on agent-workflow of LIBS, ARGS
-added (a clean melpazoid report unless they give one)."
+added (a clean melpazoid report unless they give one), what it passed on
+in LIBS's stamps/."
   (append (list "agent-workflow" (concat "AGENT_LIBS=" libs)
+                (concat "LIB_CHECK_STAMPS=" libs "stamps")
                 (concat "LOG_DIR=" (make-temp-file (+test-tmp-file "lib-scripts/logs-") t)))
           (unless (seq-some (lambda (arg) (string-prefix-p "MELPAZOID_REPORT=" arg)) args)
             (list (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--clean-report))))
@@ -653,3 +672,235 @@ failing: 1, said, nothing loaded (or said half loaded). No Emacs: 3."
     (let ((run (apply #'+test-lib--run +test-lib--reload (car case))))
       (should (eql (car run) 2))
       (should (string-match-p (regexp-quote (cadr case)) (cdr run))))))
+
+;; ====== LIB-PUSH ======
+
+(defun +test-lib--github (libs name)
+  "NAME's working copy in LIBS made a repository on main, its files
+committed (git ignoring what the libraries' .gitignore does) and pushed to
+its GitHub, a remote of the test's (github/NAME.git in LIBS)."
+  (let ((dir (expand-file-name name libs))
+        (remote (expand-file-name (concat "github/" name ".git") libs)))
+    (make-directory remote t)
+    (+test-lib--git remote "init" "-q" "--bare")
+    (+test-lib--write (expand-file-name ".gitignore" dir) "*.elc\n*.log\n/.deps/\n")
+    (+test-lib--git dir "init" "-q")
+    (+test-lib--git dir "remote" "add" "origin" remote)
+    (+test-lib--git dir "add" "-A")
+    (+test-lib--git dir "commit" "-q" "-m" "First")
+    (+test-lib--git dir "push" "-q" "origin" "main")))
+
+(defun +test-lib--commit (libs name file text)
+  "FILE of NAME's working copy in LIBS holding TEXT, committed: its hash."
+  (let ((dir (expand-file-name name libs)))
+    (+test-lib--write (expand-file-name file dir) text)
+    (+test-lib--git dir "add" file)
+    (+test-lib--git dir "commit" "-q" "-m" (concat "Change " file))
+    (+test-lib--git dir "rev-parse" "HEAD")))
+
+(defun +test-lib--on-github (libs name)
+  "The commit NAME's GitHub (of LIBS) has on main."
+  (+test-lib--git (expand-file-name (concat "github/" name ".git") libs) "rev-parse" "main"))
+
+(defun +test-lib--stamp (libs check)
+  "The commit lib-check.sh recorded CHECK (or passed) of agent-workflow
+passing on, in LIBS: nil if none."
+  (let ((file (expand-file-name (concat "stamps/agent-workflow/" check) libs)))
+    (and (file-exists-p file)
+         (string-trim (with-temp-buffer (insert-file-contents file) (buffer-string))))))
+
+(defun +test-lib--push (libs build &rest args)
+  "lib-push.sh on agent-workflow of LIBS, ARGS added (VAR=value first, over
+these): what lib-check.sh passed on in LIBS's stamps/, its reload's Emacs
+the stand-in's (BUILD its build folder)."
+  (apply #'+test-lib--run +test-lib--push "agent-workflow"
+         (append args
+                 (list (concat "AGENT_LIBS=" libs)
+                       (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                       (concat "PACKAGES=" libs "packages.el")
+                       (concat "EMACSCLIENT=" (+test-lib--client libs build))))))
+
+(ert-deftest lib-scripts/what-a-check-passed-on ()
+  "Each check passing on a commit, nothing uncommitted, recorded; the
+commit passed once all of them did on it, and only then. Not recorded:
+uncommitted changes, a working copy changed while checked, --no-update's
+deps. A check failing takes back what passed on its commit."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-workflow/" libs)))
+    (+test-lib--github libs "agent-workflow")
+    (let ((first (+test-lib--git dir "rev-parse" "HEAD")))
+      ;; A check failing: those before it recorded, no pass.
+      (should (eql (car (+test-lib--check libs "FAIL_AT=lint")) 1))
+      (dolist (check '("deps" "compile" "alone"))
+        (should (equal (+test-lib--stamp libs check) first)))
+      (should-not (+test-lib--stamp libs "lint"))
+      (should-not (+test-lib--stamp libs "passed"))
+      ;; Every check: passed.
+      (let ((run (+test-lib--check libs)))
+        (should (eql (car run) 0))
+        (should (equal (+test-lib--stamp libs "passed") first))
+        (should (string-search (format "for lib-push.sh: every check passed on %s First" (substring first 0 7))
+                               (cdr run))))
+      (let ((second (+test-lib--commit libs "agent-workflow" "agent-workflow-extra.el"
+                                       ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-\n(require 'agent-workflow)\n(defun agent-workflow-extra () 2)\n(provide 'agent-workflow-extra)\n")))
+        ;; Uncommitted changes: checked, not recorded.
+        (+test-lib--write (expand-file-name "notes.txt" dir) "x\n")
+        (let ((run (+test-lib--check libs)))
+          (should (eql (car run) 0))
+          (should (string-match-p "every check passed" (cdr run)))
+          (should (string-search "not for lib-push.sh: uncommitted changes" (cdr run))))
+        (should (equal (+test-lib--stamp libs "deps") first))
+        (should (equal (+test-lib--stamp libs "passed") first))
+        (delete-file (expand-file-name "notes.txt" dir))
+        ;; --no-update: its deps not CI's, not recorded.
+        (let ((run (+test-lib--check libs "--no-update")))
+          (should (eql (car run) 0))
+          (should (string-search (format "not for lib-push.sh: deps not passed on %s" (substring second 0 7))
+                                 (cdr run))))
+        (should (equal (+test-lib--stamp libs "deps") first))
+        (should (equal (+test-lib--stamp libs "melpazoid") second))
+        (should (equal (+test-lib--stamp libs "passed") first))
+        ;; Changed while checked (a file added): not recorded, from then on.
+        (let ((run (+test-lib--check libs "TOUCH_AT=deps")))
+          (should (eql (car run) 0))
+          (should (string-search "not for lib-push.sh: the working copy changed while deps checked it" (cdr run))))
+        (should (equal (+test-lib--stamp libs "deps") first))
+        (should (equal (+test-lib--stamp libs "passed") first))
+        (delete-file (expand-file-name "touched.txt" dir))
+        ;; Every check on it: passed.
+        (should (eql (car (+test-lib--check libs)) 0))
+        (should (equal (+test-lib--stamp libs "passed") second))
+        ;; A check failing on it: taken back.
+        (should (eql (car (+test-lib--check libs "FAIL_AT=test")) 1))
+        (should-not (+test-lib--stamp libs "test"))
+        (should-not (+test-lib--stamp libs "passed"))
+        (should (equal (+test-lib--stamp libs "lint") second))))))
+
+(ert-deftest lib-scripts/a-push-that-goes ()
+  "Its HEAD on main, nothing uncommitted, every check passed on it,
+agent-ui's commits all on its GitHub: that commit pushed, its commits said,
+then reloaded. Again: nothing to push, reloaded. No Emacs: 3, pushed all
+the same."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs)))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (let ((first (+test-lib--on-github libs "agent-workflow"))
+          (head (+test-lib--commit libs "agent-workflow" "agent-workflow-new.el"
+                                   ";;; agent-workflow-new.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workflow-new)\n")))
+      (should (eql (car (+test-lib--check libs)) 0))
+      (let ((run (+test-lib--push libs build)))
+        (should (eql (car run) 0))
+        (should (equal (+test-lib--on-github libs "agent-workflow") head))
+        (should (string-search "agent-ui's commits all on its GitHub" (cdr run)))
+        (should (string-search (format "its GitHub's main at %s First: 1 commit(s) to push" (substring first 0 7))
+                               (cdr run)))
+        (should (string-search "every check passed on it" (cdr run)))
+        (should (string-search (format "==> Pushed\n  ✔ %s Change agent-workflow-new.el\n" (substring head 0 7))
+                               (cdr run)))
+        ;; Then reloaded: linked, compiled, loaded.
+        (should (string-match-p "linked agent-workflow-new\\.el" (cdr run)))
+        (should (string-match-p "✔ 3 of its files in 0\\.01 s" (cdr run)))
+        (should (string-search "(name \"agent-workflow\")" (cadr (+test-lib--forms libs)))))
+      (delete-file (expand-file-name "forms.log" libs))
+      (let ((run (+test-lib--push libs build)))
+        (should (eql (car run) 0))
+        (should (string-search (format "nothing to push: its GitHub's main is %s" (substring head 0 7)) (cdr run)))
+        (should-not (string-search "==> Pushed" (cdr run)))
+        (should (= (length (+test-lib--forms libs)) 2)))
+      ;; Pushed, no Emacs to load it into.
+      (let ((next (+test-lib--commit libs "agent-workflow" "agent-workflow-new.el"
+                                     ";;; agent-workflow-new.el --- x  -*- lexical-binding: t; -*-\n(defvar agent-workflow-new 1)\n(provide 'agent-workflow-new)\n")))
+        (should (eql (car (+test-lib--check libs)) 0))
+        (let ((run (+test-lib--push libs build "NO_SERVER=1")))
+          (should (eql (car run) 3))
+          (should (equal (+test-lib--on-github libs "agent-workflow") next))
+          (should (string-search "agent-workflow pushed, not loaded: no Emacs to reach" (cdr run))))))))
+
+(ert-deftest lib-scripts/a-push-refused ()
+  "Refused, saying why, nothing pushed nor reloaded: not on main,
+uncommitted changes, agent-ui's commits not on its GitHub, no passing
+check of HEAD (one of an older commit; a --from run whose skipped checks
+passed on another), its GitHub's main moved (rebased on it, to check
+again; conflicts: left as it was)."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (dir (expand-file-name "agent-workflow/" libs))
+         (refused (lambda (says &rest args)
+                    (let ((run (apply #'+test-lib--push libs build args)))
+                      (should (eql (car run) 1))
+                      (should (string-search says (cdr run)))
+                      (should (string-search "lib-push.sh: agent-workflow not pushed: " (cdr run)))
+                      (should-not (+test-lib--forms libs))
+                      (cdr run)))))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (let ((first (+test-lib--on-github libs "agent-workflow"))
+          (checked (+test-lib--commit libs "agent-workflow" "a.txt" "a\n")))
+      (should (eql (car (+test-lib--check libs)) 0))
+      ;; Not on main.
+      (+test-lib--git dir "checkout" "-q" "-b" "other")
+      (funcall refused "on other, not main")
+      (+test-lib--git dir "checkout" "-q" "main")
+      ;; Uncommitted changes, a file untracked too.
+      (+test-lib--write (expand-file-name "a.txt" dir) "changed\n")
+      (+test-lib--write (expand-file-name "notes.txt" dir) "x\n")
+      (let ((said (funcall refused "uncommitted changes: commit them, then lib-check.sh agent-workflow")))
+        (should (string-search "     M a.txt\n    ?? notes.txt\n" said)))
+      (+test-lib--git dir "checkout" "-q" "a.txt")
+      (delete-file (expand-file-name "notes.txt" dir))
+      ;; agent-ui's commits first.
+      (+test-lib--commit libs "agent-ui" "agent-ui.el" "(provide 'agent-ui) ;; new\n")
+      (funcall refused "agent-ui has 1 commit(s) not on its GitHub, and agent-workflow was checked against them: lib-push.sh agent-ui first")
+      (+test-lib--git (expand-file-name "agent-ui" libs) "push" "-q" "origin" "main")
+      (should (equal (+test-lib--on-github libs "agent-workflow") first))
+      ;; A commit since the check.
+      (let ((head (+test-lib--commit libs "agent-workflow" "b.txt" "b\n")))
+        (let ((said (funcall refused (format "lib-check.sh hasn't passed on %s Change b.txt" (substring head 0 7)))))
+          (should (string-search (format "it passed last on %s Change a.txt" (substring checked 0 7)) said)))
+        ;; A --from run on it: its skipped checks passed on another.
+        (let ((run (+test-lib--check libs "--from" "test")))
+          (should (eql (car run) 0))
+          (should (string-search "the checks from test on passed" (cdr run)))
+          (should (string-search "not for lib-push.sh: deps, compile, alone, lint not passed on" (cdr run))))
+        (should (equal (+test-lib--stamp libs "test") head))
+        (funcall refused "lib-check.sh hasn't passed on")
+        (should (eql (car (+test-lib--check libs)) 0))
+        ;; Its GitHub moved meanwhile: rebased on it, refused.
+        (let ((other (expand-file-name "other/" libs)))
+          (+test-lib--git libs "clone" "-q" (expand-file-name "github/agent-workflow.git" libs) other)
+          (+test-lib--write (expand-file-name "c.txt" other) "c\n")
+          (+test-lib--git other "add" "c.txt")
+          (+test-lib--git other "commit" "-q" "-m" "Theirs")
+          (+test-lib--git other "push" "-q" "origin" "main")
+          (let ((theirs (+test-lib--on-github libs "agent-workflow")))
+            (funcall refused "its GitHub's main moved (1 new commits): rebased on it, now at ")
+            (should (equal (+test-lib--on-github libs "agent-workflow") theirs))
+            (should (equal (+test-lib--git dir "log" "--format=%s" "-3") "Change b.txt\nChange a.txt\nTheirs"))
+            ;; Checked again: it goes.
+            (should (eql (car (+test-lib--check libs)) 0))
+            (should (eql (car (+test-lib--push libs build)) 0))
+            (should (equal (+test-lib--on-github libs "agent-workflow") (+test-lib--git dir "rev-parse" "HEAD")))
+            (delete-file (expand-file-name "forms.log" libs))
+            ;; Moved, its commits conflicting with theirs: left as they were.
+            (+test-lib--git other "pull" "-q" "--rebase" "origin" "main")
+            (+test-lib--write (expand-file-name "c.txt" other) "theirs\n")
+            (+test-lib--git other "commit" "-q" "-am" "Theirs again")
+            (+test-lib--git other "push" "-q" "origin" "main")
+            (let ((mine (+test-lib--commit libs "agent-workflow" "c.txt" "mine\n")))
+              (funcall refused "its commits don't rebase on it without conflicts: left as they were")
+              (should (equal (+test-lib--git dir "rev-parse" "HEAD") mine))
+              (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))))
+
+(ert-deftest lib-scripts/push-wrong-uses ()
+  "No library, one not of the three, two, an unknown option, no working
+copy: 2, said."
+  (let ((libs (+test-lib--libs)))
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace")
+                    (("magit") "a library")
+                    (("agent-ui" "agent-workflow") "one library at a time")
+                    (("agent-workflow" "--now") "no option --now")
+                    (("agent-workspace") "no working copy of agent-workspace")))
+      (let ((run (apply #'+test-lib--run +test-lib--push (concat "AGENT_LIBS=" libs) (car case))))
+        (should (eql (car run) 2))
+        (should (string-match-p (regexp-quote (cadr case)) (cdr run)))))))
