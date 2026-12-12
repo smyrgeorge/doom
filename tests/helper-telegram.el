@@ -11,11 +11,10 @@
 ;; deleteMyCommands, getFile,
 ;; deleteMessage, createForumTopic, editForumTopic, deleteForumTopic,
 ;; setMessageReaction, setMySettings, getChat, getChatMember, leaveChat,
-;; closeForumTopic, reopenForumTopic, pinChatMessage, unpinChatMessage;
-;; each call recorded. A message deleted (deleteMessage) is gone: its edit
-;; not found. Pinning needs the bot's Pin Messages right
-;; (`+test-telegram-bot-member''s :can_pin_messages); a group's latest
-;; pinned message is in its getChat. Groups
+;; closeForumTopic, reopenForumTopic, unpinChatMessage; each call
+;; recorded. A message deleted (deleteMessage) is gone: its edit not found.
+;; A group's latest pinned message (`+test-telegram-bot-pinned') is in its
+;; getChat. Groups
 ;; (`+test-telegram-bot-groups': a crew's, `+test-telegram-group', topics on,
 ;; the bot an admin with Manage Topics as `+test-telegram-bot-member' says):
 ;; messages fed there (`+test-telegram-bot-message' :chat), the bot added or
@@ -185,12 +184,6 @@ once each, unless REPLY is a function.")
     ("deleteMessage"
      (push (cons (plist-get params :chat_id) (plist-get params :message_id)) +test-telegram-bot-deleted)
      (+test-telegram-bot--ok t))
-    ("pinChatMessage"
-     (if (not (and (equal (plist-get +test-telegram-bot-member :status) "administrator")
-                   (plist-get +test-telegram-bot-member :can_pin_messages)))
-         (list :ok nil :error_code 400 :description "Bad Request: not enough rights to manage pinned messages in the chat")
-       (setf (alist-get (plist-get params :chat_id) +test-telegram-bot-pinned nil nil #'equal) (plist-get params :message_id))
-       (+test-telegram-bot--ok t)))
     ("unpinChatMessage"
      (setf (alist-get (plist-get params :chat_id) +test-telegram-bot-pinned nil t #'equal) nil)
      (+test-telegram-bot--ok t))
@@ -397,12 +390,7 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-topics--refused)
 (defvar +my/telegram-crew-link--waiting)
 (defvar +my/telegram-crew-link--groups)
-(defvar +my/telegram-crew-board--boards)
-(defvar +my/telegram-crew-board)
-(defvar +my/telegram-crew-cards--cards)
-(defvar +my/telegram-crew-cards--pin-said)
-(defvar +my/telegram-crew-board--quitting)
-(defvar +my/telegram-crew-cards)
+(defvar +my/telegram-crew-live--quitting)
 (defvar +my/telegram-crew-live)
 
 (defun +test-telegram-bot-paired ()
@@ -456,17 +444,8 @@ not polling, no pairing (its file gone), no message sent."
   (when (boundp '+my/telegram-crew-link--waiting)
     (setq +my/telegram-crew-link--waiting nil
           +my/telegram-crew-link--groups nil))
-  (when (boundp '+my/telegram-crew-board--boards)
-    (maphash (lambda (_ board) (when (timerp (plist-get board :timer)) (cancel-timer (plist-get board :timer))))
-             +my/telegram-crew-board--boards)
-    (clrhash +my/telegram-crew-board--boards))
-  (when (boundp '+my/telegram-crew-board--quitting)
-    (setq +my/telegram-crew-board--quitting nil))
-  (when (boundp '+my/telegram-crew-cards--cards)
-    (maphash (lambda (_ card) (when (timerp (plist-get card :timer)) (cancel-timer (plist-get card :timer))))
-             +my/telegram-crew-cards--cards)
-    (clrhash +my/telegram-crew-cards--cards)
-    (setq +my/telegram-crew-cards--pin-said nil))
+  (when (boundp '+my/telegram-crew-live--quitting)
+    (setq +my/telegram-crew-live--quitting nil))
   (when (fboundp '+my/telegram-crew-live--forget)
     (+my/telegram-crew-live--forget))
   (when (boundp '+my/telegram--hands)
@@ -727,12 +706,8 @@ functions stood in for would be its own again once it loaded."
      (+my/telegram-standin--reset)
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
-            ;; No crew's board in its group's General, no agent's card in
-            ;; its topic (posted and pinned as it's linked), no live
-            ;; message under a turn's prompt: a test of them turns them
-            ;; on.
-            (+my/telegram-crew-board nil)
-            (+my/telegram-crew-cards nil)
+            ;; No live message under a turn's prompt: a test of them
+            ;; turns them on.
             (+my/telegram-crew-live nil)
             ;; No qrencode run: a test wanting the pairing's QR code gives
             ;; its stand-in.

@@ -156,12 +156,11 @@ more wait their turn.")
 ;; turn its topics on (its settings: Topics), then M-x +my/telegram-crew-
 ;; link (the crew of the project you're in): a link, and its QR code (in
 ;; your chat with the bot too, a button), that has Telegram add the bot to
-;; the group you pick, as its admin (Manage Topics and Pin Messages
-;; already ticked); the crew is linked there at once. Good for 10 minutes.
-;; The group's name is yours: the bot never changes it. By hand instead:
-;; add the bot, make it an admin with Manage Topics (and Pin Messages, for
-;; its board), send /link there: the
-;; crews open in Emacs come as buttons. Kept across restarts; renamed in
+;; the group you pick, as its admin (Manage Topics already ticked); the
+;; crew is linked there at once. Good for 10 minutes. The group's name is
+;; yours: the bot never changes it. By hand instead: add the bot, make it
+;; an admin with Manage Topics, send /link there: the crews open in Emacs
+;; come as buttons. Kept across restarts; renamed in
 ;; Telegram, its new name kept. /unlink there, or M-x +my/telegram-crew-
 ;; unlink, undoes it. A crew has one group, a group one crew. The bot hears
 ;; you there, and you alone; added to a group by anyone else, it leaves
@@ -171,7 +170,7 @@ more wait their turn.")
 ;; program only, so each computer has a bot of its own.
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
-group's id and title, its agents' topics, its board's message.")
+group's id and title, its agents' topics.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
@@ -206,31 +205,16 @@ wait, then go together.")
   "Seconds after the room's news goes to a crew's General during which more
 waits, then goes together.")
 
-;; THE CREW'S BOARD (config/telegram/crew-board.el)
-;; Whatever your presence, a linked crew's group has a board in General,
-;; pinned: one message, edited in place as the crew changes, saying what
-;; each agent is doing now (its state and for how long, its issue, where it
-;; is in its turn, its changed files, its loop; a raised hand ✋, stuck ⛔)
-;; and the ready issues for the crew's roles. At most one edit in this many
-;; seconds, the last change always shown. The same board after Emacs
-;; restarts; Emacs quitting, it says so. /status in the group: the board,
-;; as a new message.
-(defvar +my/telegram-crew-board t
-  "Non-nil: each linked crew's board in its group's General.")
-
-(defvar +my/telegram-crew-board-interval 20
-  "Seconds between two edits of a crew's board, or of an agent's card, at
-least.")
-
-;; EACH AGENT'S CARD (config/telegram/crew-cards.el)
-;; Each agent's topic has a card, pinned there: one message, edited in
-;; place as the agent changes (batched as the board): its state and for
-;; how long, its issue and branch, where it is, its changed files, its
-;; loop, its events waiting, what it asks; and its buttons: Sleep or Wake,
-;; Loop on or off, Reset, Stop while it works. The same card after Emacs
-;; restarts; Emacs quitting, it says so; the agent leaving, too.
-(defvar +my/telegram-crew-cards t
-  "Non-nil: each linked crew's agents' cards in their topics.")
+;; THE CREW'S BOARD (config/telegram/crew-board.el, crew-cards.el)
+;; /status in a linked crew's General: its board, a new message, saying
+;; what each agent is doing now (its state and for how long, its issue,
+;; where it is in its turn, its changed files, its loop; a raised hand ✋,
+;; stuck ⛔) and the ready issues for the crew's roles. In an agent's
+;; topic: its card, a new message: its state and for how long, its issue
+;; and branch, where it is, its changed files, its loop, its events
+;; waiting, what it asks; and its buttons: Sleep or Wake, Loop on or off,
+;; Reset, Stop while it works. Neither pinned nor edited after: /status
+;; again for the latest.
 
 ;; AN AGENT AT WORK (config/telegram/crew-live.el)
 ;; A turn that answers you there (above) gets a live message in its

@@ -86,7 +86,7 @@ settled, the buffer closed. The code again: used."
   (+test-crew-link
     (let* ((link (+test-crew-link--start "/proj/"))
            (code (+test-crew-link--code link)))
-      (should (string-match-p "\\`https://t\\.me/stand_in_emacs_bot\\?startgroup=[A-Za-z0-9_-]\\{32\\}&admin=manage_topics\\+pin_messages\\'"
+      (should (string-match-p "\\`https://t\\.me/stand_in_emacs_bot\\?startgroup=[A-Za-z0-9_-]\\{32\\}&admin=manage_topics\\'"
                               link))
       (should (get-buffer "*Telegram: link a crew*"))
       (+test-crew-link--wait-text 4242 "Link crew · proj to a group")

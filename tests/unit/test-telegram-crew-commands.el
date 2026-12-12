@@ -1,10 +1,11 @@
 ;;; tests/unit/test-telegram-crew-commands.el -*- lexical-binding: t; -*-
 ;; config/telegram/crew-commands.el, on the stand-in Telegram and crew
-;; (tests/helper-telegram.el), its group linked, the agents' cards on: a
-;; card's buttons (Sleep, Wake, Loop on and off, Reset, Stop), after Emacs
-;; restarted too; Sleep and Reset at once at rest, asked first while it
-;; works, waits or asks; Wake at its role's max, said; each said, in the
-;; room from Telegram, its card updated. The commands in an agent's topic
+;; (tests/helper-telegram.el), its group linked, each agent's card sent by
+;; /status in its topic: a card's buttons (Sleep, Wake, Loop on and off,
+;; Reset, Stop), after Emacs restarted too; Sleep and Reset at once at
+;; rest, asked first while it works, waits or asks; Wake at its role's
+;; max, said; each said, and in the room from Telegram, the card left as
+;; it was (/status again for the latest). The commands in an agent's topic
 ;; (/status its card, /sleep, /wake, /wakeup, /loop on|off, /loop, /reset,
 ;; /stop), in General with a name or without, in your chat with the bot;
 ;; one for an agent gone, or not in the crew.
@@ -15,22 +16,31 @@
 (defconst +test-crew-commands--group (plist-get +test-telegram-group :id))
 
 (defmacro +test-crew-commands (&rest body)
-  "BODY with the stand-in crew, cards on (a short interval), its group
-linked, each card posted; you here."
+  "BODY with the stand-in crew, its group linked, each agent's card sent
+by /status in its topic; you here."
   (declare (indent 0))
   `(+test-telegram-crew
-     (let ((+my/telegram-crew-cards t)
-           (+my/telegram-crew-board-interval 0.1)
-           (+test-telegram-bot-member '(:status "administrator" :can_manage_topics t :can_pin_messages t))
-           (+my/presence-change-functions nil))
+     (let ((+my/presence-change-functions nil))
        (+my/presence-set 'here)
        (+test-telegram-crew-link)
-       (+test-telegram-wait (lambda () (= (length (+my/telegram-group-cards "/proj/")) 2)) "the cards posted")
+       (dolist (name '("ada" "ken"))
+         (+test-telegram-bot-message "/status" :chat +test-telegram-group :thread (+test-telegram-crew-thread name)))
+       (+test-telegram-wait (lambda () (and (+test-crew-commands--card "ada") (+test-crew-commands--card "ken")))
+                            "the cards sent")
        ,@body)))
 
+(defun +test-crew-commands--cards (name)
+  "The cards sent to agent NAME's topic (their sendMessage's params),
+oldest first."
+  (seq-filter (lambda (params)
+                (string-prefix-p "card:" (or (plist-get (caar (plist-get (plist-get params :reply_markup) :inline_keyboard))
+                                                        :callback_data)
+                                             "")))
+              (+test-telegram-bot-sent-to +test-crew-commands--group (+test-telegram-crew-thread name))))
+
 (defun +test-crew-commands--card (name)
-  "Agent NAME's card's message id."
-  (plist-get (cdr (assoc name (+my/telegram-group-cards "/proj/"))) :message))
+  "Agent NAME's first card's message id."
+  (plist-get (car (+test-crew-commands--cards name)) :message_id))
 
 (defun +test-crew-commands--press (name action &optional message)
   "Press ACTION's button (card:ACTION:NAME) on agent NAME's card (or
@@ -87,25 +97,24 @@ matching REGEXP."
                                                    (equal (plist-get (cdr done) :to) name)))
                                +test-telegram-crew-done))))
 
-(defun +test-crew-commands--card-edited (name regexp)
-  "Wait until agent NAME's card is edited to a text matching REGEXP."
+(defun +test-crew-commands--card-edits (name)
+  "The edits of agent NAME's first card (their params)."
   (let ((id (+test-crew-commands--card name)))
-    (+test-telegram-wait (lambda () (seq-some (lambda (params) (and (equal (plist-get params :message_id) id)
-                                                                    (string-match-p regexp (plist-get params :text))))
-                                              (+test-telegram-bot-calls-of "editMessageText")))
-                         (format "%s's card: %s" name regexp))))
+    (seq-filter (lambda (params) (equal (plist-get params :message_id) id))
+                (+test-telegram-bot-calls-of "editMessageText"))))
 
 ;; ====== THE BUTTONS ======
 
 (ert-deftest telegram-crew-commands/sleep-at-rest-at-once-then-wake ()
   "Sleep on ada at the desk: asleep at once, said in its topic, the room
-told from Telegram, its card updated (Wake now); Wake: woken, said."
+told from Telegram, its card left as it was; Wake: woken, said."
   (+test-crew-commands
     (+test-crew-commands--press "ada" "sleep")
     (+test-crew-commands--wait-said "ada" "\\`ada is asleep now\\.\\'")
     (should (+test-crew-commands--done 'sleep "ada"))
     (should (equal (+test-crew-commands--room "ada") '("put to sleep  (from Telegram)")))
-    (+test-crew-commands--card-edited "ada" "\\`🌙 asleep")
+    (+test-telegram-settle 0.2)
+    (should-not (+test-crew-commands--card-edits "ada"))
     (+test-crew-commands--press "ada" "wake")
     (+test-crew-commands--wait-said "ada" "\\`ada is waking up\\.\\'")
     (should (+test-crew-commands--done 'wake "ada"))
@@ -147,14 +156,13 @@ nothing done; Cancel: not; Sleep: asleep, its turn cut, said under it."
     (should-not (+test-crew-commands--room "ada"))))
 
 (ert-deftest telegram-crew-commands/loop-on-off ()
-  "Loop on: it loops, said, the room told, its card Loop off; Loop off:
-no longer; a role without labels: said, nothing changed."
+  "Loop on: it loops, said, the room told; Loop off: no longer; a role
+without labels: said, nothing changed."
   (+test-crew-commands
     (+test-crew-commands--press "ada" "loop-on")
     (+test-crew-commands--wait-said "ada" "\\`ada loops now: once free, it takes the next ready issue of its role\\.\\'")
     (should (plist-get (+test-telegram-crew-agent "ada") :loop))
     (should (equal (+test-crew-commands--room "ada") '("loop on  (from Telegram)")))
-    (+test-crew-commands--card-edited "ada" "🔁 loop on")
     (+test-crew-commands--press "ada" "loop-off")
     (+test-crew-commands--wait-said "ada" "\\`ada no longer loops\\.\\'")
     (should-not (plist-get (+test-telegram-crew-agent "ada") :loop))
@@ -204,7 +212,6 @@ an agent gone, or its crew closed: said."
   (+test-crew-commands
     (clrhash +my/telegram-bot--handles)
     (clrhash +my/telegram-bot--by-message)
-    (clrhash +my/telegram-crew-cards--cards)
     (+test-crew-commands--press "ada" "sleep")
     (+test-crew-commands--wait-said "ada" "\\`ada is asleep now\\.\\'")
     (should (+test-crew-commands--done 'sleep "ada"))
@@ -267,23 +274,21 @@ the other way; pressed, turned, said under it."
     (+test-telegram-wait (lambda () (+test-crew-commands--settled "ada no longer loops")) "turned off")))
 
 (ert-deftest telegram-crew-commands/status-in-its-topic-its-card ()
-  "/status in ada's topic: its card as a new message there, its buttons
-with it (they work), its own pinned again; in General, the board."
+  "/status in ada's topic: its card as it is now, a new message there,
+its buttons with it (they work); nothing pinned. In General, the board."
   (+test-crew-commands
-    (let ((thread (+test-telegram-crew-thread "ada"))
-          (pins (length (+test-telegram-bot-calls-of "pinChatMessage"))))
+    (let ((thread (+test-telegram-crew-thread "ada")))
       (plist-put (+test-telegram-crew-agent "ada") :issue "proj-7")
       (+test-crew-commands--write "/status" :thread thread)
-      (+test-telegram-wait (lambda () (> (length (+test-telegram-bot-calls-of "pinChatMessage")) pins)) "pinned again")
-      (should (equal (plist-get (car (last (+test-telegram-bot-calls-of "pinChatMessage"))) :message_id)
-                     (+test-crew-commands--card "ada")))
-      (let ((copy (car (last (+test-telegram-bot-sent-to +test-crew-commands--group thread)))))
+      (+test-telegram-wait (lambda () (= (length (+test-crew-commands--cards "ada")) 2)) "a new card")
+      (let ((copy (cadr (+test-crew-commands--cards "ada"))))
         (should-not (equal (plist-get copy :message_id) (+test-crew-commands--card "ada")))
         (should (string-match-p "\\`🪑 at the desk · just now\n📋 proj-7\n" (plist-get copy :text)))
         (should (equal (plist-get (caar (plist-get (plist-get copy :reply_markup) :inline_keyboard)) :callback_data)
                        "card:sleep:ada"))
         (+test-crew-commands--press "ada" "sleep" (plist-get copy :message_id))
         (+test-crew-commands--wait-said "ada" "\\`ada is asleep now\\.\\'"))
+      (should-not (+test-telegram-bot-calls-of "pinChatMessage"))
       (+test-crew-commands--write "/status")
       (+test-crew-commands--wait-said nil "\\`<b>crew · proj</b> · updated "))))
 

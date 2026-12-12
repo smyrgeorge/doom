@@ -9,7 +9,8 @@
 ;; buttons, the one pressed linked, kept for that bot; moved; /unlink and
 ;; M-x +my/telegram-crew-unlink. The bot added by someone else: it leaves;
 ;; by you: how to link said; removed, or unable to write: unlinked. The
-;; pairing's code in a group: nothing.
+;; pairing's code in a group: nothing. The old pinned board and cards of a
+;; link kept from before: gone as the bot starts, once.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -328,3 +329,56 @@ it's linked and as the bot starts; unlinked, its own deleted."
       (+my/telegram-bot-forget))
     (should-not (file-exists-p +my/telegram-groups-file))
     (should-not (+my/telegram-group "/proj/"))))
+
+;; ====== THE OLD PINS ======
+
+(defun +test-telegram-groups--old-pin-edit ()
+  "The edit of the old card Telegram wouldn't delete (message 503), if
+made: its params."
+  (seq-find (lambda (params) (equal (plist-get params :message_id) 503))
+            (+test-telegram-bot-calls-of "editMessageText")))
+
+(ert-deftest telegram-groups/old-pins-gone-once ()
+  "A link kept with its old pinned board and cards: as the bot starts,
+each deleted; one Telegram won't delete, unpinned and left saying it's
+no longer updated; then dropped from the link, never tried again."
+  (+test-telegram-groups
+    (+test-telegram-groups--link)
+    (let ((link (assoc "/proj/" (+my/telegram-groups--read))))
+      (setcdr link (append (cdr link) (list :board '(:message 501 :pin-said nil)
+                                            :cards '(("ada" :thread 7 :message 502) ("ken" :thread 8 :message 503)))))
+      (+my/telegram-groups--save))
+    (setq +test-telegram-bot-pinned (list (cons +test-telegram-groups--id 503)))
+    (push (cons "deleteMessage"
+                (lambda (params)
+                  (if (equal (plist-get params :message_id) 503)
+                      '(:ok nil :error_code 400 :description "Bad Request: message can't be deleted for everyone")
+                    '(:ok t :result t))))
+          +test-telegram-bot-replies)
+    ;; Emacs restarted: the links read from the file.
+    (setq +my/telegram-groups--read nil
+          +my/telegram-groups--links nil)
+    (+my/telegram-bot-stop)
+    (+my/telegram-bot-start)
+    (+test-telegram-wait (lambda () (+test-telegram-groups--old-pin-edit)) "the one not deleted said")
+    (should (equal (mapcar (lambda (params) (plist-get params :message_id)) (+test-telegram-bot-calls-of "deleteMessage"))
+                   '(501 502 503)))
+    (should (equal (+test-telegram-bot-calls-of "unpinChatMessage")
+                   (list (list :chat_id +test-telegram-groups--id :message_id 503))))
+    (should-not +test-telegram-bot-pinned)
+    (let ((edit (+test-telegram-groups--old-pin-edit)))
+      (should (equal (plist-get edit :chat_id) +test-telegram-groups--id))
+      (should (string-prefix-p "No longer updated: /status" (plist-get edit :text)))
+      (should-not (plist-get edit :reply_markup)))
+    ;; Dropped from the link, in its file too; the rest kept.
+    (setq +my/telegram-groups--read nil
+          +my/telegram-groups--links nil)
+    (let ((kept (cdr (assoc "/proj/" (+my/telegram-groups--read)))))
+      (should (equal (plist-get kept :chat) +test-telegram-groups--id))
+      (should-not (plist-member kept :board))
+      (should-not (plist-member kept :cards)))
+    ;; Started again: nothing more.
+    (+my/telegram-bot-stop)
+    (+my/telegram-bot-start)
+    (+test-telegram-settle 0.2)
+    (should (= (length (+test-telegram-bot-calls-of "deleteMessage")) 3))))

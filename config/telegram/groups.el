@@ -28,6 +28,13 @@
 ;; how to link it; made an admin, to /link; removed from a linked group (or
 ;; unable to write there), the link goes, said. Added by anyone else, it
 ;; left already (config/telegram/bot.el).
+;;
+;; THE OLD PINS: a link kept from before (doom-raf2.6) has the crew's
+;; board, pinned in General, and its agents' cards, pinned in their
+;; topics (:board, :cards: their messages). As the bot starts, each is
+;; deleted, its pin with it; refused (Telegram deletes a message of over
+;; 48 hours only for an admin allowed to), unpinned and left saying it's
+;; no longer updated, its buttons gone. Then dropped from the link: once.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function +my/telegram-crew-link-expected-p "crew-link")
@@ -105,32 +112,9 @@ bot's."
 `+my/telegram-group-topics'): kept, if it's linked."
   (+my/telegram-groups--set project :topics topics))
 
-(defun +my/telegram-group-board (project)
-  "PROJECT's crew's board in its group (config/telegram/crew-board.el),
-kept with its link: (:message ID :pin-said BOOL), or nil."
-  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :board))
-
-(defun +my/telegram-group-cards (project)
-  "The cards of PROJECT's crew's agents in their topics
-\(config/telegram/crew-cards.el), kept with its link: ((NAME :thread ID
-:message ID)...)."
-  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :cards))
-
-(defun +my/telegram-group-set-cards (project cards)
-  "The cards of PROJECT's crew's agents now CARDS (see
-`+my/telegram-group-cards'): kept, if it's linked."
-  (unless (equal cards (+my/telegram-group-cards project))
-    (+my/telegram-groups--set project :cards cards)))
-
-(defun +my/telegram-group-set-board (project board)
-  "PROJECT's crew's board now BOARD (see `+my/telegram-group-board'):
-kept, if it's linked."
-  (unless (equal board (+my/telegram-group-board project))
-    (+my/telegram-groups--set project :board board)))
-
 (defun +my/telegram-groups--set (project prop value)
-  "PROP of PROJECT's link (:title, :topics, :board, :cards) now VALUE:
-kept, if it's linked."
+  "PROP of PROJECT's link (:title, :topics) now VALUE: kept, if it's
+linked."
   (when-let* ((link (assoc project (+my/telegram-groups--read))))
     (setcdr link (plist-put (cdr link) prop value))
     (+my/telegram-groups--save)))
@@ -350,6 +334,42 @@ says what's next)."
     (+my/telegram-groups--set project :title title)))
 
 (add-hook '+my/telegram-bot-chat-changed-functions #'+my/telegram-groups--changed-h)
+
+;; THE OLD PINS
+(defconst +my/telegram-groups--old-pin-text
+  "No longer updated: /status sends what's going on now, as a new message."
+  "What an old pinned board or card says, left there (not deleted).")
+
+(defun +my/telegram-groups--old-pin-gone (chat id)
+  "Message ID in group CHAT, an old pinned board or card: deleted;
+refused, unpinned and left saying it's no longer updated."
+  (+my/telegram-bot--enqueue
+   "deleteMessage" (list :chat_id chat :message_id id)
+   (lambda (answer)
+     (unless (plist-get answer :ok)
+       (+my/telegram-bot--enqueue "unpinChatMessage" (list :chat_id chat :message_id id) #'ignore)
+       (+my/telegram-bot--enqueue "editMessageText"
+                                  (list :chat_id chat :message_id id :text +my/telegram-groups--old-pin-text)
+                                  #'ignore)))))
+
+(defun +my/telegram-groups--old-pins-h ()
+  "The bot started: each link's old pinned board and cards gone (see THE
+OLD PINS above), dropped from it."
+  (let (changed)
+    (dolist (link (+my/telegram-groups--read))
+      (let ((kept (cdr link)))
+        (when (or (plist-member kept :board) (plist-member kept :cards))
+          (dolist (id (delq nil (cons (plist-get (plist-get kept :board) :message)
+                                      (mapcar (lambda (card) (plist-get (cdr card) :message))
+                                              (plist-get kept :cards)))))
+            (+my/telegram-groups--old-pin-gone (plist-get kept :chat) id))
+          (setcdr link (cl-loop for (prop value) on kept by #'cddr
+                                unless (memq prop '(:board :cards)) append (list prop value)))
+          (setq changed t))))
+    (when changed
+      (+my/telegram-groups--save))))
+
+(add-hook '+my/telegram-bot-started-functions #'+my/telegram-groups--old-pins-h)
 
 ;; ANOTHER BOT, OR NONE
 (defun +my/telegram-groups--paired-h ()
