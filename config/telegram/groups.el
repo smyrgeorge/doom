@@ -20,6 +20,10 @@
 ;; `+my/telegram-group-linked-functions' and
 ;; `+my/telegram-group-unlinked-functions' are told.
 ;;
+;; THE MENUS: a linked group has its own (the crew's commands: /status,
+;; /sleep, /wake, /loop, /reset, /stop), set as it's linked and as the bot
+;; starts, deleted as it's unlinked; the groups not linked, /link alone.
+;;
 ;; THE BOT ADDED OR REMOVED: added by you to a group not linked, it says
 ;; how to link it; made an admin, to /link; removed from a linked group (or
 ;; unable to write there), the link goes, said. Added by anyone else, it
@@ -42,12 +46,18 @@ group CHAT (its id).")
 linked to group CHAT (its id).")
 
 (defconst +my/telegram-group-commands
-  '(("status" . "The crew's board: what each agent is doing now")
-    ("link" . "Link this group to a crew of yours, open in Emacs")
-    ("unlink" . "Unlink this group from its crew")
-    ("reset" . "Start an agent fresh: in its topic, or /reset NAME (asked first)")
-    ("stop" . "Stop an agent's turn, its context kept: in its topic, or /stop NAME"))
-  "The bot's commands in groups, shown in their menu.")
+  '(("status" . "The crew's board; in an agent's topic, its card")
+    ("sleep" . "Put the agent to sleep: in its topic, or /sleep NAME")
+    ("wake" . "Wake the agent: in its topic, or /wake NAME")
+    ("loop" . "The agent's loop: /loop on, /loop off, /loop (whether it's on)")
+    ("reset" . "Start the agent fresh: in its topic, or /reset NAME")
+    ("stop" . "Stop the agent's turn, its context kept: in its topic, or /stop NAME"))
+  "The bot's commands in a linked group, its own menu (/link and /unlink
+still work typed).")
+
+(defconst +my/telegram-group-link-commands
+  '(("link" . "Link this group to a crew of yours, open in Emacs"))
+  "The bot's commands in the groups not linked, their menu.")
 
 ;; KEPT
 (defun +my/telegram-groups--read ()
@@ -100,6 +110,18 @@ bot's."
 kept with its link: (:message ID :pin-said BOOL), or nil."
   (plist-get (cdr (assoc project (+my/telegram-groups--read))) :board))
 
+(defun +my/telegram-group-cards (project)
+  "The cards of PROJECT's crew's agents in their topics
+\(config/telegram/crew-cards.el), kept with its link: ((NAME :thread ID
+:message ID)...)."
+  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :cards))
+
+(defun +my/telegram-group-set-cards (project cards)
+  "The cards of PROJECT's crew's agents now CARDS (see
+`+my/telegram-group-cards'): kept, if it's linked."
+  (unless (equal cards (+my/telegram-group-cards project))
+    (+my/telegram-groups--set project :cards cards)))
+
 (defun +my/telegram-group-set-board (project board)
   "PROJECT's crew's board now BOARD (see `+my/telegram-group-board'):
 kept, if it's linked."
@@ -107,8 +129,8 @@ kept, if it's linked."
     (+my/telegram-groups--set project :board board)))
 
 (defun +my/telegram-groups--set (project prop value)
-  "PROP of PROJECT's link (:title, :topics, :board) now VALUE: kept, if
-it's linked."
+  "PROP of PROJECT's link (:title, :topics, :board, :cards) now VALUE:
+kept, if it's linked."
   (when-let* ((link (assoc project (+my/telegram-groups--read))))
     (setcdr link (plist-put (cdr link) prop value))
     (+my/telegram-groups--save)))
@@ -251,15 +273,44 @@ unlinked. Linked there already: its title kept as it is now."
 (add-hook '+my/telegram-bot-message-functions #'+my/telegram-groups--command-h -60)
 (add-hook '+my/telegram-bot-unlinked-message-functions #'+my/telegram-groups--command-h)
 
-(defun +my/telegram-groups--register-commands ()
-  "The group commands in groups' menus (setMyCommands, all groups)."
+;; THE MENUS
+;; Telegram gives a group one menu, General's and its topics' alike. A
+;; linked group has its own (setMyCommands, scope chat): its crew's
+;; commands; the groups not linked (all_group_chats), /link alone.
+(defun +my/telegram-groups--menu (commands)
+  "COMMANDS ((NAME . WHAT)...) as setMyCommands takes them."
+  (mapcar (lambda (c) (list :command (car c) :description (cdr c))) commands))
+
+(defun +my/telegram-groups--menu-set (chat)
+  "Linked group CHAT's own menu: its crew's commands."
   (+my/telegram-bot-call "setMyCommands"
-                         (list :commands (mapcar (lambda (c) (list :command (car c) :description (cdr c)))
-                                                 +my/telegram-group-commands)
-                               :scope (list :type "all_group_chats"))))
+                         (list :commands (+my/telegram-groups--menu +my/telegram-group-commands)
+                               :scope (list :type "chat" :chat_id chat))))
+
+(defun +my/telegram-groups--register-commands ()
+  "The groups' menus: /link in those not linked, each linked one's own."
+  (+my/telegram-bot-call "setMyCommands"
+                         (list :commands (+my/telegram-groups--menu +my/telegram-group-link-commands)
+                               :scope (list :type "all_group_chats")))
+  (dolist (link (+my/telegram-groups--read))
+    (+my/telegram-groups--menu-set (plist-get (cdr link) :chat))))
 
 (add-hook '+my/telegram-bot-started-functions #'+my/telegram-groups--register-commands)
 (add-hook '+my/telegram-bot-paired-functions #'+my/telegram-groups--register-commands)
+
+(defun +my/telegram-groups--menu-linked-h (_project chat)
+  "A crew linked to group CHAT: its menu, the crew's commands."
+  (when (+my/telegram-bot-paired-p)
+    (+my/telegram-groups--menu-set chat)))
+
+(defun +my/telegram-groups--menu-unlinked-h (_project chat)
+  "A crew unlinked from group CHAT: its own menu gone (the groups' again:
+/link)."
+  (when (+my/telegram-bot-paired-p)
+    (+my/telegram-bot-call "deleteMyCommands" (list :scope (list :type "chat" :chat_id chat)))))
+
+(add-hook '+my/telegram-group-linked-functions #'+my/telegram-groups--menu-linked-h)
+(add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-groups--menu-unlinked-h)
 
 ;; THE BOT ADDED OR REMOVED
 (defun +my/telegram-groups--membership-h (chat _from status old)

@@ -180,9 +180,11 @@ group's id and title, its agents' topics, its board's message.")
 ;; What you write in an agent's topic goes to it (config/telegram/crew-
 ;; talk.el), as the crew's room sends yours (queued while it works; the room
 ;; says it's from Telegram), whatever your presence: linking the group was
-;; your consent. In General, the room's #name, #role and #all. /reset in an
-;; agent's topic (or /reset NAME) starts it fresh, as the crew's r does,
-;; asked first; /stop (or /stop NAME) stops its turn, its context kept.
+;; your consent. In General, the room's #name, #role and #all. Commands
+;; for an agent (config/telegram/crew-commands.el), in its topic (or with
+;; its name: /sleep ada): /status its card, /sleep, /wake, /loop on|off,
+;; /reset (fresh, as the crew's r does), /stop (its turn, its context
+;; kept); Sleep and Reset asked first while it works.
 
 ;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
 ;; Each turn of an agent answers you in its topic, whoever started it: what
@@ -216,7 +218,18 @@ waits, then goes together.")
   "Non-nil: each linked crew's board in its group's General.")
 
 (defvar +my/telegram-crew-board-interval 20
-  "Seconds between two edits of a crew's board, at least.")
+  "Seconds between two edits of a crew's board, or of an agent's card, at
+least.")
+
+;; EACH AGENT'S CARD (config/telegram/crew-cards.el)
+;; Each agent's topic has a card, pinned there: one message, edited in
+;; place as the agent changes (batched as the board): its state and for
+;; how long, its issue and branch, where it is, its changed files, its
+;; loop, its events waiting, what it asks; and its buttons: Sleep or Wake,
+;; Loop on or off, Reset, Stop while it works. The same card after Emacs
+;; restarts; Emacs quitting, it says so; the agent leaving, too.
+(defvar +my/telegram-crew-cards t
+  "Non-nil: each linked crew's agents' cards in their topics.")
 
 ;; Back at Emacs (config/telegram/away.el), a notice in the buffer you're in
 ;; says how much went, how much you answered on Telegram, what still waits;
@@ -238,8 +251,10 @@ waits, then goes together.")
 ;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
 ;; chat's menu: /status (what waits for you, sent again with its buttons;
 ;; what your crews' agents are doing, a linked crew's board; your
-;; presence), /away [note], /quiet [08:00 or 2h], /here, /help. In a
-;; group's menu: /status (its crew's board), /link, /unlink, /reset, /stop.
+;; presence), /away [note], /quiet [08:00 or 2h], /here, /help. A linked
+;; group's menu (its own: Telegram has none per topic): /status, /sleep,
+;; /wake, /loop, /reset, /stop; the groups not linked: /link (/link and
+;; /unlink still work typed).
 
 ;; FOR YOUR AGENTS (config/telegram/agent.el)
 ;; cmd/telegram, from a crew agent's shell, its crew linked to a group:
@@ -282,5 +297,7 @@ waits, then goes together.")
 (load! "telegram/voice")
 (load! "telegram/crew-room")
 (load! "telegram/crew-board")
+(load! "telegram/crew-cards")
+(load! "telegram/crew-commands")
 (load! "telegram/commands")
 (load! "telegram/agent")
