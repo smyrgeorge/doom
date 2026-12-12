@@ -184,7 +184,11 @@ offers know them: their lines, or nil when none were fetched."
   (let ((ready (if (fboundp 'agent-workspace-issues-ready) (agent-workspace-issues-ready project) 'none)))
     (unless (eq ready 'none)
       (let* ((roles (mapcar #'agent-workspace-agent-role agents))
-             (issues (seq-filter (lambda (issue) (member (plist-get issue :role) roles)) ready))
+             ;; One given to an agent meanwhile (until fetched again)
+             ;; isn't offered any more.
+             (issues (seq-filter (lambda (issue) (and (member (plist-get issue :role) roles)
+                                                      (not (plist-get issue :given))))
+                                 ready))
              (most +my/telegram-crew-board--most-ready))
         (if (null issues)
             "Ready: nothing for the crew's roles."
@@ -449,8 +453,8 @@ longer updated."
 (defun +my/telegram-crew-board--quit-h ()
   "Emacs quitting: each board says so, Emacs waiting
 `+my/telegram-crew-board--quit-wait' seconds at most for Telegram."
-  (when (and +my/telegram-crew-board (+my/telegram-bot-polling-p) (+my/telegram-bot-paired-p))
-    (condition-case nil
+  (condition-case nil
+      (when (and +my/telegram-crew-board (+my/telegram-bot-polling-p) (+my/telegram-bot-paired-p))
         (let ((left 0)
               (end (+ (float-time) +my/telegram-crew-board--quit-wait))
               (status (format "⏹ Emacs closed at %s" (format-time-string "%H:%M"))))
@@ -467,9 +471,9 @@ longer updated."
                         (lambda (_answer) (cl-decf left)))))
                    +my/telegram-crew-board--boards)
           (while (and (> left 0) (< (float-time) end))
-            (accept-process-output nil 0.05)))
-      ;; Quitting goes on whatever happens.
-      ((error quit) nil))))
+            (accept-process-output nil 0.05))))
+    ;; Quitting goes on whatever happens.
+    ((error quit) nil)))
 
 (add-hook 'agent-workspace-change-functions #'+my/telegram-crew-board--change-h)
 (add-hook 'agent-workspace-state-change-functions #'+my/telegram-crew-board--state-h)

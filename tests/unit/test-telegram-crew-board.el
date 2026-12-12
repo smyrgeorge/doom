@@ -100,13 +100,15 @@ its id kept with the link; a change edits it, no new message."
 
 (ert-deftest telegram-crew-board/hand-stuck-ready ()
   "A raised hand: ✋, what it asks, its topic's link; stuck: ⛔ and why;
-under them the ready issues for the crew's roles, the others not."
+under them the ready issues for the crew's roles, not the others' nor one
+given to an agent meanwhile."
   (+test-crew-board
     (+test-crew-board--linked)
     (setq +test-crew-board--ready
           (list (list :id "proj-1" :title "Lexer & <parser>" :role "builder")
                 (list :id "proj-2" :title "Review the lexer" :role "reviewer")
-                (list :id "proj-3" :title "Profile it" :role "profiler")))
+                (list :id "proj-3" :title "Profile it" :role "profiler")
+                (list :id "proj-4" :title "Given to ada" :role "builder" :given "ada")))
     (+test-crew-board--set "ken" :state 'hand :ask '(:key 1 :text "wants to run npm install"))
     (+test-crew-board--set "ada" :state 'stuck :issue "proj-7" :error "API Error: 500\nretrying")
     (+test-telegram-wait #'+test-crew-board--edits "the board edited")

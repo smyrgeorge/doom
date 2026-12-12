@@ -171,7 +171,7 @@ more wait their turn.")
 ;; program only, so each computer has a bot of its own.
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
-group's id and title, its agents' topics.")
+group's id and title, its agents' topics, its board's message.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
