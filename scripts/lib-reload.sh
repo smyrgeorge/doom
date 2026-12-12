@@ -19,6 +19,13 @@
 #    (NAME--...cache hash tables) emptied. What it has going (a workflow's
 #    runs, a crew's agents, a canvas) goes on: its functions change, not its
 #    state.
+#    A defvar or defcustom whose default changed (a table's new entry, a
+#    new default) is set to its new one, as a restart would, when its value
+#    is still what its file's load gave it: each told by a fresh Emacs
+#    loading its files as compiled before, then after. One you customized,
+#    or set since it was loaded (in this config, or by the library: its
+#    state), is kept; a buffer-local one, its buffers' own values too. Both
+#    named.
 #
 # --sync: then doom sync, from this shell (Emacs doesn't wait): what Emacs
 # reads as it starts made again. Without it the next start runs the new code
@@ -138,6 +145,81 @@ done < <(find "$BUILD" -type l ! -exec test -e {} \; -print)
 ui_step "Compiled, with $emacs"
 log=$(mktemp "${TMPDIR:-/tmp}/lib-reload-$name.XXXXXX")
 compile=$(mktemp "${TMPDIR:-/tmp}/lib-reload-compile.XXXXXX")
+defaults=$(mktemp "${TMPDIR:-/tmp}/lib-reload-defaults.XXXXXX")
+before=$(mktemp "${TMPDIR:-/tmp}/lib-reload-before.XXXXXX")
+vlog=$(mktemp "${TMPDIR:-/tmp}/lib-reload-$name-defaults.XXXXXX")
+form_file=$(mktemp "${TMPDIR:-/tmp}/lib-reload-form.XXXXXX")
+trap 'rm -f "$compile" "$defaults" "$before" "$form_file"' EXIT
+cat >"$defaults" <<'EOF'
+;; -*- lexical-binding: t; -*-
+;; Its variables as a fresh Emacs has them, each file of LIB_BUILD loaded
+;; as it's compiled there. Without LIB_BEFORE (before it's compiled: what
+;; your Emacs loaded): (VARIABLE FEATURE VALUE) each whose value prints and
+;; reads back as itself (no buffer, no hash table), into LIB_OUT. With it
+;; (that file): those whose value is no longer what it was there, (VARIABLE
+;; FEATURE OLD [NEW]), NEW if it reads back, put in LIB_FORM for its
+;; @CHANGED@.
+(require 'seq)
+(setq load-prefer-newer nil
+      byte-compile-warnings nil
+      coding-system-for-read 'utf-8-emacs
+      coding-system-for-write 'utf-8-emacs)
+(let* ((build (file-name-as-directory (getenv "LIB_BUILD")))
+       (before (getenv "LIB_BEFORE"))
+       (print-circle t)
+       (print-length nil)
+       (print-level nil)
+       (print-escape-newlines t)
+       (print-escape-control-characters t)
+       (readable (lambda (value)
+                   (condition-case nil
+                       (equal (car (read-from-string (prin1-to-string value))) value)
+                     (error nil))))
+       vars)
+  (dolist (dir (directory-files (file-name-directory (directory-file-name build)) t "\\`[^.]"))
+    (when (file-directory-p dir)
+      (push dir load-path)))
+  (dolist (file (directory-files build nil "\\.el\\'"))
+    (unless (string-suffix-p "-autoloads.el" file)
+      (condition-case err
+          (require (intern (file-name-sans-extension file)))
+        (error (message "lib-reload: %s not loaded: %s" file (error-message-string err))))))
+  (dolist (entry load-history)
+    (when (and (stringp (car entry)) (string-prefix-p build (car entry)))
+      (let ((feature (intern (file-name-base (car entry)))))
+        (dolist (item (cdr entry))
+          (when (and (symbolp item) (default-boundp item))
+            (push (list item feature (default-value item)) vars))))))
+  (if (not before)
+      (with-temp-file (getenv "LIB_OUT")
+        (prin1 (seq-filter (lambda (var) (funcall readable (nth 2 var))) vars)
+               (current-buffer)))
+    (let ((old (with-temp-buffer
+                 (insert-file-contents before)
+                 (read (current-buffer))))
+          (form (getenv "LIB_FORM"))
+          changed)
+      (dolist (var vars)
+        (let ((was (assq (car var) old))
+              (value (nth 2 var)))
+          (when (and was (not (condition-case nil (equal (nth 2 was) value) (error t))))
+            (push (append (list (car var) (nth 1 var) (nth 2 was))
+                          (and (funcall readable value) (list value)))
+                  changed))))
+      (let ((template (with-temp-buffer
+                        (insert-file-contents form)
+                        (buffer-string))))
+        (with-temp-file form
+          (insert (string-replace "@CHANGED@" (prin1-to-string changed) template)))))))
+EOF
+# Its variables as its files compiled now give them (what your Emacs
+# loaded), to tell after which default changed. Not told (a fresh Emacs
+# failing): none set again.
+if LIB_BUILD="$BUILD" LIB_OUT="$before" "$emacs" -Q --batch -l "$defaults" >"$vlog" 2>&1 </dev/null; then
+  compared=1
+else
+  compared=0
+fi
 cat >"$compile" <<'EOF'
 ;; Every package of straight's build on the load path, the library's files
 ;; compiled; one that doesn't compile stops it. Its warnings were the
@@ -156,9 +238,9 @@ cat >"$compile" <<'EOF'
 EOF
 if LIB_BUILD="$BUILD" "$emacs" -Q --batch -l "$compile" >"$log" 2>&1 </dev/null; then
   ui_ok "$(find "$BUILD" -maxdepth 1 -name '*.elc' | wc -l | tr -d ' ') files"
-  rm -f "$compile" "$log"
+  rm -f "$log"
 else
-  rm -f "$compile"
+  rm -f "$vlog"
   ui_fail "it didn't compile: $log"
   tail -n 20 "$log" | sed 's/^/    /'
   ui_error "lib-reload.sh: $name not loaded: your Emacs runs it as it was"
@@ -167,8 +249,9 @@ fi
 
 # ====== LOADED ======
 
-# The form loading it: @NAME@ and @BUILD@ filled in. A function's
-# here-document: one inside $(...) with a backquote in it, bash 3.2 misreads.
+# The form loading it: @NAME@ and @BUILD@ filled in, @CHANGED@ its
+# variables whose default changed. A function's here-document: one inside
+# $(...) with a backquote in it, bash 3.2 misreads.
 load_form() {
   cat <<'EOF'
 (condition-case err
@@ -185,34 +268,92 @@ load_form() {
                                      (push (match-string 1) found))
                                    (nreverse found))))
                           (list (concat name "-parts"))))
-           (loaded 0))
+           ;; (VARIABLE FEATURE OLD [NEW]): a fresh Emacs's value of it,
+           ;; its files as you loaded them, and as they are now.
+           (changed '@CHANGED@)
+           (same (lambda (a b) (condition-case nil (equal a b) (error nil))))
+           files again kept fresh locals emptied)
       (dolist (feature (delete-dups order))
         (when (and (string-prefix-p name feature) (featurep (intern feature)))
-          (load (expand-file-name feature build) nil t)
-          (setq loaded (1+ loaded))))
+          (push feature files)))
+      (setq files (nreverse files))
+      ;; A variable whose default changed, its value still the one its
+      ;; load gave it: emptied as its file is loaded, for it to set it as a
+      ;; fresh start does; one buffer-local wherever set, its default set
+      ;; to its new one after, buffers' own values left. Customized, or set
+      ;; since it was loaded (yours, or what the library has going): kept.
+      (dolist (entry changed)
+        (let ((variable (car entry)))
+          (when (and (member (symbol-name (nth 1 entry)) files)
+                     (default-boundp variable)
+                     (not (memq variable kept))
+                     (not (assq variable fresh))
+                     (not (assq variable locals)))
+            (cond ((or (get variable 'saved-value)
+                       (get variable 'customized-value)
+                       (get variable 'theme-value)
+                       (not (funcall same (default-value variable) (nth 2 entry))))
+                   (push variable kept))
+                  ((with-temp-buffer (local-variable-if-set-p variable))
+                   (when (nthcdr 3 entry)
+                     (push (list variable (default-value variable) (nth 3 entry)) locals)))
+                  (t (push (list variable (symbol-name (nth 1 entry))) fresh))))))
+      (unwind-protect
+          (dolist (file files)
+            (dolist (variable fresh)
+              (when (equal (nth 1 variable) file)
+                (push (cons (car variable) (default-value (car variable))) emptied)
+                (with-temp-buffer (makunbound (car variable)))))
+            (load (expand-file-name file build) nil t))
+        ;; Its load failing before it was set: as it was.
+        (dolist (was emptied)
+          (unless (default-boundp (car was))
+            (set-default (car was) (cdr was)))))
+      (dolist (local locals)
+        (set-default (car local) (nth 2 local))
+        (push (cons (car local) (nth 1 local)) emptied))
+      (dolist (was emptied)
+        (unless (funcall same (default-value (car was)) (cdr was))
+          (push (car was) again)))
       (mapatoms (lambda (symbol)
                   (when (and (boundp symbol)
                              (string-match-p (concat "\\`" (regexp-quote name) "--.*cache")
                                              (symbol-name symbol))
                              (hash-table-p (symbol-value symbol)))
                     (clrhash (symbol-value symbol)))))
-      (if (zerop loaded)
-          "nothing of it loaded: its new code loads when first used"
-        (format "%d of its files in %.2f s" loaded (- (float-time) start))))
+      (format "%s|%s|%s"
+              (if files
+                  (format "%d of its files in %.2f s" (length files) (- (float-time) start))
+                "nothing of it loaded: its new code loads when first used")
+              (mapconcat #'symbol-name (sort again #'string<) " ")
+              (mapconcat #'symbol-name (sort kept #'string<) " ")))
   (error (format "error: %s" (error-message-string err))))
 EOF
 }
 
 ui_step "Loaded into your Emacs"
-form=$(load_form | sed -e "s|@NAME@|$name|g" -e "s|@BUILD@|$BUILD|g")
-said=$(ask "$form") || { ui_error "lib-reload.sh: your Emacs didn't answer"; exit 3; }
+load_form | sed -e "s|@NAME@|$name|g" -e "s|@BUILD@|$BUILD|g" >"$form_file"
+# Which of its variables' defaults changed: put in the form by a fresh
+# Emacs, its files as they're compiled now.
+if [ "$compared" = 1 ] &&
+     LIB_BUILD="$BUILD" LIB_BEFORE="$before" LIB_FORM="$form_file" \
+       "$emacs" -Q --batch -l "$defaults" >>"$vlog" 2>&1 </dev/null; then
+  rm -f "$vlog"
+else
+  sed -i.bak 's|@CHANGED@|nil|' "$form_file" && rm -f "$form_file.bak"
+  ui_warn "its variables' defaults not compared, none set again: $vlog"
+fi
+said=$(ask "$(cat "$form_file")") || { ui_error "lib-reload.sh: your Emacs didn't answer"; exit 3; }
 case $said in
   error:*)
     ui_fail "$said"
     ui_error "lib-reload.sh: $name half loaded: run it again once fixed, or restart Emacs"
     exit 1 ;;
-  *) ui_ok "$said" ;;
 esac
+IFS='|' read -r summary again kept <<<"$said"
+ui_ok "$summary"
+[ -z "$again" ] || ui_info "set again to its new default: ${again// /, }"
+[ -z "$kept" ] || ui_info "its default changed, kept as it is (customized, or set since loaded): ${kept// /, }"
 
 if [ "$sync" = 1 ]; then
   ui_step "doom sync"
