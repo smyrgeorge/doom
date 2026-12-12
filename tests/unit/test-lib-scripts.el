@@ -17,8 +17,10 @@
 ;; compiled, the form loading it sent; its form loads what's loaded in the
 ;; order its -parts.el gives, leaves the rest, empties its caches, sets a
 ;; variable whose default changed again (not one customized, set since, a
-;; buffer's own), says which; not built from the working copy, a file that
-;; doesn't compile, a load failing, no Emacs: said, nothing loaded.
+;; buffer's own), a face whose spec changed (not one customized, a theme's,
+;; set since), says which, and when it couldn't tell; not built from the
+;; working copy, a file that doesn't compile, a load failing, no Emacs:
+;; said, nothing loaded.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -291,11 +293,11 @@ from its working copy: its files linked; and a link to a file gone, its
                       "(package! agent-workflow\n  :recipe (:local-repo \"~/dev/agent-workflow\" :files (:defaults \"bin\" \"skills\")))\n")
     build))
 
-(defun +test-lib--client (libs build &optional reply)
+(defun +test-lib--client (libs build &optional reply emacs)
   "A stand-in emacsclient in LIBS: each form it's sent noted in forms.log;
-where your Emacs has the library, BUILD's agent-workflow.elc and this
-Emacs's program; a load's reply, REPLY (default: loaded). No server with
-NO_SERVER set. Its file."
+where your Emacs has the library, BUILD's agent-workflow.elc and EMACS
+\(default: this Emacs's program); a load's reply, REPLY (default: loaded).
+No server with NO_SERVER set. Its file."
   (+test-lib--write (expand-file-name "emacsclient" libs)
                     (format "#!/bin/sh
 [ -n \"$NO_SERVER\" ] && exit 1
@@ -307,7 +309,7 @@ esac
 "
                             (shell-quote-argument (expand-file-name "forms.log" libs))
                             (shell-quote-argument (expand-file-name "agent-workflow.elc" build))
-                            (shell-quote-argument +test-lib--emacs)
+                            (shell-quote-argument (or emacs +test-lib--emacs))
                             (shell-quote-argument (or reply "3 of its files in 0.01 s")))
                     #o755))
 
@@ -378,7 +380,7 @@ emptied; what it said."
             ;; Loaded here: the main file and extra; parts not.
             (provide 'agent-workflow)
             (provide 'agent-workflow-extra)
-            (should (string-match-p "\\`2 of its files in [0-9.]+ s||\\'" (eval form t)))
+            (should (string-match-p "\\`2 of its files in [0-9.]+ s||||\\'" (eval form t)))
             (should (equal +test-lib--order '(extra main)))
             (should (eq (agent-workflow-extra) 'new))
             (should-not (featurep 'agent-workflow-parts))
@@ -431,13 +433,25 @@ reloaded: the form sent evaluated here, what it said."
     (should-not (string-match-p "not compared" (cdr run)))
     (eval (car (read-from-string (cadr (+test-lib--forms libs)))) t)))
 
+(defconst +test-lib--faces
+  '(agent-workflow-test-face agent-workflow-test-custom-face agent-workflow-test-themed-face
+    agent-workflow-test-attr-face agent-workflow-test-same-face agent-workflow-extra-face)
+  "The stand-in library's faces, in `lib-scripts/changed-faces' and
+`lib-scripts/changed-defaults-as-each-file-loads'.")
+
 (defun +test-lib--forget ()
-  "The stand-in library gone from here: its features, its variables."
+  "The stand-in library gone from here: its features, its variables, its
+faces' specs (a face stays defined)."
   (setq features (seq-remove (lambda (feature) (string-prefix-p "agent-workflow" (symbol-name feature)))
                              features))
   (dolist (variable (append +test-lib--variables '(agent-workflow-extra-table agent-workflow--seen)))
     (makunbound variable)
-    (setplist variable nil)))
+    (setplist variable nil))
+  (put 'user 'theme-settings (seq-remove (lambda (setting) (memq (nth 1 setting) +test-lib--faces))
+                                         (get 'user 'theme-settings)))
+  (dolist (face +test-lib--faces)
+    (dolist (prop '(face-defface-spec theme-face saved-face customized-face face-override-spec face-modified))
+      (put face prop nil))))
 
 (ert-deftest lib-scripts/changed-defaults ()
   "Its variables whose default changed, their values still those their
@@ -462,7 +476,7 @@ named kept."
           (with-current-buffer buffer
             (setq agent-workflow-test-local 'buffer-s))
           (should (string-match-p
-                   "\\`1 of its files in [0-9.]+ s|agent-workflow-test-local agent-workflow-test-option agent-workflow-test-table|agent-workflow--test-runs agent-workflow-test-mine agent-workflow-test-set\\'"
+                   "\\`1 of its files in [0-9.]+ s|agent-workflow-test-local agent-workflow-test-option agent-workflow-test-table|agent-workflow--test-runs agent-workflow-test-mine agent-workflow-test-set||\\'"
                    (+test-lib--reloaded libs build `(("agent-workflow.el" . ,(+test-lib--main '((a . 1) (b . 2)) 'new 'new 'new '(none) 'new))))))
           (should (equal agent-workflow-test-table '((a . 1) (b . 2))))
           (should (eq agent-workflow-test-option 'new))
@@ -480,7 +494,7 @@ named kept."
 (ert-deftest lib-scripts/changed-defaults-as-each-file-loads ()
   "A variable whose default changed is emptied as its own file loads: a
 file loaded before it still reads it. Its file's load failing first: the
-variable as it was."
+variable as it was, a face of it whose spec changed too."
   (let* ((libs (+test-lib--libs))
          (build (+test-lib--build libs))
          ;; The main file reads extra's table as it loads.
@@ -490,39 +504,111 @@ variable as it was."
 \(setq agent-workflow--seen (length agent-workflow-extra-table))
 \(provide 'agent-workflow)
 ")
-         (extra (lambda (table &optional fail)
+         (extra (lambda (table color &optional fail)
                   (format ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-
 %s(defvar agent-workflow-extra-table '%S)
+\(defface agent-workflow-extra-face '((t :foreground %S)) \"x\")
 \(provide 'agent-workflow-extra)
-" (if fail "(when (boundp '+test-lib--fail) (error \"boom\"))\n" "") table))))
+" (if fail "(when (boundp '+test-lib--fail) (error \"boom\"))\n" "") table color))))
     (unwind-protect
         (progn
-          (+test-lib--as-loaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a)))
+          (+test-lib--as-loaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a) "red"))
                                              ("agent-workflow.el" . ,main)))
           (should (eql agent-workflow--seen 1))
           ;; Reloaded in its parts' order: the main file, then extra.
           (should (string-match-p
-                   "\\`2 of its files in [0-9.]+ s|agent-workflow-extra-table|\\'"
-                   (+test-lib--reloaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a b)))))))
+                   "\\`2 of its files in [0-9.]+ s|agent-workflow-extra-table||agent-workflow-extra-face|\\'"
+                   (+test-lib--reloaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a b) "blue"))))))
           (should (eql agent-workflow--seen 1))
           (should (equal agent-workflow-extra-table '(a b)))
-          ;; A load failing (here, not in a fresh Emacs) after it was emptied.
+          (should (equal (face-attribute 'agent-workflow-extra-face :foreground) "blue"))
+          ;; A load failing (here, not in a fresh Emacs) after they were emptied.
           (defvar +test-lib--fail t)
-          (should (equal (+test-lib--reloaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a b c) t))))
+          (should (equal (+test-lib--reloaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a b c) "green" t))))
                          "error: boom"))
-          (should (equal agent-workflow-extra-table '(a b))))
+          (should (equal agent-workflow-extra-table '(a b)))
+          (should (equal (get 'agent-workflow-extra-face 'face-defface-spec) '((t :foreground "blue"))))
+          (should (equal (face-attribute 'agent-workflow-extra-face :foreground) "blue")))
       (makunbound '+test-lib--fail)
       (+test-lib--forget))))
 
+(defun +test-lib--with-faces (color)
+  "The stand-in agent-workflow.el, its faces' foreground COLOR: one left
+as it is, one you customize, one a theme sets, one set with
+`set-face-attribute'; and one unchanged."
+  (format ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-
+\(defface agent-workflow-test-face '((t :foreground %S)) \"x\" :group 'agent-workflow-test)
+\(defface agent-workflow-test-custom-face '((t :foreground %S)) \"x\")
+\(defface agent-workflow-test-themed-face '((t :foreground %S)) \"x\")
+\(defface agent-workflow-test-attr-face '((t :foreground %S)) \"x\")
+\(defface agent-workflow-test-same-face '((t :foreground \"red\")) \"x\")
+\(provide 'agent-workflow)
+" color color color color))
+
+(ert-deftest lib-scripts/changed-faces ()
+  "Its faces whose defface's spec changed: set again to their new spec, as
+eval-defun does, named. One customized (this config's custom-set-faces!),
+one a theme sets, one set with `set-face-attribute': kept as they are,
+named kept. One unchanged: left as it is."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs)))
+    (unwind-protect
+        (progn
+          (+test-lib--as-loaded libs build `(("agent-workflow.el" . ,(+test-lib--with-faces "red"))))
+          (should (equal (face-attribute 'agent-workflow-test-face :foreground) "red"))
+          ;; What custom-set-faces! does: a face of the user theme.
+          (custom-theme-set-faces 'user '(agent-workflow-test-custom-face ((t :foreground "white"))))
+          (custom-declare-theme 'lib-scripts-test nil)
+          (custom-theme-set-faces 'lib-scripts-test '(agent-workflow-test-themed-face ((t :foreground "green"))))
+          (enable-theme 'lib-scripts-test)
+          (set-face-attribute 'agent-workflow-test-attr-face nil :foreground "yellow")
+          (should (string-match-p
+                   "\\`1 of its files in [0-9.]+ s|||agent-workflow-test-face|agent-workflow-test-attr-face agent-workflow-test-custom-face agent-workflow-test-themed-face\\'"
+                   (+test-lib--reloaded libs build `(("agent-workflow.el" . ,(+test-lib--with-faces "blue"))))))
+          (should (equal (get 'agent-workflow-test-face 'face-defface-spec) '((t :foreground "blue"))))
+          (should (equal (face-attribute 'agent-workflow-test-face :foreground) "blue"))
+          (should-not (get 'agent-workflow-test-face 'face-modified))
+          (should (equal (face-attribute 'agent-workflow-test-custom-face :foreground) "white"))
+          (should (equal (face-attribute 'agent-workflow-test-themed-face :foreground) "green"))
+          (should (equal (face-attribute 'agent-workflow-test-attr-face :foreground) "yellow"))
+          (dolist (face '(agent-workflow-test-custom-face agent-workflow-test-themed-face agent-workflow-test-attr-face))
+            (should (equal (get face 'face-defface-spec) '((t :foreground "red")))))
+          (should (equal (face-attribute 'agent-workflow-test-same-face :foreground) "red")))
+      (when (custom-theme-enabled-p 'lib-scripts-test)
+        (disable-theme 'lib-scripts-test))
+      (setq custom-known-themes (delq 'lib-scripts-test custom-known-themes))
+      (setplist 'lib-scripts-test nil)
+      (+test-lib--forget))))
+
+(ert-deftest lib-scripts/changed-defaults-not-compared ()
+  "A fresh Emacs failing to tell its variables' defaults and faces: none
+set again, said, its files loaded all the same."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         ;; Its Emacs's program, but for the comparison.
+         (emacs (+test-lib--write (expand-file-name "emacs" libs)
+                                  (format "#!/bin/sh\ncase \"$*\" in *lib-reload-defaults*) exit 1 ;; esac\nexec %s \"$@\"\n"
+                                          (shell-quote-argument +test-lib--emacs))
+                                  #o755))
+         (run (+test-lib--reload libs build (concat "EMACSCLIENT=" (+test-lib--client libs build nil emacs)))))
+    (should (eql (car run) 0))
+    (should (string-match-p "its variables' defaults and faces not compared, none set again: " (cdr run)))
+    (should (string-match-p "✔ 3 of its files in 0\\.01 s" (cdr run)))
+    (let ((load (cadr (+test-lib--forms libs))))
+      (should (string-search "(changed 'nil)" load))
+      (should (string-search "(faces 'nil)" load))
+      (should-not (string-match-p "@[A-Z]+@" load)))))
+
 (ert-deftest lib-scripts/reload-says-what-it-set ()
-  "What your Emacs says it set again, and kept: named, after its files."
+  "What your Emacs says it set again, and kept, variables and faces:
+named, after its files."
   (let* ((libs (+test-lib--libs))
          (build (+test-lib--build libs))
          (run (+test-lib--reload libs build
                                  (concat "EMACSCLIENT="
-                                         (+test-lib--client libs build "2 of its files in 0.05 s|agent-workflow-a agent-workflow-b|agent-workflow-c")))))
+                                         (+test-lib--client libs build "2 of its files in 0.05 s|agent-workflow-a agent-workflow-b|agent-workflow-c|agent-workflow-face agent-workflow-title|agent-workflow-mine")))))
     (should (eql (car run) 0))
-    (should (string-match-p "✔ 2 of its files in 0\\.05 s\n  • set again to its new default: agent-workflow-a, agent-workflow-b\n  • its default changed, kept as it is (customized, or set since loaded): agent-workflow-c\n"
+    (should (string-match-p "✔ 2 of its files in 0\\.05 s\n  • set again to its new default: agent-workflow-a, agent-workflow-b\n  • its default changed, kept as it is (customized, or set since loaded): agent-workflow-c\n  • face set again to its new spec: agent-workflow-face, agent-workflow-title\n  • its face spec changed, kept as it is (customized, a theme's, or set since loaded): agent-workflow-mine\n"
                             (cdr run)))
     (should-not (string-match-p "not compared" (cdr run)))))
 

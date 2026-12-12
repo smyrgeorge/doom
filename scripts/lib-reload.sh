@@ -26,6 +26,10 @@
 #    or set since it was loaded (in this config, or by the library: its
 #    state), is kept; a buffer-local one, its buffers' own values too. Both
 #    named.
+#    A defface whose spec changed (a new colour, a new attribute) is set to
+#    its new one, as eval-defun does, told the same way. One you customized,
+#    a theme's (this config's custom-set-faces! too), or set since it was
+#    defined (set-face-attribute) is kept. Both named.
 #
 # --sync: then doom sync, from this shell (Emacs doesn't wait): what Emacs
 # reads as it starts made again. Without it the next start runs the new code
@@ -152,13 +156,15 @@ form_file=$(mktemp "${TMPDIR:-/tmp}/lib-reload-form.XXXXXX")
 trap 'rm -f "$compile" "$defaults" "$before" "$form_file"' EXIT
 cat >"$defaults" <<'EOF'
 ;; -*- lexical-binding: t; -*-
-;; Its variables as a fresh Emacs has them, each file of LIB_BUILD loaded
-;; as it's compiled there. Without LIB_BEFORE (before it's compiled: what
-;; your Emacs loaded): (VARIABLE FEATURE VALUE) each whose value prints and
-;; reads back as itself (no buffer, no hash table), into LIB_OUT. With it
-;; (that file): those whose value is no longer what it was there, (VARIABLE
-;; FEATURE OLD [NEW]), NEW if it reads back, put in LIB_FORM for its
-;; @CHANGED@.
+;; Its variables and faces as a fresh Emacs has them, each file of
+;; LIB_BUILD loaded as it's compiled there. Without LIB_BEFORE (before it's
+;; compiled: what your Emacs loaded): (VARIABLES FACES) into LIB_OUT,
+;; (VARIABLE FEATURE VALUE) each whose value prints and reads back as
+;; itself (no buffer, no hash table), (FACE FEATURE SPEC) each its defface
+;; gave a spec that does. With it (that file): the variables whose value is
+;; no longer what it was there, (VARIABLE FEATURE OLD [NEW]), NEW if it
+;; reads back, put in LIB_FORM for its @CHANGED@; the faces whose spec
+;; isn't, (FACE FEATURE), for its @FACES@.
 (require 'seq)
 (setq load-prefer-newer nil
       byte-compile-warnings nil
@@ -175,7 +181,7 @@ cat >"$defaults" <<'EOF'
                    (condition-case nil
                        (equal (car (read-from-string (prin1-to-string value))) value)
                      (error nil))))
-       vars)
+       vars faces)
   (dolist (dir (directory-files (file-name-directory (directory-file-name build)) t "\\`[^.]"))
     (when (file-directory-p dir)
       (push dir load-path)))
@@ -188,29 +194,38 @@ cat >"$defaults" <<'EOF'
     (when (and (stringp (car entry)) (string-prefix-p build (car entry)))
       (let ((feature (intern (file-name-base (car entry)))))
         (dolist (item (cdr entry))
-          (when (and (symbolp item) (default-boundp item))
-            (push (list item feature (default-value item)) vars))))))
+          (cond ((and (symbolp item) (default-boundp item))
+                 (push (list item feature (default-value item)) vars))
+                ((eq (car-safe item) 'defface)
+                 (push (list (cdr item) feature (get (cdr item) 'face-defface-spec)) faces)))))))
   (if (not before)
       (with-temp-file (getenv "LIB_OUT")
-        (prin1 (seq-filter (lambda (var) (funcall readable (nth 2 var))) vars)
+        (prin1 (list (seq-filter (lambda (var) (funcall readable (nth 2 var))) vars)
+                     (seq-filter (lambda (face) (funcall readable (nth 2 face))) faces))
                (current-buffer)))
-    (let ((old (with-temp-buffer
-                 (insert-file-contents before)
-                 (read (current-buffer))))
-          (form (getenv "LIB_FORM"))
-          changed)
+    (let* ((old (with-temp-buffer
+                  (insert-file-contents before)
+                  (read (current-buffer))))
+           (form (getenv "LIB_FORM"))
+           changed changed-faces)
       (dolist (var vars)
-        (let ((was (assq (car var) old))
+        (let ((was (assq (car var) (car old)))
               (value (nth 2 var)))
           (when (and was (not (condition-case nil (equal (nth 2 was) value) (error t))))
             (push (append (list (car var) (nth 1 var) (nth 2 was))
                           (and (funcall readable value) (list value)))
                   changed))))
+      (dolist (face faces)
+        (let ((was (assq (car face) (cadr old))))
+          (when (and was (not (equal (nth 2 was) (nth 2 face))))
+            (push (list (car face) (nth 1 face)) changed-faces))))
       (let ((template (with-temp-buffer
                         (insert-file-contents form)
                         (buffer-string))))
         (with-temp-file form
-          (insert (string-replace "@CHANGED@" (prin1-to-string changed) template)))))))
+          ;; Its variables' values last: none read for a placeholder.
+          (insert (string-replace "@CHANGED@" (prin1-to-string changed)
+                                  (string-replace "@FACES@" (prin1-to-string changed-faces) template))))))))
 EOF
 # Its variables as its files compiled now give them (what your Emacs
 # loaded), to tell after which default changed. Not told (a fresh Emacs
@@ -250,8 +265,10 @@ fi
 # ====== LOADED ======
 
 # The form loading it: @NAME@ and @BUILD@ filled in, @CHANGED@ its
-# variables whose default changed. A function's here-document: one inside
-# $(...) with a backquote in it, bash 3.2 misreads.
+# variables whose default changed, @FACES@ its faces whose spec changed.
+# Its reply: what it loaded|variables set again|kept|faces set again|kept.
+# A function's here-document: one inside $(...) with a backquote in it,
+# bash 3.2 misreads.
 load_form() {
   cat <<'EOF'
 (condition-case err
@@ -271,8 +288,11 @@ load_form() {
            ;; (VARIABLE FEATURE OLD [NEW]): a fresh Emacs's value of it,
            ;; its files as you loaded them, and as they are now.
            (changed '@CHANGED@)
+           ;; (FACE FEATURE): its defface's spec changed there.
+           (faces '@FACES@)
            (same (lambda (a b) (condition-case nil (equal a b) (error nil))))
-           files again kept fresh locals emptied)
+           files again kept fresh locals emptied
+           faces-again faces-kept faces-fresh faces-emptied)
       (dolist (feature (delete-dups order))
         (when (and (string-prefix-p name feature) (featurep (intern feature)))
           (push feature files)))
@@ -298,17 +318,45 @@ load_form() {
                    (when (nthcdr 3 entry)
                      (push (list variable (default-value variable) (nth 3 entry)) locals)))
                   (t (push (list variable (symbol-name (nth 1 entry))) fresh))))))
+      ;; A face whose spec changed: its defface's spec emptied as its file
+      ;; is loaded, for its defface to set it again, as eval-defun does.
+      ;; Customized, a theme's (this config's custom-set-faces! too), or
+      ;; set since it was defined (set-face-attribute, face-spec-set):
+      ;; kept.
+      (dolist (entry faces)
+        (let ((face (car entry)))
+          (when (and (member (symbol-name (nth 1 entry)) files)
+                     (get face 'face-defface-spec)
+                     (not (memq face faces-kept))
+                     (not (assq face faces-fresh)))
+            (if (or (get face 'saved-face)
+                    (get face 'customized-face)
+                    (get face 'theme-face)
+                    (get face 'face-override-spec)
+                    (get face 'face-modified))
+                (push face faces-kept)
+              (push (list face (symbol-name (nth 1 entry))) faces-fresh)))))
       (unwind-protect
           (dolist (file files)
             (dolist (variable fresh)
               (when (equal (nth 1 variable) file)
                 (push (cons (car variable) (default-value (car variable))) emptied)
                 (with-temp-buffer (makunbound (car variable)))))
+            (dolist (face faces-fresh)
+              (when (equal (nth 1 face) file)
+                (push (cons (car face) (get (car face) 'face-defface-spec)) faces-emptied)
+                (put (car face) 'face-defface-spec nil)))
             (load (expand-file-name file build) nil t))
         ;; Its load failing before it was set: as it was.
         (dolist (was emptied)
           (unless (default-boundp (car was))
-            (set-default (car was) (cdr was)))))
+            (set-default (car was) (cdr was))))
+        (dolist (was faces-emptied)
+          (unless (get (car was) 'face-defface-spec)
+            (put (car was) 'face-defface-spec (cdr was)))))
+      (dolist (was faces-emptied)
+        (unless (equal (get (car was) 'face-defface-spec) (cdr was))
+          (push (car was) faces-again)))
       (dolist (local locals)
         (set-default (car local) (nth 2 local))
         (push (cons (car local) (nth 1 local)) emptied))
@@ -321,12 +369,14 @@ load_form() {
                                              (symbol-name symbol))
                              (hash-table-p (symbol-value symbol)))
                     (clrhash (symbol-value symbol)))))
-      (format "%s|%s|%s"
+      (format "%s|%s|%s|%s|%s"
               (if files
                   (format "%d of its files in %.2f s" (length files) (- (float-time) start))
                 "nothing of it loaded: its new code loads when first used")
               (mapconcat #'symbol-name (sort again #'string<) " ")
-              (mapconcat #'symbol-name (sort kept #'string<) " ")))
+              (mapconcat #'symbol-name (sort kept #'string<) " ")
+              (mapconcat #'symbol-name (sort faces-again #'string<) " ")
+              (mapconcat #'symbol-name (sort faces-kept #'string<) " ")))
   (error (format "error: %s" (error-message-string err))))
 EOF
 }
@@ -340,8 +390,8 @@ if [ "$compared" = 1 ] &&
        "$emacs" -Q --batch -l "$defaults" >>"$vlog" 2>&1 </dev/null; then
   rm -f "$vlog"
 else
-  sed -i.bak 's|@CHANGED@|nil|' "$form_file" && rm -f "$form_file.bak"
-  ui_warn "its variables' defaults not compared, none set again: $vlog"
+  sed -i.bak -e 's|@CHANGED@|nil|' -e 's|@FACES@|nil|' "$form_file" && rm -f "$form_file.bak"
+  ui_warn "its variables' defaults and faces not compared, none set again: $vlog"
 fi
 said=$(ask "$(cat "$form_file")") || { ui_error "lib-reload.sh: your Emacs didn't answer"; exit 3; }
 case $said in
@@ -350,10 +400,12 @@ case $said in
     ui_error "lib-reload.sh: $name half loaded: run it again once fixed, or restart Emacs"
     exit 1 ;;
 esac
-IFS='|' read -r summary again kept <<<"$said"
+IFS='|' read -r summary again kept faces_again faces_kept <<<"$said"
 ui_ok "$summary"
 [ -z "$again" ] || ui_info "set again to its new default: ${again// /, }"
 [ -z "$kept" ] || ui_info "its default changed, kept as it is (customized, or set since loaded): ${kept// /, }"
+[ -z "$faces_again" ] || ui_info "face set again to its new spec: ${faces_again// /, }"
+[ -z "$faces_kept" ] || ui_info "its face spec changed, kept as it is (customized, a theme's, or set since loaded): ${faces_kept// /, }"
 
 if [ "$sync" = 1 ]; then
   ui_step "doom sync"
