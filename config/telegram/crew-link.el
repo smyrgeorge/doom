@@ -4,7 +4,8 @@
 ;;
 ;; M-x +my/telegram-crew-link (the crew of the project you're in; several
 ;; open, picked): a link, and its QR code, that has Telegram add the bot to
-;; a group you pick, as its admin, Manage Topics already ticked: Telegram's
+;; a group you pick, as its admin, Manage Topics and Pin Messages (its
+;; board pinned: config/telegram/crew-board.el) already ticked: Telegram's
 ;; startgroup link, with a code (32 random characters, good for 10 minutes,
 ;; the latest link only). The same
 ;; link comes to your chat with the bot as a button, to tap on your phone.
@@ -63,7 +64,7 @@ there (see config/telegram.el, A CREW'S GROUP)."
   (let* ((bot (plist-get (+my/telegram-bot-pairing) :bot))
          (crew (+my/telegram-crew-name project))
          (code (+my/telegram-bot--new-code))
-         (link (format "https://t.me/%s?startgroup=%s&admin=manage_topics" bot code)))
+         (link (format "https://t.me/%s?startgroup=%s&admin=manage_topics+pin_messages" bot code)))
     (when-let* ((handle (plist-get +my/telegram-crew-link--waiting :handle)))
       (+my/telegram-bot-answered handle "replaced by a new link"))
     (setq +my/telegram-crew-link--waiting
@@ -85,7 +86,7 @@ there (see config/telegram.el, A CREW'S GROUP)."
                 "   Topics on (its settings: Topics).\n"
                 (format "2. %s, pick that group, then confirm @%s\n"
                         (if qr "Scan this with your phone, or open the link" "Open the link") bot)
-                "   as its admin (Manage Topics already ticked).\n\n")
+                "   as its admin (Manage Topics and Pin Messages already ticked).\n\n")
         (cond ((stringp qr) (insert qr "\n"))
               (qr (insert "    ") (insert-image qr "[QR code]") (insert "\n\n")))
         (insert "    ")

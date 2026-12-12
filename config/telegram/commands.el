@@ -3,8 +3,10 @@
 ;; COMMANDS). Loaded from config/telegram.el.
 ;;
 ;; /status: what waits for you first (each sent again below, with its
-;; buttons), then your crews' agents (their groups, if linked), and your
-;; presence. /away [note], /quiet [until 08:00 or 2h], /here: your presence
+;; buttons), then your crews' agents (a linked crew's board, a message of
+;; its own: config/telegram/crew-board.el), and your presence; in a linked
+;; group, its crew's board. /away [note], /quiet [until 08:00 or 2h],
+;; /here: your presence
 ;; (config/presence.el). /help. Registered with Telegram (setMyCommands) so
 ;; its menu shows them. Taken before anything else sees your message.
 
@@ -24,17 +26,17 @@
 
 ;; /STATUS
 (defun +my/telegram--status-crews ()
-  "Each crew open in Emacs: its name, its group if linked, its agents a
-line each."
+  "Each crew open in Emacs: its name, then its group if linked (its board
+below), else its agents a line each."
   (when (featurep 'agent-workspace-core)
     (mapcar (lambda (project)
-              (concat (+my/telegram-crew-name project)
-                      (if (+my/telegram-group project) (format " (%s)" (+my/telegram-group-title project)) " (no group: /link in one)")
-                      ":\n"
-                      (mapconcat (lambda (agent)
-                                   (format "• %s (%s): %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
-                                           (agent-workspace-state-text agent)))
-                                 (agent-workspace-agents project) "\n")))
+              (if (+my/telegram-group project)
+                  (format "%s (%s): its board below." (+my/telegram-crew-name project) (+my/telegram-group-title project))
+                (concat (+my/telegram-crew-name project) " (no group: /link in one):\n"
+                        (mapconcat (lambda (agent)
+                                     (format "• %s (%s): %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)
+                                             (agent-workspace-state-text agent)))
+                                   (agent-workspace-agents project) "\n"))))
             (agent-workspace-crews))))
 
 (defun +my/telegram--status-you ()
@@ -56,10 +58,18 @@ line each."
             "\n\n" (+my/telegram--status-you))))
 
 (defun +my/telegram--status ()
-  "/status: what waits for you (each sent again), what your agents do."
-  (let ((waiting (+my/telegram-bot-waiting)))
-    (+my/telegram-bot-say (+my/telegram-status-text waiting))
-    (mapc #'+my/telegram-bot-resend waiting)))
+  "/status: in a linked group, its crew's board, where you wrote
+\(config/telegram/crew-board.el). In your chat with the bot, what waits
+for you (each sent again), what your agents do: each linked crew's
+board."
+  (if-let* ((chat +my/telegram-bot--reply-chat)
+            (project (+my/telegram-group-crew chat)))
+      (+my/telegram-crew-board-show project chat +my/telegram-bot--reply-thread)
+    (let ((waiting (+my/telegram-bot-waiting)))
+      (+my/telegram-bot-say (+my/telegram-status-text waiting))
+      (dolist (link (+my/telegram-groups--read))
+        (+my/telegram-crew-board-show (car link) (+my/telegram-bot-chat)))
+      (mapc #'+my/telegram-bot-resend waiting))))
 
 ;; THE COMMANDS
 (defun +my/telegram--command-h (message _about)

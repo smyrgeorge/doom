@@ -42,7 +42,8 @@ group CHAT (its id).")
 linked to group CHAT (its id).")
 
 (defconst +my/telegram-group-commands
-  '(("link" . "Link this group to a crew of yours, open in Emacs")
+  '(("status" . "The crew's board: what each agent is doing now")
+    ("link" . "Link this group to a crew of yours, open in Emacs")
     ("unlink" . "Unlink this group from its crew")
     ("reset" . "Start an agent fresh: in its topic, or /reset NAME (asked first)")
     ("stop" . "Stop an agent's turn, its context kept: in its topic, or /stop NAME"))
@@ -94,9 +95,20 @@ bot's."
 `+my/telegram-group-topics'): kept, if it's linked."
   (+my/telegram-groups--set project :topics topics))
 
+(defun +my/telegram-group-board (project)
+  "PROJECT's crew's board in its group (config/telegram/crew-board.el),
+kept with its link: (:message ID :pin-said BOOL), or nil."
+  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :board))
+
+(defun +my/telegram-group-set-board (project board)
+  "PROJECT's crew's board now BOARD (see `+my/telegram-group-board'):
+kept, if it's linked."
+  (unless (equal board (+my/telegram-group-board project))
+    (+my/telegram-groups--set project :board board)))
+
 (defun +my/telegram-groups--set (project prop value)
-  "PROP of PROJECT's link (:title, :topics) now VALUE: kept, if it's
-linked."
+  "PROP of PROJECT's link (:title, :topics, :board) now VALUE: kept, if
+it's linked."
   (when-let* ((link (assoc project (+my/telegram-groups--read))))
     (setcdr link (plist-put (cdr link) prop value))
     (+my/telegram-groups--save)))
@@ -240,7 +252,7 @@ unlinked. Linked there already: its title kept as it is now."
 (add-hook '+my/telegram-bot-unlinked-message-functions #'+my/telegram-groups--command-h)
 
 (defun +my/telegram-groups--register-commands ()
-  "/link and /unlink in groups' menus (setMyCommands, all groups)."
+  "The group commands in groups' menus (setMyCommands, all groups)."
   (+my/telegram-bot-call "setMyCommands"
                          (list :commands (mapcar (lambda (c) (list :command (car c) :description (cdr c)))
                                                  +my/telegram-group-commands)

@@ -156,10 +156,11 @@ more wait their turn.")
 ;; turn its topics on (its settings: Topics), then M-x +my/telegram-crew-
 ;; link (the crew of the project you're in): a link, and its QR code (in
 ;; your chat with the bot too, a button), that has Telegram add the bot to
-;; the group you pick, as its admin (Manage Topics already ticked); the
-;; crew is linked there at once. Good for 10 minutes. The group's name is
-;; yours: the bot never changes it. By hand instead:
-;; add the bot, make it an admin with Manage Topics, send /link there: the
+;; the group you pick, as its admin (Manage Topics and Pin Messages
+;; already ticked); the crew is linked there at once. Good for 10 minutes.
+;; The group's name is yours: the bot never changes it. By hand instead:
+;; add the bot, make it an admin with Manage Topics (and Pin Messages, for
+;; its board), send /link there: the
 ;; crews open in Emacs come as buttons. Kept across restarts; renamed in
 ;; Telegram, its new name kept. /unlink there, or M-x +my/telegram-crew-
 ;; unlink, undoes it. A crew has one group, a group one crew. The bot hears
@@ -202,6 +203,21 @@ wait, then go together.")
   "Seconds after the room's news goes to a crew's General during which more
 waits, then goes together.")
 
+;; THE CREW'S BOARD (config/telegram/crew-board.el)
+;; Whatever your presence, a linked crew's group has a board in General,
+;; pinned: one message, edited in place as the crew changes, saying what
+;; each agent is doing now (its state and for how long, its issue, where it
+;; is in its turn, its changed files, its loop; a raised hand ✋, stuck ⛔)
+;; and the ready issues for the crew's roles. At most one edit in this many
+;; seconds, the last change always shown. The same board after Emacs
+;; restarts; Emacs quitting, it says so. /status in the group: the board,
+;; as a new message.
+(defvar +my/telegram-crew-board t
+  "Non-nil: each linked crew's board in its group's General.")
+
+(defvar +my/telegram-crew-board-interval 20
+  "Seconds between two edits of a crew's board, at least.")
+
 ;; Back at Emacs (config/telegram/away.el), a notice in the buffer you're in
 ;; says how much went, how much you answered on Telegram, what still waits;
 ;; "Show" lists them, each opening what it's about (M-x +my/telegram-away-
@@ -221,8 +237,9 @@ waits, then goes together.")
 
 ;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
 ;; chat's menu: /status (what waits for you, sent again with its buttons;
-;; what your crews' agents are doing; your presence), /away [note], /quiet
-;; [08:00 or 2h], /here, /help. In a group's menu: /link, /unlink.
+;; what your crews' agents are doing, a linked crew's board; your
+;; presence), /away [note], /quiet [08:00 or 2h], /here, /help. In a
+;; group's menu: /status (its crew's board), /link, /unlink, /reset, /stop.
 
 ;; FOR YOUR AGENTS (config/telegram/agent.el)
 ;; cmd/telegram, from a crew agent's shell, its crew linked to a group:
@@ -264,5 +281,6 @@ waits, then goes together.")
 (load! "telegram/crew-talk")
 (load! "telegram/voice")
 (load! "telegram/crew-room")
+(load! "telegram/crew-board")
 (load! "telegram/commands")
 (load! "telegram/agent")

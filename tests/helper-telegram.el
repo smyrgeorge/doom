@@ -10,7 +10,11 @@
 ;; answerCallbackQuery, sendDocument, sendPhoto, setMyCommands, getFile,
 ;; deleteMessage, createForumTopic, editForumTopic, deleteForumTopic,
 ;; setMessageReaction, setMySettings, getChat, getChatMember, leaveChat,
-;; closeForumTopic, reopenForumTopic; each call recorded. Groups
+;; closeForumTopic, reopenForumTopic, pinChatMessage, unpinChatMessage;
+;; each call recorded. A message deleted (deleteMessage) is gone: its edit
+;; not found. Pinning needs the bot's Pin Messages right
+;; (`+test-telegram-bot-member''s :can_pin_messages); a group's latest
+;; pinned message is in its getChat. Groups
 ;; (`+test-telegram-bot-groups': a crew's, `+test-telegram-group', topics on,
 ;; the bot an admin with Manage Topics as `+test-telegram-bot-member' says):
 ;; messages fed there (`+test-telegram-bot-message' :chat), the bot added or
@@ -76,6 +80,12 @@
 
 (defvar +test-telegram-bot-member '(:status "administrator" :can_manage_topics t)
   "The bot's membership in the groups (getChatMember), its :user added.")
+
+(defvar +test-telegram-bot-pinned nil
+  "Each group's latest pinned message: ((CHAT . MESSAGE-ID)...).")
+
+(defvar +test-telegram-bot-deleted nil
+  "The messages deleted (deleteMessage): ((CHAT . MESSAGE-ID)...).")
 
 (defvar +test-telegram-bot-calls nil
   "The Bot API calls made, the latest first: (METHOD . PARAMS).")
@@ -168,14 +178,31 @@ once each, unless REPLY is a function.")
              +test-telegram-bot-sent)
        (+test-telegram-bot--ok message)))
     ((or "editMessageText" "editMessageReplyMarkup")
-     (+test-telegram-bot--ok (+test-telegram-bot--message params)))
-    ((or "answerCallbackQuery" "setMyCommands" "deleteMessage" "editForumTopic" "setMessageReaction" "deleteForumTopic"
+     (if (member (cons (plist-get params :chat_id) (plist-get params :message_id)) +test-telegram-bot-deleted)
+         (list :ok nil :error_code 400 :description "Bad Request: message to edit not found")
+       (+test-telegram-bot--ok (+test-telegram-bot--message params))))
+    ("deleteMessage"
+     (push (cons (plist-get params :chat_id) (plist-get params :message_id)) +test-telegram-bot-deleted)
+     (+test-telegram-bot--ok t))
+    ("pinChatMessage"
+     (if (not (and (equal (plist-get +test-telegram-bot-member :status) "administrator")
+                   (plist-get +test-telegram-bot-member :can_pin_messages)))
+         (list :ok nil :error_code 400 :description "Bad Request: not enough rights to manage pinned messages in the chat")
+       (setf (alist-get (plist-get params :chat_id) +test-telegram-bot-pinned nil nil #'equal) (plist-get params :message_id))
+       (+test-telegram-bot--ok t)))
+    ("unpinChatMessage"
+     (setf (alist-get (plist-get params :chat_id) +test-telegram-bot-pinned nil t #'equal) nil)
+     (+test-telegram-bot--ok t))
+    ((or "answerCallbackQuery" "setMyCommands" "editForumTopic" "setMessageReaction" "deleteForumTopic"
          "leaveChat" "closeForumTopic" "reopenForumTopic")
      (+test-telegram-bot--ok t))
     ("getChat"
      (if-let* ((chat (seq-find (lambda (chat) (equal (plist-get chat :id) (plist-get params :chat_id)))
                                +test-telegram-bot-groups)))
-         (+test-telegram-bot--ok chat)
+         (+test-telegram-bot--ok (append chat
+                                         (when-let* ((pinned (alist-get (plist-get chat :id) +test-telegram-bot-pinned
+                                                                        nil nil #'equal)))
+                                           (list :pinned_message (list :message_id pinned :chat chat)))))
        (list :ok nil :error_code 400 :description "Bad Request: chat not found")))
     ("getChatMember"
      (+test-telegram-bot--ok (append (list :user (if (equal (plist-get params :user_id) (plist-get +test-telegram-bot-me :id))
@@ -296,6 +323,8 @@ offset past the last one (set as each is handled, in the same turn)."
 (defun +test-telegram-bot--reset ()
   (setq +test-telegram-bot-calls nil
         +test-telegram-bot-sent nil
+        +test-telegram-bot-pinned nil
+        +test-telegram-bot-deleted nil
         +test-telegram-bot-updates nil
         +test-telegram-bot-replies nil
         +test-telegram-bot-unknown nil
@@ -364,6 +393,8 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-topics--refused)
 (defvar +my/telegram-crew-link--waiting)
 (defvar +my/telegram-crew-link--groups)
+(defvar +my/telegram-crew-board--boards)
+(defvar +my/telegram-crew-board)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -416,6 +447,10 @@ not polling, no pairing (its file gone), no message sent."
   (when (boundp '+my/telegram-crew-link--waiting)
     (setq +my/telegram-crew-link--waiting nil
           +my/telegram-crew-link--groups nil))
+  (when (boundp '+my/telegram-crew-board--boards)
+    (maphash (lambda (_ board) (when (timerp (plist-get board :timer)) (cancel-timer (plist-get board :timer))))
+             +my/telegram-crew-board--boards)
+    (clrhash +my/telegram-crew-board--boards))
   (when (boundp '+my/telegram-groups--links)
     (setq +my/telegram-groups--links nil
           +my/telegram-groups--read nil)
@@ -480,6 +515,11 @@ not linked yet (`+test-telegram-crew-link')."
                  ((symbol-function 'agent-workspace-agent-colour) (lambda (agent) (plist-get agent :colour)))
                  ((symbol-function 'agent-workspace-agent-project) (lambda (agent) (plist-get agent :project)))
                  ((symbol-function 'agent-workspace-agent-state) (lambda (agent) (plist-get agent :state)))
+                 ((symbol-function 'agent-workspace-agent-since) (lambda (agent) (plist-get agent :since)))
+                 ((symbol-function 'agent-workspace-agent-error) (lambda (agent) (plist-get agent :error)))
+                 ((symbol-function 'agent-workspace-agent-issue) (lambda (agent) (plist-get agent :issue)))
+                 ((symbol-function 'agent-workspace-agent-issue-title) (lambda (agent) (plist-get agent :issue-title)))
+                 ((symbol-function 'agent-workspace-agent-loop) (lambda (agent) (plist-get agent :loop)))
                  ((symbol-function 'agent-workspace-agent-buffer) (lambda (agent) (plist-get agent :buffer)))
                  ((symbol-function 'agent-workspace-live-p)
                   (lambda (agent) (not (memq (plist-get agent :state) '(home asleep)))))
@@ -576,6 +616,9 @@ functions stood in for would be its own again once it loaded."
      (+my/telegram-standin--reset)
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
+            ;; No crew's board in its group's General (posted and pinned
+            ;; as it's linked): a test of it turns it on.
+            (+my/telegram-crew-board nil)
             ;; No qrencode run: a test wanting the pairing's QR code gives
             ;; its stand-in.
             (+my/telegram-bot-qrencode-program "+test-no-qrencode")
