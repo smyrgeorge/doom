@@ -794,11 +794,12 @@ they were (doom-51z.16)."
       (should (equal (agent-workspace-agent-issue (car (agent-workspace-agents project))) "demo-1"))
       (should (equal (mapcar #'agent-workspace-agent-branch (agent-workspace-agents project))
                      '("feat/demo-1-strings-escapes" "agent/sam" "feat/demo-6-tokens-numbers")))
-      ;; Its issues: the builders' ready ones under their epic's heading.
+      ;; Its issues: the builders' ready ones under their epic's heading,
+      ;; their ids without the project's prefix (7 for demo-7).
       (when (executable-find "bd")
         (should (+test-wait-for
                  (lambda ()
-                   (string-match-p "e demo-7 Error recovery +2 *\n +b demo-2 Parser: recover"
+                   (string-match-p "e 7 Error recovery +2 *\n +b 2 Parser: recover"
                                    (with-current-buffer (agent-workspace--issues-buffer project)
                                      (buffer-substring-no-properties (point-min) (point-max)))))
                  30)))

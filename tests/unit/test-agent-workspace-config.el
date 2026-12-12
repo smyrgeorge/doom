@@ -5,7 +5,8 @@
 ;; leader, in an agent's session, evil's states over the package's own); what
 ;; a session is told (this config's, not the package's system prompt), its
 ;; permissions answered by its role's rules; this config's own roles (the
-;; lead the package's starter); a terminal for git init, Beads'
+;; lead the package's starter; the maintainer pushing with lib-push.sh, git
+;; push denied it); a terminal for git init, Beads'
 ;; issue view and its types' look; what this config asks without loading it
 ;; (a frame the app's, a tab's avatar);
 ;; the app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
@@ -82,6 +83,34 @@ a copy of it to follow (doom-djc.69); none of them left out, no problem."
             (should (plist-get lead :leads)))
           (should-not (agent-workspace-roles-left-out +test-root))
           (should-not (agent-workspace-role-problems +test-root)))
+      (remhash +test-root agent-workspace--roles-cache))))
+
+(ert-deftest agent-workspace-config/the-maintainer-pushes-with-lib-push ()
+  "The maintainer's rules (doom-djc.71): the main checkout's lib-check.sh,
+lib-push.sh and lib-reload.sh allowed, git in a library a subcommand at a
+time; git push refused in every form (a library's, by its full path too,
+chained after another); what lib-check.sh records not edited."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (let* ((role (alist-get "maintainer" (agent-workspace-roles +test-root) nil nil #'equal))
+               (fill (lambda (rules) (mapcar (lambda (rule) (string-replace "{main}" "/main" rule)) rules)))
+               (rules (list :tools (funcall fill (plist-get role :tools)) :deny (funcall fill (plist-get role :deny))))
+               (verdict (lambda (command)
+                          (+my/agent-shell-permission-by-rules
+                           rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
+          (dolist (command '("/main/scripts/lib-check.sh agent-ui" "/main/scripts/lib-push.sh agent-ui"
+                             "/main/scripts/lib-push.sh agent-workflow --sync" "/main/scripts/lib-reload.sh agent-ui"
+                             "git -C ~/dev/agent-ui commit -m x" "git -C ~/dev/agent-workflow pull --rebase"))
+            (ert-info (command) (should (eq (funcall verdict command) 'allow))))
+          (dolist (command '("git push" "git push origin main" "git -C ~/dev/agent-ui push"
+                             "git -C ~/dev/agent-ui push origin main" "git -C /Users/me/dev/agent-ui push origin main"
+                             "git -C ~/dev/agent-ui commit -m x && git -C ~/dev/agent-ui push origin main"))
+            (ert-info (command) (should (eq (funcall verdict command) 'reject))))
+          (let ((stamp (list (cons :kind "edit")
+                             (cons :raw-input (list (cons 'file_path (expand-file-name "~/.cache/agent-libraries/checked/agent-ui/passed")))))))
+            (should (eq (+my/agent-shell-permission-by-rules rules stamp) 'reject))))
       (remhash +test-root agent-workspace--roles-cache))))
 
 (ert-deftest agent-workspace-config/its-keys ()

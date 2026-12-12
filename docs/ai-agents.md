@@ -11,7 +11,7 @@ it needs them.
 | [`databases`](../skills/databases/SKILL.md) | Writing a project's `.databases.eld`, the connections of the [database client](database.md) |
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
 | [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
-| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow and agent-workspace from here: their checks, pushing, loading them into your Emacs |
+| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow and agent-workspace from here: their checks, pushing what they passed on, loading them into your Emacs |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |
@@ -119,20 +119,23 @@ config loads them from there.
 
 - **Where a change goes:** in the library when any user of it would want it, here when it's this config's.
 - **Its issue:** in this project's Beads, labelled with the library. Its id never goes in the library's commits.
-- **Pushed once the checks pass:** an agent runs `scripts/lib-check.sh`, then commits and pushes to the library's
-  `main` without asking. melpazoid must report no finding.
-- **Into your Emacs:** `scripts/lib-reload.sh` loads the change into your running Emacs, without a restart.
+- **Pushed once the checks pass:** an agent commits, runs `scripts/lib-check.sh` on that commit, then
+  `scripts/lib-push.sh` pushes it to the library's `main` without asking. melpazoid must report no finding.
+  `lib-push.sh` pushes only the commit every check passed on: never `git push` by hand.
+- **Into your Emacs:** `lib-push.sh` then runs `scripts/lib-reload.sh`, which loads the change into your running Emacs,
+  without a restart.
 - **In the crew:** its [maintainer](agent-workspace.md#this-projects-maintainer) takes the libraries' issues by
   itself, the only agent that changes `~/dev`.
 - **How:** the agent reads the skill on its own (this config's `AGENTS.md` points to it), or start it in a session
   with `/doom-agent-libraries` and the change ([the / menu](#in-a-sessions--menu)).
 
-You can run the two scripts yourself too:
+You can run the three scripts yourself too:
 
 ```sh
 scripts/lib-check.sh agent-workflow              # every check, as its CI runs them
 scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-workflow --no-wait    # fail if another check runs
+scripts/lib-push.sh agent-workflow               # the commit they passed on pushed, then reloaded
 scripts/lib-reload.sh agent-workflow             # your Emacs runs the working copy's code
 scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next start
 ```
@@ -152,6 +155,15 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - One check runs at a time, whoever starts it (you, an agent, the crew's maintainer): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
   a check that died is taken over.
+- `lib-check.sh` checks a commit: commit first. Each check passing on it, nothing uncommitted before and after, is
+  recorded. Once every check passed on the same commit (a `--from` run's skipped ones in a run before), it says
+  `for lib-push.sh: every check passed on COMMIT`. Uncommitted changes, a change while it checks, and `--no-update`'s
+  deps aren't recorded. A check failing takes back what passed on its commit.
+- `lib-push.sh` pushes the library's `main` only when it's checked out, nothing uncommitted, and every check passed on
+  its commit. For Agent workflow and Agent workspace, Agent UI's commits must be on its GitHub first. If GitHub's
+  `main` moved, it rebases on it and stops: check the new commit, then push. Otherwise it pushes that commit, lists
+  the commits, then runs `lib-reload.sh` (`--sync` passed on). Refusing, it says why and pushes nothing. Its exit
+  status: 0 pushed and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to load it into.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
   your Emacs has loaded of the library and empties its caches.
 - A variable whose default changed in the library (a table's new entry, a new default) gets its new one, as a restart
@@ -167,6 +179,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `EMACSCLIENT` | `emacsclient` | How `lib-reload.sh` reaches your Emacs |
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time |
+| `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 
 ## agent-ui
 
