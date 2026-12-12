@@ -165,14 +165,14 @@ crew:
 2. In Emacs, in the crew's project, `M-x +my/telegram-crew-link`. It shows a QR code and a link, and sends the link to
    your chat with the bot too.
 3. Scan the code with your phone, or open the link. Pick the group, then confirm the bot as its admin: **Manage
-   Topics** comes ticked.
+   Topics** and **Pin Messages** come ticked.
 
 The crew is linked there at once. The link is good for 10 minutes. A group that isn't ready (its topics off, the bot
 not its admin) says what to turn on, with a **Check again** button. The group's name is yours: the bot never changes
 it.
 
-By hand instead: add the bot to the group, make it an admin with **Manage Topics**, then send `/link` there. The crews
-open in Emacs come as buttons: press the one to link.
+By hand instead: add the bot to the group, make it an admin with **Manage Topics** (and **Pin Messages**, for the
+crew's board), then send `/link` there. The crews open in Emacs come as buttons: press the one to link.
 
 The bot hears you there, and you alone. Added to a group by anyone else, it leaves. @BotFather must let your bot join
 groups (`/setjoingroups`: Enable, its default).
@@ -200,12 +200,46 @@ minutes.
 
 | Command | What |
 |---|---|
+| `/status` (in the group, General or a topic) | The board as it is now, as a new message |
 | `M-x +my/telegram-crew-link` | Link the crew to a group: a QR code and a link adding the bot to the one you pick |
 | `/link` (in the group) | Link it to a crew, by hand: a crew has one group, a group one crew |
 | `/unlink` (in the group) | Unlink it |
 | `/reset` (in an agent's topic), `/reset NAME` | Start the agent fresh, its conversation gone (asked first). Its worktree, branch and issue stay |
 | `/stop` (in an agent's topic), `/stop NAME` | Stop the agent's turn: its context is kept |
 | `M-x +my/telegram-crew-unlink` | Unlink a crew from its group, in Emacs |
+
+### The crew's board
+
+The group's General has a board, pinned: one message saying what each agent is doing now, edited in place as the
+crew changes, never a new message. Open the group and it's at the top, whether you're away or not.
+
+```text
+crew · shop · updated 14:32
+
+🔵 ada · builder
+⚙️ building · 12m
+📋 shop-7 Fix the parser's last token
+📍 src/lexer.rs:120
+📝 2 files changed · 🔁 loop on
+
+🟣 ken · reviewer
+✋ wants to run npm install · 2m · its topic
+loop off
+
+Ready (1)
+• shop-9 · reviewer: Review the lexer
+```
+
+Each agent, in its colour: its state and for how long (working, napping, done, at the desk, asleep, gone home), its
+issue, the file and line it's in, its changed files, its loop on or off. A raised hand shows ✋, what it asks and a link
+to its topic; a stuck agent ⛔ and why. Under the agents, the issues ready for the crew's roles.
+
+It's edited at most once every 20 seconds (`+my/telegram-crew-board-interval`), always showing the latest. After Emacs
+restarts, the bot edits the same board. When Emacs quits, the board says when. Deleted, it's posted again; unpinned,
+the bot pins it again when it starts and on `/status`. Without **Pin Messages**, the bot says so once and leaves it
+unpinned. Once the group's unlinked, the board says it's no longer updated.
+
+`(setq +my/telegram-crew-board nil)` in `config.el`: no board.
 
 ## Back at Emacs
 
@@ -218,7 +252,7 @@ From your phone, in the bot's chat (its menu lists them):
 
 | Command | What |
 |---|---|
-| `/status` | What waits for you (each sent again, with its buttons), then your crews, their groups and agents, and whether you're away |
+| `/status` | What waits for you (each sent again, with its buttons), your crews and whether you're away, then each linked crew's board |
 | `/away [note]` | You're away: your crews' agents answer you in their topics |
 | `/quiet [08:00 or 2h]` | Nothing reaches you until then (08:00 by default) |
 | `/here` | You're back: nothing comes, but answers to what you wrote from Telegram |
