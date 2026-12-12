@@ -85,7 +85,7 @@ asking you in its session (when it's pressed) gets TEXT as its answer."
             ((+my/telegram--hand-question-p agent)))
       (or (+my/telegram-crew-talk--answer message agent text (plist-get about :hand))
           (format "Answered %s" (agent-workspace-agent-name agent)))
-    (let ((how (+my/telegram-crew-talk--send project agents text)))
+    (let ((how (+my/telegram-crew-talk--send project agents text message)))
       (when (seq-some (lambda (entry) (not (stringp (cdr entry)))) how)
         (+my/telegram-bot-react message "👀"))
       (mapconcat (lambda (entry)

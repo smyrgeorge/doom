@@ -99,6 +99,14 @@ none.")
       text
     (concat "…" (substring text (- (length text) (1- width))))))
 
+(defun +my/telegram-crew-board--place (where)
+  "WHERE, an agent's (FILE . LINE) (`agent-workspace-activity-where'), as
+a line says it: 📍, its file and line, its path's start cut (HTML)."
+  (format "📍 %s" (+my/telegram-crew-board--escape
+                   (+my/telegram-crew-board--cut-left
+                    (if (cdr where) (format "%s:%s" (car where) (cdr where)) (car where))
+                    44))))
+
 (defun +my/telegram-crew-board--duration (seconds)
   "SECONDS as a board says them: just now, 12m, 1h 5m, 2d 3h (not to the
 second: the board would change each time)."
@@ -172,11 +180,7 @@ name and state only."
                  (and issue (not brief)
                       (format "📋 %s%s" (+my/telegram-crew-board--escape issue)
                               (if title (concat " " (+my/telegram-crew-board--escape (+my/telegram-crew-board--cut title 48))) "")))
-                 (and where (not brief)
-                      (format "📍 %s" (+my/telegram-crew-board--escape
-                                      (+my/telegram-crew-board--cut-left
-                                       (if (cdr where) (format "%s:%s" (car where) (cdr where)) (car where))
-                                       44))))
+                 (and where (not brief) (+my/telegram-crew-board--place where))
                  (and (not brief)
                       (concat (if (> changed 0) (format "📝 %d file%s changed · " changed (if (= changed 1) "" "s")) "")
                               (if (agent-workspace-agent-loop agent) "🔁 loop on" "loop off")))))

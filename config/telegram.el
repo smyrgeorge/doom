@@ -191,8 +191,9 @@ group's id and title, its agents' topics, its board's message.")
 ;; it said after its last tool call, in full; its raised hands come there
 ;; too, with their buttons (config/telegram/crews.el), and what it sends
 ;; with cmd/telegram. A turn you started from Telegram answers you there
-;; whatever your presence. While the bot's queue holds more than this many
-;; messages, an agent's answers wait and go together.
+;; whatever your presence, a reply to your message. While the bot's queue
+;; holds more than this many messages, an agent's answers wait and go
+;; together, and its live message isn't edited (see AN AGENT AT WORK).
 (defvar +my/telegram-crew-backlog 3
   "Messages waiting in the bot's queue beyond which a crew agent's answers
 wait, then go together.")
@@ -230,6 +231,21 @@ least.")
 ;; restarts; Emacs quitting, it says so; the agent leaving, too.
 (defvar +my/telegram-crew-cards t
   "Non-nil: each linked crew's agents' cards in their topics.")
+
+;; AN AGENT AT WORK (config/telegram/crew-live.el)
+;; A turn that answers you there (above) gets a live message in its
+;; agent's topic as it starts, no notification: a reply to your message
+;; when you started it, right under it. Edited in place as the agent works:
+;; its state and for how long, the tool it runs, its file and line; at most
+;; once in this many seconds, nothing changed no edit. The turn ends: it's
+;; deleted, the answer sent as a new message (a reply to yours: your phone
+;; notifies, as it never does for an edit).
+(defvar +my/telegram-crew-live t
+  "Non-nil: a turn answering you in Telegram has a live message there.")
+
+(defvar +my/telegram-crew-live-interval 10
+  "Seconds between two edits of an agent's live message, at least: 6 a
+minute, well within Telegram's 20 a minute in a group.")
 
 ;; Back at Emacs (config/telegram/away.el), a notice in the buffer you're in
 ;; says how much went, how much you answered on Telegram, what still waits;
@@ -298,6 +314,7 @@ least.")
 (load! "telegram/crew-room")
 (load! "telegram/crew-board")
 (load! "telegram/crew-cards")
+(load! "telegram/crew-live")
 (load! "telegram/crew-commands")
 (load! "telegram/commands")
 (load! "telegram/agent")

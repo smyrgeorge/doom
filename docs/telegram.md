@@ -190,8 +190,10 @@ the agent works. The room shows it, from Telegram. In General, start with `#ada`
 
 While you're [away](presence.md), each agent answers you in its topic after each turn, whoever started it: what it
 said after its last tool call, in full. Its raised hands come there with their buttons, and what it sends you with
-`cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs. Meanwhile, General gets
-what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to each other.
+`cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs, its answer a reply to
+your message. While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile,
+General gets what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to
+each other.
 
 While an agent asks you something in its session (Claude Code's questions), what you write in its topic is its answer,
 in your own words, not a new message queued behind it. Its question comes with its options as buttons, and says when
@@ -304,6 +306,34 @@ leaves its card saying so, without buttons. A new agent gets its card in its new
 card says it's no longer updated.
 
 `(setq +my/telegram-crew-cards nil)` in `config.el`: no cards.
+
+### An agent at work
+
+A turn that answers you in Telegram (one you started there, or any while you're away) gets a live message in the
+agent's topic as it starts, without a notification. For a prompt you wrote in its topic, it's a reply to it, right
+under your message. It's edited in place as the agent works, never a new message:
+
+```text
+⚙️ building shop-7 · 3m
+▶️ Run the unit tests
+📍 src/lexer.rs:120
+```
+
+It shows the agent's state and for how long (a raised hand: what it asks), the tool it runs now, and the file and line
+it's in. The raised hand's own message, with its buttons, still comes as a message of its own, and notifies.
+
+When the turn ends, the live message is deleted and the answer comes as a new message, a reply to your prompt, so your
+phone notifies: Telegram never notifies for an edit. A cancelled turn, or one stopped on an error, says so the same
+way. A prompt you send while the agent works gets its 👀, and its own live message when its turn starts. A turn the
+agent starts by itself (woken by its background work) while you're away gets one too, and so does a turn already
+running when you go away.
+
+It's edited at most once every 10 seconds (`+my/telegram-crew-live-interval`), only when something changed, and not
+at all while the bot has messages waiting to go (`+my/telegram-crew-backlog`): answers and questions go first. If you
+delete it, it's no longer edited, and isn't posted again for that turn. When Emacs quits, the crew closes or the
+agent's session ends mid-turn, it says so and stays.
+
+`(setq +my/telegram-crew-live nil)` in `config.el`: no live messages.
 
 ## Back at Emacs
 

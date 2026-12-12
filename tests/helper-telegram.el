@@ -403,6 +403,7 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-cards--pin-said)
 (defvar +my/telegram-crew-board--quitting)
 (defvar +my/telegram-crew-cards)
+(defvar +my/telegram-crew-live)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -466,6 +467,8 @@ not polling, no pairing (its file gone), no message sent."
              +my/telegram-crew-cards--cards)
     (clrhash +my/telegram-crew-cards--cards)
     (setq +my/telegram-crew-cards--pin-said nil))
+  (when (fboundp '+my/telegram-crew-live--forget)
+    (+my/telegram-crew-live--forget))
   (when (boundp '+my/telegram--hands)
     (clrhash +my/telegram--hands))
   (when (boundp '+my/telegram-groups--links)
@@ -648,6 +651,50 @@ the hooks told."
   "Agent NAME's topic in the stand-in crew's group."
   (plist-get (cdr (assoc name (+my/telegram-group-topics "/proj/"))) :thread))
 
+;; ====== ITS AGENTS' SESSIONS ======
+;; agent-shell stood in for: the subscriptions to a session's events kept
+;; (`agent-shell-subscribe-to'), its events fired by the test.
+
+(defvar +test-telegram-subscribed nil
+  "agent-shell's subscriptions made: (BUFFER EVENT HANDLER), the latest first.")
+
+(defun +test-telegram-session-fire (buffer event &rest data)
+  "agent-shell's EVENT in BUFFER, with DATA (a plist): to its subscribers."
+  (let ((event-data (cl-loop for (key value) on data by #'cddr collect (cons key value))))
+    (pcase-dolist (`(,b ,e ,handler) (reverse +test-telegram-subscribed))
+      (when (and (eq b buffer) (eq e event))
+        (funcall handler (list (cons :event event) (cons :data event-data)))))))
+
+(defmacro +test-telegram-crew-sessions (&rest body)
+  "BODY with the stand-in crew linked, its agents' sessions `ada-session'
+and `ken-session' watched (agent-shell stood in for: a prompt sent is
+submitted at once), you away (`+my/presence-change-functions' none)."
+  (declare (indent 0))
+  `(let ((+test-telegram-subscribed nil)
+         (+test-telegram-crew-submitted-function
+          (lambda (agent text)
+            (when (plist-get agent :buffer)
+              (+test-telegram-session-fire (plist-get agent :buffer) 'input-submitted :prompt text)))))
+     (cl-letf (((symbol-function 'agent-shell-subscribe-to)
+                (cl-function (lambda (&key shell-buffer event on-event &allow-other-keys)
+                               (push (list shell-buffer event on-event) +test-telegram-subscribed)))))
+       (+test-telegram-crew
+         (let ((+my/presence-change-functions nil))
+           (+my/presence-set 'here)
+           (+test-telegram-crew-link)
+           (let ((ada-session (+test-buffer "ada · builder"))
+                 (ken-session (+test-buffer "ken · reviewer")))
+             (plist-put (+test-telegram-crew-agent "ada") :buffer ada-session)
+             (plist-put (+test-telegram-crew-agent "ken") :buffer ken-session)
+             (dolist (buffer (list ada-session ken-session))
+               (with-current-buffer buffer (+my/telegram-crew-talk--watch-h)))
+             (+my/presence-set 'away)
+             (unwind-protect (progn ,@body)
+               (+my/presence-set 'here)
+               (clrhash +my/telegram--hands)
+               (kill-buffer ada-session)
+               (kill-buffer ken-session))))))))
+
 ;; ====== BOTH ======
 
 (defun +test-telegram-wait (predicate &optional what seconds)
@@ -681,10 +728,12 @@ functions stood in for would be its own again once it loaded."
      (setq +test-telegram-keyring nil)
      (dlet ((+my/telegram-bot-http-function #'+test-telegram-bot-http)
             ;; No crew's board in its group's General, no agent's card in
-            ;; its topic (posted and pinned as it's linked): a test of
-            ;; them turns them on.
+            ;; its topic (posted and pinned as it's linked), no live
+            ;; message under a turn's prompt: a test of them turns them
+            ;; on.
             (+my/telegram-crew-board nil)
             (+my/telegram-crew-cards nil)
+            (+my/telegram-crew-live nil)
             ;; No qrencode run: a test wanting the pairing's QR code gives
             ;; its stand-in.
             (+my/telegram-bot-qrencode-program "+test-no-qrencode")
