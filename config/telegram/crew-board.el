@@ -1,6 +1,6 @@
 ;;; $DOOMDIR/config/telegram/crew-board.el -*- lexical-binding: t; -*-
-;; A linked crew's board (config/telegram.el, THE CREW'S BOARD). Loaded
-;; from config/telegram.el.
+;; A linked crew's board (config/telegram.el, THE CREW'S BOARD).
+;; Loaded from config/telegram.el.
 ;;
 ;; What /status in the group's General sends, as a new message: the
 ;; crew's board, the crew as it is now (in an agent's topic, its card:
