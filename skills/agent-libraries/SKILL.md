@@ -125,10 +125,16 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
     too), a link to a file gone removed.
   - Compiles it there with the Emacs's own program, in a process of its own.
   - Loads into Emacs the files it had loaded, in its `-parts.el` order, and empties its caches.
-  - About 2 seconds; Emacs waits a tenth of one.
+  - Sets a `defvar` or `defcustom` whose default changed (a table's new entry, a new default) to its new one, as a
+    restart would. Only if its value is still what its load gave it: a fresh Emacs loads the files before and after
+    compiling to tell. It names them: `set again to its new default: agent-workspace-glyphs`.
+  - About 3 seconds; Emacs waits a tenth of one.
 - **What keeps running:** runs, crews and canvases. Their functions change, their state doesn't.
   - If a struct's slots, or the shape of a file a library saves, changed: check that its saved state still reads
     back, or tell the user to restart.
+- **What it keeps, its default changed:** a variable the user customized or this config sets, and one the library set
+  since it loaded (its state). Named `its default changed, kept as it is`. A buffer-local one gets its new default; its
+  buffers keep their own values.
 - **agent-ui changed a macro the others use:** reload them too. They're compiled against it.
 - **Then check a canvas still opens:** `cmd/agent-ui show` a line of text, and see no `hidden` in its reply.
   agent-workflow and agent-workspace each take Agent UI's display function over by wrapping it. Reloaded in the wrong

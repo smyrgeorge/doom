@@ -154,6 +154,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   a check that died is taken over.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
   your Emacs has loaded of the library and empties its caches.
+- A variable whose default changed in the library (a table's new entry, a new default) gets its new one, as a restart
+  would give it, when its value is still the library's old default. `lib-reload.sh` names each. One you customized or
+  set, and what the library has going, stay as they are.
 - What's running (a workflow's runs, a crew, a canvas) goes on. Only the code changes.
 
 | Setting | Default | What |
