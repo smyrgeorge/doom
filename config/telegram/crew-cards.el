@@ -91,10 +91,7 @@ on its way, :again non-nil if the agent changed meanwhile.")
             (and issue (format "📋 %s%s" (funcall escape issue)
                                (if title (concat " " (funcall escape (+my/telegram-crew-board--cut title 60))) "")))
             (and branch (format "⑂ %s" (funcall escape branch)))
-            (and where (format "📍 %s" (funcall escape
-                                               (+my/telegram-crew-board--cut-left
-                                                (if (cdr where) (format "%s:%s" (car where) (cdr where)) (car where))
-                                                44))))
+            (and where (+my/telegram-crew-board--place where))
             (and changed (format "📝 %s" (funcall escape (+my/telegram-crew-cards--files changed))))
             (if (agent-workspace-agent-loop agent) "🔁 loop on" "loop off")
             (and (> events 0) (format "✉ %d event%s waiting" events (if (= events 1) "" "s")))))
