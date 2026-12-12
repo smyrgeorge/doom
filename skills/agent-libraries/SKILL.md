@@ -131,8 +131,11 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
     back, or tell the user to restart.
 - **agent-ui changed a macro the others use:** reload them too. They're compiled against it.
 - **Then check a canvas still opens:** `cmd/agent-ui show` a line of text, and see no `hidden` in its reply.
-  agent-workflow and agent-workspace each take Agent UI's display function over by wrapping it. Reloaded in the wrong
-  order, they can wrap each other in a loop, and no canvas opens. That's an open bug in Beads.
+  - A crew's agent's canvas goes to the stage (its pane, when open), not a window of its own: that's not hidden.
+  - agent-workflow and agent-workspace show their canvases through Agent UI's hook, `agent-ui-display-functions`,
+    never by wrapping `agent-ui-display-function`.
+  - A hook a mode adds as it starts (agent-workspace's `agent-workspace--mode-hooks`) isn't added by a reload:
+    add a new one by hand (`add-hook` with `emacsclient --eval`).
 - **`--sync`** when an autoload cookie (`;;;###autoload`) was added or changed: the next start sees it only after
   `doom sync`.
 - **Never:**
