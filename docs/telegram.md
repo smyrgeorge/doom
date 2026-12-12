@@ -193,10 +193,17 @@ said after its last tool call, in full. Its raised hands come there with their b
 `cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs. Meanwhile, General gets
 what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to each other.
 
+While an agent asks you something in its session (Claude Code's questions), what you write in its topic is its answer,
+in your own words, not a new message queued behind it. Its question comes with its options as buttons, and says when
+your own words answer it. A 👀 on your message says it went, its question's message shows what you answered, and the
+rest of its turn answers you there. In General, a reply to its question does the same. A question your words can't
+answer (several at once, or one without a free answer) says so: answer it with its buttons, or in Emacs. Nothing is
+sent then.
+
 Send a voice note instead of typing: it's transcribed on this machine, as [voice input](voice.md) does, and heard back
-("Heard: ...") with what to do. In an agent's topic, Send. In General, a button per agent and All. A reply to a raised
-hand that names one of its options ("allow it") offers that option. Nothing goes before you press. Notes are at most 5
-minutes.
+("Heard: ...") with what to do. In an agent's topic, Send (its answer, while it asks you). In General, a button per
+agent and All. A reply to a raised hand that names one of its options ("allow it") offers that option. Nothing goes
+before you press. Notes are at most 5 minutes.
 
 | Command | What |
 |---|---|
