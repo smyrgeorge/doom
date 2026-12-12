@@ -15,9 +15,10 @@
 ;; for the others; wrong uses. lib-reload: a file new in the working copy
 ;; linked (its folders' too), one gone unlinked (its .elc too), all
 ;; compiled, the form loading it sent; its form loads what's loaded in the
-;; order its -parts.el gives, leaves the rest, empties its caches; not
-;; built from the working copy, a file that doesn't compile, a load
-;; failing, no Emacs: said, nothing loaded.
+;; order its -parts.el gives, leaves the rest, empties its caches, sets a
+;; variable whose default changed again (not one customized, set since, a
+;; buffer's own), says which; not built from the working copy, a file that
+;; doesn't compile, a load failing, no Emacs: said, nothing loaded.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -377,7 +378,7 @@ emptied; what it said."
             ;; Loaded here: the main file and extra; parts not.
             (provide 'agent-workflow)
             (provide 'agent-workflow-extra)
-            (should (string-match-p "\\`2 of its files in [0-9.]+ s\\'" (eval form t)))
+            (should (string-match-p "\\`2 of its files in [0-9.]+ s||\\'" (eval form t)))
             (should (equal +test-lib--order '(extra main)))
             (should (eq (agent-workflow-extra) 'new))
             (should-not (featurep 'agent-workflow-parts))
@@ -385,6 +386,145 @@ emptied; what it said."
         (setq features (seq-remove (lambda (feature) (string-prefix-p "agent-workflow" (symbol-name feature)))
                                    features))
         (makunbound 'agent-workflow--test-cache)))))
+
+(defconst +test-lib--variables
+  '(agent-workflow-test-table agent-workflow-test-option agent-workflow-test-mine
+    agent-workflow-test-set agent-workflow--test-runs agent-workflow--test-crews
+    agent-workflow-test-local agent-workflow-test-same)
+  "The stand-in library's variables, in `lib-scripts/changed-defaults'.")
+
+(defun +test-lib--main (table option mine set runs local)
+  "The stand-in agent-workflow.el, its variables' defaults these: a
+table, an option, an option you customize, one this config sets, its
+runs; a buffer-local one; its crews (a hash table), and one unchanged."
+  (format ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-
+\(defvar agent-workflow-test-table '%S)
+\(defcustom agent-workflow-test-option '%S \"x\" :type 'sexp :group 'agent-workflow-test)
+\(defcustom agent-workflow-test-mine '%S \"x\" :type 'sexp :group 'agent-workflow-test)
+\(defvar agent-workflow-test-set '%S)
+\(defvar agent-workflow--test-runs '%S)
+\(defvar agent-workflow--test-crews (make-hash-table :test #'equal))
+\(defvar-local agent-workflow-test-local '%S)
+\(defvar agent-workflow-test-same 'same)
+\(defun agent-workflow--other () 1)
+\(provide 'agent-workflow)
+" table option mine set runs local))
+
+(defun +test-lib--as-loaded (libs build files)
+  "FILES ((NAME . TEXT) each, NAME in agent-workflow/ of LIBS) written,
+reloaded (BUILD its build folder, compiled there), then loaded here as
+your Emacs loaded them, in their order."
+  (pcase-dolist (`(,file . ,text) files)
+    (+test-lib--write (expand-file-name (concat "agent-workflow/" file) libs) text))
+  (should (eql (car (+test-lib--reload libs build)) 0))
+  (pcase-dolist (`(,file . ,_) files)
+    (load (expand-file-name (file-name-sans-extension file) build) nil t)))
+
+(defun +test-lib--reloaded (libs build files)
+  "FILES ((NAME . TEXT) each) written as `+test-lib--as-loaded', then
+reloaded: the form sent evaluated here, what it said."
+  (pcase-dolist (`(,file . ,text) files)
+    (+test-lib--write (expand-file-name (concat "agent-workflow/" file) libs) text))
+  (delete-file (expand-file-name "forms.log" libs))
+  (let ((run (+test-lib--reload libs build)))
+    (should (eql (car run) 0))
+    (should-not (string-match-p "not compared" (cdr run)))
+    (eval (car (read-from-string (cadr (+test-lib--forms libs)))) t)))
+
+(defun +test-lib--forget ()
+  "The stand-in library gone from here: its features, its variables."
+  (setq features (seq-remove (lambda (feature) (string-prefix-p "agent-workflow" (symbol-name feature)))
+                             features))
+  (dolist (variable (append +test-lib--variables '(agent-workflow-extra-table agent-workflow--seen)))
+    (makunbound variable)
+    (setplist variable nil)))
+
+(ert-deftest lib-scripts/changed-defaults ()
+  "Its variables whose default changed, their values still those their
+load gave them: set again to their new ones (a buffer-local one's default
+only), named in what it says. One customized (to its old default even),
+one set since it was loaded (this config's, the library's runs), its
+crews (a hash table), one unchanged: left as they are, the first ones
+named kept."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (buffer (generate-new-buffer " *lib-scripts*"))
+         crews)
+    (unwind-protect
+        (progn
+          (+test-lib--as-loaded libs build `(("agent-workflow.el" . ,(+test-lib--main '((a . 1)) 'old 'old 'old nil 'old))))
+          (should (equal agent-workflow-test-table '((a . 1))))
+          (customize-set-variable 'agent-workflow-test-mine 'old)
+          (setq agent-workflow-test-set 'mine
+                agent-workflow--test-runs '(run-1)
+                crews agent-workflow--test-crews)
+          (puthash "crew" 'running crews)
+          (with-current-buffer buffer
+            (setq agent-workflow-test-local 'buffer-s))
+          (should (string-match-p
+                   "\\`1 of its files in [0-9.]+ s|agent-workflow-test-local agent-workflow-test-option agent-workflow-test-table|agent-workflow--test-runs agent-workflow-test-mine agent-workflow-test-set\\'"
+                   (+test-lib--reloaded libs build `(("agent-workflow.el" . ,(+test-lib--main '((a . 1) (b . 2)) 'new 'new 'new '(none) 'new))))))
+          (should (equal agent-workflow-test-table '((a . 1) (b . 2))))
+          (should (eq agent-workflow-test-option 'new))
+          (should (eq agent-workflow-test-mine 'old))
+          (should (eq agent-workflow-test-set 'mine))
+          (should (equal agent-workflow--test-runs '(run-1)))
+          (should (eq agent-workflow--test-crews crews))
+          (should (eq (gethash "crew" crews) 'running))
+          (should (eq (default-value 'agent-workflow-test-local) 'new))
+          (should (eq (buffer-local-value 'agent-workflow-test-local buffer) 'buffer-s))
+          (should (eq agent-workflow-test-same 'same)))
+      (kill-buffer buffer)
+      (+test-lib--forget))))
+
+(ert-deftest lib-scripts/changed-defaults-as-each-file-loads ()
+  "A variable whose default changed is emptied as its own file loads: a
+file loaded before it still reads it. Its file's load failing first: the
+variable as it was."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         ;; The main file reads extra's table as it loads.
+         (main ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-
+\(require 'agent-workflow-extra)
+\(defvar agent-workflow--seen nil)
+\(setq agent-workflow--seen (length agent-workflow-extra-table))
+\(provide 'agent-workflow)
+")
+         (extra (lambda (table &optional fail)
+                  (format ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-
+%s(defvar agent-workflow-extra-table '%S)
+\(provide 'agent-workflow-extra)
+" (if fail "(when (boundp '+test-lib--fail) (error \"boom\"))\n" "") table))))
+    (unwind-protect
+        (progn
+          (+test-lib--as-loaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a)))
+                                             ("agent-workflow.el" . ,main)))
+          (should (eql agent-workflow--seen 1))
+          ;; Reloaded in its parts' order: the main file, then extra.
+          (should (string-match-p
+                   "\\`2 of its files in [0-9.]+ s|agent-workflow-extra-table|\\'"
+                   (+test-lib--reloaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a b)))))))
+          (should (eql agent-workflow--seen 1))
+          (should (equal agent-workflow-extra-table '(a b)))
+          ;; A load failing (here, not in a fresh Emacs) after it was emptied.
+          (defvar +test-lib--fail t)
+          (should (equal (+test-lib--reloaded libs build `(("agent-workflow-extra.el" . ,(funcall extra '(a b c) t))))
+                         "error: boom"))
+          (should (equal agent-workflow-extra-table '(a b))))
+      (makunbound '+test-lib--fail)
+      (+test-lib--forget))))
+
+(ert-deftest lib-scripts/reload-says-what-it-set ()
+  "What your Emacs says it set again, and kept: named, after its files."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (run (+test-lib--reload libs build
+                                 (concat "EMACSCLIENT="
+                                         (+test-lib--client libs build "2 of its files in 0.05 s|agent-workflow-a agent-workflow-b|agent-workflow-c")))))
+    (should (eql (car run) 0))
+    (should (string-match-p "✔ 2 of its files in 0\\.05 s\n  • set again to its new default: agent-workflow-a, agent-workflow-b\n  • its default changed, kept as it is (customized, or set since loaded): agent-workflow-c\n"
+                            (cdr run)))
+    (should-not (string-match-p "not compared" (cdr run)))))
 
 (ert-deftest lib-scripts/reload-refused ()
   "Not built from the working copy, a file that doesn't compile, a load
