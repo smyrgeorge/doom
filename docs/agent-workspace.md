@@ -105,6 +105,24 @@ This config's crew has a role of its own for the agent libraries (Agent UI, Agen
   work to it: on your word it gives the maintainer an issue, or files one with the library's label.
 - A change to a role's tools reaches its agent's session as it starts again (`r`).
 
+## This project's builder
+
+This config's builder, `.agent-workspace/roles/builder.md`, takes the package's builder's place: it builds an issue and
+then sees it into `main` itself, as a reviewer would, so the crew needs no reviewer. It loops on `build` issues, up to 4
+of it at once.
+
+- It builds on its branch: the change with its tests (a fix with a test that fails without it, a feature with its doc
+  in `docs/`), the tests that cover it run as it goes (`tests/run.sh unit NAME`), committed in small commits.
+- It reviews its own change against its issue: bugs first, then what's missing, then what could be simpler.
+- It tries the merge outside your checkout, in a worktree of its own (`/tmp/merge-doom-NAME`, detached at `main`), and
+  runs the whole suite there (`tests/run.sh all`). Conflicts or a failing test: it fixes them on its branch and tries
+  again. Nothing is merged until the whole suite passes.
+- All passing, it merges its branch into `main` in your checkout (`--no-ff`, a merge commit naming it), closes the
+  issue and tells you. It never pushes: that stays yours.
+- Besides the package builder's tools, it may run `tests/run.sh`, make and remove its merge worktree, merge there and
+  into your checkout, and bring its branch up to date with `main`. Pushing, `git reset --hard` and `git branch -D` are
+  denied.
+
 ## On its worktree's files
 
 - A file of an agent's worktree has the agent's avatar at the start of its tab, `▌A` ([Tabs per window](editor.md#tabs-per-window)).
@@ -144,6 +162,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `config/agent-workspace.el` | This config's layer over it: settings, keys, hooks |
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
 | `.agent-workspace/roles/maintainer.md`, `lead.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work; its lead, leaving that work to it |
+| `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |
