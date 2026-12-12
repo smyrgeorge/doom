@@ -244,7 +244,71 @@ Emacs started: said. A reply to one taking no answer: said."
 (ert-deftest telegram-bot/html ()
   (should (equal (+my/telegram-bot-html "a < b & c > d") "a &lt; b &amp; c &gt; d"))
   (should (equal (+my/telegram-bot-html "run `npm install` **now**") "run <code>npm install</code> <b>now</b>"))
-  (should (equal (+my/telegram-bot-html "```elisp\n(message \"<hi>\")\n```") "<pre>(message \"&lt;hi&gt;\")</pre>")))
+  (should (equal (+my/telegram-bot-html "```elisp\n(message \"<hi>\")\n```") "<pre>(message \"&lt;hi&gt;\")</pre>"))
+  (should (equal (+my/telegram-bot-html "Then:\n```\nmake\n```\nand **go**" "ada")
+                 "<b>ada</b>\nThen:\n<pre>make</pre>\nand <b>go</b>")))
+
+(ert-deftest telegram-bot/html-a-table ()
+  "A table in aligned columns, a ─ line under its header, in <pre>: its
+cells' inline markup plain, \\| a |, a missing cell empty, the text around
+it as before."
+  (should (equal (+my/telegram-bot-html
+                  (concat "The **roles**:\n"
+                          "| Role | Labels |\n"
+                          "|------|--------|\n"
+                          "| builder | `build` |\n"
+                          "| reviewer | **review** |\n"
+                          "| x \\| y |\n"
+                          "Done.")
+                  "ada")
+                 (concat "<b>ada</b>\nThe <b>roles</b>:\n<pre>"
+                         "Role      Labels\n"
+                         "────────  ──────\n"
+                         "builder   build\n"
+                         "reviewer  review\n"
+                         "x | y"
+                         "</pre>\nDone.")))
+  ;; Not a table: no rule under it, or not as many cells as its header.
+  (should (equal (+my/telegram-bot-html "a | b\nc | d") "a | b\nc | d"))
+  (should (equal (+my/telegram-bot-html "a | b\n|---|") "a | b\n|---|")))
+
+(ert-deftest telegram-bot/html-a-table-right-aligned-escaped-after ()
+  "A column the rule right-aligns (---:) right-aligned, :---: centred;
+widths by the text as typed, escaped after."
+  (should (equal (+my/telegram-bot-html
+                  "| Test | Time | Runs |\n|:--|--:|:-:|\n| a<b | 1.2s | 1 |\n| c&d | 10s | 100 |")
+                 (concat "<pre>"
+                         "Test  Time  Runs\n"
+                         "────  ────  ────\n"
+                         "a&lt;b   1.2s   1\n"
+                         "c&amp;d    10s  100"
+                         "</pre>"))))
+
+(ert-deftest telegram-bot/html-a-table-wide-characters ()
+  "Wide characters and emoji line up: widths by `string-width'."
+  (should (equal (+my/telegram-bot-html "| Country | Code |\n|---|---|\n| 日本 | ja |\n| 🙂 | ok |\n| Italy | it |")
+                 (concat "<pre>"
+                         "Country  Code\n"
+                         "───────  ────\n"
+                         "日本     ja\n"
+                         "🙂       ok\n"
+                         "Italy    it"
+                         "</pre>"))))
+
+(ert-deftest telegram-bot/html-headings ()
+  "A heading's text in bold, its #s gone, its inline markup plain; a
+#hashtag, or # in a line, as typed."
+  (should (equal (+my/telegram-bot-html "## The **plan**\nFirst `x`, issue #12\n#hashtag\n### Done ###\n####### seven")
+                 "<b>The plan</b>\nFirst <code>x</code>, issue #12\n#hashtag\n<b>Done</b>\n####### seven"))
+  (should (equal (+my/telegram-bot-html "# A < B") "<b>A &lt; B</b>")))
+
+(ert-deftest telegram-bot/html-code-blocks-untouched ()
+  "In a code block nothing's converted: a table, a heading, `code` as
+typed. After it, mid-line, no heading."
+  (should (equal (+my/telegram-bot-html "```\n| a | b |\n|---|---|\n# not a heading\n`x`\n```")
+                 "<pre>| a | b |\n|---|---|\n# not a heading\n`x`</pre>"))
+  (should (equal (+my/telegram-bot-html "```(+ 1 2)``` # no\n# yes")
+                 "<pre>(+ 1 2)</pre> # no\n<b>yes</b>")))
 
 (ert-deftest telegram-bot/sends-to-you ()
   "To your chat, as HTML, no link preview; a long text in pieces."
@@ -259,6 +323,26 @@ Emacs started: said. A reply to one taking no answer: said."
     (+my/telegram-bot-send (mapconcat (lambda (n) (format "line %d of a long log" n)) (number-sequence 1 500) "\n"))
     (+test-telegram-bot--wait-sent 4)
     (should (seq-every-p (lambda (text) (<= (length text) 4096)) (+test-telegram-bot--sent-texts)))))
+
+(ert-deftest telegram-bot/a-table-across-two-messages ()
+  "A table too long for one message: cut between two, each piece in <pre>,
+its columns the same in both (as the whole table's), its rows whole."
+  (+test-telegram-with
+    (+test-telegram-bot-paired)
+    (let* ((table (string-join (append '("| Name | Value |" "|---|---:|" "| A much longer name than the others | 0 |")
+                                       (mapcar (lambda (n) (format "| item %d | %d |" n n)) (number-sequence 1 150)))
+                               "\n"))
+           (whole (+my/telegram-bot-html table)))
+      (should (> (length whole) 4500))
+      (+my/telegram-bot-send table)
+      (+test-telegram-bot--wait-sent 2)
+      (let ((texts (+test-telegram-bot--sent-texts)))
+        (should (= (length texts) 2))
+        (should (seq-every-p (lambda (text) (string-match-p "\\`<pre>[^<]+</pre>\\'" text)) texts))
+        (should (equal (car (last (split-string (substring (cadr texts) 5 -6) "\n")))
+                       (format "%-34s  %5s" "item 150" "150")))
+        (should (equal (mapconcat (lambda (text) (substring text 5 -6)) texts "\n")
+                       (substring whole 5 -6)))))))
 
 (ert-deftest telegram-bot/a-file-or-a-photo ()
   (+test-telegram-with

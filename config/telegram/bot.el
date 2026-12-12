@@ -464,15 +464,176 @@ it, or not): nothing."
 
 (defun +my/telegram-bot-html (text &optional label)
   "TEXT as Telegram's HTML: <, > and & escaped; Markdown's code blocks
-\(```), inline code (`x`) and bold (**x**) as theirs. LABEL: in bold, on
-its own line above it."
-  (let ((text (+my/telegram-bot--escape text)))
-    (setq text (replace-regexp-in-string "```[a-zA-Z0-9_+-]*\n?\\(\\(?:.\\|\n\\)*?\\)\n?```" "<pre>\\1</pre>" text t))
-    (setq text (replace-regexp-in-string "`\\([^`\n]+\\)`" "<code>\\1</code>" text t))
-    (setq text (replace-regexp-in-string "\\*\\*\\([^*\n]+\\)\\*\\*" "<b>\\1</b>" text t))
+\(```) and tables (in aligned columns) as preformatted text, headings
+\(# to ######) in bold, inline code (`x`) and bold (**x**) as theirs.
+TEXT laid out already (`+my/telegram-bot--layout') or not. LABEL: in
+bold, on its own line above it."
+  (let ((text (mapconcat
+               (pcase-lambda (`(,kind . ,part))
+                 (let ((part (+my/telegram-bot--escape (substring-no-properties part))))
+                   (pcase kind
+                     ((or 'code 'table) (concat "<pre>" part "</pre>"))
+                     ('heading (concat "<b>" part "</b>"))
+                     (_ (replace-regexp-in-string
+                         "\\*\\*\\([^*\n]+\\)\\*\\*" "<b>\\1</b>"
+                         (replace-regexp-in-string "`\\([^`\n]+\\)`" "<code>\\1</code>" part t)
+                         t)))))
+               (+my/telegram-bot--parts (+my/telegram-bot--layout text))
+               "")))
     (if label
         (concat "<b>" (+my/telegram-bot--escape label) "</b>" (if (string-empty-p text) "" "\n") text)
       text)))
+
+;; Markdown laid out for Telegram: a code block's text, a table in aligned
+;; columns, a heading's text, each marked (a text property) as what it
+;; shows as, so a message cut in pieces (`+my/telegram-bot--chunks') shows
+;; each piece of it as the whole would: a table's columns the same in each.
+
+(defun +my/telegram-bot--mark (kind text)
+  "TEXT marked as a block of KIND (code, table, heading or text): one of
+its own, its marks not those of the block beside it."
+  (propertize text '+my/telegram-bot-block (list kind)))
+
+(defun +my/telegram-bot--parts (text)
+  "TEXT in parts, each a block (`+my/telegram-bot--mark') or what isn't
+marked: (KIND . PART), KIND nil where not marked."
+  (let ((pos 0) parts)
+    (while (< pos (length text))
+      (let ((next (next-single-property-change pos '+my/telegram-bot-block text (length text))))
+        (push (cons (car (get-text-property pos '+my/telegram-bot-block text)) (substring text pos next)) parts)
+        (setq pos next)))
+    (nreverse parts)))
+
+(defun +my/telegram-bot--layout (text)
+  "TEXT's Markdown laid out for Telegram, its parts marked: a code block's
+text alone, a table in aligned columns, a heading's text, the rest as
+typed. What's laid out already stays as it is."
+  (let ((bol t))
+    (mapconcat (pcase-lambda (`(,kind . ,part))
+                 (prog1 (if kind part (+my/telegram-bot--lay-out-markdown (substring-no-properties part) bol))
+                   (setq bol (string-suffix-p "\n" part))))
+               (+my/telegram-bot--parts text)
+               "")))
+
+(defun +my/telegram-bot--lay-out-markdown (text bol)
+  "TEXT (Markdown) laid out: its code blocks, then, outside them, its
+tables and headings. BOL: TEXT begins a line."
+  (let ((start 0) parts)
+    (while (string-match "```[a-zA-Z0-9_+-]*\n?\\(\\(?:.\\|\n\\)*?\\)\n?```" text start)
+      (let ((code (match-string 1 text)) (from (match-beginning 0)) (end (match-end 0)))
+        (push (+my/telegram-bot--lay-out-lines (substring text start from) bol) parts)
+        (push (+my/telegram-bot--mark 'code code) parts)
+        (setq start end bol nil)))
+    (push (+my/telegram-bot--lay-out-lines (substring text start) bol) parts)
+    (apply #'concat (nreverse parts))))
+
+(defun +my/telegram-bot--lay-out-lines (text bol)
+  "TEXT (Markdown, no code block in it) laid out: a table or a heading
+starting at a line's start (its first line's only if BOL) as such, the
+rest as text."
+  (let* ((lines (vconcat (split-string text "\n")))
+         (i (if bol 0 1))
+         (pos (if bol 0 (1+ (length (aref lines 0)))))
+         (start 0)
+         parts)
+    (while (< i (length lines))
+      (let* ((heading (+my/telegram-bot--heading (aref lines i)))
+             (table (unless heading (+my/telegram-bot--table lines i)))
+             (count (if table (cdr table) 1))
+             (end (+ pos (length (aref lines i)))))
+        (when (or heading table)
+          (cl-loop for k from (1+ i) below (+ i count)
+                   do (cl-incf end (1+ (length (aref lines k)))))
+          (when (< start pos)
+            (push (+my/telegram-bot--mark 'text (substring text start pos)) parts))
+          (push (if heading (+my/telegram-bot--mark 'heading heading) (+my/telegram-bot--mark 'table (car table)))
+                parts)
+          (setq start end))
+        (setq pos (1+ end) i (+ i count))))
+    (when (< start (length text))
+      (push (+my/telegram-bot--mark 'text (substring text start)) parts))
+    (apply #'concat (nreverse parts))))
+
+(defun +my/telegram-bot--plain (markdown)
+  "MARKDOWN's inline code (`x`) and bold (**x**) as plain text."
+  (replace-regexp-in-string "`\\([^`\n]+\\)`\\|\\*\\*\\([^*\n]+\\)\\*\\*"
+                            (lambda (match) (or (match-string 1 match) (match-string 2 match)))
+                            markdown t t))
+
+(defun +my/telegram-bot--heading (line)
+  "LINE's text, its inline markup plain, if it's a Markdown heading (# to
+######, then a space); else nil."
+  (when (string-match "\\` \\{0,3\\}#\\{1,6\\}[ \t]+\\(.*?\\)\\(?:[ \t]+#+\\)?[ \t]*\\'" line)
+    (let ((heading (match-string 1 line)))
+      (unless (string-empty-p heading)
+        (+my/telegram-bot--plain heading)))))
+
+(defun +my/telegram-bot--table-cells (line)
+  "LINE's cells (a Markdown table's row): split at its |s (not \\|), the
+outer ones dropped, each trimmed, \\| in it as |."
+  (let* ((line (string-trim line))
+         (line (if (string-prefix-p "|" line) (substring line 1) line))
+         (line (if (and (string-suffix-p "|" line) (not (string-suffix-p "\\|" line)))
+                   (substring line 0 -1)
+                 line))
+         (start 0) (from 0) cells)
+    (while (string-match "\\\\.\\||" line from)
+      (when (equal (match-string 0 line) "|")
+        (push (substring line start (match-beginning 0)) cells)
+        (setq start (match-end 0)))
+      (setq from (match-end 0)))
+    (push (substring line start) cells)
+    (mapcar (lambda (cell) (string-replace "\\|" "|" (string-trim cell))) (nreverse cells))))
+
+(defun +my/telegram-bot--table (lines i)
+  "The Markdown table whose header is LINES' I-th (LINES a vector): its
+lines laid out and how many of LINES it takes, (TEXT . COUNT); nil if
+none starts there. Its rows: the lines after its rule with a | in them."
+  (when (and (< (1+ i) (length lines))
+             (string-search "|" (aref lines i))
+             (string-search "|" (aref lines (1+ i)))
+             (string-match-p "\\`[ \t]*|?[ \t]*:?-+:?[ \t]*\\(?:|[ \t]*:?-+:?[ \t]*\\)*|?[ \t]*\\'"
+                             (aref lines (1+ i))))
+    (let ((header (+my/telegram-bot--table-cells (aref lines i)))
+          (rule (+my/telegram-bot--table-cells (aref lines (1+ i))))
+          (j (+ i 2))
+          rows)
+      (when (= (length header) (length rule))
+        (while (and (< j (length lines)) (string-search "|" (aref lines j)))
+          (push (+my/telegram-bot--table-cells (aref lines j)) rows)
+          (cl-incf j))
+        (cons (+my/telegram-bot--table-text
+               header
+               (mapcar (lambda (cell)
+                         (cond ((string-match-p "\\`:.*:\\'" cell) 'center)
+                               ((string-suffix-p ":" cell) 'right)))
+                       rule)
+               (nreverse rows))
+              (- j i))))))
+
+(defun +my/telegram-bot--table-text (header aligns rows)
+  "A table's HEADER and ROWS (lists of cells, in Markdown) in columns
+padded to line up (by `string-width'), each aligned as ALIGNS says (nil
+left, right or center), a ─ line under the header, two spaces between
+columns. A row's cells beyond the header's dropped, missing ones empty;
+their inline markup plain."
+  (let* ((rows (mapcar (lambda (row)
+                         (mapcar #'+my/telegram-bot--plain
+                                 (seq-take (append row (make-list (length header) "")) (length header))))
+                       (cons header rows)))
+         (widths (apply #'cl-mapcar (lambda (&rest cells) (apply #'max (mapcar #'string-width cells))) rows))
+         (line (lambda (cells)
+                 (string-trim-right
+                  (string-join (cl-mapcar (lambda (cell width align)
+                                            (let* ((gap (- width (string-width cell)))
+                                                   (left (pcase align ('right gap) ('center (/ gap 2)) (_ 0))))
+                                              (concat (make-string left ?\s) cell (make-string (- gap left) ?\s))))
+                                          cells widths aligns)
+                               "  ")))))
+    (string-join (append (list (funcall line (car rows))
+                               (string-join (mapcar (lambda (width) (make-string width ?─)) widths) "  "))
+                         (mapcar line (cdr rows)))
+                 "\n")))
 
 (defun +my/telegram-bot--chunks (text size)
   "TEXT cut in pieces of SIZE characters at most, at a line's end where it
@@ -504,9 +665,10 @@ KEY:INDEX; and their values, in order (a link's none). (KEYBOARD . VALUES)."
           (nreverse values))))
 
 (cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still label takes-text sent chat thread reply-to)
-  "Send TEXT to you (Markdown's code and bold shown as such): with BUTTONS
-\(rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a link), a FILE or
-a PHOTO (a path; TEXT its caption), ABOUT what it's about (a reply to it
+  "Send TEXT to you (its Markdown as `+my/telegram-bot-html' shows it):
+with BUTTONS (rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a
+link), a FILE or a PHOTO (a path; TEXT its caption), ABOUT what it's
+about (a reply to it
 gets it), CALLBACK called with (VALUE ABOUT) when a button is pressed, OPEN
 a function showing its subject in Emacs (back at Emacs: config/telegram/
 away.el), STILL a function
@@ -553,7 +715,8 @@ functions'), then sent to the chat itself."
            (chat (plist-get entry :chat))
            (where (append (list :chat_id chat)
                           (and thread (list :message_thread_id thread))))
-           (chunks (+my/telegram-bot--chunks text (if attachment 1000 4000)))
+           ;; Laid out before it's cut: a table cut in two keeps its columns.
+           (chunks (+my/telegram-bot--chunks (+my/telegram-bot--layout text) (if attachment 1000 4000)))
            (calls (append
                    (when attachment
                      (list (list (if photo "sendPhoto" "sendDocument")

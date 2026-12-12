@@ -140,6 +140,22 @@ You're paired: the bot talks to you alone, and ignores anyone else. It runs whil
 Its token is on no command line and in nothing Emacs says (`[redacted]`). It sends at most 20 messages a minute; more
 wait their turn.
 
+### How an agent's Markdown shows
+
+Agents write Markdown. The bot shows it in Telegram's own formatting, in everything it sends: an agent's answer, a
+raised hand, `cmd/telegram send` and `ask`.
+
+| Markdown | In Telegram |
+|---|---|
+| `**bold**` | Bold |
+| `` `code` `` | Code |
+| A code block, between ```` ``` ```` | A monospace block, exactly as typed: nothing in it is converted |
+| `# Heading` to `###### Heading` | Its text in bold, on its own line. A `#hashtag` (no space) stays as typed |
+| A table | Aligned columns in a monospace block, a line under its header. A `---:` column is right-aligned, a `:---:` one centred. Its cells' `code` and **bold** show as plain text |
+
+Anything else shows as typed. A message too long for one comes in several, cut between lines. A table or a code block
+cut in two shows the same in each: the table keeps its columns.
+
 ## A crew in a group
 
 A [crew](agent-workspace.md) can have a Telegram group of its own, where you talk to its agents. Set it up once per
