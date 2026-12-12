@@ -10,7 +10,9 @@
 ;; by voice input (`+my/voice-transcribe-file': the same model, language
 ;; and words as SPC i v, the agent's project's names), the file deleted
 ;; whatever happened. Then "Heard: ..." replying to it, with what to do:
-;; - in an agent's topic, or a reply to its message: Send (to it);
+;; - in an agent's topic, or a reply to its message: Send (to it; its
+;;   question's answer, while it asks you in its session, as typed there:
+;;   config/telegram/crew-talk.el);
 ;; - a reply to a message with buttons (a raised hand, cmd/telegram's
 ;;   question) whose text names one of them: that one, as if pressed (an
 ;;   agent's, Send as text too);
@@ -75,16 +77,22 @@ nil, the first done at once."
                                (+my/telegram-bot-settled handle "Not sent")
                              (+my/telegram-bot-settled handle (funcall (cdr (assoc value actions))))))))))))
 
-(defun +my/telegram-voice--to (message project agents text)
-  "An action: TEXT to AGENTS of PROJECT's crew, as typed there; what it did."
-  (let ((how (+my/telegram-crew-talk--send project agents text)))
-    (when (seq-some (lambda (entry) (not (stringp (cdr entry)))) how)
-      (+my/telegram-bot-react message "👀"))
-    (mapconcat (lambda (entry)
-                 (if (stringp (cdr entry))
-                     (format "Not sent: %s" (cdr entry))
-                   (format "Sent to %s" (agent-workspace-agent-name (car entry)))))
-               how "; ")))
+(defun +my/telegram-voice--to (message project agents text &optional about)
+  "An action: TEXT to AGENTS of PROJECT's crew, as typed there; what it did.
+ABOUT (:agent AGENT...: in its topic, or a reply to its message): AGENT
+asking you in its session (when it's pressed) gets TEXT as its answer."
+  (if-let* ((agent (plist-get about :agent))
+            ((+my/telegram--hand-question-p agent)))
+      (or (+my/telegram-crew-talk--answer message agent text (plist-get about :hand))
+          (format "Answered %s" (agent-workspace-agent-name agent)))
+    (let ((how (+my/telegram-crew-talk--send project agents text)))
+      (when (seq-some (lambda (entry) (not (stringp (cdr entry)))) how)
+        (+my/telegram-bot-react message "👀"))
+      (mapconcat (lambda (entry)
+                   (if (stringp (cdr entry))
+                       (format "Not sent: %s" (cdr entry))
+                     (format "Sent to %s" (agent-workspace-agent-name (car entry)))))
+                 how "; "))))
 
 (defun +my/telegram-voice--heard (message project chat thread handle about text)
   "TEXT heard in your voice MESSAGE in PROJECT's group CHAT (topic THREAD),
@@ -109,12 +117,12 @@ offered (see above), or why nothing can be said there."
        (append (list (cons option (lambda ()
                                     (funcall (plist-get entry :callback) option (plist-get entry :about))
                                     option)))
-               (and agent (list (cons "Send as text" (lambda () (+my/telegram-voice--to message project (list agent) text))))))))
+               (and agent (list (cons "Send as text" (lambda () (+my/telegram-voice--to message project (list agent) text about))))))))
      (ask
       (+my/telegram-voice--offer message chat thread text (list (cons "Send" (lambda () (funcall ask text) "Answered")))))
      (agent
       (+my/telegram-voice--offer message chat thread text
-                                 (list (cons "Send" (lambda () (+my/telegram-voice--to message project (list agent) text))))))
+                                 (list (cons "Send" (lambda () (+my/telegram-voice--to message project (list agent) text about))))))
      ((not thread)
       (let ((awake (seq-filter #'agent-workspace-live-p (agent-workspace-agents project))))
         (if (not awake)

@@ -5,7 +5,10 @@
 ;; queued while it works; asleep, said), whatever your presence; in General
 ;; #name, #role, #all, else how; a reply to an agent's message; an agent
 ;; gone, the crew not open, not text, a topic no agent's: said; a command
-;; no one knows: the bot's own answer.
+;; no one knows: the bot's own answer. An agent asking in its session:
+;; your words in its topic, or a reply to its hand, its answer, not a
+;; prompt; one they can't answer, or a hand since changed: said, nothing
+;; sent; a question on its canvas: a prompt still.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -123,6 +126,118 @@ the bot's own answer."
                                                 (+test-crew-talk--said)))
                            "not open said"))
     (should-not (+test-crew-talk--sent))))
+
+;; ====== YOUR ANSWER ======
+
+(defun +test-crew-talk--answered ()
+  "The questions answered with your words: (NAME TEXT), oldest first."
+  (mapcar #'cdr (reverse (seq-filter (lambda (done) (eq (car done) 'answer-text)) +test-telegram-crew-done))))
+
+(defun +test-crew-talk--yours-in-room ()
+  "What the room was told you sent."
+  (seq-filter (lambda (done) (and (eq (car done) 'room) (eq (plist-get (cdr done) :kind) 'you))) +test-telegram-crew-done))
+
+(defun +test-crew-talk--hand-message (chat thread)
+  "The bot's message of a raised question in CHAT (THREAD): its params,
+waited for."
+  (+test-telegram-wait (lambda () (seq-find (lambda (params) (string-search " asks: " (plist-get params :text)))
+                                            (+test-telegram-bot-sent-to chat thread)))
+                       "the question sent"))
+
+(defun +test-crew-talk--edited (regexp)
+  "Wait until the bot edited a message to say something matching REGEXP."
+  (+test-telegram-wait (lambda () (seq-some (lambda (params) (string-match-p regexp (plist-get params :text)))
+                                            (+test-telegram-bot-calls-of "editMessageText")))
+                       regexp))
+
+(ert-deftest telegram-crew-talk/while-it-asks-your-words-answer-it ()
+  "ada asking in its session (you away: its question in its topic): what
+you write there is its answer, not a prompt (nothing sent or queued, the
+room not told it's a prompt); a 👀; its question's message settled, not
+\"answered in Emacs\" (its hand lowered within the answer); the rest of
+its turn yours from Telegram."
+  (+test-crew-talk
+    (let ((session (+test-buffer "ada · builder"))
+          (thread (+test-telegram-crew-thread "ada")))
+      (plist-put (+test-telegram-crew-agent "ada") :buffer session)
+      (unwind-protect
+          (progn
+            (+my/presence-set 'away)
+            (+test-telegram-crew-raise "ada" "q-1" "asks: Restore or rebuild?"
+                                       :kind 'question :options '("Restore" "Rebuild") :takes-text t)
+            (+test-crew-talk--hand-message +test-crew-talk--group thread)
+            (+test-crew-talk--write "Neither: rebase it first\nthen ask again" :thread thread)
+            (should (equal (+test-crew-talk--answered) '(("ada" "Neither: rebase it first\nthen ask again"))))
+            (should-not (+test-crew-talk--sent))
+            (should-not (+test-crew-talk--yours-in-room))
+            (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "setMessageReaction")) "a 👀")
+            (+test-crew-talk--edited "✓ answered: Neither: rebase it first …\\'")
+            (should-not (seq-some (lambda (params) (string-search "answered in Emacs" (plist-get params :text)))
+                                  (+test-telegram-bot-calls-of "editMessageText")))
+            (should (+my/telegram-crew-from-telegram-p (+test-telegram-crew-agent "ada")))
+            ;; Answered: what you write next is a prompt again.
+            (+test-crew-talk--write "and the docs" :thread thread)
+            (should (equal (+test-crew-talk--sent) '(("ada" "and the docs")))))
+        (+my/presence-set 'here)
+        (kill-buffer session)))))
+
+(ert-deftest telegram-crew-talk/a-question-your-words-can-t-answer ()
+  "Several questions, or one with no free answer: said, to answer it in
+Emacs (or with its buttons); nothing sent, nothing answered, no 👀. You at
+Emacs: all the same, its question never sent to Telegram."
+  (+test-crew-talk
+    (+test-telegram-crew-raise "ada" "q-1" "asks: Two things" :kind 'question :options '("Go to it"))
+    (+test-crew-talk--write "the first" :thread (+test-telegram-crew-thread "ada"))
+    (+test-telegram-wait (lambda () (member "Not sent: ada asks something your words can't answer from here. Answer it in Emacs."
+                                            (+test-crew-talk--said (+test-telegram-crew-thread "ada"))))
+                         "said in ada's topic")
+    (+test-telegram-crew-raise "ken" "q-2" "asks: Yes or no?" :kind 'question :options '("Yes" "No"))
+    (+test-crew-talk--write "maybe" :thread (+test-telegram-crew-thread "ken"))
+    (+test-telegram-wait (lambda () (member "Not sent: ken asks something your words can't answer from here. Answer it with its buttons, or in Emacs."
+                                            (+test-crew-talk--said (+test-telegram-crew-thread "ken"))))
+                         "said in ken's topic")
+    (should-not (+test-crew-talk--sent))
+    (should-not (+test-crew-talk--answered))
+    (should-not (+test-crew-talk--yours-in-room))
+    (should-not (+test-telegram-bot-calls-of "setMessageReaction"))))
+
+(ert-deftest telegram-crew-talk/a-reply-to-its-hand-in-general ()
+  "Its topic refused, ada's question in General, labelled: a reply to it
+answers it, that hand alone: its hand since changed, said, nothing sent;
+answered once it's that hand again."
+  (+test-crew-talk
+    (push (cons "createForumTopic" (lambda (_) '(:ok nil :error_code 400 :description "Bad Request: not enough rights to create a topic")))
+          +test-telegram-bot-replies)
+    (+my/telegram-groups--unlink "/proj/")
+    (+my/telegram-groups--link "/proj/" +test-telegram-group nil)
+    (+test-telegram-wait (lambda () (= (length (+test-telegram-bot-calls-of "createForumTopic")) 4)) "topics refused")
+    (+my/presence-set 'away)
+    (unwind-protect
+        (let ((ada (+test-telegram-crew-agent "ada")))
+          (+test-telegram-crew-raise "ada" "q-1" "asks: Restore or rebuild?"
+                                     :kind 'question :options '("Restore" "Rebuild") :takes-text t)
+          (let ((hand (+test-crew-talk--hand-message +test-crew-talk--group nil)))
+            (should (string-suffix-p "Or reply to this with your own answer." (plist-get hand :text)))
+            (plist-put (plist-get ada :ask) :key "q-2")
+            (+test-crew-talk--write "rebuild it" :reply-to (plist-get hand :message_id))
+            (+test-telegram-wait (lambda () (member "Not sent: ada no longer asks that: nothing answered." (+test-crew-talk--said)))
+                                 "a changed hand said")
+            (should-not (+test-crew-talk--answered))
+            (plist-put (plist-get ada :ask) :key "q-1")
+            (+test-crew-talk--write "rebuild it" :reply-to (plist-get hand :message_id)))
+          (should (equal (+test-crew-talk--answered) '(("ada" "rebuild it"))))
+          (+test-crew-talk--edited "✓ answered: rebuild it\\'")
+          (should-not (+test-crew-talk--sent)))
+      (+my/presence-set 'here))))
+
+(ert-deftest telegram-crew-talk/a-question-on-its-canvas-a-prompt-still ()
+  "ada's question on its Agent UI canvas: its answer is a prompt, so what
+you write goes as one."
+  (+test-crew-talk
+    (+test-telegram-crew-raise "ada" "q-1" "asks: Which one?" :kind 'question :canvas 'ask :takes-text t)
+    (+test-crew-talk--write "the second" :thread (+test-telegram-crew-thread "ada"))
+    (should (equal (+test-crew-talk--sent) '(("ada" "the second"))))
+    (should-not (+test-crew-talk--answered))))
 
 ;; ====== AN AGENT TO YOU ======
 
