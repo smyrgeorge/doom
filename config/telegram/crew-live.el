@@ -22,7 +22,7 @@
 ;; the live message gone too. A prompt queued while the agent works: its
 ;; live message when its own turn starts.
 ;;
-;; BATCHED as the cards: at most one edit a message every
+;; BATCHED: at most one edit a message every
 ;; `+my/telegram-crew-live-interval' seconds, showing the turn as it is
 ;; then (its time, every half minute); one on its way, the next waits for
 ;; it. Nothing changed: no edit; Telegram's "not modified": nothing to it.
@@ -30,9 +30,12 @@
 ;; goes (the next shows the latest): your answers and hands first.
 ;;
 ;; Deleted in Telegram (its edit not found): no longer edited for that
-;; turn, never posted again. Emacs quitting: it says Emacs closed; the crew
-;; closing, the agent leaving it, its session ended (asleep, reset): it says
-;; so, no longer edited. Unlinked, or the bot forgotten: deleted, forgotten.
+;; turn, never posted again. Emacs quitting (`kill-emacs-hook', before the
+;; crews close): it says Emacs closed (calls of their own, not queued,
+;; Emacs waiting `+my/telegram-crew-live--quit-wait' seconds at most). The
+;; crew closing, the agent leaving it, its session ended (asleep, reset):
+;; it says so, no longer edited. Unlinked, or the bot forgotten: deleted,
+;; forgotten.
 
 (declare-function agent-workspace-agent-project "agent-workspace-core")
 (declare-function agent-workspace-agent-state "agent-workspace-core")
@@ -56,6 +59,13 @@ non-nil once its turn is over (forgotten here), :status what it says then
 
 (defconst +my/telegram-crew-live--tick 30
   "Seconds between two looks at each live message, its turn unchanged.")
+
+(defconst +my/telegram-crew-live--quit-wait 2
+  "Seconds Emacs quitting waits at most for its live messages to say so.")
+
+(defvar +my/telegram-crew-live--quitting nil
+  "Non-nil once Emacs quits: no live message posted or edited after (the
+crews closed), each saying Emacs closed.")
 
 (defconst +my/telegram-crew-live--kinds
   '(("read" . "📖") ("search" . "🔎") ("fetch" . "🌐") ("think" . "💭")
@@ -105,7 +115,13 @@ in its group's General (no topic), its agent named on top."
 (defun +my/telegram-crew-live--on ()
   "Non-nil if turns get live messages: on, the bot paired, Emacs not
 quitting."
-  (and +my/telegram-crew-live (+my/telegram-bot-paired-p) (not +my/telegram-crew-board--quitting)))
+  (and +my/telegram-crew-live (+my/telegram-bot-paired-p) (not +my/telegram-crew-live--quitting)))
+
+(defun +my/telegram-crew-live--error (answer regexp)
+  "Non-nil if ANSWER (Telegram's) is an error whose description matches
+REGEXP."
+  (and answer (not (plist-get answer :ok))
+       (string-match-p regexp (downcase (or (plist-get answer :description) "")))))
 
 (defun +my/telegram-crew-live--current-p (live)
   "Non-nil if LIVE is still its turn's (not over meanwhile)."
@@ -231,8 +247,8 @@ tried again with the next change."
          :text (+my/telegram-crew-live--text live body) :parse_mode "HTML"
          :link_preview_options '(:is_disabled t))
    (lambda (answer)
-     (cond ((or (plist-get answer :ok) (+my/telegram-crew-board--error answer "not modified")))
-           ((+my/telegram-crew-board--error answer "not found\\|can't be edited\\|message_id_invalid")
+     (cond ((or (plist-get answer :ok) (+my/telegram-crew-live--error answer "not modified")))
+           ((+my/telegram-crew-live--error answer "not found\\|can't be edited\\|message_id_invalid")
             (plist-put live :gone t))
            (t (plist-put live :body nil)))
      (+my/telegram-crew-live--done live))))
@@ -322,16 +338,29 @@ agent at work gets its turn's live message."
     (when (equal (plist-get live :project) project)
       (+my/telegram-crew-live--end live))))
 
-(defun +my/telegram-crew-live--quit-h (status)
-  "Emacs quitting (`+my/telegram-crew-board-quit-functions'): each live
-message says so (STATUS), then forgotten."
-  (dolist (live (hash-table-values +my/telegram-crew-live--lives))
-    (when (and (plist-get live :message) (not (plist-get live :gone)))
-      (+my/telegram-crew-board-quit-call
-       "editMessageText"
-       (list :chat_id (plist-get live :chat) :message_id (plist-get live :message)
-             :text (+my/telegram-crew-live--text live (or (plist-get live :body) "") status)
-             :parse_mode "HTML" :link_preview_options '(:is_disabled t)))))
+(defun +my/telegram-crew-live--quit-h ()
+  "Emacs quitting: each live message says so, at once (not queued), Emacs
+waiting `+my/telegram-crew-live--quit-wait' seconds at most for Telegram;
+then forgotten."
+  (setq +my/telegram-crew-live--quitting t)
+  (condition-case nil
+      (when (and (+my/telegram-bot-polling-p) (+my/telegram-bot-paired-p))
+        (let ((end (+ (float-time) +my/telegram-crew-live--quit-wait))
+              (status (format "⏹ Emacs closed at %s" (format-time-string "%H:%M")))
+              (left 0))
+          (dolist (live (hash-table-values +my/telegram-crew-live--lives))
+            (when (and (plist-get live :message) (not (plist-get live :gone)))
+              (cl-incf left)
+              (+my/telegram-bot-call
+               "editMessageText"
+               (list :chat_id (plist-get live :chat) :message_id (plist-get live :message)
+                     :text (+my/telegram-crew-live--text live (or (plist-get live :body) "") status)
+                     :parse_mode "HTML" :link_preview_options '(:is_disabled t))
+               (lambda (_answer) (cl-decf left)))))
+          (while (and (> left 0) (< (float-time) end))
+            (accept-process-output nil 0.05))))
+    ;; Quitting goes on whatever happens.
+    ((error quit) nil))
   (+my/telegram-crew-live--forget))
 
 (add-hook 'agent-workspace-change-functions #'+my/telegram-crew-live--change-h)
@@ -339,4 +368,6 @@ message says so (STATUS), then forgotten."
 (add-hook '+my/presence-change-functions #'+my/telegram-crew-live--presence-h)
 (add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-crew-live--unlinked-h)
 (add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-crew-live--forget)
-(add-hook '+my/telegram-crew-board-quit-functions #'+my/telegram-crew-live--quit-h)
+;; Before the crews close (agent-workspace's own, as Emacs quits): their
+;; agents' live messages say Emacs closed, not their crew.
+(add-hook 'kill-emacs-hook #'+my/telegram-crew-live--quit-h -90)

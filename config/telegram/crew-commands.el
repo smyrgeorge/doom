@@ -4,8 +4,8 @@
 ;;
 ;; Its card's buttons (config/telegram/crew-cards.el), and the commands
 ;; typed in its topic (that agent: no name needed) or anywhere in the group
-;; with its name (/sleep ada): /status (its card, sent again with its
-;; buttons; in General without a name, the board: config/telegram/
+;; with its name (/sleep ada): /status (its card, a new message with its
+;; buttons; in General without a name, the crew's board: config/telegram/
 ;; commands.el), /sleep, /wake (or /wakeup), /loop on, /loop off (/loop:
 ;; whether it's on, its button with it), /reset, /stop. In General without
 ;; a name: where to send it, said; in your chat with the bot, the same.
@@ -16,8 +16,8 @@
 ;; (Sleep / Cancel, Reset / Cancel), its turn cut only then. WAKE: its
 ;; role at its max, said, nothing done. STOP: while it works (its context
 ;; kept). LOOP: its role without labels, its project without Beads, said.
-;; Each said where you asked (a question asked first: under it), in the
-;; crew's room as yours from Telegram, and its card updated.
+;; Each said where you asked (a question asked first: under it), and in
+;; the crew's room as yours from Telegram.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
@@ -50,12 +50,10 @@ off).")
   (+my/telegram-bot-say (concat (apply #'format format-string args) ".")))
 
 (defun +my/telegram-crew-commands--did (agent what)
-  "WHAT done to AGENT from Telegram: in its crew's room, as yours; its
-card updated."
+  "WHAT done to AGENT from Telegram: in its crew's room, as yours."
   (agent-workspace-room-post (agent-workspace-agent-project agent)
                              :kind 'you :to (agent-workspace-agent-name agent)
-                             :text (format "%s  (from Telegram)" what))
-  (+my/telegram-crew-card-update agent))
+                             :text (format "%s  (from Telegram)" what)))
 
 (defun +my/telegram-crew-commands--ask (question yes no then)
   "QUESTION asked where you asked, YES and Cancel its buttons: YES

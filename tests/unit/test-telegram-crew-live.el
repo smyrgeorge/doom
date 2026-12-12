@@ -328,12 +328,27 @@ ended (its buffer killed): the same."
       (should-not (+test-crew-live--deleted-p ada)))))
 
 (ert-deftest telegram-crew-live/emacs-quitting ()
-  "Emacs quitting mid-turn: its live message says Emacs closed."
+  "Emacs quitting mid-turn: its live message says Emacs closed, before
+the crews close; not edited after."
   (+test-crew-live
     (+test-crew-live--set "ada" :state 'working)
     (+test-telegram-session-fire ada-session 'input-submitted :prompt "go")
     (let ((post (+test-crew-live--post "ada")))
       (+test-crew-live--posted ada-session)
-      (+my/telegram-crew-board--quit-h)
+      (+my/telegram-crew-live--quit-h)
       (let ((edit (car (last (+test-crew-live--edits post)))))
-        (should (string-match-p "\\`⏹ Emacs closed at [0-9:]+\n\n⚙️ working" (plist-get edit :text)))))))
+        (should (string-match-p "\\`⏹ Emacs closed at [0-9:]+\n\n⚙️ working" (plist-get edit :text))))
+      ;; Forgotten: the crews closing then (agent-workspace's own
+      ;; quitting, after it) edit nothing.
+      (let ((edits (length (+test-crew-live--edits post))))
+        (run-hook-with-args 'agent-workspace-change-functions (+test-telegram-crew-agent "ada") 'closed)
+        (+test-telegram-settle 0.3)
+        (should (= (length (+test-crew-live--edits post)) edits))))
+    ;; Before a hook of the default depth (agent-workspace's, closing the
+    ;; crews), added after it or not.
+    (let ((probe (lambda () nil)))
+      (add-hook 'kill-emacs-hook probe)
+      (unwind-protect
+          (should (< (seq-position kill-emacs-hook #'+my/telegram-crew-live--quit-h)
+                     (seq-position kill-emacs-hook probe)))
+        (remove-hook 'kill-emacs-hook probe)))))
