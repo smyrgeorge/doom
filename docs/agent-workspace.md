@@ -101,8 +101,9 @@ This config's crew has a role of its own for the agent libraries (Agent UI, Agen
   a `*` before the subcommand would allow git's `-c`, which runs anything without asking. Everything else it runs is
   checked first, as any agent's. It never pushes this config.
 - It reads the skill and runs the scripts from your main checkout, so its own branch needn't have them.
-- This config's lead (`.agent-workspace/roles/lead.md`: the package's starter lead, and one rule more) leaves library
-  work to it: on your word it gives the maintainer an issue, or files one with the library's label.
+- The crew's lead is the package's starter lead: it changes nothing itself, and a change you give it goes to the role
+  that makes it. Library work goes to the maintainer: on your word the lead gives it an issue, or files one with the
+  library's label.
 - A change to a role's tools reaches its agent's session as it starts again (`r`).
 
 ## This project's builder
@@ -161,7 +162,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `packages.el` | The `agent-workspace` package, from `~/dev/agent-workspace` |
 | `config/agent-workspace.el` | This config's layer over it: settings, keys, hooks |
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
-| `.agent-workspace/roles/maintainer.md`, `lead.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work; its lead, leaving that work to it |
+| `.agent-workspace/roles/maintainer.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |

@@ -45,7 +45,7 @@ What each file and folder of this config is for.
 | `.github/workflows/tests.yml` | The tests on each push, on Linux and macOS ([Tests](tests.md#on-github)) |
 | `.beads/` | This config's own [issues](issues.md); `hooks/post-commit` syncs them with their Dolt remote (`sync.remote` in `config.yaml`) on each commit |
 | `.agent-workflow/` | This config's own [agent workflows](agent-workflow.md#this-configs-own) (`screenshots`, `github`, `leaks`, `publish`), their profiles and scripts |
-| `.agent-workspace/` | This config's own crew roles: [its maintainer](agent-workspace.md#this-projects-maintainer), for the agent libraries' issues, and its lead |
+| `.agent-workspace/` | This config's own crew roles: [its maintainer](agent-workspace.md#this-projects-maintainer), for the agent libraries' issues, and [its builder](agent-workspace.md#this-projects-builder), merging what it builds |
 | `.whisper/` | whisper.cpp and its models, for [voice input](voice.md), put there by `scripts/whisper.sh`; kept out of git |
 
 A large feature is a file and a folder. `config/NAME.el` holds its settings and keys, and loads its code from
