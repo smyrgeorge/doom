@@ -94,8 +94,9 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 - **agent-workflow and agent-workspace use `~/dev/agent-ui`.** A change of agent-ui they need is pushed before them.
 - **Timing:** agent-workflow takes about 10 minutes (its tests about 3.5, melpazoid about 5). Run it in the
   background, then read its output.
-  - A late check failing: fix it, commit the fix, then `--from compile`, or `--from melpazoid` for a change that
-    touches no code. That counts only on a commit the earlier checks passed on: a new commit needs them all again.
+  - A late check failing: fix it. `--from compile`, or `--from melpazoid` for a change that touches no code, tries the
+    fix quicker, committed or not. Then commit it and run every check on that commit: a `--from` run counts only on a
+    commit the checks it skips passed on, and the fix's commit is a new one.
   - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.
 - **One at a time.** The libraries' tests time their agents. Two checks at once, or Docker beside a test run, make
   them miss.
