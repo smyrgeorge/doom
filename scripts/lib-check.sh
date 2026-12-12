@@ -26,7 +26,7 @@
 # copy (AGENT_UI: agent-ui beside them), as this config uses them with it.
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
-# the crew's lead): the libraries' tests time their agents, and a second run
+# the crew's maintainer): the libraries' tests time their agents, and a second run
 # (or Docker) beside them makes them miss. A second waits, saying which holds
 # the lock, then runs (--no-wait: it fails at once instead); a lock left by a
 # check that died is taken over. LIB_CHECK_LOCK (default

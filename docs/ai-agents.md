@@ -122,7 +122,8 @@ config loads them from there.
 - **Pushed once the checks pass:** an agent runs `scripts/lib-check.sh`, then commits and pushes to the library's
   `main` without asking. melpazoid must report no finding.
 - **Into your Emacs:** `scripts/lib-reload.sh` loads the change into your running Emacs, without a restart.
-- **In the crew:** its [lead](agent-workspace.md#this-projects-lead) does library work, one agent at a time in `~/dev`.
+- **In the crew:** its [maintainer](agent-workspace.md#this-projects-maintainer) takes the libraries' issues by
+  itself, the only agent that changes `~/dev`.
 - **How:** the agent reads the skill on its own (this config's `AGENTS.md` points to it), or start it in a session
   with `/doom-agent-libraries` and the change ([the / menu](#in-a-sessions--menu)).
 
@@ -148,7 +149,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - `lib-check.sh` stops at the first check that fails and shows its log's end. Its logs are in
   `$TMPDIR/lib-check/NAME/`.
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
-- One check runs at a time, whoever starts it (you, an agent, the crew's lead): the libraries' tests time their
+- One check runs at a time, whoever starts it (you, an agent, the crew's maintainer): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
   a check that died is taken over.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what

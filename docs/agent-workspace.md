@@ -86,23 +86,24 @@ The crew's issues are the project's [Beads](issues.md) issues.
 - The issue list draws each issue's type as the [issue list](issues.md#the-list) does: its icon in its colour, its
   first letter in a terminal (`config/beads/look.el`).
 
-## This project's lead
+## This project's maintainer
 
-This config's crew has a lead of its own role: `.agent-workspace/roles/lead.md`, the package's starter lead with the
-same name, so it replaces it here. It's the agent that changes the agent libraries themselves (Agent UI, Agent
-workflow, Agent workspace, in `~/dev`), when you give it that work ([agent-libraries](ai-agents.md#agent-libraries)).
+This config's crew has a role of its own for the agent libraries (Agent UI, Agent workflow, Agent workspace, in
+`~/dev`): the maintainer, `.agent-workspace/roles/maintainer.md`. One agent of it at most, the only one that changes
+`~/dev` ([agent-libraries](ai-agents.md#agent-libraries)).
 
-- Besides the starter's tools, it may read and edit `~/dev/agent-ui`, `~/dev/agent-workflow` and
+- It loops on their issues: an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace` (not an epic). It
+  takes it, makes the change with its tests, runs the checks, commits and pushes it to the library's `main`, loads it
+  into your Emacs, closes the issue and tells you. A bug you let an agent file with a library's label is its next work.
+- Besides reading and editing, it may read and edit `~/dev/agent-ui`, `~/dev/agent-workflow` and
   `~/dev/agent-workspace`, run `make -C` there, and `scripts/lib-check.sh` and `scripts/lib-reload.sh`.
 - Git in those folders is allowed one subcommand at a time (`git -C ~/dev/agent-ui commit`, `... push origin main`):
-  a `*` before the subcommand would allow git's `-c`, which runs anything without asking.
-- Everything else it runs is checked first, as any agent's.
-- A library change is committed and pushed in the library once its checks pass. Its other work stays on its branch,
-  for you to merge.
-- One agent at a time in `~/dev`: the others file a library's bug in Beads, labelled with it, for you to give to the
-  lead.
-- Its worktree needs this config's `main` merged in to have the skill and the scripts. A change to its tools reaches
-  its session as it starts again (`r`).
+  a `*` before the subcommand would allow git's `-c`, which runs anything without asking. Everything else it runs is
+  checked first, as any agent's. It never pushes this config.
+- It reads the skill and runs the scripts from your main checkout, so its own branch needn't have them.
+- This config's lead (`.agent-workspace/roles/lead.md`: the package's starter lead, and one rule more) leaves library
+  work to it: on your word it gives the maintainer an issue, or files one with the library's label.
+- A change to a role's tools reaches its agent's session as it starts again (`r`).
 
 ## On its worktree's files
 
@@ -142,7 +143,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `packages.el` | The `agent-workspace` package, from `~/dev/agent-workspace` |
 | `config/agent-workspace.el` | This config's layer over it: settings, keys, hooks |
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
-| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter's, and the agent libraries' work |
+| `.agent-workspace/roles/maintainer.md`, `lead.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work; its lead, leaving that work to it |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |

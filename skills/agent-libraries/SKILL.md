@@ -90,7 +90,7 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
   - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.
 - **One at a time.** The libraries' tests time their agents. Two checks at once, or Docker beside a test run, make
   them miss.
-  - The script holds a lock while it runs, whoever starts it: you, the user, the crew's lead. A second check waits,
+  - The script holds a lock while it runs, whoever starts it: you, the user, the crew's maintainer. A second check waits,
     saying which one holds it, then runs.
   - `--no-wait` fails at once instead. A lock left by a check that died is taken over.
 - **A test failing is a bug to fix,** in the code or in the test's timing. Never skip it, and never relax it to pass.
@@ -100,7 +100,7 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 - **No asking:** once `lib-check.sh` passes, commit on `main` in the library and push it. That's the user's standing
   decision.
 - **Git in a library as `git -C ~/dev/NAME …`**, from this config's folder: `git -C ~/dev/agent-ui commit ...`,
-  `git -C ~/dev/agent-ui push origin main`. That's the form the crew's lead is allowed. `make` likewise:
+  `git -C ~/dev/agent-ui push origin main`. That's the form the crew's maintainer is allowed. `make` likewise:
   `make -C ~/dev/NAME test`.
 - **A commit per concern.** A fix found along the way gets its own commit; `git apply --cached` on a hunk splits a
   file between two.
@@ -143,23 +143,23 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 
 ## In a crew
 
-This project's crew can do library work through its lead (`ada`), never another agent: one agent at a time in
-`~/dev`, where nothing keeps two agents apart.
+This project's crew has a maintainer (`.agent-workspace/roles/maintainer.md`): the one agent that changes `~/dev`,
+where nothing keeps two agents apart.
 
-- **The lead's role is this project's own:** `.agent-workspace/roles/lead.md`, agent-workspace's starter lead plus
-  library work.
-  - Its tools allow reading and editing `~/dev/agent-ui`, `~/dev/agent-workflow` and `~/dev/agent-workspace`.
-  - Git there, a rule per subcommand: status, diff, log, show, add, commit, `apply --cached`, `pull --rebase`,
-    `push origin main`. A `*` before the subcommand would allow git's `-c`, which runs anything unasked.
-  - `make -C ~/dev/NAME`, and the two scripts.
-  - What else it runs is checked before running, as anyone's: `emacsclient` included.
-- **The lead works in its worktree:** its branch needs this config's `main` merged in to have this skill and the
-  scripts. It asks the user if it hasn't.
-- **The lead's role says "commit in your worktree, the user merges":** that's this config's work. A library's is
-  committed and pushed in the library, as above.
-- **Another agent that finds a library's bug files it in Beads**, labelled with the library, for the user to give to
-  the lead. It changes nothing in `~/dev`.
-- **A change to the role's tools** reaches the lead's session as it starts again (`r` in the crew app).
+- **It loops on the libraries' issues:** an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace`
+  (not an epic) is taken, claimed, fixed, checked, pushed, loaded into the user's Emacs and closed, by itself.
+  - A bug filed with a library's label is its next work: file one only when it should be fixed.
+  - An issue that turns out to be this config's work, it gives back unassigned, without the label.
+- **Its tools:**
+  - reading and editing `~/dev/agent-ui`, `~/dev/agent-workflow` and `~/dev/agent-workspace`;
+  - git there, a rule per subcommand: status, diff, log, show, add, commit, `apply --cached`, `pull --rebase`,
+    `push origin main`. A `*` before the subcommand would allow git's `-c`, which runs anything unasked;
+  - `make -C ~/dev/NAME`, and the two scripts, run from the main checkout's `scripts/`.
+  - Anything else it runs is checked before running, as anyone's: `emacsclient` included.
+- **It reads this skill from the main checkout** (`{main}` in its role), so its own branch needn't have it.
+- **The other agents, the lead included,** change nothing in `~/dev`. They file a library's bug in Beads with its
+  label, or the lead gives the maintainer an issue on the user's word.
+- **A change to its tools** reaches its session as it starts again (`r` in the crew app).
 
 ## Shell traps
 
