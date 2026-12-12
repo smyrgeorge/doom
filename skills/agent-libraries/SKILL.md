@@ -128,6 +128,8 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
   - Sets a `defvar` or `defcustom` whose default changed (a table's new entry, a new default) to its new one, as a
     restart would. Only if its value is still what its load gave it: a fresh Emacs loads the files before and after
     compiling to tell. It names them: `set again to its new default: agent-workspace-glyphs`.
+  - Sets a `defface` whose spec changed (a new colour, a new attribute) to its new one, as `eval-defun` does. Named
+    `face set again to its new spec`.
   - About 3 seconds; Emacs waits a tenth of one.
 - **What keeps running:** runs, crews and canvases. Their functions change, their state doesn't.
   - If a struct's slots, or the shape of a file a library saves, changed: check that its saved state still reads
@@ -135,6 +137,8 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 - **What it keeps, its default changed:** a variable the user customized or this config sets, and one the library set
   since it loaded (its state). Named `its default changed, kept as it is`. A buffer-local one gets its new default; its
   buffers keep their own values.
+- **What it keeps, its face spec changed:** a face the user customized, a theme's or this config's
+  (`custom-set-faces!`), and one set with `set-face-attribute`. Named `its face spec changed, kept as it is`.
 - **agent-ui changed a macro the others use:** reload them too. They're compiled against it.
 - **Then check a canvas still opens:** `cmd/agent-ui show` a line of text, and see no `hidden` in its reply.
   agent-workflow and agent-workspace each take Agent UI's display function over by wrapping it. Reloaded in the wrong
