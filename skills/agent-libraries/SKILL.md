@@ -3,9 +3,10 @@ name: agent-libraries
 description: >-
   Develop and maintain agent-ui, agent-workflow and agent-workspace, the Emacs packages this Doom config loads from
   their working copies in ~/dev, from a session in this config: where a change goes (the library or this config),
-  each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid clean), committing and pushing,
-  its Beads issue, bringing the change into the running Emacs (scripts/lib-reload.sh). Use when a task changes or
-  fixes one of them, or something of this config that is really theirs.
+  each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid clean), committing and pushing
+  what they passed on (scripts/lib-push.sh), its Beads issue, bringing the change into the running Emacs
+  (scripts/lib-reload.sh). Use when a task changes or fixes one of them, or something of this config that is really
+  theirs.
 ---
 
 # The agent libraries
@@ -83,10 +84,18 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 
 - **Everything passes before a push**, melpazoid with no finding. Its exit status alone doesn't say: the script reads
   the report.
+- **It checks a commit:** commit first, then check. A check passing on a commit, nothing uncommitted before and after
+  it, is recorded in `~/.cache/agent-libraries/checked/NAME/`. Once every check passed on the same commit, it says
+  `for lib-push.sh: every check passed on COMMIT`, and `lib-push.sh` may push it.
+  - Not recorded: uncommitted changes (`not for lib-push.sh: uncommitted changes`), the working copy changed while
+    checked, `--no-update`'s deps (not CI's dependencies).
+  - A `--from` run counts once the checks it skipped passed on the same commit, in a run before.
+  - A check failing takes back what passed on its commit.
 - **agent-workflow and agent-workspace use `~/dev/agent-ui`.** A change of agent-ui they need is pushed before them.
 - **Timing:** agent-workflow takes about 10 minutes (its tests about 3.5, melpazoid about 5). Run it in the
   background, then read its output.
-  - A late check failing: fix it, then `--from compile`, or `--from melpazoid` for a change that touches no code.
+  - A late check failing: fix it, commit the fix, then `--from compile`, or `--from melpazoid` for a change that
+    touches no code. That counts only on a commit the earlier checks passed on: a new commit needs them all again.
   - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.
 - **One at a time.** The libraries' tests time their agents. Two checks at once, or Docker beside a test run, make
   them miss.
@@ -95,13 +104,32 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
   - `--no-wait` fails at once instead. A lock left by a check that died is taken over.
 - **A test failing is a bug to fix,** in the code or in the test's timing. Never skip it, and never relax it to pass.
 
-## Committing and pushing
+## Committing and pushing: `scripts/lib-push.sh NAME`
 
-- **No asking:** once `lib-check.sh` passes, commit on `main` in the library and push it. That's the user's standing
+```sh
+git -C ~/dev/agent-workflow add agent-workflow-pane.el tests/agent-workflow-pane-tests.el
+git -C ~/dev/agent-workflow commit -m "Pane: ..."
+scripts/lib-check.sh agent-workflow   # in the background: it records the commit it passed on
+scripts/lib-push.sh agent-workflow    # that commit pushed, then lib-reload.sh
+```
+
+- **No asking:** once `lib-check.sh` passed on the commit, push it with `lib-push.sh`. That's the user's standing
   decision.
-- **Git in a library as `git -C ~/dev/NAME …`**, from this config's folder: `git -C ~/dev/agent-ui commit ...`,
-  `git -C ~/dev/agent-ui push origin main`. That's the form the crew's maintainer is allowed. `make` likewise:
-  `make -C ~/dev/NAME test`.
+- **Commit, check, push, in that order,** each a command alone, never chained (`&&`, `;`, a pipe).
+- **Never `git push`:** `lib-push.sh` pushes, and only when all of these hold. Else it refuses, saying why, nothing
+  pushed:
+  - The working copy is on `main`, nothing uncommitted (untracked files git ignores aside).
+  - For agent-workflow and agent-workspace: agent-ui's commits are all on its GitHub. They were checked against its
+    working copy; their CI tests them against its GitHub's. Push agent-ui first.
+  - Its GitHub's `main` hasn't moved. Moved: it rebases the working copy on it (`git pull --rebase`) and refuses:
+    `lib-check.sh` again, on the new commit, then `lib-push.sh`. Conflicts: it leaves it as it was, for you to rebase.
+  - `lib-check.sh` passed on that very commit, every check.
+- **Then:** it pushes that commit (`git push origin COMMIT:main`: one made since isn't pushed), says the commits pushed,
+  and runs `lib-reload.sh NAME` (`--sync`: `lib-reload.sh --sync`). Nothing to push: only the reload.
+- **Exit status:** 0 pushed (or nothing to) and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to
+  load it into (`lib-reload.sh NAME` once there's one).
+- **Git in a library as `git -C ~/dev/NAME …`**, from this config's folder: `git -C ~/dev/agent-ui commit ...`. That's
+  the form the crew's maintainer is allowed, `~/dev` and not its full path. `make` likewise: `make -C ~/dev/NAME test`.
 - **A commit per concern.** A fix found along the way gets its own commit; `git apply --cached` on a hunk splits a
   file between two.
 - **Messages in the library's style:**
@@ -109,11 +137,12 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
     #797 too`).
   - Body: why, then what changed, then its test.
   - No Beads id.
-- **Push refused** (the remote moved): `git pull --rebase`, `lib-check.sh` again, then push.
 - **This config's own changes** (its scripts, workflows, docs) are committed here only when the user asks, as this
   repository's `AGENTS.md` says.
 
 ## Into the user's Emacs: `scripts/lib-reload.sh NAME`
+
+`lib-push.sh` runs it after a push. Alone, it loads the working copy as it is, pushed or not.
 
 ```sh
 scripts/lib-reload.sh agent-workflow         # the working copy's code in the running Emacs
@@ -162,9 +191,11 @@ where nothing keeps two agents apart.
   - An issue that turns out to be this config's work, it gives back unassigned, without the label.
 - **Its tools:**
   - reading and editing `~/dev/agent-ui`, `~/dev/agent-workflow` and `~/dev/agent-workspace`;
-  - git there, a rule per subcommand: status, diff, log, show, add, commit, `apply --cached`, `pull --rebase`,
-    `push origin main`. A `*` before the subcommand would allow git's `-c`, which runs anything unasked;
-  - `make -C ~/dev/NAME`, and the two scripts, run from the main checkout's `scripts/`.
+  - git there, a rule per subcommand: status, diff, log, show, add, commit, `apply --cached`, `pull --rebase`. A `*`
+    before the subcommand would allow git's `-c`, which runs anything unasked;
+  - `make -C ~/dev/NAME`, and the three scripts, run from the main checkout's `scripts/`.
+  - Denied: `git push` in every form (`git push`, `git -C * push`...): `lib-push.sh` pushes. Editing
+    `~/.cache/agent-libraries/`, where `lib-check.sh` records what it passed on.
   - Anything else it runs is checked before running, as anyone's: `emacsclient` included.
 - **It reads this skill from the main checkout** (`{main}` in its role), so its own branch needn't have it.
 - **The other agents, the lead included,** change nothing in `~/dev`. They file a library's bug in Beads with its
@@ -185,9 +216,9 @@ where nothing keeps two agents apart.
 
 - [ ] Its tests with it; a fix's failing without it
 - [ ] Its docs and skills, if users or agents do something new
-- [ ] `scripts/lib-check.sh NAME` passed, melpazoid without a finding
-- [ ] Committed (a concern each, no Beads id) and pushed
-- [ ] `scripts/lib-reload.sh NAME`, its effect checked in the user's Emacs, a canvas still opening
+- [ ] Committed (a concern each, no Beads id)
+- [ ] `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
+- [ ] `scripts/lib-push.sh NAME`: pushed and reloaded, its effect checked in the user's Emacs, a canvas still opening
 - [ ] This config's users of it updated: `.agent-workflow/`, `config/agent-*.el`, its docs here
 - [ ] Its Beads issue closed
 - [ ] Told the user: the commits pushed (hashes), what's in their Emacs now, what's left

@@ -93,13 +93,19 @@ This config's crew has a role of its own for the agent libraries (Agent UI, Agen
 `~/dev` ([agent-libraries](ai-agents.md#agent-libraries)).
 
 - It loops on their issues: an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace` (not an epic). It
-  takes it, makes the change with its tests, runs the checks, commits and pushes it to the library's `main`, loads it
-  into your Emacs, closes the issue and tells you. A bug you let an agent file with a library's label is its next work.
+  takes it, makes the change with its tests and commits it, runs the checks on that commit, pushes it to the library's
+  `main` and loads it into your Emacs with `scripts/lib-push.sh`, closes the issue and tells you. A bug you let an
+  agent file with a library's label is its next work.
 - Besides reading and editing, it may read and edit `~/dev/agent-ui`, `~/dev/agent-workflow` and
-  `~/dev/agent-workspace`, run `make -C` there, and `scripts/lib-check.sh` and `scripts/lib-reload.sh`.
-- Git in those folders is allowed one subcommand at a time (`git -C ~/dev/agent-ui commit`, `... push origin main`):
-  a `*` before the subcommand would allow git's `-c`, which runs anything without asking. Everything else it runs is
-  checked first, as any agent's. It never pushes this config.
+  `~/dev/agent-workspace`, run `make -C` there, and `scripts/lib-check.sh`, `scripts/lib-push.sh` and
+  `scripts/lib-reload.sh`.
+- Git in those folders is allowed one subcommand at a time (`git -C ~/dev/agent-ui commit`): a `*` before the
+  subcommand would allow git's `-c`, which runs anything without asking. Each command runs alone, never chained.
+  Everything else it runs is checked first, as any agent's.
+- It never runs `git push`: its role denies it in every form. `lib-push.sh` pushes, and only the commit
+  `lib-check.sh` passed on. When it refuses, the maintainer fixes what it says or asks you. Editing
+  `~/.cache/agent-libraries/`, where `lib-check.sh` records what it passed on, is denied too. It never pushes this
+  config.
 - It reads the skill and runs the scripts from your main checkout, so its own branch needn't have them.
 - The crew's lead is the package's starter lead: it changes nothing itself, and a change you give it goes to the role
   that makes it. Library work goes to the maintainer: on your word the lead gives it an issue, or files one with the
