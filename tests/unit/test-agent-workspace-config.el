@@ -4,7 +4,8 @@
 ;; package loaded with Emacs but its parts, its mode on; its keys (Doom's
 ;; leader, in an agent's session, evil's states over the package's own); what
 ;; a session is told (this config's, not the package's system prompt), its
-;; permissions answered by its role's rules; a terminal for git init, Beads'
+;; permissions answered by its role's rules; this config's own roles (the
+;; lead the package's starter); a terminal for git init, Beads'
 ;; issue view and its types' look; what this config asks without loading it
 ;; (a frame the app's, a tab's avatar);
 ;; the app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
@@ -62,6 +63,26 @@ issue's type: as the issue list draws it, its own table."
   (should (eq agent-workspace-no-crew-function #'+my/agent-workspace-git-init))
   (should (eq agent-workspace-open-issue-function #'+my/agent-ui-open-issue))
   (should (eq agent-workspace-issue-types +my/beads--types-look)))
+
+(ert-deftest agent-workspace-config/this-config-s-roles ()
+  "This config's own roles (.agent-workspace/roles): the maintainer and the
+builder, replacing the starter's; the lead the package's starter lead, not
+a copy of it to follow (doom-djc.69); none of them left out, no problem."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (let ((roles (agent-workspace-roles +test-root)))
+          (should (eq (plist-get (alist-get "maintainer" roles nil nil #'equal) :origin) 'project))
+          (should (eq (plist-get (alist-get "builder" roles nil nil #'equal) :origin) 'project))
+          (should (eq (plist-get (alist-get "builder" roles nil nil #'equal) :replaces) 'starter))
+          (let ((lead (alist-get "lead" roles nil nil #'equal)))
+            (should lead)
+            (should (eq (plist-get lead :origin) 'starter))
+            (should (plist-get lead :leads)))
+          (should-not (agent-workspace-roles-left-out +test-root))
+          (should-not (agent-workspace-role-problems +test-root)))
+      (remhash +test-root agent-workspace--roles-cache))))
 
 (ert-deftest agent-workspace-config/its-keys ()
   "SPC o w opens the crew, in its own workspace only (no SPC o W: in the
