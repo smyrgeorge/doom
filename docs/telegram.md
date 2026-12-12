@@ -294,8 +294,8 @@ and its turn is cut only then. Each action is said in its topic and in the crew'
 buttons work on any card, after Emacs restarts too. Like the board, a card isn't pinned or updated after: send
 `/status` again for the latest.
 
-A group linked before the board and the cards came this way had them pinned, kept up to date. As the bot starts, it
-deletes them; one Telegram won't let it delete is unpinned and left saying it's no longer updated.
+In a group linked when the board and the cards were pinned and kept up to date, the bot deletes them once as it
+starts. One Telegram won't let it delete is unpinned and left saying it's no longer updated.
 
 ### An agent at work
 

@@ -32,9 +32,9 @@
 ;; THE OLD PINS: a link kept from before (doom-raf2.6) has the crew's
 ;; board, pinned in General, and its agents' cards, pinned in their
 ;; topics (:board, :cards: their messages). As the bot starts, each is
-;; deleted, its pin with it; refused (Telegram deletes a message of over
-;; 48 hours only for an admin allowed to), unpinned and left saying it's
-;; no longer updated, its buttons gone. Then dropped from the link: once.
+;; deleted, its pin with it; refused (Telegram won't delete every old
+;; message), unpinned and left saying it's no longer updated, its buttons
+;; gone; gone already, nothing. Then dropped from the link: once.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function +my/telegram-crew-link-expected-p "crew-link")
@@ -342,11 +342,13 @@ says what's next)."
 
 (defun +my/telegram-groups--old-pin-gone (chat id)
   "Message ID in group CHAT, an old pinned board or card: deleted;
-refused, unpinned and left saying it's no longer updated."
+refused, unpinned and left saying it's no longer updated; gone already,
+nothing."
   (+my/telegram-bot--enqueue
    "deleteMessage" (list :chat_id chat :message_id id)
    (lambda (answer)
-     (unless (plist-get answer :ok)
+     (unless (or (plist-get answer :ok)
+                 (string-match-p "not found" (downcase (or (plist-get answer :description) ""))))
        (+my/telegram-bot--enqueue "unpinChatMessage" (list :chat_id chat :message_id id) #'ignore)
        (+my/telegram-bot--enqueue "editMessageText"
                                   (list :chat_id chat :message_id id :text +my/telegram-groups--old-pin-text)

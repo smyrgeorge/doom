@@ -341,7 +341,8 @@ made: its params."
 (ert-deftest telegram-groups/old-pins-gone-once ()
   "A link kept with its old pinned board and cards: as the bot starts,
 each deleted; one Telegram won't delete, unpinned and left saying it's
-no longer updated; then dropped from the link, never tried again."
+no longer updated; one deleted already, nothing more; then dropped from
+the link, never tried again."
   (+test-telegram-groups
     (+test-telegram-groups--link)
     (let ((link (assoc "/proj/" (+my/telegram-groups--read))))
@@ -351,9 +352,10 @@ no longer updated; then dropped from the link, never tried again."
     (setq +test-telegram-bot-pinned (list (cons +test-telegram-groups--id 503)))
     (push (cons "deleteMessage"
                 (lambda (params)
-                  (if (equal (plist-get params :message_id) 503)
-                      '(:ok nil :error_code 400 :description "Bad Request: message can't be deleted for everyone")
-                    '(:ok t :result t))))
+                  (pcase (plist-get params :message_id)
+                    (503 '(:ok nil :error_code 400 :description "Bad Request: message can't be deleted for everyone"))
+                    (502 '(:ok nil :error_code 400 :description "Bad Request: message to delete not found"))
+                    (_ '(:ok t :result t)))))
           +test-telegram-bot-replies)
     ;; Emacs restarted: the links read from the file.
     (setq +my/telegram-groups--read nil
@@ -363,8 +365,11 @@ no longer updated; then dropped from the link, never tried again."
     (+test-telegram-wait (lambda () (+test-telegram-groups--old-pin-edit)) "the one not deleted said")
     (should (equal (mapcar (lambda (params) (plist-get params :message_id)) (+test-telegram-bot-calls-of "deleteMessage"))
                    '(501 502 503)))
+    (+test-telegram-settle 0.1)
     (should (equal (+test-telegram-bot-calls-of "unpinChatMessage")
                    (list (list :chat_id +test-telegram-groups--id :message_id 503))))
+    (should-not (seq-find (lambda (params) (equal (plist-get params :message_id) 502))
+                          (+test-telegram-bot-calls-of "editMessageText")))
     (should-not +test-telegram-bot-pinned)
     (let ((edit (+test-telegram-groups--old-pin-edit)))
       (should (equal (plist-get edit :chat_id) +test-telegram-groups--id))
