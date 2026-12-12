@@ -7,7 +7,8 @@
 ;; and beside it a crew's group, where your bot brings you its agents: what
 ;; you wrote ada, its answer, then its raised hand with its buttons, as they
 ;; reach you while you're away (the stand-in has no topics: the group shows
-;; what ada's topic holds). Your chat with the bot has its /status. A moment
+;; what ada's topic holds). Your chat with the bot has its /status, the
+;; crew's board under it (pinned in its group's General). A moment
 ;; later Maya's message arrives (its notification while Emacs isn't in
 ;; front, the mode line's count). Try: RET on another chat, C-j / C-k its
 ;; messages, r on one to reply, i to write. Closing the chat list ends it.
@@ -74,8 +75,18 @@
                        (list (+my/telegram-standin-new-message +my/example-telegram--bot-id "/status"
                                                                :outgoing t :date (- now 25))
                              (funcall from-bot +my/example-telegram--bot-id
-                                      (concat "crew · shop (crew · shop):\n• ada (builder): wants to run npm install\n"
-                                              "• ken (reviewer): at the desk\n\nYou: away since 10:12.")
+                                      "crew · shop (crew · shop): its board below.\n\nYou: away since 10:12."
+                                      20)
+                             ;; The crew's board, as pinned in its group's
+                             ;; General (config/telegram/crew-board.el).
+                             (funcall from-bot +my/example-telegram--bot-id
+                                      (concat (format "crew · shop · updated %s\n\n"
+                                                      (format-time-string "%H:%M" (- now 20)))
+                                              "🔵 ada · builder\n✋ wants to run npm install · just now · its topic\n"
+                                              "📋 shop-7 Fix the failing parser test, then the docs\n"
+                                              "📝 2 files changed · loop off\n\n"
+                                              "🟣 ken · reviewer\n🪑 at the desk · 25m\nloop off\n\n"
+                                              "Ready (1)\n• shop-9 · reviewer: Review the parser fix")
                                       20))))
                 (cons 201 (list (+my/telegram-standin-new-message 201 "Lunch at one?" :sender 201 :date (- now 3600))))
                 (cons -1002 (list (+my/telegram-standin-new-message -1002 "Who's tried telega's new dashboard?"
