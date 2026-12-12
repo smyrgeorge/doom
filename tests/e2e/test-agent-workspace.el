@@ -151,11 +151,11 @@ to what it was."
   (/ (window-body-height window t) (window-default-line-height window)))
 
 (ert-deftest e2e-agent-workspace/the-room ()
-  "The room beside the stage in a wide frame: its feed above its compose line
-(a line of text, its header line above it); the compose line growing as its
-text needs (5 lines at most), the app not laid out again for it, the feed
-following its end; a message sent from it said in the feed, the compose
-line a line again."
+  "The room under the stage in a wide frame, as wide as the open pane above
+it: its feed above its compose line (a line of text, its header line above
+it); the compose line growing as its text needs (5 lines at most), the
+app not laid out again for it, the feed following its end; a message sent
+from it said in the feed, the compose line a line again."
   (let ((+test-e2e-frame-size '(230 . 50)))
     (+test-e2e-aw
       (let* ((sent nil)
@@ -165,7 +165,9 @@ line a line again."
         (should (window-live-p feed))
         (should (window-live-p compose))
         (should (= (+test-e2e-aw--text-lines compose) 1))
-        (should (= (window-total-width feed) agent-workspace-room-width))
+        (let ((pane (get-buffer-window (agent-workspace-agent-buffer (agent-workspace--app-selected app)))))
+          (should (> (window-top-line feed) (window-top-line pane)))
+          (should (= (window-total-width feed) (window-total-width pane))))
         (cl-letf (((symbol-function 'agent-workspace-send)
                    (lambda (agent text &rest _) (push (list (agent-workspace-agent-name agent) text) sent) 'sent)))
           (dotimes (i 40)
