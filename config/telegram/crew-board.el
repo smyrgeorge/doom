@@ -20,17 +20,20 @@
 ;;
 ;; KEPT: its message's id with the group's link (config/telegram/groups.el),
 ;; so after Emacs restarts the bot edits the same board. Emacs quitting
-;; (`kill-emacs-hook'): it says "Emacs closed at HH:MM" (a call of its own,
-;; Emacs waiting `+my/telegram-crew-board--quit-wait' seconds at most).
+;; (`kill-emacs-hook', before the crews close): it says "Emacs closed at
+;; HH:MM", the agents' cards too (config/telegram/crew-cards.el: calls of
+;; their own, Emacs waiting `+my/telegram-crew-board--quit-wait' seconds at
+;; most).
 ;; Deleted in Telegram (its edit not found): posted again, and pinned.
 ;; Unpinned: pinned again when the bot finds it isn't (as it starts, and on
 ;; /status). The bot not allowed to pin (no Pin Messages right): said once
 ;; in General, the board there unpinned. Unlinked: it says it's no longer
 ;; updated.
 ;;
-;; /status in the group (General or an agent's topic): the board as it is
-;; now, a new message there. In your chat with the bot, /status shows each
-;; linked crew's (config/telegram/commands.el).
+;; /status in the group's General: the board as it is now, a new message
+;; there (in an agent's topic, its card: config/telegram/crew-commands.el).
+;; In your chat with the bot, /status shows each linked crew's
+;; (config/telegram/commands.el).
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
@@ -465,6 +468,10 @@ config/telegram/crew-cards.el), waited for with the boards'.")
 (defvar +my/telegram-crew-board--quit-left 0
   "Emacs quitting: its last calls still on their way.")
 
+(defvar +my/telegram-crew-board--quitting nil
+  "Non-nil once Emacs quits: what changes after (the crews closed) said
+nowhere, the boards and cards saying Emacs closed.")
+
 (defun +my/telegram-crew-board-quit-call (method params)
   "METHOD with PARAMS, as Emacs quits: at once (not queued), waited for."
   (cl-incf +my/telegram-crew-board--quit-left)
@@ -474,6 +481,7 @@ config/telegram/crew-cards.el), waited for with the boards'.")
   "Emacs quitting: each board says so, the agents' cards too
 \(`+my/telegram-crew-board-quit-functions'), Emacs waiting
 `+my/telegram-crew-board--quit-wait' seconds at most for Telegram."
+  (setq +my/telegram-crew-board--quitting t)
   (condition-case nil
       (when (and (+my/telegram-bot-polling-p) (+my/telegram-bot-paired-p))
         (let ((end (+ (float-time) +my/telegram-crew-board--quit-wait))
@@ -503,4 +511,6 @@ config/telegram/crew-cards.el), waited for with the boards'.")
 (add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-crew-board--unlinked-h)
 (add-hook '+my/telegram-bot-started-functions #'+my/telegram-crew-board--started-h)
 (add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-crew-board--forget-h)
-(add-hook 'kill-emacs-hook #'+my/telegram-crew-board--quit-h)
+;; Before the crews close (agent-workspace's own, as Emacs quits): their
+;; agents' cards say Emacs closed, not their crew.
+(add-hook 'kill-emacs-hook #'+my/telegram-crew-board--quit-h -90)

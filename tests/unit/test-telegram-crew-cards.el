@@ -201,14 +201,39 @@ pinned, the new id kept."
                              "pinned")))))
 
 (ert-deftest telegram-crew-cards/emacs-quitting-says-so-buttons-gone ()
-  "Emacs quitting: each card says Emacs closed, its buttons gone."
+  "Emacs quitting: each card says Emacs closed, its buttons gone; the
+crews closing then (agent-workspace's own quitting, after it) say
+nothing more. A crew closed while Emacs runs: said."
   (+test-crew-cards
     (+test-crew-cards--linked)
-    (+my/telegram-crew-board--quit-h)
-    (dolist (name '("ada" "ken"))
-      (let ((edit (+test-crew-cards--last-edit name)))
-        (should (string-match-p "\\`⏹ Emacs closed at [0-9][0-9]:[0-9][0-9]\n\n🪑 at the desk" (plist-get edit :text)))
-        (should-not (plist-member edit :reply_markup))))))
+    ;; Before a hook of the default depth (agent-workspace's, closing
+    ;; the crews), added after it or not.
+    (let ((probe (lambda () nil)))
+      (add-hook 'kill-emacs-hook probe)
+      (unwind-protect
+          (should (< (seq-position kill-emacs-hook #'+my/telegram-crew-board--quit-h)
+                     (seq-position kill-emacs-hook probe)))
+        (remove-hook 'kill-emacs-hook probe)))
+    (let ((ada (+test-telegram-crew-agent "ada")))
+      (run-hook-with-args 'agent-workspace-change-functions ada 'closed)
+      (+test-telegram-wait (lambda () (+test-crew-cards--edits "ada")) "closed said")
+      (should (string-match-p "\\`⏹ Its crew closed in Emacs at [0-9][0-9]:[0-9][0-9]\\.\n\n🪑 at the desk"
+                              (plist-get (+test-crew-cards--last-edit "ada") :text)))
+      (should-not (plist-member (+test-crew-cards--last-edit "ada") :reply_markup))
+      ;; Opened again: the same card, its buttons back.
+      (run-hook-with-args 'agent-workspace-change-functions ada 'created)
+      (+test-telegram-wait (lambda () (= (length (+test-crew-cards--edits "ada")) 2)) "back")
+      (should (plist-member (+test-crew-cards--last-edit "ada") :reply_markup))
+      (+my/telegram-crew-board--quit-h)
+      (dolist (name '("ada" "ken"))
+        (let ((edit (+test-crew-cards--last-edit name)))
+          (should (string-match-p "\\`⏹ Emacs closed at [0-9][0-9]:[0-9][0-9]\n\n🪑 at the desk" (plist-get edit :text)))
+          (should-not (plist-member edit :reply_markup))))
+      (let ((edits (length (+test-telegram-bot-calls-of "editMessageText"))))
+        (dolist (agent +test-telegram-crew-agents)
+          (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
+        (+test-telegram-settle 0.4)
+        (should (= (length (+test-telegram-bot-calls-of "editMessageText")) edits))))))
 
 (ert-deftest telegram-crew-cards/left-said-back-the-same-card-a-new-one-its-own ()
   "An agent leaving the crew: its card says so, no buttons, no edit after;
@@ -239,6 +264,21 @@ topic."
       (+test-telegram-wait (lambda () (and (+test-telegram-crew-thread "zoe") (+test-crew-cards--posts "zoe"))) "its card")
       (should (equal (caar (+test-crew-cards--buttons (car (+test-crew-cards--posts "zoe"))))
                      '("💤 Sleep" . "card:sleep:zoe"))))))
+
+(ert-deftest telegram-crew-cards/renamed-its-card-follows ()
+  "An agent renamed: the same card, kept under its new name, its buttons
+naming it."
+  (+test-crew-cards
+    (+test-crew-cards--linked)
+    (let ((ada (+test-telegram-crew-agent "ada"))
+          (id (+test-crew-cards--id "ada")))
+      (plist-put ada :name "eve")
+      (run-hook-with-args 'agent-workspace-renamed-functions ada "ada")
+      (+test-telegram-wait (lambda () (+test-crew-cards--edits "eve")) "edited")
+      (should (equal (+test-crew-cards--id "eve") id))
+      (should-not (assoc "ada" (+my/telegram-group-cards "/proj/")))
+      (should (equal (caar (+test-crew-cards--buttons (+test-crew-cards--last-edit "eve")))
+                     '("💤 Sleep" . "card:sleep:eve"))))))
 
 (ert-deftest telegram-crew-cards/unlinked-no-longer-updated ()
   "Unlinked: each card says it's no longer updated, its buttons gone; the

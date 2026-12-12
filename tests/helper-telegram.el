@@ -401,6 +401,7 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-board)
 (defvar +my/telegram-crew-cards--cards)
 (defvar +my/telegram-crew-cards--pin-said)
+(defvar +my/telegram-crew-board--quitting)
 (defvar +my/telegram-crew-cards)
 
 (defun +test-telegram-bot-paired ()
@@ -458,6 +459,8 @@ not polling, no pairing (its file gone), no message sent."
     (maphash (lambda (_ board) (when (timerp (plist-get board :timer)) (cancel-timer (plist-get board :timer))))
              +my/telegram-crew-board--boards)
     (clrhash +my/telegram-crew-board--boards))
+  (when (boundp '+my/telegram-crew-board--quitting)
+    (setq +my/telegram-crew-board--quitting nil))
   (when (boundp '+my/telegram-crew-cards--cards)
     (maphash (lambda (_ card) (when (timerp (plist-get card :timer)) (cancel-timer (plist-get card :timer))))
              +my/telegram-crew-cards--cards)

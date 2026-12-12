@@ -20,6 +20,10 @@
 ;; `+my/telegram-group-linked-functions' and
 ;; `+my/telegram-group-unlinked-functions' are told.
 ;;
+;; THE MENUS: a linked group has its own (the crew's commands: /status,
+;; /sleep, /wake, /loop, /reset, /stop), set as it's linked and as the bot
+;; starts, deleted as it's unlinked; the groups not linked, /link alone.
+;;
 ;; THE BOT ADDED OR REMOVED: added by you to a group not linked, it says
 ;; how to link it; made an admin, to /link; removed from a linked group (or
 ;; unable to write there), the link goes, said. Added by anyone else, it
