@@ -116,7 +116,7 @@ and in normal state, q and Q there as in the app."
     (file-name-as-directory (file-truename dir))))
 
 (defmacro +test-awcfg (name &rest body)
-  "BODY in a new project NAME (`project'), a frame 160x40, no app or crew
+  "BODY in a new project NAME (`project'), a frame 220x40, no app or crew
 before or after; agents' sessions plain buffers (no agent runs), at the
 desk; bd not run (`issues': what it answers, plists of bd's JSON)."
   (declare (indent 1))
@@ -127,7 +127,7 @@ desk; bd not run (`issues': what it answers, plists of bd's JSON)."
             (agent-workspace--apps (make-hash-table :test #'equal))
             (agent-workspace-new-asked nil))
        (ignore agent-workspace-new-asked)
-       ;; Wide enough for the room on the right (its own tests: test-agent-workspace-room.el).
+       ;; As wide as the library's own tests' frames.
        (set-frame-size (selected-frame) 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)
                   (lambda (agent)
