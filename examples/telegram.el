@@ -8,10 +8,10 @@
 ;; you wrote ada, its answer, then its raised hand with its buttons, as they
 ;; reach you while you're away (the stand-in has no topics: the group shows
 ;; what ada's topic holds). Your chat with the bot has its /status, the
-;; crew's board under it (pinned in its group's General). A moment
-;; later Maya's message arrives (its notification while Emacs isn't in
-;; front, the mode line's count). Try: RET on another chat, C-j / C-k its
-;; messages, r on one to reply, i to write. Closing the chat list ends it.
+;; crew's board under it. A moment later Maya's message arrives (its
+;; notification while Emacs isn't in front, the mode line's count). Try:
+;; RET on another chat, C-j / C-k its messages, r on one to reply, i to
+;; write. Closing the chat list ends it.
 
 (defvar telega-root-buffer-name)
 (defvar telega-ready-hook)
@@ -77,8 +77,8 @@
                              (funcall from-bot +my/example-telegram--bot-id
                                       "crew · shop (crew · shop): its board below.\n\nYou: away since 10:12."
                                       20)
-                             ;; The crew's board, as pinned in its group's
-                             ;; General (config/telegram/crew-board.el).
+                             ;; The crew's board, as /status sends it
+                             ;; (config/telegram/crew-board.el).
                              (funcall from-bot +my/example-telegram--bot-id
                                       (concat (format "crew · shop · updated %s\n\n"
                                                       (format-time-string "%H:%M" (- now 20)))

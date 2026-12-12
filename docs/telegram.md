@@ -165,14 +165,13 @@ crew:
 2. In Emacs, in the crew's project, `M-x +my/telegram-crew-link`. It shows a QR code and a link, and sends the link to
    your chat with the bot too.
 3. Scan the code with your phone, or open the link. Pick the group, then confirm the bot as its admin: **Manage
-   Topics** and **Pin Messages** come ticked.
+   Topics** comes ticked.
 
 The crew is linked there at once. The link is good for 10 minutes. A group that isn't ready (its topics off, the bot
 not its admin) says what to turn on, with a **Check again** button. The group's name is yours: the bot never changes
 it.
 
-By hand instead: add the bot to the group, make it an admin with **Manage Topics** (and **Pin Messages**, for the
-crew's board), then send `/link` there. The crews open in Emacs come as buttons: press the one to link.
+By hand instead: add the bot to the group, make it an admin with **Manage Topics**, then send `/link` there. The crews open in Emacs come as buttons: press the one to link.
 
 The bot hears you there, and you alone. Added to a group by anyone else, it leaves. @BotFather must let your bot join
 groups (`/setjoingroups`: Enable, its default).
@@ -219,7 +218,7 @@ without one, the bot asks you to.
 
 | Command | What |
 |---|---|
-| `/status` | In an agent's topic, its card, as a new message with its buttons. In General, the crew's board |
+| `/status` | In General, the [crew's board](#the-crews-board). In an agent's topic, [its card](#an-agents-card), with its buttons |
 | `/sleep` | Put the agent to sleep. While it works, waits on its background work or asks you, the bot asks first |
 | `/wake` (or `/wakeup`) | Wake it, with a fresh session. With its role at its max, the bot says so and does nothing |
 | `/loop on`, `/loop off` | Turn its loop on or off. `/loop` alone says whether it's on, with a button to turn it |
@@ -232,8 +231,7 @@ when typed.
 
 ### The crew's board
 
-The group's General has a board, pinned: one message saying what each agent is doing now, edited in place as the
-crew changes, never a new message. Open the group and it's at the top, whether you're away or not.
+`/status` in the group's General sends the crew's board: a new message saying what each agent is doing now.
 
 ```text
 crew · shop · updated 14:32
@@ -255,19 +253,15 @@ Ready (1)
 Each agent, in its colour: its state and for how long (working, waiting on its background work, napping, done, at the
 desk, asleep, gone home), its issue, the file and line it's in, its changed files, its loop on or off. A raised hand
 shows ✋, what it asks and a link to its topic; a stuck agent ⛔ and why. Under the agents, the issues ready for the
-crew's roles.
+crew's roles. A crew too big for one message shows each agent's name and state only.
 
-It's edited at most once every 20 seconds (`+my/telegram-crew-board-interval`), always showing the latest. After Emacs
-restarts, the bot edits the same board. When Emacs quits, the board says when. Deleted, it's posted again; unpinned,
-the bot pins it again when it starts and on `/status` in General. Without **Pin Messages**, the bot says so once and
-leaves it unpinned. Once the group's unlinked, the board says it's no longer updated.
-
-`(setq +my/telegram-crew-board nil)` in `config.el`: no board.
+It isn't pinned or updated after: send `/status` again for the latest. In your chat with the bot, `/status` sends
+each linked crew's board.
 
 ### An agent's card
 
-Each agent's topic has a card, pinned at its top: one message saying what the agent is doing now, edited in place as
-it changes.
+`/status` in an agent's topic (or `/status ada` anywhere in the group) sends its card: a new message saying what the
+agent is doing now, with its buttons.
 
 ```text
 ⚙️ building · 12m
@@ -297,15 +291,11 @@ its issue, its branch, the file and line it's in, the files it changed, its loop
 They do what the commands do. An agent at rest (at the desk, done, napping) sleeps or resets at once. One working,
 waiting on its background work or asking you gets a question first (**Sleep** / **Cancel**, **Reset** / **Cancel**),
 and its turn is cut only then. Each action is said in its topic and in the crew's room, as yours from Telegram. The
-card updates to match. The buttons work after Emacs restarts too.
+buttons work on any card, after Emacs restarts too. Like the board, a card isn't pinned or updated after: send
+`/status` again for the latest.
 
-Like the board, a card is edited at most once every 20 seconds (`+my/telegram-crew-board-interval`), and the same card
-is edited after Emacs restarts. When Emacs quits, it says when, and its buttons go. If you delete it, the bot posts it
-again. If you unpin it, the bot pins it again when it starts and on `/status` in the topic. An agent leaving the crew
-leaves its card saying so, without buttons. A new agent gets its card in its new topic. Once the group's unlinked, each
-card says it's no longer updated.
-
-`(setq +my/telegram-crew-cards nil)` in `config.el`: no cards.
+A group linked before the board and the cards came this way had them pinned, kept up to date. As the bot starts, it
+deletes them; one Telegram won't let it delete is unpinned and left saying it's no longer updated.
 
 ### An agent at work
 
