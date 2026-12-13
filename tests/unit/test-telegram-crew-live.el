@@ -10,8 +10,11 @@
 ;; turn not answering you: none. Stopped: the same, said. Deleted in
 ;; Telegram: no longer edited, never posted again. A prompt queued: its
 ;; live message when its turn starts. A turn it starts by itself, or you
-;; going away mid-turn: one then. Emacs quitting, the crew closing, its
-;; session ended: it says so.
+;; going away mid-turn: one then. At Emacs, a turn it starts by itself
+;; after one of yours from Telegram that left it waiting on its background
+;; work: yours too, it and its answer replies to your message; not after a
+;; turn ending at rest, nor once a prompt from Emacs came. Emacs quitting,
+;; the crew closing, its session ended: it says so.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -288,6 +291,84 @@ message, deleted as its answer comes."
       (+test-crew-live--end ada-session "The suite passed.")
       (+test-telegram-wait (lambda () (+test-crew-live--answers "ada")) "the answer")
       (should (+test-crew-live--deleted-p post)))))
+
+(defun +test-crew-live--rest (name session text &optional waits)
+  "Agent NAME's turn in SESSION says TEXT and ends, as agent-workspace has
+it: done, then (WAITS) waiting on its background work, found after."
+  (+test-telegram-session-fire session 'agent-message-chunk :text-chunk text)
+  (+test-crew-live--set name :state 'done)
+  (+test-telegram-session-fire session 'turn-complete :stop-reason "end_turn")
+  (when waits
+    (+test-crew-live--set name :state 'waiting)))
+
+(defun +test-crew-live--by-itself (name session)
+  "Agent NAME woken by its background work (no prompt): working, a tool
+call, then a moment (its live message's)."
+  (+test-crew-live--set name :state 'working)
+  (+test-telegram-session-fire session 'tool-call-update
+                               :tool-call '((:kind . "execute") (:description . "Read the suite's log")))
+  (+test-telegram-settle 0.4))
+
+(ert-deftest telegram-crew-live/your-turn-carried-on-by-its-background-work ()
+  "At Emacs, your prompt in ada's topic, its turn ending with ada waiting
+on its background work: the turn ada starts by itself when that work
+ends is yours from Telegram too (its hands there), its live message and
+its answer replies to your message. Again while it waits again; a turn
+ending at rest ends it."
+  (+test-crew-live
+    (+my/presence-set 'here)
+    (let ((ada (+test-telegram-crew-agent "ada"))
+          (yours (+test-crew-live--write "ada" "run the whole suite")))
+      (+test-crew-live--post "ada")
+      (+test-crew-live--rest "ada" ada-session "It runs in the background: I'll pick it up when it finishes." t)
+      (+test-telegram-wait (lambda () (+test-crew-live--answers "ada")) "the first answer")
+      (should-not (+my/telegram-crew-from-telegram-p ada))
+      (+test-crew-live--set "ada" :state 'working)
+      (+test-telegram-session-fire ada-session 'tool-call-update
+                                   :tool-call '((:kind . "execute") (:description . "Read the suite's log")))
+      (should (+my/telegram-crew-from-telegram-p ada))
+      (let ((post (+test-telegram-wait (lambda () (cadr (+test-crew-live--posts "ada"))) "its live message")))
+        (should (equal (plist-get (plist-get post :reply_parameters) :message_id) yours))
+        (+test-crew-live--rest "ada" ada-session "3 failed: rerunning them in the background." t)
+        (+test-telegram-wait (lambda () (cadr (+test-crew-live--answers "ada"))) "the second answer")
+        (should (+test-crew-live--deleted-p post)))
+      (+test-crew-live--by-itself "ada" ada-session)
+      (should (= (length (+test-crew-live--posts "ada")) 3))
+      (+test-crew-live--rest "ada" ada-session "The suite passed.")
+      (+test-telegram-wait (lambda () (nth 2 (+test-crew-live--answers "ada"))) "the third answer")
+      (let ((answers (+test-crew-live--answers "ada")))
+        (should (equal (mapcar (lambda (params) (plist-get params :text)) answers)
+                       '("It runs in the background: I'll pick it up when it finishes."
+                         "3 failed: rerunning them in the background." "The suite passed.")))
+        (should (seq-every-p (lambda (params) (equal (plist-get (plist-get params :reply_parameters) :message_id) yours))
+                             answers)))
+      ;; Ended at rest: the turn it starts by itself next isn't yours.
+      (+test-crew-live--by-itself "ada" ada-session)
+      (should-not (+my/telegram-crew-from-telegram-p ada))
+      (+test-crew-live--rest "ada" ada-session "Not for Telegram.")
+      (+test-telegram-settle 0.2)
+      (should (= (length (+test-crew-live--answers "ada")) 3))
+      (should (= (length (+test-crew-live--posts "ada")) 3)))))
+
+(ert-deftest telegram-crew-live/your-prompt-from-emacs-ends-it ()
+  "At Emacs, your prompt from Telegram leaving ada waiting on its
+background work, then a prompt from Emacs: the turn ada starts by itself
+after isn't yours from Telegram."
+  (+test-crew-live
+    (+my/presence-set 'here)
+    (+test-crew-live--write "ada" "run the whole suite")
+    (+test-crew-live--post "ada")
+    (+test-crew-live--rest "ada" ada-session "I'll pick it up when it finishes." t)
+    (+test-telegram-wait (lambda () (+test-crew-live--answers "ada")) "the answer")
+    (+test-crew-live--set "ada" :state 'working)
+    (+test-telegram-session-fire ada-session 'input-submitted :prompt "meanwhile, the docs")
+    (+test-crew-live--rest "ada" ada-session "Docs done; the suite still runs." t)
+    (+test-crew-live--by-itself "ada" ada-session)
+    (should-not (+my/telegram-crew-from-telegram-p (+test-telegram-crew-agent "ada")))
+    (+test-crew-live--rest "ada" ada-session "The suite passed.")
+    (+test-telegram-settle 0.2)
+    (should (= (length (+test-crew-live--answers "ada")) 1))
+    (should (= (length (+test-crew-live--posts "ada")) 1))))
 
 (ert-deftest telegram-crew-live/you-away-mid-turn ()
   "At Emacs, ada at work: none; you away: its live message then."
