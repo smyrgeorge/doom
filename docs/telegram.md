@@ -190,7 +190,10 @@ the agent works. The room shows it, from Telegram. In General, start with `#ada`
 While you're [away](presence.md), each agent answers you in its topic after each turn, whoever started it: what it
 said after its last tool call, in full. Its raised hands come there with their buttons, and what it sends you with
 `cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs, its answer a reply to
-your message. While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile,
+your message. If it ends with the agent waiting on its background work ("I'll pick it up when it finishes"), the turn
+the agent starts by itself when that work ends answers you there too, a reply to the same message: the result you
+asked for reaches you. So on, until a turn ends with nothing left running, or you write to the agent from Emacs.
+While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile,
 General gets what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to
 each other.
 
@@ -315,8 +318,8 @@ it's in. The raised hand's own message, with its buttons, still comes as a messa
 When the turn ends, the live message is deleted and the answer comes as a new message, a reply to your prompt, so your
 phone notifies: Telegram never notifies for an edit. A cancelled turn, or one stopped on an error, says so the same
 way. A prompt you send while the agent works gets its 👀, and its own live message when its turn starts. A turn the
-agent starts by itself (woken by its background work) while you're away gets one too, and so does a turn already
-running when you go away.
+agent starts by itself (woken by its background work) gets one too while you're away, or when it carries on a turn
+you started from Telegram, and so does a turn already running when you go away.
 
 It's edited at most once every 10 seconds (`+my/telegram-crew-live-interval`), only when something changed, and not
 at all while the bot has messages waiting to go (`+my/telegram-crew-backlog`): answers and questions go first. If you
