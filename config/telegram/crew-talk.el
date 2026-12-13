@@ -29,8 +29,13 @@
 ;; said. A turn you started from Telegram answers you there whatever your
 ;; presence, its raised hands too (config/telegram/crews.el), its answer a
 ;; reply to your message (when you wrote in its topic), so your phone
-;; notifies. While the turn runs, a live message there says what it's
-;; doing, deleted as its answer comes (config/telegram/crew-live.el).
+;; notifies. One that ends with its agent waiting on its background work
+;; (agent-workspace's waiting: "I'll pick it up when it finishes"): the
+;; turn it starts by itself when that work ends is yours from Telegram too,
+;; its answer a reply to the same message, and so on, until a turn ends at
+;; rest or a prompt not from Telegram (yours from Emacs) starts one. While
+;; the turn runs, a live message there says what it's doing, deleted as its
+;; answer comes (config/telegram/crew-live.el).
 ;; While the bot's queue is long (`+my/telegram-crew-backlog'), an agent's
 ;; answers wait and go together (those to one message of yours). A reply
 ;; to one goes to its agent.
@@ -42,6 +47,7 @@
 (declare-function agent-workspace-agent-name "agent-workspace-core")
 (declare-function agent-workspace-agent-role "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core")
+(declare-function agent-workspace-agent-state "agent-workspace-core")
 (declare-function agent-workspace--recipients "agent-workspace-room")
 (declare-function agent-workspace-send "agent-workspace-session")
 (declare-function agent-workspace-room-post "agent-workspace-room")
@@ -182,6 +188,11 @@ three your message's (nil: none, a voice note's text...).")
 (defvar-local +my/telegram-crew--prompt nil
   "While this session's turn is one you started from Telegram: the
 message of yours that started it, as `+my/telegram-crew--asked' keeps it.")
+(defvar-local +my/telegram-crew--carried nil
+  "After a turn you started from Telegram, until the next one starts:
+\(:prompt PROMPT :waiting WAITING), PROMPT its `+my/telegram-crew--prompt',
+WAITING non-nil once its agent waits on its background work: the turn it
+starts by itself then is yours from Telegram too.")
 (defvar-local +my/telegram-crew--turn nil
   "While this session's turn runs: what it said, a part per tool call, the
 latest first.")
@@ -271,11 +282,43 @@ if it's one of those asked; its live message, if it answers you there."
       (setq +my/telegram-crew--asked (delq asked +my/telegram-crew--asked)
             +my/telegram-crew--from-telegram (and asked t)
             +my/telegram-crew--prompt asked
+            +my/telegram-crew--carried nil
             +my/telegram-crew--turn (list ""))))
   (+my/telegram-crew-live-start buffer))
 
+(defun +my/telegram-crew-talk--carry (buffer)
+  "An update of BUFFER's session, its agent working: if no prompt started
+its turn since the last one's end, it started it by itself. After a turn
+of yours from Telegram that left it waiting on its background work, yours
+from Telegram too, a reply to the same message of yours, its live message
+posted; after any other, nothing carried. Late updates of a turn come at
+rest: nothing."
+  (when-let* ((carried (buffer-local-value '+my/telegram-crew--carried buffer))
+              (agent (+my/telegram-crew--agent-of buffer))
+              ((eq (agent-workspace-agent-state agent) 'working)))
+    (with-current-buffer buffer
+      (setq +my/telegram-crew--carried nil)
+      (when (plist-get carried :waiting)
+        (setq +my/telegram-crew--from-telegram t
+              +my/telegram-crew--prompt (plist-get carried :prompt))))
+    (when (plist-get carried :waiting)
+      (+my/telegram-crew-live-start buffer))))
+
+(defun +my/telegram-crew-talk--state-h (agent _old new)
+  "AGENT now in NEW (`agent-workspace-state-change-functions'): waiting on
+its background work after a turn of yours from Telegram, the turn it
+starts by itself when that work ends carries it on."
+  (when-let* (((eq new 'waiting))
+              (buffer (agent-workspace-agent-buffer agent))
+              ((buffer-live-p buffer))
+              (carried (buffer-local-value '+my/telegram-crew--carried buffer)))
+    (plist-put carried :waiting t)))
+
+(add-hook 'agent-workspace-state-change-functions #'+my/telegram-crew-talk--state-h)
+
 (defun +my/telegram-crew-talk--chunk (buffer event)
   "A piece of BUFFER's session's answer (EVENT): kept."
+  (+my/telegram-crew-talk--carry buffer)
   (with-current-buffer buffer
     (let ((text (map-nested-elt event '(:data :text-chunk))))
       (when (stringp text)
@@ -285,6 +328,7 @@ if it's one of those asked; its live message, if it answers you there."
 (defun +my/telegram-crew-talk--tool (buffer event)
   "BUFFER's session runs a tool (EVENT): what it says next is a new part;
 its live message says the tool."
+  (+my/telegram-crew-talk--carry buffer)
   (with-current-buffer buffer
     (when (and +my/telegram-crew--turn (not (string-empty-p (string-trim (car +my/telegram-crew--turn)))))
       (push "" +my/telegram-crew--turn)))
@@ -303,11 +347,13 @@ its live message says the tool."
 (defun +my/telegram-crew-talk--ended (buffer text)
   "BUFFER's turn ended, TEXT what it says: to you in its agent's topic, if
 you're away or it was yours from Telegram (a reply to your message); its
-live message deleted; the turn forgotten."
+live message deleted; the turn forgotten, but whether it was yours from
+Telegram (`+my/telegram-crew--carried')."
   (let ((answers (+my/telegram-crew-talk-answers-p buffer))
         (prompt (buffer-local-value '+my/telegram-crew--prompt buffer)))
     (with-current-buffer buffer
-      (setq +my/telegram-crew--turn nil
+      (setq +my/telegram-crew--carried (and +my/telegram-crew--from-telegram (list :prompt prompt :waiting nil))
+            +my/telegram-crew--turn nil
             +my/telegram-crew--from-telegram nil
             +my/telegram-crew--prompt nil))
     ;; Deleted before its answer is sent: both queued, in that order.
