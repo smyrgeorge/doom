@@ -654,6 +654,118 @@ name; a file's tab never asks them."
           (should (equal (nth (length (tab-line-cache-key-default alists)) (+my/tabs-cache-key alists))
                          '(nil))))))))
 
+;; ====== THE TABS KEPT ======
+
+(defmacro +test-tabs--counting (&rest body)
+  "BODY with `found' the number of times a window's tabs were found afresh
+\(`+my/tabs-window-buffers' called)."
+  (declare (indent 0))
+  `(let* ((found 0)
+          (count (lambda (&rest _) (setq found (1+ found)))))
+     (advice-add '+my/tabs-window-buffers :before count)
+     (unwind-protect (progn ,@body)
+       (advice-remove '+my/tabs-window-buffers count))))
+
+(defun +test-tabs--drawn-tabs ()
+  "The buffers' names of the tabs the selected window's tab line shows, drawn
+now (as redisplay does: `tab-line-format')."
+  (car (+test-tabs--shown)))
+
+(ert-deftest tabs/a-window-s-tabs-kept-between-draws ()
+  "Its mode line drawn again and again (a session's spinner, Nyan's cat, its
+output): its tab line drawn each time from its tabs found once; each window
+its own. What asks for a window's tabs finds them afresh."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (b (+test-tabs--file "b.txt")))
+      (+test-tabs--show a b)
+      (let ((other (split-window-right)))
+        (+test-tabs--only other a)
+        (+test-tabs--counting
+          (dotimes (_ 3)
+            (should (equal (+test-tabs--drawn-tabs) '("a.txt" "b.txt"))))
+          (should (= found 1))
+          (dotimes (_ 2)
+            (with-selected-window other
+              (should (equal (+test-tabs--drawn-tabs) '("a.txt"))))
+            (should (equal (+test-tabs--drawn-tabs) '("a.txt" "b.txt"))))
+          (should (= found 2))
+          ;; A command, tab-line's own: afresh.
+          (should (eq tab-line-tabs-function #'+my/tabs-window-buffers))
+          (should (equal (funcall tab-line-tabs-function) (list a b)))
+          (should (equal (+test-tabs--tabs) (list a b)))
+          (should (= found 4)))))))
+
+(ert-deftest tabs/kept-tabs-found-again-once-they-may-have-changed ()
+  "Found again, and drawn as they are now, after: another buffer shown, a tab
+renamed, killed, a buffer's mode changed (not a temporary buffer's), a
+command, tab-line told to draw them again, the window's tab order or history
+changed. Kept after a buffer made or killed elsewhere (a process's output)."
+  (+test-tabs
+    (let ((a (+test-tabs--file "a.txt"))
+          (b (+test-tabs--file "b.txt"))
+          (c (+test-tabs--file "c.txt")))
+      (+test-tabs--show a b)
+      (+test-tabs--counting
+        (cl-flet ((again (expected)
+                    ;; Found once more, then kept.
+                    (let ((before found))
+                      (should (equal (+test-tabs--drawn-tabs) expected))
+                      (should (equal (+test-tabs--drawn-tabs) expected))
+                      (should (= found (1+ before)))))
+                  (kept (expected)
+                    (let ((before found))
+                      (should (equal (+test-tabs--drawn-tabs) expected))
+                      (should (= found before)))))
+          (again '("a.txt" "b.txt"))
+          (+test-tabs--show c)
+          (again '("a.txt" "b.txt" "c.txt"))
+          (kill-buffer (get-buffer-create " *output*"))
+          (get-buffer-create "*made*")
+          (kept '("a.txt" "b.txt" "c.txt"))
+          (with-current-buffer b (rename-buffer "b2.txt"))
+          (again '("a.txt" "b2.txt" "c.txt"))
+          (kill-buffer b)
+          (again '("a.txt" "c.txt"))
+          (with-current-buffer a (fundamental-mode))
+          (again '("a.txt" "c.txt"))
+          ;; A temporary buffer's mode (text fontified in one).
+          (with-temp-buffer (text-mode))
+          (kept '("a.txt" "c.txt"))
+          ;; A command run.
+          (should (memq #'+my/tabs--changed-h (default-value 'post-command-hook)))
+          (+my/tabs--changed-h)
+          (again '("a.txt" "c.txt"))
+          (tab-line-force-update nil)
+          (again '("a.txt" "c.txt"))
+          ;; Its tabs moved (tab-line's commands, a drag).
+          (set-window-parameter nil 'tab-line-buffers (list c a))
+          (again '("c.txt" "a.txt"))
+          ;; Its history changed.
+          (set-window-prev-buffers nil nil)
+          (again '("c.txt")))))))
+
+(ert-deftest tabs/kept-tabs-follow-the-workspace ()
+  "A buffer added to the workspace or removed from it, another workspace
+switched to: its tabs found again, the workspace's only."
+  (+test-tabs
+    (let ((theirs (+test-tabs--file "shop.md"))
+          (ours (+test-tabs--file "rskit.md")))
+      (+test-tabs--show theirs ours)
+      (+test-tabs--counting
+        (+test-tabs--in-workspace (list ours)
+          (should (equal (+test-tabs--drawn-tabs) '("rskit.md")))
+          (push theirs in)
+          (run-hook-with-args 'persp-buffer-state-changed-functions theirs nil 'added)
+          (should (equal (+test-tabs--drawn-tabs) '("shop.md" "rskit.md")))
+          (setq in (list ours))
+          (run-hook-with-args 'persp-buffer-state-changed-functions theirs nil 'removed)
+          (should (equal (+test-tabs--drawn-tabs) '("rskit.md")))
+          (should (= found 3))
+          (run-hook-with-args 'persp-activated-functions 'frame (selected-frame) nil)
+          (should (equal (+test-tabs--drawn-tabs) '("rskit.md")))
+          (should (= found 4)))))))
+
 (defun +test-tabs--shown ()
   "The selected window's tab line as tab-line lays it out (its cache used):
 the tabs it shows, as buffer names, and its width in columns."
