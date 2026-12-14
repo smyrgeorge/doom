@@ -240,7 +240,7 @@ when typed.
 crew · shop · updated 14:32
 
 🔵 ada · builder
-⚙️ building · 12m
+⚙️ working · 12m
 📋 shop-7 Fix the parser's last token
 📍 src/lexer.rs:120
 📝 2 files changed · 🔁 loop on
@@ -267,7 +267,7 @@ each linked crew's board.
 agent is doing now, with its buttons.
 
 ```text
-⚙️ building · 12m
+⚙️ working · 12m
 📋 shop-7 Fix the parser's last token
 ⑂ feat/shop-7-parser
 📍 src/lexer.rs:120
@@ -307,7 +307,7 @@ agent's topic as it starts, without a notification. For a prompt you wrote in it
 under your message. It's edited in place as the agent works, never a new message:
 
 ```text
-⚙️ building shop-7 · 3m
+⚙️ working · 3m
 ▶️ Run the unit tests
 📍 src/lexer.rs:120
 ```

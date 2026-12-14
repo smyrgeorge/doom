@@ -110,15 +110,13 @@ CHAT, its group: a raised hand's topic linked)."
          (look (alist-get state +my/telegram-crew-board--states))
          (said (ignore-errors (agent-workspace-state-text agent)))
          (said (and (stringp said) (not (string-empty-p said)) said))
-         (issue (agent-workspace-agent-issue agent))
          (words (pcase state
-                  ;; Its role's verb ("building"): its issue's on a line
-                  ;; of its own.
-                  ('working (or (and said issue (string-remove-suffix (concat " " issue) said)) said))
                   ('stuck (if-let* ((error (agent-workspace-agent-error agent)))
                               (concat "stuck: " (+my/telegram-crew-board--cut error 120))
                             "stuck"))
                   ((or 'hand 'nap 'waiting) (and said (+my/telegram-crew-board--cut said 120)))
+                  ;; The others in the board's words: working too, its
+                  ;; issue on a line of its own (not "working on ISSUE").
                   (_ nil)))
          (time (+my/telegram-crew-board--duration (- (float-time) (+my/telegram-crew-board--since agent))))
          (link (and (eq state 'hand)
