@@ -39,7 +39,7 @@
 (with-eval-after-load 'nyan-mode
   (add-function :after after-focus-change-function #'+my/agent-shell-nyan-start))
 
-(defun +my/agent-shell-nyan-room-p (window)
+(defun +my/agent-shell-nyan-window-p (window)
   "Non-nil if WINDOW shows a session, wide enough for Nyan Cat (nyan's
 `nyan-minimum-window-width')."
   (and (local-variable-p 'nyan-mode (window-buffer window))
@@ -50,10 +50,10 @@
 or, the position among doom-modeline's segments shown in every window
 \(`doom-modeline-always-visible-segments'), each visible one."
   (if (memq 'buffer-position (bound-and-true-p doom-modeline-always-visible-segments))
-      (seq-filter #'+my/agent-shell-nyan-room-p (window-list-1 nil nil 'visible))
+      (seq-filter #'+my/agent-shell-nyan-window-p (window-list-1 nil nil 'visible))
     (let ((window (bound-and-true-p doom-modeline-current-window)))
       (and (window-live-p window)
-           (+my/agent-shell-nyan-room-p window)
+           (+my/agent-shell-nyan-window-p window)
            (list window)))))
 
 (defun +my/agent-shell-nyan-frame ()
@@ -73,7 +73,7 @@ it runs already (ours or nyan's). A session's `window-state-change-functions'
 and `after-focus-change-function' (see above): each frame checks where the
 cat shows."
   (when (and (not (timerp nyan-animation-timer))
-             (get-window-with-predicate #'+my/agent-shell-nyan-room-p nil 'visible))
+             (get-window-with-predicate #'+my/agent-shell-nyan-window-p nil 'visible))
     (setq nyan-animation-timer
           (run-at-time nyan-animation-frame-interval nyan-animation-frame-interval
                        #'+my/agent-shell-nyan-frame))))
