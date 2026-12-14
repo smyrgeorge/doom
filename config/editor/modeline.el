@@ -64,6 +64,10 @@ shorter ones too, in `+my/modeline--names'."
 ;; A layout's format (doom-modeline's) is its left side, a space up to the
 ;; right side (its width, worked out, in the space's `display'), the right
 ;; side; each side drawn in the selected window (the one whose mode line is).
+;; Its left side is formatted here, once, to measure it, and that text kept
+;; in the format in place of its forms: Emacs ran them again to draw it, each
+;; segment twice a render (Nyan Cat's too). The right side is formatted again
+;; only to choose: its width is in the space's `display'.
 (defun +my/modeline--left (format)
   "The text of FORMAT's left side, as drawn (see above)."
   (format-mode-line (car format)))
@@ -72,16 +76,31 @@ shorter ones too, in `+my/modeline--names'."
   "The text of FORMAT's right side, as drawn (see above)."
   (format-mode-line (nth 2 format)))
 
+(defun +my/modeline--verbatim (text)
+  "TEXT as a mode line shows it as it is: each % doubled, with its text
+properties (a % alone starts a %-construct)."
+  (let ((start 0) parts)
+    (while-let ((at (string-search "%" text start)))
+      (push (substring text start (1+ at)) parts)
+      (push (substring text at (1+ at)) parts)
+      (setq start (1+ at)))
+    (push (substring text start) parts)
+    (apply #'concat (nreverse parts))))
+
+(defun +my/modeline--with-left (format left)
+  "FORMAT with LEFT, its left side's text, in place of its forms (see above)."
+  (cons (+my/modeline--verbatim left) (cdr format)))
+
 (defun +my/modeline--room ()
   "The width the selected window's mode line has, as
 `+my/modeline--string-width' counts."
   (- (window-pixel-width) (window-right-divider-width) (window-scroll-bar-width)))
 
-(defun +my/modeline--choose (names left right)
+(defun +my/modeline--choose (names shown left right)
   "The first of NAMES the selected window's mode line has room for, its
-sides LEFT (showing the first of NAMES) and RIGHT; else the last one."
+sides LEFT (showing SHOWN, one of NAMES) and RIGHT; else the last one."
   (let ((room (- (+my/modeline--room) (+my/modeline--string-width right)))
-        (others (- (+my/modeline--string-width left) (+my/modeline--string-width (car names)))))
+        (others (- (+my/modeline--string-width left) (+my/modeline--string-width shown))))
     (or (seq-find (lambda (name) (<= (+ others (+my/modeline--string-width name)) room)) names)
         (car (last names)))))
 
@@ -116,17 +135,20 @@ WIDTH wide."
           (substring left (cdr span))))
 
 (defun +my/modeline--narrower (format left)
-  "FORMAT, a narrow layout's, its left side drawn LEFT: as it is if it has
-room in the selected window; else its right side's segments dropped (see
-above), else its left side alone, the name cut. What was chosen is kept for
-the window while its width and the sides' are the same."
+  "FORMAT, a narrow layout's, its left side drawn LEFT, that text shown
+\(`+my/modeline--with-left'): as it is if it has room in the selected
+window; else its right side's segments dropped (see above), else its left
+side alone, the name cut. What was chosen is kept for the window while its
+width and the sides' are the same (the right side's as doom-modeline worked
+it out, in the space's `display')."
   (let* ((rhs (nth 2 format))
-         (right (format-mode-line (cons "" rhs)))
-         (key (list (current-buffer) (window-pixel-width) (string-width left) (string-width right)))
+         (key (list (current-buffer) (window-pixel-width) (string-width left)
+                    (get-text-property 0 'display (nth 1 format))))
          (kept (window-parameter nil '+my/modeline-narrower))
          (choice (if (equal (car kept) key)
                      (cdr kept)
-                   (let* ((room (+my/modeline--room))
+                   (let* ((right (format-mode-line (cons "" rhs)))
+                          (room (+my/modeline--room))
                           (left-width (+my/modeline--string-width left))
                           (dropped 0)
                           (segments rhs)
@@ -150,12 +172,14 @@ the window while its width and the sides' are the same."
                                             (list 'cut length))))
                                        (t (list 'cut nil))))))))))
     (pcase choice
-      ('nil format)
+      ('nil (+my/modeline--with-left format left))
       (`(drop ,dropped ,old ,width)
-       (list (car format) (+my/modeline--space (nth 1 format) old width) (nthcdr dropped rhs)))
+       (list (+my/modeline--verbatim left) (+my/modeline--space (nth 1 format) old width)
+             (nthcdr dropped rhs)))
       (`(cut ,length)
        (let ((span (+my/modeline--name-span left)))
-         (list (string-replace "%" "%%" (if (and span length) (+my/modeline--cut left span length) left))))))))
+         (list (+my/modeline--verbatim
+                (if (and span length) (+my/modeline--cut left span length) left))))))))
 
 (defun +my/modeline-fit-a (fn &rest args)
   "A doom-modeline layout's format (FN with ARGS) for the window whose mode
@@ -163,59 +187,56 @@ line is drawn (the selected one then): the narrow layout if it's narrow,
 fitted (see NARROWER STILL); in the wide one, the longest name it has room
 for with the rest of the line \(see above). Measuring each time took 4
 times doom-modeline's own: what was chosen is kept for the window while its
-width, the left side's and the right side's are the same. The selected
-window showing another buffer (see above): doom-modeline's format as it is."
+width, the left side's and the right side's are the same. Its left side
+as text, formatted once (see above). The selected window showing another
+buffer (see above): doom-modeline's format as it is."
   (if (not (eq (window-buffer) (current-buffer)))
       (apply fn args)
     (+my/modeline--fit fn args)))
 
 (defun +my/modeline--fit (fn args)
   "FN's format with ARGS, fitted to the selected window (see
-`+my/modeline-fit-a')."
+`+my/modeline-fit-a'). The left side formatted with the name the window
+showed last, again only if another is chosen."
   (doom-modeline-window-size-change)
   (unless (or +my/modeline--names doom-modeline--limited-width-p)
     (doom-modeline-update-buffer-file-name))
-  (let ((names (and (not doom-modeline--limited-width-p) +my/modeline--names)))
+  (let* ((names (and (not doom-modeline--limited-width-p) +my/modeline--names))
+         (kept (window-parameter nil '+my/modeline-fit))
+         (shown (car (or (member (cdr kept) names) names))))
     (when names
-      (setq doom-modeline--buffer-file-name (car names)))
+      (setq doom-modeline--buffer-file-name shown))
     (let ((format (apply fn args)))
-      (when (and doom-modeline--limited-width-p (consp format) (= (length format) 3))
-        (setq format (+my/modeline--narrower format (+my/modeline--left format))))
-      (when (and (cdr names) (consp format) (= (length format) 3))
+      (cond
+       ((not (and (consp format) (= (length format) 3))) format)
+       (doom-modeline--limited-width-p
+        (+my/modeline--narrower format (+my/modeline--left format)))
+       ((cdr names)
         (let* ((left (+my/modeline--left format))
-               (key (list (current-buffer) (window-pixel-width) names (string-width left)
-                          (get-text-property 0 'display (nth 1 format))))
-               (kept (window-parameter nil '+my/modeline-fit)))
-          (setq doom-modeline--buffer-file-name
-                (if (equal (car kept) key)
-                    (cdr kept)
-                  (let ((name (+my/modeline--choose names left (+my/modeline--right format))))
-                    (set-window-parameter nil '+my/modeline-fit (cons key name))
-                    name)))))
-      format)))
+               ;; The left side's width but the name's.
+               (key (list (current-buffer) (window-pixel-width) names
+                          (- (string-width left) (string-width shown))
+                          (get-text-property 0 'display (nth 1 format)))))
+          (unless (equal (car kept) key)
+            (let ((name (+my/modeline--choose names shown left (+my/modeline--right format))))
+              (set-window-parameter nil '+my/modeline-fit (cons key name))
+              (unless (eq name shown)
+                (setq doom-modeline--buffer-file-name name
+                      left (+my/modeline--left format)))))
+          (+my/modeline--with-left format left)))
+       (t format)))))
 
 ;; WHILE A SCROLL GOES ON
 ;; Each frame of a wheel or trackpad scroll draws the window's mode line again:
 ;; doom-modeline's built anew each time (its segments run, the line measured),
 ;; ~70 KB of garbage a frame: a pause to collect it every few seconds of a
 ;; fast scroll. Meanwhile a window's mode line is built at most every
-;; `+my/modeline-scroll-interval' seconds, as text (`format-mode-line'), and
-;; that text shown between; built once more after the last frame, the
-;; scroll's end shown. Not the layout's format kept: its left side is forms
-;; Emacs runs at each frame.
+;; `+my/modeline-scroll-interval' seconds, as text (`format-mode-line',
+;; `+my/modeline--verbatim'), and that text shown between; built once more
+;; after the last frame, the scroll's end shown. Not the layout's format
+;; kept: its right side is forms Emacs runs at each frame.
 (defvar +my/modeline--later nil
   "The timer building again the mode lines kept (see above).")
-
-(defun +my/modeline--verbatim (text)
-  "TEXT as a mode line shows it as it is: each % doubled, with its text
-properties (a % alone starts a %-construct)."
-  (let ((start 0) parts)
-    (while-let ((at (string-search "%" text start)))
-      (push (substring text start (1+ at)) parts)
-      (push (substring text at (1+ at)) parts)
-      (setq start (1+ at)))
-    (push (substring text start) parts)
-    (apply #'concat (nreverse parts))))
 
 (defun +my/modeline-scroll-a (fn &rest args)
   "A doom-modeline layout's format (FN with ARGS) for the selected window;
