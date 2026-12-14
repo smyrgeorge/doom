@@ -71,3 +71,18 @@ current buffer; nil if none."
                treemacs--scope-storage)))
     (funcall fn)))
 
+;; A NEW TREE STARTS EMPTY
+;; Treemacs makes a workspace's tree in the buffer of its name, an old one if
+;; it's still there: `treemacs-mode' resets its state, not its text, and the
+;; projects are drawn at point, among the old lines. A tree forgotten though
+;; still there (as above, or by a cause not seen yet) came back with its root
+;; twice. Now a tree made anew starts from an empty buffer, its overlays gone
+;; (the sticky title's hidden line: config/treemacs/sticky.el).
+(defadvice! +my/treemacs-new-tree-empty-a (buffer)
+  :filter-return #'treemacs--create-buffer-for-scope
+  (with-current-buffer buffer
+    (let ((inhibit-read-only t))
+      (widen)
+      (erase-buffer)
+      (delete-all-overlays)))
+  buffer)

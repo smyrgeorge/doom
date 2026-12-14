@@ -419,6 +419,7 @@ file) on Linux only (config/emacs.el, KEYS)."
   (should (advice-member-p #'+my/treemacs-follow-guard-a #'treemacs--follow))
   (should (advice-member-p #'+my/treemacs-find-in-own-workspace-a #'treemacs-find-file-node))
   (should (advice-member-p #'+my/treemacs-kill-forgets-own-tree-a #'treemacs--on-buffer-kill))
+  (should (advice-member-p #'+my/treemacs-new-tree-empty-a #'treemacs--create-buffer-for-scope))
   (should (advice-member-p #'+my/treemacs-menu-reveal-a #'treemacs-rightclick-menu)))
 
 (ert-deftest treemacs/git-poll-timer ()
@@ -1360,6 +1361,22 @@ not its old text and the root again: \"doom  main\" twice in its header
             (should (eq (treemacs-get-local-buffer) tree-one))
             (should (eq (+test-treemacs--show-project a) tree-one))
             (+test-treemacs--drawn-once a)))))))
+
+(ert-deftest treemacs/a-new-tree-starts-empty ()
+  "A tree treemacs no longer knows of, though its buffer is still there (by
+a cause not yet seen): opened again, treemacs draws it anew in that buffer,
+found by its name. It starts empty, its old overlays gone (the sticky title's
+hidden line): the project's root once, not after the old text."
+  (+test-treemacs
+    (let* ((root (+test-treemacs--project "aaa" "README.md"))
+           (tree (+test-treemacs--show-project root))
+           (stale (with-current-buffer tree (make-overlay (point-min) (point-min)))))
+      (delete-window (get-buffer-window tree))
+      (setf (treemacs-scope-shelf->buffer (treemacs-current-scope-shelf)) nil)
+      (should (eq (treemacs-current-visibility) 'none))
+      (should (eq (+test-treemacs--show-project root) tree))
+      (+test-treemacs--drawn-once root)
+      (should-not (overlay-buffer stale)))))
 
 ;; ====== GIT STATUS ON SAVE / REVERT ======
 
