@@ -723,7 +723,8 @@ output was read."
 ;; in a row while it lasted. So in a GUI frame showing a page, a wait's clock
 ;; stops while the page is hidden, for 2 minutes at most: what's tested is the
 ;; config, which can't draw there either, not the screen. A wait that failed
-;; says on stderr (its log) how long its page was hidden.
+;; says on stderr (its log) how long its page was hidden. Nor does run.sh's
+;; cap on the file count those seconds: they're written to E2E_HIDDEN.
 (defvar +test--visibility nil
   "The visibility the selected frame's page said last (\"hidden\"...).")
 
@@ -732,6 +733,21 @@ output was read."
 
 (defvar +test-hidden 0.0
   "The seconds the last wait spent with its page hidden.")
+
+(defvar +test-hidden-total 0.0
+  "The seconds this Emacs's waits spent with their page hidden, not counted
+by them: written to the file E2E_HIDDEN (tests/run.sh's) as they pass, in
+whole seconds, for its cap on the file not to count them either.")
+
+(defun +test--hidden-add (seconds)
+  "SECONDS a wait spent with its page hidden, added to `+test-hidden-total'
+and written to E2E_HIDDEN, if run.sh gave one."
+  (setq +test-hidden-total (+ +test-hidden-total seconds))
+  (when-let* ((file (getenv "E2E_HIDDEN")))
+    (ignore-errors
+      (let ((coding-system-for-write 'utf-8-unix)
+            (create-lockfiles nil))
+        (write-region (format "%d\n" (floor +test-hidden-total)) nil file nil 'quiet)))))
 
 (defun +test--watch-pages-p ()
   "Non-nil if a wait's page can be hidden: a GUI frame, config/webkit.el's
@@ -800,7 +816,8 @@ return its value, or nil if it never did."
                                  (prog1 (+test--wait predicate (min left 0.5))
                                    (let ((spent (- (float-time) start)))
                                      (if (equal +test--visibility "hidden")
-                                         (setq hidden (+ hidden spent))
+                                         (progn (setq hidden (+ hidden spent))
+                                                (+test--hidden-add spent))
                                        (setq left (- left spent))))))))
                     (> left 0)
                     (< hidden 120)))

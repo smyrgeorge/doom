@@ -41,6 +41,37 @@ own clock, not ended by an error; outside a wait, an error."
       (should (equal (should-error (+test-js 'page "String(1)" 0.2) :type '+test-js-no-answer)
                      '(+test-js-no-answer "String(1)"))))))
 
+(ert-deftest harness/a-wait-s-hidden-seconds-told-to-run-sh ()
+  "The seconds a wait's page was hidden, not counted by it, added up for
+its Emacs and written to E2E_HIDDEN in whole seconds as they pass (not once
+the wait is over: run.sh's cap may end before it), for run.sh's cap not to
+count them either (doom-xgpj); its page shown, nothing added."
+  (let* ((file (make-temp-file (+test-tmp-file "hidden-")))
+         (process-environment (cons (concat "E2E_HIDDEN=" file) process-environment))
+         (+test-hidden-total 0.0)
+         (shown-at (+ (float-time) 2))
+         (said nil)
+         (written (lambda () (with-temp-buffer (insert-file-contents file) (buffer-string)))))
+    (delete-file file)
+    (cl-letf (((symbol-function '+test--pump) (lambda (seconds) (accept-process-output nil seconds)))
+              ((symbol-function '+test--watch-pages-p) (lambda () t))
+              ((symbol-function '+test--visibility-ask)
+               (lambda () (setq +test--visibility (if (< (float-time) shown-at) "hidden" "visible")))))
+      (should (+test-wait-for (lambda ()
+                                (when (and (not said) (>= +test-hidden-total 1))
+                                  (setq said (cons +test-hidden-total (funcall written))))
+                                (>= (float-time) shown-at))
+                              1))
+      ;; A second hidden, written while the wait went on.
+      (should said)
+      (should (equal (cdr said) (format "%d\n" (floor (car said)))))
+      (should (> +test-hidden-total 1.5))
+      (should (equal (funcall written) (format "%d\n" (floor +test-hidden-total))))
+      ;; Shown: nothing added.
+      (let ((total +test-hidden-total))
+        (should-not (+test-wait-for #'ignore 0.5))
+        (should (= +test-hidden-total total))))))
+
 (ert-deftest harness/a-failure-reported-the-run-goes-on ()
   "A batch run (as tests/run.sh runs a file) whose failing test's backtrace
 can't be printed: the failure's condition said, the test after it run, the
@@ -114,24 +145,29 @@ them (DO_NOT_TRACK)."
   "Non-nil: `+test-harness--run-sh''s run.sh reads from a pipe left open
 \(20 s), as from a terminal, not from /dev/null.")
 
+(defvar +test-harness--kind "unit"
+  "The kind of tests `+test-harness--run-sh''s run.sh runs (\"unit\", \"e2e\").")
+
 (defvar +test-harness--durations nil
   "The tests/.durations of `+test-harness--run-sh''s copy of run.sh: its
 text before the run (nil: none), set to its text after (nil: none).")
 
 (defun +test-harness--run-sh-copy (files)
   "A copy of tests/run.sh in a temp folder of its own (its tests/), FILES its
-unit tests ((NAME . CONTENT) each), its helper.el loading this one,
-`+test-harness--durations' its tests/.durations: the folder."
+unit tests ((NAME . CONTENT) each; NAME \"e2e/test-x.el\": an end-to-end
+one), its helper.el loading this one, `+test-harness--durations' its
+tests/.durations: the folder."
   (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "run-sh-") t)))
          (tests (expand-file-name "tests/" dir)))
     (make-directory (expand-file-name "unit/" tests) t)
+    (make-directory (expand-file-name "e2e/" tests) t)
     (make-directory (expand-file-name "scripts/" dir) t)
     (copy-file (expand-file-name "run.sh" +test-dir) (expand-file-name "run.sh" tests))
     (copy-file (expand-file-name "scripts/ui.sh" +test-root) (expand-file-name "scripts/ui.sh" dir))
     (with-temp-file (expand-file-name "helper.el" tests)
       (prin1 `(load ,(expand-file-name "helper.el" +test-dir) nil t) (current-buffer)))
     (pcase-dolist (`(,name . ,content) files)
-      (with-temp-file (expand-file-name (concat "unit/" name) tests)
+      (with-temp-file (expand-file-name (if (string-prefix-p "e2e/" name) name (concat "unit/" name)) tests)
         (insert ";;; -*- lexical-binding: t; -*-\n" content)))
     (when +test-harness--durations
       (write-region +test-harness--durations nil (expand-file-name ".durations" tests)))
@@ -146,7 +182,8 @@ this Emacs its EMACS, its runs' folders in DIR (TMPDIR), 2 at once."
           process-environment))
 
 (defun +test-harness--run-sh (files env &rest names)
-  "A copy of tests/run.sh run on FILES, unit tests ((NAME . CONTENT) each),
+  "A copy of tests/run.sh run on FILES, tests of the kind
+`+test-harness--kind' ((NAME . CONTENT) each, see `+test-harness--run-sh-copy'),
 ENV added to its environment (\"VAR=value\" each), NAMES the files to run
 (none: all): (STATUS OUTPUT). Its runs' folders in a temp folder of their
 own (TMPDIR); its helper.el loads this one. Its tests/.durations
@@ -158,8 +195,9 @@ own (TMPDIR); its helper.el loads this one. Its tests/.durations
              (with-temp-buffer
                (list (if +test-harness--stdin-open
                          (apply #'call-process "bash" nil t nil "-c"
-                                "bash \"$0\" unit \"$@\" < <(exec sleep 20 2>/dev/null)" run-sh names)
-                       (apply #'call-process "bash" nil t nil run-sh "unit" names))
+                                (concat "bash \"$0\" " +test-harness--kind " \"$@\" < <(exec sleep 20 2>/dev/null)")
+                                run-sh names)
+                       (apply #'call-process "bash" nil t nil run-sh +test-harness--kind names))
                      (buffer-string))))
       (setq +test-harness--durations
             (and (file-exists-p durations)
@@ -253,6 +291,36 @@ the question waited on the terminal, the file never ended."
                                         '("RAM_DISK=0"))))
       (should (= status 0))
       (should (string-match-p "unit +test-asks +1 tests" output))
+      (should (< (- (float-time) start) 15)))))
+
+(ert-deftest harness/run-sh-an-e2e-file-s-hidden-seconds-not-counted ()
+  "An end-to-end file's cap (E2E_TIMEOUT) doesn't count the seconds its
+waits spent with their page hidden, as its Emacs says them (E2E_HIDDEN,
+tests/helper.el's A PAGE HIDDEN): test-pdf, hidden in a full run, was
+killed after 180 s, its waits forgiving it (doom-xgpj). The cap 3 s: a file
+that takes 4 s, 6 of its seconds hidden, passes; one stuck, 1 s hidden,
+killed after 4 s, saying so. Their Emacs a stand-in: the screen isn't the
+test's."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "fake-emacs-") t)))
+         (emacs (expand-file-name "emacs" dir))
+         (+test-harness--kind "e2e")
+         (+test-harness--durations nil)
+         (start (float-time)))
+    (with-temp-file emacs
+      (insert "#!/bin/bash\n"
+              "case \"$*\" in\n"
+              "  *test-hidden.el*) echo 6 >\"$E2E_HIDDEN\"; sleep 4\n"
+              "    echo 'Ran 1 tests, 1 results as expected, 0 unexpected (2026-12-14 18:00:00+0200, 4.0 sec)' ;;\n"
+              "  *test-stuck.el*) echo 1 >\"$E2E_HIDDEN\"; exec sleep 30 ;;\n"
+              "esac\n"))
+    (set-file-modes emacs #o755)
+    (pcase-let ((`(,status ,output)
+                 (+test-harness--run-sh '(("e2e/test-hidden.el" . "") ("e2e/test-stuck.el" . ""))
+                                        (list (concat "EMACS_GUI=" emacs) "E2E_TIMEOUT=3"))))
+      (should (= status 1))
+      (should (string-match-p "e2e +test-hidden +1 tests" output))
+      (should (string-match-p "e2e +test-stuck +FAIL" output))
+      (should (string-match-p "TIMED OUT after 3s, besides 1s its page was hidden" output))
       (should (< (- (float-time) start) 15)))))
 
 (ert-deftest harness/run-sh-a-lane-for-the-shortest ()

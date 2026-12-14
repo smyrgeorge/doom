@@ -10,7 +10,8 @@
 #
 # EMACS (default: emacs) runs the unit tests, EMACS_GUI (default: macOS's
 # Emacs.app if there's one, else emacs) the end-to-end ones; E2E_TIMEOUT (default 180) seconds per
-# end-to-end file; E2E_WINDOW=front shows their frame whole, focused (by
+# end-to-end file, not counting those its waits spent with their page hidden
+# (tests/helper.el's A PAGE HIDDEN); E2E_WINDOW=front shows their frame whole, focused (by
 # default it's off the screen but for a corner, each Emacs's its own: its
 # slot, E2E_SLOT of E2E_SLOTS, tests/helper.el). JOBS (default: the CPUs)
 # unit test Emacsen run at once, E2E_JOBS (default: 8, at most JOBS)
@@ -154,7 +155,8 @@ ran() {  # ran KIND FILE PARTS: each of FILE's parts done
 # (3.2, macOS's, gives a job started after a loop read from <<< or < <(...)
 # the script's stdin: a test asking, y-or-n-p, waited on your terminal).
 run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's frame in SLOT
-  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited select=()
+  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited hidden seconds
+  local select=()
   local began=$SECONDS
   tmp=$(folder "$RUN" "$kind" "$file" "$part" "$parts")
   work=$(folder "$(work_root "$kind")" "$kind" "$file" "$part" "$parts")
@@ -171,18 +173,31 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
     status=$?
   else
     [ "$parts" -gt 1 ] && select=(--eval "(setq +test-selector (+test-part-selector $part $parts))")
-    TEST_TMP="$work" E2E_SLOT="$slot" E2E_SLOTS="$slots" nice -n "$NICE" "$EMACS_GUI" -Q --init-directory="$work/home" \
-      -l "$TESTS/helper.el" -l "$file" "${select[@]}" -f +test-e2e-run </dev/null >"$log" 2>&1 &
+    TEST_TMP="$work" E2E_SLOT="$slot" E2E_SLOTS="$slots" E2E_HIDDEN="$tmp/hidden" nice -n "$NICE" "$EMACS_GUI" -Q \
+      --init-directory="$work/home" -l "$TESTS/helper.el" -l "$file" "${select[@]}" -f +test-e2e-run \
+      </dev/null >"$log" 2>&1 &
     pid=$!
     echo "$pid" >"$tmp/pid"
-    waited=0
-    while kill -0 "$pid" 2>/dev/null && [ "$waited" -lt $((E2E_TIMEOUT * 10)) ]; do
+    # Its cap doesn't count the seconds its waits didn't, their page hidden
+    # (tests/helper.el's A PAGE HIDDEN): its Emacs writes them to E2E_HIDDEN
+    # as they pass, read here each second. Stuck, it adds none.
+    waited=0 hidden=0
+    while kill -0 "$pid" 2>/dev/null; do
+      if [ $((waited % 10)) -eq 0 ] && [ -s "$tmp/hidden" ]; then
+        read -r seconds <"$tmp/hidden"
+        case $seconds in ''|*[!0-9]*) ;; *) hidden=$seconds ;; esac
+      fi
+      [ "$waited" -lt $(((E2E_TIMEOUT + hidden) * 10)) ] || break
       sleep 0.1
       waited=$((waited + 1))
     done
     if kill -0 "$pid" 2>/dev/null; then
       kill "$pid" 2>/dev/null
-      echo "TIMED OUT after ${E2E_TIMEOUT}s" >>"$log"
+      if [ "$hidden" -gt 0 ]; then
+        echo "TIMED OUT after ${E2E_TIMEOUT}s, besides ${hidden}s its page was hidden" >>"$log"
+      else
+        echo "TIMED OUT after ${E2E_TIMEOUT}s" >>"$log"
+      fi
       status=124
     else
       wait "$pid"
