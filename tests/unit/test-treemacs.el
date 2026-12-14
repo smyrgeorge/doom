@@ -3,7 +3,8 @@
 ;; opens on a workspace's first project file, follows the current buffer
 ;; (projects' buffers only: files, dired, magit; in a workspace made for a
 ;; project, that project, whatever the file), keeps its git colours fresh
-;; (on save, on revert, on focus, .git changes, a git status poll), arrows in
+;; (on save, on revert, a git status poll: every 3 s, on focus, on .git
+;; changes; the trees redrawn only when it changed), arrows in
 ;; the tree (also in lsp-treemacs' lists), zR / zM expand / collapse
 ;; all; its processes on pipes. Real treemacs on temp projects (its git and
 ;; file-watch modes off), real git for the poll; workspaces are persp-mode
@@ -401,8 +402,12 @@ file) on Linux only (config/emacs.el, KEYS)."
 ;; ====== HOOKS, ADVICE, TIMERS ======
 
 (ert-deftest treemacs/hooks ()
-  (dolist (fn '(+my/treemacs-follow-project-soon +my/treemacs-auto-open-h +my/treemacs-watch-git-h))
+  (dolist (fn '(+my/treemacs-follow-project-soon +my/treemacs-auto-open-h))
     (should (memq fn (default-value 'window-buffer-change-functions))))
+  ;; Its own .git watch is gone: the gutter's tells it (.git CHANGES).
+  (should-not (memq '+my/treemacs-watch-git-h (default-value 'window-buffer-change-functions)))
+  (should (memq #'+my/treemacs-git-changed-h +my/git-changed-functions))
+  (should (memq #'+my/treemacs-git-watch-wanted-p +my/git-watch-wanted-functions))
   (should (memq #'+my/treemacs-follow-project-soon (default-value 'window-selection-change-functions)))
   (should (memq #'+my/treemacs-git-update-on-save-h (default-value 'after-save-hook)))
   (should (memq #'+my/treemacs-git-update-on-save-h (default-value 'after-revert-hook)))
@@ -1207,11 +1212,21 @@ errors still are."
   (+test-treemacs-with-original treemacs--apply-annotations-deferred (&rest args) (cons 'done args)
     (should (equal (treemacs--apply-annotations-deferred 1 2 3 4) '(done 1 2 3 4)))))
 
+(defun +test-treemacs--prunings ()
+  "How many prunings of the git cache are to come."
+  (seq-count (lambda (timer) (eq (timer--function timer) #'+my/treemacs--git-cache-prune))
+             timer-list))
+
 (ert-deftest treemacs/git-cache-open-folders-only ()
-  "As a folder's git status is recorded, the cached statuses of folders no
-tree has open are dropped (treemacs never cuts its cache back)."
+  "As folders' git statuses are recorded, the cached statuses of folders no
+tree has open are dropped a second later (treemacs never cuts its cache
+back): once for a burst (a redraw records every open folder's), not once
+each, every tree walked each time."
   (should (advice-member-p #'+my/treemacs-git-cache-open-only-a #'treemacs--apply-annotations-deferred))
   (let ((treemacs--git-cache (make-hash-table :test #'equal))
+        (+my/treemacs--git-cache-prune-timer nil)
+        (walks 0) (prunings 0)
+        (open-folders (symbol-function '+my/treemacs--open-folders))
         (tree (get-buffer-create " *test treemacs tree*")))
     (unwind-protect
         (progn
@@ -1221,10 +1236,26 @@ tree has open are dropped (treemacs never cuts its cache back)."
             (puthash "/p/open" 'node treemacs-dom))
           (puthash "/p/open" (make-hash-table) treemacs--git-cache)
           (puthash "/p/shut" (make-hash-table) treemacs--git-cache)
-          (+test-treemacs-with-original treemacs--apply-annotations-deferred (&rest _) nil
-            (treemacs--apply-annotations-deferred nil nil nil nil))
+          (cl-letf (((symbol-function '+my/treemacs--open-folders)
+                     (lambda () (cl-incf walks) (funcall open-folders))))
+            (+test-treemacs-with-original treemacs--apply-annotations-deferred (&rest _) nil
+              (setq prunings (+test-treemacs--prunings))
+              (dotimes (_ 5) (treemacs--apply-annotations-deferred nil nil nil nil)))
+            ;; Not yet: one pruning to come, a second later.
+            (should (gethash "/p/shut" treemacs--git-cache))
+            (let ((timer +my/treemacs--git-cache-prune-timer))
+              (should (memq timer timer-list))
+              (should (eq (timer--function timer) #'+my/treemacs--git-cache-prune))
+              (should (< 0.8 (float-time (time-subtract (timer--time timer) nil)) 1.1))
+              (should (= (+test-treemacs--prunings) (1+ prunings)))
+              (cancel-timer timer))
+            (+my/treemacs--git-cache-prune)
+            (should (= walks 1))
+            (should-not +my/treemacs--git-cache-prune-timer))
           (should (gethash "/p/open" treemacs--git-cache))
           (should-not (gethash "/p/shut" treemacs--git-cache)))
+      (when (timerp +my/treemacs--git-cache-prune-timer)
+        (cancel-timer +my/treemacs--git-cache-prune-timer))
       (kill-buffer tree))))
 
 (ert-deftest treemacs/follow-race-skipped ()
@@ -1500,75 +1531,27 @@ workspaces; already shown: just remembered."
             (should (= displays 0))
             (should (persp-parameter '+my/treemacs-opened persp))))))))
 
-;; ====== REFRESH: .git CHANGES, FOCUS ======
-
-(ert-deftest treemacs/watches-each-projects-git-folder ()
-  "A project file shown: its .git folder watched (once), changes schedule a
-refresh. Not without .git, a file or a project."
-  (+test-treemacs
-    (+test-treemacs-with-workspaces
-      (let ((+my/treemacs--git-watches (make-hash-table :test #'equal))
-            (watches nil)
-            (root (+test-treemacs--project "watch" "README.md" "a.txt")))
-        (cl-letf (((symbol-function 'file-notify-add-watch)
-                   (lambda (&rest args) (push args watches) (list 'descriptor (length watches)))))
-          (find-file (expand-file-name "README.md" root))
-          (+my/treemacs-watch-git-h)
-          (find-file (expand-file-name "a.txt" root))
-          (+my/treemacs-watch-git-h)
-          (should (equal watches (list (list (expand-file-name ".git" root) '(change)
-                                             #'+my/treemacs-schedule-refresh))))
-          (should (equal (gethash (expand-file-name ".git" root) +my/treemacs--git-watches)
-                         '(descriptor 1)))
-          ;; No .git (another kind of project), no file, no project.
-          (let ((plain (+test-treemacs--dir "watch-plain" ".projectile" "x.txt")))
-            (cl-letf (((symbol-function 'doom-project-root) (lambda (&rest _) plain)))
-              (find-file (expand-file-name "x.txt" plain))
-              (+my/treemacs-watch-git-h)))
-          (switch-to-buffer (+test-buffer "*notes*"))
-          (+my/treemacs-watch-git-h)
-          (find-file (+test-file "watch-none/y.txt" "y\n"))
-          (+my/treemacs-watch-git-h)
-          (should (= (length watches) 1)))))))
+;; ====== REFRESH ======
 
 (defmacro +test-treemacs-refresh-state (&rest body)
-  "BODY with the refresh timer and the last refresh's time its own."
+  "BODY with the refresh timer its own."
   (declare (indent 0))
-  `(let ((+my/treemacs--refresh-timer nil)
-         (+my/treemacs--last-refresh 0))
+  `(let ((+my/treemacs--refresh-timer nil))
      (unwind-protect (progn ,@body)
        (when (timerp +my/treemacs--refresh-timer)
          (cancel-timer +my/treemacs--refresh-timer)))))
 
-(ert-deftest treemacs/schedule-refresh ()
-  "A refresh 1 s later (several: one); none within 3 s of the last one (git
-status rewriting the index would loop)."
-  (+test-treemacs-refresh-state
-    (+my/treemacs-schedule-refresh "event")
-    (let ((first +my/treemacs--refresh-timer))
-      (should (memq first timer-list))
-      (should (eq (timer--function first) #'+my/treemacs-refresh-all))
-      (should-not (timer--repeat-delay first))
-      (should (< 0.8 (float-time (time-subtract (timer--time first) nil)) 1.1))
-      (+my/treemacs-schedule-refresh)
-      (should-not (memq first timer-list))
-      (should (memq +my/treemacs--refresh-timer timer-list)))
-    ;; Right after a refresh: nothing.
-    (cancel-timer +my/treemacs--refresh-timer)
-    (setq +my/treemacs--refresh-timer nil
-          +my/treemacs--last-refresh (- (float-time) 1))
-    (+my/treemacs-schedule-refresh)
-    (should-not +my/treemacs--refresh-timer)))
-
-(ert-deftest treemacs/focus-refreshes ()
-  (let ((scheduled 0))
-    (cl-letf (((symbol-function '+my/treemacs-schedule-refresh) (lambda (&rest _) (cl-incf scheduled))))
+(ert-deftest treemacs/focus-checks ()
+  "Emacs come to the front: the shown projects checked at once (the poll,
+which redraws only on a change); not on losing the focus."
+  (let ((polls 0))
+    (cl-letf (((symbol-function '+my/treemacs--git-poll) (lambda () (cl-incf polls))))
       (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) t)))
         (+my/treemacs-focus-refresh))
-      (should (= scheduled 1))
+      (should (= polls 1))
       (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) nil)))
         (+my/treemacs-focus-refresh))
-      (should (= scheduled 1)))))
+      (should (= polls 1)))))
 
 (ert-deftest treemacs/refresh-all-quietly ()
   "Every treemacs buffer refreshed (all projects), without recentering, and
@@ -1587,26 +1570,26 @@ without \"Refresh complete\"; files made outside show up."
                        (funcall real buffer project))))
             (with-temp-file (expand-file-name "made-outside.txt" root) (insert "x\n"))
             (+test-clear-messages)
-            (let ((before (float-time)))
-              (+my/treemacs-refresh-all)
-              (should (<= before +my/treemacs--last-refresh (float-time))))))
+            (+my/treemacs-refresh-all)))
         (let ((buffer (treemacs-get-local-buffer)))
           (should (equal calls (list (list buffer 'all t t buffer)))))
         (should (member "made-outside.txt" (+test-treemacs--lines)))
         (should (= (+test-messages "Refresh complete") 0))))))
 
 (ert-deftest treemacs/refresh-all-without-treemacs-or-failing ()
-  (+test-treemacs-refresh-state
-    (dlet ((features (remq 'treemacs features)))
-      (+my/treemacs-refresh-all)
-      (should (= +my/treemacs--last-refresh 0))))
+  "Treemacs not loaded: nothing; a tree's refresh failing: no error."
   (+test-treemacs
     (+test-treemacs-refresh-state
-      (let ((root (+test-treemacs--project "refresh-error" "README.md")))
+      (let ((root (+test-treemacs--project "refresh-error" "README.md"))
+            (calls 0))
         (+test-treemacs--show-project root)
-        (cl-letf (((symbol-function 'treemacs--do-refresh) (lambda (&rest _) (error "Broken"))))
-          (+my/treemacs-refresh-all))
-        (should (> +my/treemacs--last-refresh 0))))))
+        (cl-letf (((symbol-function 'treemacs--do-refresh)
+                   (lambda (&rest _) (cl-incf calls) (error "Broken"))))
+          (dlet ((features (remq 'treemacs features)))
+            (+my/treemacs-refresh-all))
+          (should (= calls 0))
+          (+my/treemacs-refresh-all)
+          (should (= calls 1)))))))
 
 (ert-deftest treemacs/refresh-all-only-the-trees-on-screen ()
   "A tree not on screen (another workspace's): not refreshed."
@@ -1701,9 +1684,22 @@ no loop, no clash with a commit)."
       (should (gethash "/some/project/" +my/treemacs--git-poll-running))
       (kill-buffer (plist-get args :buffer)))))
 
+(ert-deftest treemacs/poll-buffer-without-buffer-hooks ()
+  "The check's output buffer, made and killed every 3 s, runs no buffer
+hooks (`buffer-list-update-hook', `kill-buffer-hook')."
+  (+test-treemacs-polling
+    (let ((runs 0) args)
+      (let ((buffer-list-update-hook (list (lambda () (cl-incf runs))))
+            (kill-buffer-hook (list (lambda () (cl-incf runs)))))
+        (cl-letf (((symbol-function 'make-process) (lambda (&rest a) (setq args a) nil)))
+          (+my/treemacs--git-poll-project "/some/project/"))
+        (should (buffer-live-p (plist-get args :buffer)))
+        (kill-buffer (plist-get args :buffer)))
+      (should (= runs 0)))))
+
 (ert-deftest treemacs/poll-refreshes-on-changes-only ()
   "The first check remembers; the same status again: nothing; a change: a
-refresh 0.3 s later (the cooldown doesn't drop it)."
+refresh 0.3 s later (one right after another refresh too)."
   (+test-treemacs-polling
     (let* ((root (+test-treemacs--project "poll" "a.txt"))
            (buffers (length (+test-treemacs--poll-buffers))))
@@ -1713,7 +1709,6 @@ refresh 0.3 s later (the cooldown doesn't drop it)."
       (+test-treemacs--poll root)
       (should-not +my/treemacs--refresh-timer)
       (with-temp-file (expand-file-name "b.txt" root) (insert "new\n"))
-      (setq +my/treemacs--last-refresh (float-time))   ; just refreshed
       (+test-treemacs--poll root)
       (let ((timer +my/treemacs--refresh-timer))
         (should (memq timer timer-list))
@@ -1822,7 +1817,7 @@ check ends, its buffer killed."
 
 (ert-deftest treemacs/poll-the-shown-projects ()
   "While Emacs has focus and treemacs is shown: each of its projects (that
-exists) checked."
+exists) checked, its git folder watched (the gutter's watch: .git CHANGES)."
   (let* ((a (+test-treemacs--dir "poll-a"))
          (b (+test-treemacs--dir "poll-b"))
          (workspace (treemacs-workspace->create!
@@ -1830,13 +1825,16 @@ exists) checked."
                      :projects (list (treemacs-project->create! :name "a" :path a :path-status 'local-readable)
                                      (treemacs-project->create! :name "gone" :path "/no/such/dir/" :path-status 'local-readable)
                                      (treemacs-project->create! :name "b" :path b :path-status 'local-readable))))
-         (focus t) (visibility 'visible) (polled nil))
+         (focus t) (visibility 'visible) (polled nil) (watched nil))
     (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) focus))
               ((symbol-function 'treemacs-current-visibility) (lambda () visibility))
               ((symbol-function 'treemacs-current-workspace) (lambda () workspace))
-              ((symbol-function '+my/treemacs--git-poll-project) (lambda (root) (push root polled))))
+              ((symbol-function '+my/treemacs--git-poll-project) (lambda (root) (push root polled)))
+              ((symbol-function '+my/git-watch) (lambda (root) (push root watched))))
       (+my/treemacs--git-poll)
       (should (equal (nreverse polled) (list a b)))
+      (should (equal (nreverse watched) (list a b)))
+      (setq watched nil)
       (setq polled nil focus nil)
       (+my/treemacs--git-poll)
       (setq focus t visibility 'exists)
@@ -1847,7 +1845,101 @@ exists) checked."
       (should-not polled)
       (cl-letf (((symbol-function 'treemacs-current-workspace) (lambda () (error "No workspace"))))
         (+my/treemacs--git-poll))
+      (should-not polled)
+      (should-not watched))))
+
+;; ====== REFRESH: .git CHANGES ======
+
+(defmacro +test-treemacs-shown-projects (projects visibility &rest body)
+  "BODY with the current workspace's tree on PROJECTS' roots, VISIBILITY
+its visibility."
+  (declare (indent 2))
+  `(let ((workspace (treemacs-workspace->create!
+                     :name "test"
+                     :projects (mapcar (lambda (root)
+                                         (treemacs-project->create!
+                                          :name (file-name-nondirectory (directory-file-name root))
+                                          :path (directory-file-name root) :path-status 'local-readable))
+                                       ,projects))))
+     (cl-letf (((symbol-function 'treemacs-current-visibility) (lambda () ,visibility))
+               ((symbol-function 'treemacs-current-workspace) (lambda () workspace)))
+       ,@body)))
+
+(ert-deftest treemacs/git-changed-checks-its-shown-projects ()
+  "A repository's git folder changed (the gutter's watch: its index, HEAD...,
+once for a burst): its projects in the shown tree checked as the poll does
+(redrawn only if their status changed), in front or not; not another
+repository's, nor a hidden tree's (checked once shown again)."
+  (let* ((repo (+test-treemacs--dir "changed-repo" "sub/"))
+         (sub (expand-file-name "sub/" repo))
+         (other (+test-treemacs--dir "changed-other"))
+         (polled nil))
+    (cl-letf (((symbol-function '+my/treemacs--git-poll-project) (lambda (root) (push root polled)))
+              ((symbol-function 'frame-focus-state) (lambda (&rest _) nil)))
+      (+test-treemacs-shown-projects (list repo sub other) 'visible
+        (run-hook-with-args '+my/git-changed-functions repo)
+        (should (equal (nreverse polled) (list (directory-file-name repo) (directory-file-name sub))))
+        (setq polled nil)
+        (run-hook-with-args '+my/git-changed-functions (+test-treemacs--dir "changed-elsewhere"))
+        (should-not polled))
+      (+test-treemacs-shown-projects (list repo) 'exists
+        (run-hook-with-args '+my/git-changed-functions repo)
+        (should-not polled))
+      (dlet ((features (remq 'treemacs features)))
+        (run-hook-with-args '+my/git-changed-functions repo))
       (should-not polled))))
+
+(ert-deftest treemacs/git-watch-wanted-while-shown ()
+  "A repository stays watched while the shown tree has a project in it (no
+file of it open), not once it's hidden."
+  (let ((repo (+test-treemacs--dir "wanted-repo" "sub/"))
+        (other (+test-treemacs--dir "wanted-other")))
+    (+test-treemacs-shown-projects (list (expand-file-name "sub/" repo)) 'visible
+      (should (run-hook-with-args-until-success '+my/git-watch-wanted-functions repo))
+      (should-not (run-hook-with-args-until-success '+my/git-watch-wanted-functions other)))
+    (+test-treemacs-shown-projects (list repo) 'exists
+      (should-not (run-hook-with-args-until-success '+my/git-watch-wanted-functions repo)))))
+
+(defun +test-treemacs--polls-done ()
+  "Wait for the checks running to end."
+  (let ((end (+ (float-time) 10)))
+    (while (and (> (hash-table-count +my/treemacs--git-poll-running) 0) (< (float-time) end))
+      (accept-process-output nil 0.02)))
+  (should (= (hash-table-count +my/treemacs--git-poll-running) 0)))
+
+(ert-deftest treemacs/focus-and-git-changes-redraw-only-on-a-change ()
+  "Emacs coming to the front, or the project's git folder changing (an
+index rewritten by a `git status' elsewhere): the tree isn't redrawn while
+the project's git status is the same, only once it changed (doom-ijuj.27:
+each redrew every tree)."
+  (+test-treemacs
+    (+test-treemacs-polling
+      (let* ((root (+test-treemacs--project "redraw-on-change" "README.md"))
+             (buffer (+test-treemacs--show-project root))
+             (refreshes 0))
+        (cl-letf (((symbol-function 'frame-focus-state) (lambda (&rest _) t))
+                  ((symbol-function 'treemacs-current-visibility) (lambda () 'visible))
+                  ((symbol-function '+my/treemacs-refresh-all) (lambda () (cl-incf refreshes))))
+          (should (buffer-live-p buffer))
+          (+my/treemacs-focus-refresh)  ; the first check: remembered
+          (+test-treemacs--polls-done)
+          (dotimes (_ 3)
+            (+my/treemacs-focus-refresh)
+            (+test-treemacs--polls-done)
+            (run-hook-with-args '+my/git-changed-functions root)
+            (+test-treemacs--polls-done))
+          (should-not +my/treemacs--refresh-timer)
+          ;; Changed: one refresh.
+          (with-temp-file (expand-file-name "new.txt" root) (insert "new\n"))
+          (run-hook-with-args '+my/git-changed-functions root)
+          (+test-treemacs--polls-done)
+          (should (timerp +my/treemacs--refresh-timer))
+          (timer-event-handler +my/treemacs--refresh-timer)
+          (should (= refreshes 1))
+          (setq +my/treemacs--refresh-timer nil)
+          (+my/treemacs-focus-refresh)
+          (+test-treemacs--polls-done)
+          (should-not +my/treemacs--refresh-timer))))))
 
 ;; ====== BRANCH ======
 

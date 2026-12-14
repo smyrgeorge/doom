@@ -9,9 +9,10 @@
 ;; and its magit hook runs its script without git's path, so it never updated.
 ;;
 ;; Read in the background when a project's root line is drawn (treemacs opened,
-;; a project followed), after a refresh (g, focus, .git changes, the poll: its
-;; `git status' has the branch line, so a switch in a terminal shows), and
-;; after magit refreshes (a checkout, a commit, a pull...).
+;; a project followed), after a refresh (g, or the poll's on a change it
+;; sees: every 3 s, on focus, on .git changes; its `git status' has the
+;; branch line, so a switch in a terminal shows), and after magit refreshes
+;; (a checkout, a commit, a pull...).
 
 (defface +my/treemacs-branch-face
   '((t :inherit shadow))
