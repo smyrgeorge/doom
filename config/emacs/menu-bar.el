@@ -17,8 +17,8 @@
 `+my/menu-bar-hidden' bound to `undefined' in KEYMAP.")
 
 (defun +my/menu-bar-hide ()
-  "Leave the menus of `+my/menu-bar-hidden' out of the menu bar (again, the
-list changed)."
+  "Leave the menus of `+my/menu-bar-hidden' out of the menu bar.
+Called again after the list changed, the list as it is now."
   (let ((map (make-sparse-keymap)))
     (dolist (menu +my/menu-bar-hidden)
       (define-key map (vector 'menu-bar menu) #'undefined))
