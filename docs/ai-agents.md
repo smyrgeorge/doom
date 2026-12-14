@@ -149,8 +149,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `test` | `make test` |
 | `melpazoid` | `make melpazoid` (Docker), and no finding in its report |
 
-- `lib-check.sh` stops at the first check that fails and shows its log's end. Its logs are in
-  `$TMPDIR/lib-check/NAME/`.
+- `lib-check.sh` runs the checks in order and stops at the first that fails, showing its log's end. `test` and
+  `melpazoid` run at once (`--from test`: both; `--from melpazoid`: it alone), each said as it ends; the run fails if
+  either does, each failure shown. Its logs are in `$TMPDIR/lib-check/NAME/`.
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
 - One check runs at a time, whoever starts it (you, an agent, the crew's maintainer): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by

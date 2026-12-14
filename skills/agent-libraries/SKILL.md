@@ -82,6 +82,9 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 | `test` | `make test` | Its tests |
 | `melpazoid` | `make melpazoid` (Docker) | MELPA's review. A section "with ..." in its report is a finding. Its forward declarations, package and layout are information |
 
+- **In order, stopping at the first that fails**, its log's end shown. But `test` and `melpazoid` run at once, as
+  melpazoid needs nothing of the tests: each said as it ends, with its time; both waited for, the run failing if either
+  does, each failure shown (both, when both fail).
 - **Everything passes before a push**, melpazoid with no finding. Its exit status alone doesn't say: the script reads
   the report.
 - **It checks a commit:** commit first, then check. A check passing on a commit, nothing uncommitted before and after
@@ -92,14 +95,15 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
   - A `--from` run counts once the checks it skipped passed on the same commit, in a run before.
   - A check failing takes back what passed on its commit.
 - **agent-workflow and agent-workspace use `~/dev/agent-ui`.** A change of agent-ui they need is pushed before them.
-- **Timing:** agent-workflow takes about 10 minutes (its tests about 3.5, melpazoid about 5). Run it in the
-  background, then read its output.
-  - A late check failing: fix it. `--from compile`, or `--from melpazoid` for a change that touches no code, tries the
-    fix quicker, committed or not. Then commit it and run every check on that commit: a `--from` run counts only on a
-    commit the checks it skips passed on, and the fix's commit is a new one.
+- **Timing:** agent-workflow takes about 4 to 6 minutes: `deps` to `lint` about one, then its tests (about 3) and
+  melpazoid (1.5 to 5, in Docker) at once. Run it in the background, then read its output.
+  - A late check failing: fix it. `--from compile`, `--from test` (the tests and melpazoid), or `--from melpazoid` (it
+    alone, for a change that touches no code) tries the fix quicker, committed or not. Then commit it and run every
+    check on that commit: a `--from` run counts only on a commit the checks it skips passed on, and the fix's commit is
+    a new one.
   - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.
-- **One at a time.** The libraries' tests time their agents. Two checks at once, or Docker beside a test run, make
-  them miss.
+- **One at a time.** The libraries' tests time their agents. Two checks at once make them miss. melpazoid's Docker runs
+  beside them all the same: a test it makes miss is a bug to fix, in the test's timing.
   - The script holds a lock while it runs, whoever starts it: you, the user, the crew's maintainer. A second check waits,
     saying which one holds it, then runs.
   - `--no-wait` fails at once instead. A lock left by a check that died is taken over.

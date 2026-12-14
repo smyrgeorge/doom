@@ -9,7 +9,11 @@
 #   scripts/lib-check.sh agent-ui --from test        from that check on
 #   scripts/lib-check.sh agent-ui --no-wait          fail if another check runs
 #
-# In order, stopping at the first that fails, its log's last lines shown:
+# In order, stopping at the first that fails, its log's last lines shown,
+# but for melpazoid, which needs nothing of the tests: it runs beside them,
+# started with them (--from test: both; --from melpazoid: it alone), each
+# said as it ends; both waited for, the run failing if either does, each
+# failure shown:
 #
 #   deps       make deps, then each clone in its .deps/ at its latest commit,
 #              as CI tests against them (--no-update: left as they are)
@@ -26,11 +30,12 @@
 # copy (AGENT_UI: agent-ui beside them), as this config uses them with it.
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
-# the crew's maintainer): the libraries' tests time their agents, and a second run
-# (or Docker) beside them makes them miss. A second waits, saying which holds
-# the lock, then runs (--no-wait: it fails at once instead); a lock left by a
-# check that died is taken over. LIB_CHECK_LOCK (default
-# ~/.cache/agent-libraries/lib-check.lock) is the lock.
+# the crew's maintainer): the libraries' tests time their agents, and a
+# second run beside them makes them miss (melpazoid's Docker runs beside
+# them all the same: a test it makes miss is a bug to fix). A second waits,
+# saying which holds the lock, then runs (--no-wait: it fails at once
+# instead); a lock left by a check that died is taken over. LIB_CHECK_LOCK
+# (default ~/.cache/agent-libraries/lib-check.lock) is the lock.
 #
 # What it passed on, for scripts/lib-push.sh, which pushes that commit and no
 # other: a check passing on a commit, nothing uncommitted before it and after
@@ -139,7 +144,7 @@ take_lock() {
     sleep "${LIB_CHECK_POLL:-5}"
   done
   printf '%s %s %s\n' "$$" "$name" "$(date +%H:%M:%S)" >"$LOCK/holder"
-  trap 'rm -rf "$LOCK"' EXIT
+  trap 'stop_running; rm -rf "$LOCK"' EXIT
   trap 'exit 130' INT TERM
 }
 
@@ -269,37 +274,109 @@ passed() {
 
 # ====== RUN ======
 
-run_check() {
-  local check=$1 log="$LOG_DIR/$1.log" start=$SECONDS
-  ui_step "$check"
-  if (cd "$DIR" && "check_$check") >"$log" 2>&1 </dev/null; then
-    ui_ok "$check ($((SECONDS - start)) s)"
+# Run at once, started when the first of them is: melpazoid needs nothing
+# of the tests', and each takes minutes.
+TOGETHER="test melpazoid"
+
+# CHECK run in the working copy, its output in its log: its exit status.
+run_logged() { (cd "$DIR" && "check_$1") >"$LOG_DIR/$1.log" 2>&1 </dev/null; }
+
+# CHECK ended, with STATUS after SECONDS: said, recorded or taken back. Failed:
+# its log's end shown (melpazoid's findings), and 1.
+ended() {
+  local check=$1 status=$2 seconds=$3 log="$LOG_DIR/$1.log"
+  if [ "$status" = 0 ]; then
+    ui_ok "$check ($seconds s)"
     record "$check"
-  else
-    forget "$check"
-    ui_fail "$check ($((SECONDS - start)) s): $log"
-    if [ "$check" = melpazoid ] && grep -q '^Findings:' "$log"; then
-      sed -n '/^Findings:/,$p' "$log" | sed 's/^/    /'
-    else
-      tail -n 30 "$log" | sed 's/^/    /'
-    fi
-    ui_error "lib-check.sh: $name: $check failed"
-    exit 1
+    return 0
   fi
+  forget "$check"
+  ui_fail "$check ($seconds s): $log"
+  if [ "$check" = melpazoid ] && grep -q '^Findings:' "$log"; then
+    sed -n '/^Findings:/,$p' "$log" | sed 's/^/    /'
+  else
+    tail -n 30 "$log" | sed 's/^/    /'
+  fi
+  return 1
+}
+
+failed() {
+  ui_error "lib-check.sh: $name: $1 failed"
+  exit 1
+}
+
+run_check() {
+  local check=$1 start=$SECONDS status=0
+  ui_step "$check"
+  run_logged "$check" || status=$?
+  ended "$check" "$status" $((SECONDS - start)) || failed "$check"
+}
+
+# The checks running in the background: CHECK:PID each.
+RUNNING=''
+
+# PID and the processes it started, theirs too, sent TERM: the deepest
+# first, while their parent is there to find them by.
+kill_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do kill_tree "$child"; done
+  kill "$1" 2>/dev/null || true
+}
+
+# Those still running stopped, as the run ends (interrupted, killed): none
+# left beside the next check once the lock is let go. In the background,
+# they ignore a Ctrl-C (bash's way), so it reaches them only so.
+stop_running() {
+  local job
+  for job in $RUNNING; do kill_tree "${job#*:}"; done
+  RUNNING=''
+}
+
+# CHECKS at once, each in the background, said as it ends; all waited for,
+# the run failing if any did (they're named in their order).
+run_together() {
+  local check job status start=$SECONDS failures='' named=''
+  ui_step "$(printf '%s and ' "$@" | sed 's/ and $//'), at once"
+  for check in "$@"; do
+    run_logged "$check" &
+    RUNNING="$RUNNING $check:$!"
+  done
+  while [ -n "$RUNNING" ]; do
+    sleep 0.5
+    for job in $RUNNING; do
+      kill -0 "${job#*:}" 2>/dev/null && continue
+      status=0
+      wait "${job#*:}" || status=$?
+      RUNNING=${RUNNING/ $job/}
+      check=${job%:*}
+      ended "$check" "$status" $((SECONDS - start)) || failures="$failures $check "
+    done
+  done
+  for check in "$@"; do
+    case "$failures" in *" $check "*) named="$named and $check" ;; esac
+  done
+  [ -z "$named" ] || failed "${named# and }"
 }
 
 take_lock
 ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
 commit=$(clean_commit)
 unrecorded='uncommitted changes (or not a repository of its own): commit, then check'
-started=0
+started=0 ran=''
 for check in $STEPS; do
   [ "$check" = "$from" ] && started=1
   if [ "$started" = 0 ]; then
     ui_info "$check: skipped (--from $from)"
     continue
   fi
-  run_check "$check"
+  case " $ran " in *" $check "*) continue ;; esac
+  if [ "$check" = "${TOGETHER%% *}" ]; then
+    # shellcheck disable=SC2086 # TOGETHER: a check a word
+    run_together $TOGETHER
+    ran=$TOGETHER
+  else
+    run_check "$check"
+  fi
 done
 if [ "$from" = deps ]; then
   ui_ok "$name: every check passed ($SECONDS s)"
