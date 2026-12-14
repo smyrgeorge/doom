@@ -127,6 +127,72 @@ tabs are the other workspace's."
                       (and (+my/tabs-p buffer) (+my/tabs-in-workspace-p buffer))))
                 buffers)))
 
+;; THE TABS KEPT
+;; Tab-line asks for a window's tabs whenever it draws its tab line, before
+;; it looks at its cache: whenever the window's mode line is drawn again,
+;; several times a second in a session's window (Nyan's cat, a working
+;; session's spinner, its output). Each time its tabs were found afresh: its
+;; history sorted in their order, each buffer asked whether it's real and the
+;; workspace's. Drawn, a window's tabs are kept, and found again only once
+;; they may have changed: a command run (a key, a click), a buffer made,
+;; killed or renamed, a buffer's mode changed, one added to or removed from a
+;; workspace, a workspace switched to, tab-line told to draw them again
+;; (`tab-line-force-update'), or the window's buffer, history or tab order
+;; changed. What its tabs show (their •, labels, the texts they start with:
+;; THE CACHE below) is still read each time. Only the tab line uses them:
+;; what asks for a window's tabs (a command, `tab-line-tabs-function') finds
+;; them afresh.
+(defvar +my/tabs--generation 0
+  "Changed whenever a window's tabs may have changed: tabs kept before then
+are found again (see above).")
+
+(defun +my/tabs--changed-h (&rest _)
+  "Every window's kept tabs found again when next drawn (see above)."
+  (setq +my/tabs--generation (1+ +my/tabs--generation)))
+
+(defun +my/tabs--mode-changed-h ()
+  "`after-change-major-mode-hook': kept tabs found again, unless the buffer is
+a temporary one (its name starts with a space: text fontified in a temporary
+buffer of its mode), which is a tab only while shown."
+  (unless (eq (aref (buffer-name) 0) ?\s)
+    (+my/tabs--changed-h)))
+
+(add-hook 'post-command-hook #'+my/tabs--changed-h)
+(add-hook 'buffer-list-update-hook #'+my/tabs--changed-h)
+(add-hook 'after-change-major-mode-hook #'+my/tabs--mode-changed-h)
+(add-hook 'persp-activated-functions #'+my/tabs--changed-h)
+(add-hook 'persp-buffer-state-changed-functions #'+my/tabs--changed-h)
+(advice-add 'tab-line-force-update :before #'+my/tabs--changed-h)
+
+(defun +my/tabs--kept ()
+  "The selected window's tabs (`+my/tabs-window-buffers'), kept until they may
+have changed (see above)."
+  (let ((kept (window-parameter nil '+my/tabs--kept))
+        (buffer (window-buffer)))
+    (if (and kept
+             (eq (aref kept 0) +my/tabs--generation)
+             (eq (aref kept 1) buffer)
+             (eq (aref kept 2) (window-prev-buffers))
+             (eq (aref kept 3) (window-next-buffers))
+             (eq (aref kept 4) (window-parameter nil 'tab-line-buffers)))
+        (aref kept 5)
+      (let ((tabs (+my/tabs-window-buffers)))
+        (set-window-parameter nil '+my/tabs--kept
+                              (vector +my/tabs--generation buffer
+                                      (window-prev-buffers) (window-next-buffers)
+                                      (window-parameter nil 'tab-line-buffers)
+                                      tabs))
+        tabs))))
+
+(defun +my/tabs-kept-a (fn)
+  "`tab-line-format': the window's tabs kept (see above), when they're ours."
+  (if (eq tab-line-tabs-function #'+my/tabs-window-buffers)
+      (let ((tab-line-tabs-function #'+my/tabs--kept))
+        (funcall fn))
+    (funcall fn)))
+
+(advice-add 'tab-line-format :around #'+my/tabs-kept-a)
+
 ;; LABELS
 ;; Workspaces disable uniquify, so same-named files get buffer names like
 ;; lib.rs, lib.rs<2>, even when they're in different projects. Label file tabs

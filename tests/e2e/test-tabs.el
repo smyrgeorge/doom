@@ -163,3 +163,33 @@ narrow pane too."
       (should-not (+test-tabs--off-keymap window))
       ;; The pane above is still resized from its mode line.
       (should (eq (lookup-key global-map [mode-line down-mouse-1]) #'mouse-drag-mode-line)))))
+
+;; ====== THE TABS KEPT ======
+
+(ert-deftest e2e-tabs/a-forced-mode-line-draws-the-tabs-kept ()
+  "A window's mode line forced again and again (a session's spinner, Nyan's
+cat): its tab line drawn again each time, from its tabs found once; another
+buffer shown, found again."
+  (+test-with-reset
+    (let* ((buffers (+test-tabs--files "a.txt" "b.txt" "c.txt"))
+           (window (+test-tabs--pane 60))
+           (drawn 0)
+           (found 0)
+           (draw (lambda (&rest _) (setq drawn (1+ drawn))))
+           (find (lambda (&rest _) (setq found (1+ found)))))
+      (advice-add 'tab-line-format :before draw)
+      (advice-add '+my/tabs-window-buffers :before find)
+      (unwind-protect
+          (progn
+            (dotimes (_ 5)
+              (force-mode-line-update)
+              (redisplay t))
+            (should (>= drawn 5))
+            (should (= found 0))
+            (should (+test-tabs--whole-p window (nth 2 buffers)))
+            (switch-to-buffer (nth 0 buffers))
+            (redisplay t)
+            (should (> found 0))
+            (should (+test-tabs--whole-p window (nth 0 buffers))))
+        (advice-remove 'tab-line-format draw)
+        (advice-remove '+my/tabs-window-buffers find)))))
