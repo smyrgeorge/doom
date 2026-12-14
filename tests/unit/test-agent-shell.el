@@ -494,51 +494,114 @@ buffers keep their mode line."
   (with-temp-buffer
     (should-not nyan-mode)))
 
-(ert-deftest agent-shell/nyan-cat-animated-while-a-session-is-open ()
-  "Nyan Cat's animation (our timer, nyan's `nyan-animation-timer') runs from
-the first session opened to the last one killed; each frame redraws the
-sessions' mode lines in a window, not other buffers'."
+(defvar doom-modeline-current-window)
+(defvar doom-modeline-always-visible-segments)
+
+(defun +test-agent-shell--nyan-ours-p ()
+  "Non-nil if Nyan Cat's animation runs, ours (not nyan's)."
+  (and (timerp nyan-animation-timer)
+       (eq (timer--function nyan-animation-timer) #'+my/agent-shell-nyan-frame)))
+
+(ert-deftest agent-shell/nyan-cat-animated-where-it-shows ()
+  "Nyan Cat's animation (our timer, nyan's `nyan-animation-timer') redraws
+only the mode lines where the cat shows: the selected window's
+\(`doom-modeline-current-window', none while Emacs isn't in front), if it
+shows a session wide enough; not a session in another window, nor other
+buffers. Shown nowhere, it stops; a session's window shown, selected or
+resized, or Emacs coming to the front, starts it again."
   (require 'nyan-mode)
   (should-not (timerp nyan-animation-timer))
+  (should (advice-function-member-p #'+my/agent-shell-nyan-start
+                                    after-focus-change-function))
   (let ((first (generate-new-buffer " session"))
         (second (generate-new-buffer " session<2>"))
         (other (generate-new-buffer " other"))
+        (doom-modeline-current-window nil)
+        (doom-modeline-always-visible-segments nil)
         redrawn)
-    (unwind-protect
-        (progn
-          (with-current-buffer first (+my/agent-shell-nyan-h))
-          (should (+my/agent-shell-nyan-ours-p))
-          (let ((timer nyan-animation-timer))
-            (with-current-buffer second (+my/agent-shell-nyan-h))
-            (should (eq nyan-animation-timer timer)))
-          ;; A frame: the next of nyan's 6, the session's mode line in a
-          ;; window redrawn, the other buffer's not.
-          (set-window-buffer (selected-window) first)
-          (with-selected-window (split-window)
-            (set-window-buffer (selected-window) other))
-          (let ((nyan-current-frame 5))
-            (cl-letf (((symbol-function 'force-mode-line-update)
-                       (lambda (&rest _) (push (current-buffer) redrawn))))
-              (+my/agent-shell-nyan-frame))
-            (should (= nyan-current-frame 0)))
-          (should (equal redrawn (list first)))
+    (cl-letf (((symbol-function 'force-mode-line-update)
+               (lambda (&rest _) (push (current-buffer) redrawn))))
+      (cl-flet ((frame ()
+                  (setq redrawn nil)
+                  (+my/agent-shell-nyan-frame)
+                  (reverse redrawn)))
+        (unwind-protect
+            (let (top middle)
+              ;; Opened, in no window: nothing to animate.
+              (with-current-buffer first (+my/agent-shell-nyan-h))
+              (with-current-buffer second (+my/agent-shell-nyan-h))
+              (should-not (timerp nyan-animation-timer))
+              (dolist (session (list first second))
+                (should (memq #'+my/agent-shell-nyan-start
+                              (buffer-local-value 'window-state-change-functions
+                                                  session))))
+              ;; In a window (a session's `window-state-change-functions'
+              ;; run): started, once.
+              (setq top (selected-window)
+                    middle (split-window top)
+                    doom-modeline-current-window top)
+              (set-window-buffer top first)
+              (set-window-buffer middle second)
+              (set-window-buffer (split-window middle) other)
+              (+my/agent-shell-nyan-start top)
+              (should (+test-agent-shell--nyan-ours-p))
+              (let ((timer nyan-animation-timer))
+                (+my/agent-shell-nyan-start middle)
+                (should (eq nyan-animation-timer timer)))
+              ;; A frame: the next of nyan's 6, the selected session's mode
+              ;; line alone redrawn, not the other session's, nor the other
+              ;; buffer's.
+              (let ((nyan-current-frame 5))
+                (should (equal (frame) (list first)))
+                (should (= nyan-current-frame 0)))
+              (should (+test-agent-shell--nyan-ours-p))
+              ;; Emacs not in front: shown nowhere, nothing redrawn, stopped.
+              (setq doom-modeline-current-window nil)
+              (should-not (frame))
+              (should-not (timerp nyan-animation-timer))
+              ;; In front again, the other session selected.
+              (setq doom-modeline-current-window middle)
+              (+my/agent-shell-nyan-start)
+              (should (equal (frame) (list second)))
+              ;; Too narrow for the cat (nyan draws none): stopped.
+              (let ((nyan-minimum-window-width 1000))
+                (should-not (frame))
+                (should-not (timerp nyan-animation-timer))
+                (+my/agent-shell-nyan-start middle)
+                (should-not (timerp nyan-animation-timer)))
+              ;; The other buffer selected: stopped.
+              (setq doom-modeline-current-window (next-window middle))
+              (+my/agent-shell-nyan-start)
+              (should-not (frame))
+              (should-not (timerp nyan-animation-timer))
+              ;; The position in every window's mode line (doom-modeline's
+              ;; `doom-modeline-always-visible-segments'): each session's.
+              (let ((doom-modeline-always-visible-segments '(buffer-position)))
+                (setq doom-modeline-current-window nil)
+                (+my/agent-shell-nyan-start)
+                (should (equal (frame) (list first second))))
+              ;; Killed: shown nowhere, stopped.
+              (setq doom-modeline-current-window top)
+              (+my/agent-shell-nyan-start)
+              (should (equal (frame) (list first)))
+              (kill-buffer first)
+              (kill-buffer second)
+              (should-not (frame))
+              (should-not (timerp nyan-animation-timer))
+              ;; nyan's own animation (M-x nyan-mode with its animation on)
+              ;; is left alone.
+              (nyan-start-animation)
+              (let ((third (generate-new-buffer " session<3>")))
+                (set-window-buffer top third)
+                (with-current-buffer third (+my/agent-shell-nyan-h))
+                (should (timerp nyan-animation-timer))
+                (should-not (+test-agent-shell--nyan-ours-p))
+                (kill-buffer third)
+                (should (timerp nyan-animation-timer))))
+          (nyan-stop-animation)
           (delete-other-windows)
-          ;; Killed: the animation stops with the last session.
-          (kill-buffer first)
-          (should (+my/agent-shell-nyan-ours-p))
-          (kill-buffer second)
-          (should-not (timerp nyan-animation-timer))
-          ;; nyan's own animation (M-x nyan-mode with its animation on) is
-          ;; left alone when a session is killed.
-          (nyan-start-animation)
-          (let ((third (generate-new-buffer " session<3>")))
-            (with-current-buffer third (+my/agent-shell-nyan-h))
-            (kill-buffer third))
-          (should (timerp nyan-animation-timer)))
-      (nyan-stop-animation)
-      (delete-other-windows)
-      (mapc (lambda (b) (when (buffer-live-p b) (kill-buffer b)))
-            (list first second other)))))
+          (mapc (lambda (b) (when (buffer-live-p b) (kill-buffer b)))
+                (list first second other)))))))
 
 ;; ====== CONTEXT FROM THE CURRENT BUFFER ======
 
