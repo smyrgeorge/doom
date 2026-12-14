@@ -435,19 +435,39 @@ back), `restored' (its report written to REPORT), or `none'."
 
 ;; ====== BROUGHT BACK ======
 
+(defun +my/restart--frame-parameters (saved)
+  "A new frame's parameters for SAVED (a frame of the session): made where
+it was, its size, never first somewhere else."
+  (let ((fullscreen (plist-get saved :fullscreen))
+        (size (plist-get saved :size))
+        (position (plist-get saved :position)))
+    (append (and fullscreen `((fullscreen . ,fullscreen)))
+            (and (numberp (car-safe position)) (numberp (cdr-safe position))
+                 `((left + ,(car position)) (top + ,(cdr position))))
+            (and (numberp (car-safe size)) (numberp (cdr-safe size))
+                 `((width text-pixels . ,(car size)) (height text-pixels . ,(cdr size)))))))
+
 (defun +my/restart--place (frame saved)
-  "FRAME where SAVED (a frame of the session) was, its size."
+  "FRAME where SAVED (a frame of the session) was, its size. Its full
+screen set only if it differs (macOS gives a frame its size before when
+it's set); left, placed again once that's done."
   (when (display-graphic-p frame)
     (let ((fullscreen (plist-get saved :fullscreen))
           (size (plist-get saved :size))
-          (position (plist-get saved :position)))
-      (if fullscreen
-          (set-frame-parameter frame 'fullscreen fullscreen)
-        (set-frame-parameter frame 'fullscreen nil)
-        (when (and (numberp (car-safe size)) (numberp (cdr-safe size)))
-          (set-frame-size frame (car size) (cdr size) t))
-        (when (and (numberp (car-safe position)) (numberp (cdr-safe position)))
-          (set-frame-position frame (car position) (cdr position)))))))
+          (position (plist-get saved :position))
+          (was (frame-parameter frame 'fullscreen)))
+      (unless (eq was fullscreen)
+        (set-frame-parameter frame 'fullscreen fullscreen))
+      (unless fullscreen
+        (let ((place (lambda ()
+                       (when (frame-live-p frame)
+                         (when (and (numberp (car-safe size)) (numberp (cdr-safe size)))
+                           (set-frame-size frame (car size) (cdr size) t))
+                         (when (and (numberp (car-safe position)) (numberp (cdr-safe position)))
+                           (set-frame-position frame (car position) (cdr position)))))))
+          (funcall place)
+          (when was
+            (run-at-time 0.5 nil place)))))))
 
 (defun +my/restart--open-crew (project frame)
   "PROJECT's crew's app opened in FRAME: its crew started from crew.json."
@@ -535,7 +555,7 @@ SAID)."
              (lambda () (persp-load-state-from-file file *persp-hash* nil nil (+my/restart--files-there persp)))))
       ;; Its frames: the first this one, the others made.
       (dolist (saved saved-frames)
-        (let ((frame (if frames (make-frame) (selected-frame))))
+        (let ((frame (if frames (make-frame (+my/restart--frame-parameters saved)) (selected-frame))))
           (push frame frames)
           (try "a frame" (lambda () (+my/restart--place frame saved)))))
       (setq frames (nreverse frames))
