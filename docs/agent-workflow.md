@@ -54,7 +54,8 @@ On a Beads issue, a run:
 
 These writes go in the background, one after another, so Emacs never waits on `bd`. A newer run state replaces one not
 written yet. Emacs quitting writes what's left first. They're made as `agent-workflow` in Beads' history
-(`+my/agent-workflow-bd-actor`).
+(`+my/agent-workflow-bd-actor`). The issue each run reads every 30 s, to see what you changed by hand, is read in the
+background too, after the writes before it.
 
 An agent of a run, and its scripts, run `bd` as `ISSUE/JOB` (`BEADS_ACTOR`), on the project's issues (`BEADS_DIR`: they
 work in a worktree). An agent may run `bd show` without asking, and is told it reads its issue.

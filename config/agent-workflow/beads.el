@@ -10,7 +10,8 @@
 ;; run is told its bd commands run as ISSUE/JOB (BEADS_ACTOR), on the
 ;; project's issues (BEADS_DIR: it works in a worktree), and may run bd show
 ;; without asking. Its writes wait for nothing (WRITES); a read waits for bd,
-;; and for the writes queued before it.
+;; and for the writes queued before it, but the watch's, read in the
+;; background (READING LATER).
 
 (defconst +my/agent-workflow-beads-types
   '("bug" "feature" "task" "epic" "chore" "decision" "spike" "story" "milestone")
@@ -66,13 +67,17 @@ Read with it, changed as a summary is written: the job:NAME ones it has.")
                                     (alist-get 'dependencies issue)))
         :data issue))
 
-(defun +my/agent-workflow-beads-issue (project id)
-  "Issue ID of PROJECT as bd shows it (a tracker's :issue), or nil."
-  (let* ((found (+my/agent-workflow--bd-json project "show" id))
-         (issue (if (and (listp found) (consp (car found)) (not (symbolp (caar found)))) (car found) found)))
+(defun +my/agent-workflow--beads-shown (project id found)
+  "Issue ID of PROJECT as a tracker gives it, FOUND bd show's JSON (a list
+of one, or the issue itself), its labels noted; nil if it has none."
+  (let ((issue (if (and (listp found) (consp (car found)) (not (symbolp (caar found)))) (car found) found)))
     (when (alist-get 'id issue)
       (puthash (cons project id) (alist-get 'labels issue) +my/agent-workflow--beads-labels)
       (+my/agent-workflow--beads-plist issue))))
+
+(defun +my/agent-workflow-beads-issue (project id)
+  "Issue ID of PROJECT as bd shows it (a tracker's :issue), or nil."
+  (+my/agent-workflow--beads-shown project id (+my/agent-workflow--bd-json project "show" id)))
 
 (defun +my/agent-workflow-beads-issues (project)
   "PROJECT's open issues, as bd lists them (a tracker's :issues)."
@@ -91,23 +96,26 @@ themselves), their ids, in bd's order (a tracker's :children)."
 ;; ====== WRITES ======
 ;; What the engine writes on an issue (bd update, bd close) waits for
 ;; nothing: queued, then written by bd in the background, one after another,
-;; in the order asked. Emacs waited on each, ~0.6 s (Dolt), seconds under
-;; load, five in a row as a run came back. A run's summary is queued once
-;; while it waits: a newer one replaces it, its arguments made as its turn
-;; comes, so a burst of changes is one write. What fails is said, never an
-;; error: the run goes on (its journal is the record). A read waits for
-;; what's queued; Emacs quitting, for what's left (the tracker's :wait).
+;; in the order asked (the watch's reads among them: READING LATER). Emacs
+;; waited on each, ~0.6 s (Dolt), seconds under load, five in a row as a run
+;; came back. A run's summary is queued once while it waits: a newer one
+;; replaces it, its arguments made as its turn comes, so a burst of changes is
+;; one write. What fails is said, never an error: the run goes on (its
+;; journal is the record). A read waits for what's queued; Emacs quitting,
+;; for what's left (the tracker's :wait).
 
 (defvar +my/agent-workflow--bd-queue nil
   "The engine's writes waiting, first first: plists (:project :id :args, or
-:summary, a run's to write (its arguments made as its turn comes)).")
+:summary, a run's to write (its arguments made as its turn comes)); the
+watch's reads too (:args and :read, called with the issue).")
 
 (defvar +my/agent-workflow--bd-process nil
-  "The write bd is doing, or nil.")
+  "The write (or the watch's read) bd is doing, or nil.")
 
 (defun +my/agent-workflow--bd-later (project id &rest spec)
   "Write on issue ID of PROJECT, after those queued: SPEC, :args (bd's,
-\(\"update\" ID ...)), or :summary (a run's: replacing one of ID's queued)."
+\(\"update\" ID ...)), or :summary (a run's: replacing one of ID's queued);
+a read, :args (\"show\" ID \"--json\") and :read (called with what it read)."
   (let ((waiting (and (plist-get spec :summary)
                       (seq-find (lambda (item) (and (plist-get item :summary)
                                                     (equal (plist-get item :project) project)
@@ -165,6 +173,7 @@ nil, said, if bd can't run there."
     (if (not (+my/agent-workflow-beads-p project))
         (progn (message "agent workflow: %s: %s tracks no issues with Beads" what
                         (file-name-nondirectory (directory-file-name project)))
+               (+my/agent-workflow--bd-read item nil)
                nil)
       (condition-case err
           (let* ((default-directory (file-name-as-directory project))
@@ -177,21 +186,34 @@ nil, said, if bd can't run there."
                                        (unless (process-live-p process)
                                          (+my/agent-workflow--bd-ended process))))))
             (process-put process '+my/what what)
+            (process-put process '+my/item item)
             process)
         (error (message "agent workflow: %s: %s" what (error-message-string err))
+               (+my/agent-workflow--bd-read item nil)
                nil)))))
 
 (defun +my/agent-workflow--bd-ended (process)
-  "PROCESS, a write, over: its failure said, the next write started.
-Once, from its sentinel or from a wait, whichever comes first."
+  "PROCESS, a write or a read, over: a write's failure said, a read's issue
+given, the next started. Once, from its sentinel or from a wait, whichever
+comes first."
   (unless (process-get process '+my/ended)
     (process-put process '+my/ended t)
-    (let ((output (process-buffer process)))
-      (unless (eql (process-exit-status process) 0)
-        (message "agent workflow: %s: %s" (process-get process '+my/what)
-                 (if (buffer-live-p output)
-                     (string-trim (with-current-buffer output (buffer-string)))
-                   (format "exit %s" (process-exit-status process)))))
+    (let ((output (process-buffer process))
+          (item (process-get process '+my/item))
+          (done (eql (process-exit-status process) 0)))
+      (cond ((plist-get item :read)
+             ;; Read before the next item starts: a summary's labels are
+             ;; made from those it notes.
+             (+my/agent-workflow--bd-read
+              item (and done (buffer-live-p output)
+                        (+my/agent-workflow--beads-shown
+                         (plist-get item :project) (plist-get item :id)
+                         (+my/agent-workflow--bd-output-json output)))))
+            ((not done)
+             (message "agent workflow: %s: %s" (process-get process '+my/what)
+                      (if (buffer-live-p output)
+                          (string-trim (with-current-buffer output (buffer-string)))
+                        (format "exit %s" (process-exit-status process))))))
       (when (buffer-live-p output) (kill-buffer output)))
     (when (eq +my/agent-workflow--bd-process process)
       (setq +my/agent-workflow--bd-process nil))
@@ -232,6 +254,37 @@ until its time was up)."
 before (a tracker's :close)."
   (+my/agent-workflow--bd-later project id :args (list "close" id "--reason" reason)))
 
+;; ====== READING LATER ======
+;; The watch reads each run's issue every 30 s (`agent-workflow-queue-check')
+;; to see what was changed by hand: Emacs waited on each bd show (Dolt, a few
+;; tenths of a second, seconds under load). Its read is queued as a write is,
+;; after the writes before it (it reads what they write), its issue given to
+;; the package once bd is over; a read that fails gives nil, said nowhere (the
+;; watch reads again 30 s later).
+
+(defun +my/agent-workflow-beads-issue-later (project id callback)
+  "Issue ID of PROJECT read by bd in the background, after the writes queued
+before it, CALLBACK called with it once read: as
+`+my/agent-workflow-beads-issue' gives it, nil if it couldn't be read. A
+tracker's :issue-later."
+  (+my/agent-workflow--bd-later project id :args (list "show" id "--json") :read callback))
+
+(defun +my/agent-workflow--bd-output-json (buffer)
+  "The JSON in BUFFER, a read's output, read (alists, lists); nil if none.
+Its stderr is there too: what bd says on it before or after is skipped."
+  (with-current-buffer buffer
+    (goto-char (point-min))
+    (when (re-search-forward "^[[{]" nil t)
+      (goto-char (match-beginning 0))
+      (condition-case nil
+          (json-parse-buffer :object-type 'alist :array-type 'list :null-object nil :false-object nil)
+        (json-error nil)))))
+
+(defun +my/agent-workflow--bd-read (item issue)
+  "ITEM, if a read (its :read), given ISSUE, what it read (nil: nothing)."
+  (when-let* ((read (plist-get item :read)))
+    (funcall read issue)))
+
 ;; ====== AN AGENT ON ONE ======
 
 (defun +my/agent-workflow-beads-environment (project id job)
@@ -254,6 +307,7 @@ as ID/JOB (Beads' history says which job did what), on the project's issues
         :issue #'+my/agent-workflow-beads-issue
         :issues #'+my/agent-workflow-beads-issues
         :children #'+my/agent-workflow-beads-children
+        :issue-later #'+my/agent-workflow-beads-issue-later
         :update #'+my/agent-workflow-beads-update
         :close #'+my/agent-workflow-beads-close
         :wait #'+my/agent-workflow-bd-writes-wait
