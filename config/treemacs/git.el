@@ -242,8 +242,8 @@ redrawn only if their status changed."
 
 ;; .git CHANGES
 ;; A commit, git add, a reset or a checkout made outside Emacs changes a
-;; project's git status, maybe nothing else. Each shown project's git folder
-;; is watched (the poll watches it) by the gutter's watch (config/git/
+;; project's git status, maybe nothing else. The poll has each shown
+;; project's git folder watched, by the gutter's watch (config/git/
 ;; gutter.el): its index, HEAD, ORIG_HEAD and packed-refs only, once for a
 ;; burst, kept while the tree shows the project. One changed: its projects
 ;; in the shown tree checked as the poll does, in front or not.
