@@ -622,13 +622,13 @@ within `+my/notify-crew-quiet' seconds."
     (should-not +test-notify--shown)))
 
 (ert-deftest notify/crew-napping ()
-  "A looping agent with nothing left naps: said once, in its role's verb
-\(its loop calls the hook once, until it takes an issue again)."
+  "A looping agent with nothing left naps: said once (its loop calls the
+hook once, until it takes an issue again)."
   (+test-notify-crew
     (setf (agent-workspace-agent-state ada) 'nap)
     (run-hook-with-args 'agent-workspace-nap-functions ada)
     (should (equal (mapcar #'butlast +test-notify--shown)
-                   '(("Agent crew" "ada (builder) is napping: nothing to build"))))
+                   '(("Agent crew" "ada (builder) is napping: nothing to do"))))
     (funcall (nth 2 (car +test-notify--shown)))
     (should (equal selected (list (list ada t))))
     (let ((+my/notify-off '(agent-napping)))
