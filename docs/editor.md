@@ -278,3 +278,6 @@ function it's in and its code, beside a preview of the selected one. In a pane u
   same size and width as the rest; a language it lacks uses another font, as Emacs picks it.
 - On macOS, no input-source bubble (ABC's "A") by Emacs's cursor; other apps keep it. From Emacs's next start; set
   `+my/macos-input-source-bubble` to `t` in config.el to bring it back.
+- The menu bar leaves out Perspectives, Projectile, YASnippet, Outline, and Complete in shell and agent buffers. Set
+  `+my/menu-bar-hidden` in config.el to change which: each menu's `KEY` in `[menu-bar KEY]` (`completion` for
+  Complete).

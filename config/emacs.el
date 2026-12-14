@@ -1,8 +1,8 @@
 ;;; $DOOMDIR/config/emacs.el -*- lexical-binding: t; -*-
-;; Emacs itself: what differs between macOS and Linux, the frame and its
-;; windows, child frames, Emacs in a terminal, fonts, garbage collection,
-;; profiling, Emacs's libraries loaded when first used, secrets in the
-;; keyring, and this config's functions compiled. Loaded from config.el,
+;; Emacs itself: what differs between macOS and Linux, the frame, its
+;; windows and menu bar, child frames, Emacs in a terminal, fonts, garbage
+;; collection, profiling, Emacs's libraries loaded when first used, secrets
+;; in the keyring, and this config's functions compiled. Loaded from config.el,
 ;; first: the other files use what differs between macOS and Linux, the
 ;; libraries' autoloads, child frames and the focus of new windows. Its code
 ;; is in config/emacs/.
@@ -97,6 +97,17 @@
 ;; Frames laid over a window, without borders, never focused: the notices
 ;; (config/banner.el), the error stripe (config/stripe.el), WebKit's cover while
 ;; a page loads (config/webkit.el) make theirs with it.
+
+;; THE MENU BAR (config/emacs/menu-bar.el)
+;; macOS shows Emacs's menu bar as the system's, and each mode on adds its
+;; menu there. These are left out, each by its key in the menu bar (the KEY of
+;; [menu-bar KEY] in its mode's keymap): Perspectives (persp-mode, Doom's
+;; workspaces), Projectile, YASnippet, Outline (outline-minor-mode), and
+;; comint's Complete (shell and agent buffers: their In/Out and Signals stay).
+;; Only the menus: the modes and their keys are as they were.
+(defvar +my/menu-bar-hidden '(perspectives projectile yasnippet outline completion)
+  "Menus left out of the menu bar: the KEY of each one's [menu-bar KEY].
+Set before this config loads (config.el).")
 
 ;; EMACS IN A TERMINAL (config/emacs/terminal.el)
 ;; emacs -nw, emacsclient -t: the terminal's background is the theme's while
@@ -235,6 +246,7 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/attached")
 (load! "emacs/childframe")
 (load! "emacs/terminal")
+(load! "emacs/menu-bar")
 (load! "emacs/fonts")
 (load! "emacs/profiling")
 (load! "emacs/keyring")
