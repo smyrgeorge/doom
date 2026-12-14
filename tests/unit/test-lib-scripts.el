@@ -13,8 +13,11 @@
 ;; lib-check: deps (its clones at their latest, --no-update leaves them),
 ;; compile, each file alone (a function of another file undeclared fails
 ;; it), lint, test, melpazoid (a finding fails it, information doesn't), in
-;; order, stopping at the first failure; --from; Agent UI's working copy
-;; for the others; wrong uses. lib-reload: a file new in the working copy
+;; order, stopping at the first failure, but melpazoid beside the tests
+;; (each said as it ends, both waited for: one failing while the other
+;; passes, both failing; stopped with the run); --from (test: both,
+;; melpazoid: alone); Agent UI's working copy for the others; wrong uses.
+;; lib-reload: a file new in the working copy
 ;; linked (its folders' too), one gone unlinked (its .elc too), all
 ;; compiled, the form loading it sent; its form loads what's loaded in the
 ;; order its -parts.el gives, then what's loaded on first use (no part
@@ -54,20 +57,31 @@
 
 (defconst +test-lib--makefile "ELS = agent-workflow.el agent-workflow-extra.el
 LOAD_PATH = -L .
+ASKED = case \" $$FAIL_AT \" in *\" $@ \"*) exit 1 ;; esac; \\
+  test \"$$TOUCH_AT\" != \"$@\" || echo touched >> touched.txt; \\
+  test \"$$SLEEP_AT\" != \"$@\" || { echo $$$$ > $@.pid; sleep 60; }
 
-deps compile lint test:
+deps compile lint:
 \t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
-\t@test \"$$FAIL_AT\" != \"$@\"
-\t@test \"$$TOUCH_AT\" != \"$@\" || echo touched >> touched.txt
+\t@$(ASKED)
+
+test:
+\t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
+\t@test -z \"$$TEST_WAITS\" || { n=0; until [ -f \"$$TEST_WAITS\" ]; do \\
+\t  sleep 0.1; n=$$((n + 1)); [ $$n -lt 100 ] || exit 1; done; }
+\t@$(ASKED)
 
 melpazoid:
 \t@echo \"$@\" >> calls.log
 \t@cat \"$$MELPAZOID_REPORT\"
+\t@$(ASKED)
 "
   "The stand-in library's Makefile: each target noted in calls.log (with
-the Agent UI it's given), failing when FAIL_AT names it, a file added to
-the working copy when TOUCH_AT does; melpazoid's report MELPAZOID_REPORT's
-text.")
+the Agent UI it's given), failing when FAIL_AT names it (a target a word),
+a file added to the working copy when TOUCH_AT does, sleeping a minute
+when SLEEP_AT does (its shell's pid in TARGET.pid); melpazoid's report
+MELPAZOID_REPORT's text. TEST_WAITS (a file): the tests wait for it, 10 s
+at most, then fail.")
 
 (defconst +test-lib--clean-report "<!-- Running tests... -->
 
@@ -133,7 +147,7 @@ A lock and stamps of its own unless ENV gives them: never the user's."
                 ;; Who rebases, in lib-push.sh.
                 "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
                 ;; Not the shell's that runs the tests.
-                "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
+                "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "TEST_WAITS" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
                 "LIB_CHECK_POLL" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE")
           process-environment))
 
@@ -173,15 +187,26 @@ in LIBS's stamps/."
 
 ;; ====== LIB-CHECK ======
 
+(defun +test-lib--targets (libs)
+  "The stand-in library's make targets run, without what they were given:
+those run at once (the last two, test and melpazoid) sorted."
+  (let ((targets (mapcar (lambda (call) (car (split-string call))) (+test-lib--calls libs))))
+    (if (member "melpazoid" targets)
+        (append (butlast targets 2) (sort (last targets 2) #'string<))
+      targets)))
+
 (ert-deftest lib-scripts/every-check-in-order ()
-  "Every check, in order, against Agent UI's working copy: its dependency
-at the remote's latest commit; every check passed."
+  "Every check, in order (the tests and melpazoid at once), against Agent
+UI's working copy: its dependency at the remote's latest commit; every
+check passed."
   (let* ((libs (+test-lib--libs))
          (ui (concat "AGENT_UI=" libs "agent-ui"))
          (run (+test-lib--check libs)))
     (should (eql (car run) 0))
-    (should (equal (+test-lib--calls libs)
-                   (list (concat "deps " ui) (concat "compile " ui) (concat "lint " ui) (concat "test " ui) "melpazoid")))
+    (should (equal (seq-take (+test-lib--calls libs) 3)
+                   (list (concat "deps " ui) (concat "compile " ui) (concat "lint " ui))))
+    (should (equal (sort (nthcdr 3 (+test-lib--calls libs)) #'string<)
+                   (list "melpazoid" (concat "test " ui))))
     (dolist (check '("deps" "compile" "alone" "lint" "test" "melpazoid"))
       (should (string-match-p (concat "^  ✔ " check " ([0-9]+ s)$") (cdr run))))
     (should (string-match-p "agent-workflow: every check passed" (cdr run)))
@@ -226,18 +251,117 @@ agent-workflow-extra.el:3:Warning (check-declare): said `x' was defined in y.el:
     (should (string-match-p "^    ━ `agent-workflow-extra.el` with check-declare-file" (cdr run)))
     (should-not (string-match-p "forward declarations" (cdr run)))))
 
+(ert-deftest lib-scripts/melpazoid-beside-the-tests ()
+  "melpazoid runs beside the tests, started with them, each said as it
+ends, with its time: the tests waiting for melpazoid to have passed (its
+stamp, recorded once said) pass, said after it."
+  (let ((libs (+test-lib--libs)))
+    (+test-lib--github libs "agent-workflow")
+    (let ((run (+test-lib--check libs (concat "TEST_WAITS=" libs "stamps/agent-workflow/melpazoid")))
+          melpazoid test)
+      (should (eql (car run) 0))
+      (should (string-match-p "^==> test and melpazoid, at once$" (cdr run)))
+      (should (setq melpazoid (string-match "^  ✔ melpazoid ([0-9]+ s)$" (cdr run))))
+      (should (setq test (string-match "^  ✔ test ([0-9]+ s)$" (cdr run))))
+      (should (< melpazoid test)))))
+
+(ert-deftest lib-scripts/one-failing-beside-the-other ()
+  "The tests or melpazoid failing while the other passes, or both failing:
+each waited for, each failure said with its log's end, the run failed
+naming them; what passed recorded, what failed taken back."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-workflow/" libs))
+         (finding (concat "━ `agent-workflow-extra.el` with check-declare-file using Emacs 31.1:
+```
+agent-workflow-extra.el:3:Warning (check-declare): said `x' was defined in y.el: function not found
+```
+
+" +test-lib--clean-report)))
+    (+test-lib--github libs "agent-workflow")
+    (let ((commit (+test-lib--git dir "rev-parse" "HEAD")))
+      ;; The tests failing, melpazoid passing.
+      (let ((run (+test-lib--check libs "FAIL_AT=test")))
+        (should (eql (car run) 1))
+        (should (equal (+test-lib--targets libs) '("deps" "compile" "lint" "melpazoid" "test")))
+        (should (string-match-p "^  ✖ test ([0-9]+ s): .*/test\\.log$" (cdr run)))
+        (should (string-match-p "^  ✔ melpazoid ([0-9]+ s)$" (cdr run)))
+        (should (string-match-p "lib-check.sh: agent-workflow: test failed$" (cdr run)))
+        (should (equal (+test-lib--stamp libs "melpazoid") commit))
+        (should-not (+test-lib--stamp libs "test")))
+      ;; melpazoid failing (a finding), the tests passing.
+      (let ((run (+test-lib--check libs (concat "MELPAZOID_REPORT=" (+test-lib--report libs finding)))))
+        (should (eql (car run) 1))
+        (should (string-match-p "^  ✔ test ([0-9]+ s)$" (cdr run)))
+        (should (string-match-p "^  ✖ melpazoid ([0-9]+ s): .*/melpazoid\\.log$" (cdr run)))
+        (should (string-match-p "^    ━ `agent-workflow-extra.el` with check-declare-file" (cdr run)))
+        (should (string-match-p "lib-check.sh: agent-workflow: melpazoid failed$" (cdr run)))
+        (should (equal (+test-lib--stamp libs "test") commit))
+        (should-not (+test-lib--stamp libs "melpazoid")))
+      ;; Both failing: both said, each with its log.
+      (let ((run (+test-lib--check libs "FAIL_AT=test melpazoid")))
+        (should (eql (car run) 1))
+        (should (string-match-p "^  ✖ test ([0-9]+ s): .*/test\\.log$" (cdr run)))
+        (should (string-match-p "^  ✖ melpazoid ([0-9]+ s): .*/melpazoid\\.log$" (cdr run)))
+        (should (string-match-p "^    ━ Package and license:" (cdr run)))
+        (should (string-match-p "lib-check.sh: agent-workflow: test and melpazoid failed$" (cdr run)))
+        (should-not (+test-lib--stamp libs "test"))
+        (should-not (+test-lib--stamp libs "melpazoid"))
+        (should-not (+test-lib--stamp libs "passed"))
+        (should (equal (+test-lib--stamp libs "lint") commit))))))
+
+(ert-deftest lib-scripts/stopped-with-the-run ()
+  "The run stopped (TERM) while melpazoid runs beside the tests: melpazoid
+stopped too, and the lock let go, before it ends."
+  (pcase-let* ((libs (+test-lib--libs))
+               (lock (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+               (pid-file (expand-file-name "agent-workflow/melpazoid.pid" libs))
+               (`(,env . ,arguments) (+test-lib--split (+test-lib--check-args
+                                                       libs (list (concat "LIB_CHECK_LOCK=" lock)
+                                                                  "SLEEP_AT=melpazoid"))))
+               (out (generate-new-buffer " *lib-check*"))
+               (process (let ((process-environment (+test-lib--environment env)))
+                          (make-process :name "lib-check" :buffer out :connection-type 'pipe
+                                        :command (append (list "bash" +test-lib--check) arguments))))
+               (pid nil))
+    (unwind-protect
+        (progn
+          (should (+test-wait-for (lambda () (and (file-exists-p pid-file)
+                                                  (> (file-attribute-size (file-attributes pid-file)) 0)))
+                                  30))
+          (setq pid (string-to-number (with-temp-buffer (insert-file-contents pid-file) (buffer-string))))
+          (should (process-attributes pid))
+          (should (file-exists-p lock))
+          (signal-process process 'TERM)
+          (should (+test-wait-for (lambda () (not (process-live-p process))) 10))
+          (should (eql (process-exit-status process) 130))
+          (should (+test-wait-for (lambda () (not (process-attributes pid))) 5))
+          (should-not (file-exists-p lock)))
+      (when (process-live-p process) (delete-process process))
+      (when (and pid (process-attributes pid)) (signal-process pid 'KILL))
+      (kill-buffer out))))
+
 (ert-deftest lib-scripts/from-a-check-and-no-update ()
-  "--from: the checks before it skipped, said; --no-update: its
-dependency left a commit behind."
+  "--from: the checks before it skipped, said (--from test: melpazoid
+beside it; --from melpazoid: it alone); --no-update: its dependency left a
+commit behind."
   (let* ((libs (+test-lib--libs))
          (run (+test-lib--check libs "--from" "test")))
     (should (eql (car run) 0))
-    (should (equal (mapcar (lambda (call) (car (split-string call))) (+test-lib--calls libs)) '("test" "melpazoid")))
+    (should (equal (+test-lib--targets libs) '("melpazoid" "test")))
     (should (string-match-p "deps: skipped (--from test)" (cdr run)))
-    (let ((run (+test-lib--check libs "--no-update")))
-      (should (eql (car run) 0))
-      (should (equal (+test-lib--git (expand-file-name "agent-workflow/.deps/dep" libs) "log" "-1" "--format=%s")
-                     "first")))))
+    (should (string-match-p "^==> test and melpazoid, at once$" (cdr run))))
+  (let* ((libs (+test-lib--libs))
+         (run (+test-lib--check libs "--from" "melpazoid")))
+    (should (eql (car run) 0))
+    (should (equal (+test-lib--targets libs) '("melpazoid")))
+    (should (string-match-p "test: skipped (--from melpazoid)" (cdr run)))
+    (should (string-match-p "^==> melpazoid$" (cdr run)))
+    (should (string-match-p "the checks from melpazoid on passed" (cdr run))))
+  (let* ((libs (+test-lib--libs))
+         (run (+test-lib--check libs "--no-update")))
+    (should (eql (car run) 0))
+    (should (equal (+test-lib--git (expand-file-name "agent-workflow/.deps/dep" libs) "log" "-1" "--format=%s")
+                   "first"))))
 
 (ert-deftest lib-scripts/one-check-at-a-time ()
   "Another check holding the lock: --no-wait fails at once, saying which;
