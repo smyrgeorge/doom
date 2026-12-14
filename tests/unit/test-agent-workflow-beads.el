@@ -6,8 +6,9 @@
 ;; show, told so). A stand-in bd (a script logging what it's asked,
 ;; slowly): what a run writes queued and written in the background, one
 ;; after another, in order; a run's summary once while it waits, the newest;
-;; its job labels; a read after the writes queued before it; what fails
-;; said, the rest written; Emacs quitting after them.
+;; its job labels; a read after the writes queued before it; the watch's
+;; read in the background, after them too; what fails said, the rest
+;; written; Emacs quitting after them.
 
 (load (expand-file-name "../helper-beads" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 (+test-load "config/agent-shell" "config/agent-ui" "config/agent-workflow")
@@ -29,7 +30,8 @@ elsewhere: a run there is on a task."
       (should (eq (agent-workflow-tracker tracked) +my/agent-workflow-beads-tracker))
       (should-not (agent-workflow-tracker other)))
     (should (equal (plist-get +my/agent-workflow-beads-tracker :types) +my/agent-workflow-beads-types))
-    (should (equal (plist-get +my/agent-workflow-beads-tracker :tools) '("Bash(bd show:*)")))))
+    (should (equal (plist-get +my/agent-workflow-beads-tracker :tools) '("Bash(bd show:*)")))
+    (should (eq (plist-get +my/agent-workflow-beads-tracker :issue-later) #'+my/agent-workflow-beads-issue-later))))
 
 (ert-deftest agent-workflow-beads/what-an-agent-gets ()
   "An agent (and the scripts) doing a job on one of its issues: bd as
@@ -57,6 +59,12 @@ its bd JSON as :data), an epic's (not epics), through the package."
         (should (equal (plist-get issue :blockers) (list blocker))))
       (+test-beads--run "bd" "close" blocker)
       (should-not (plist-get (agent-workflow-issue repo one) :blockers))
+      ;; The watch's read, in the background.
+      (let ((read nil))
+        (+my/agent-workflow-beads-issue-later repo one (lambda (issue) (setq read (list issue))))
+        (should (+my/agent-workflow-bd-writes-wait 30))
+        (should (equal (plist-get (car read) :title) "One"))
+        (should (equal (plist-get (car read) :type) "feature")))
       (should (equal (cadr (should-error (agent-workflow-issue repo "t-nope") :type 'user-error))
                      (cadr (should-error (+my/agent-workflow--bd-json repo "show" "t-nope") :type 'user-error))))
       (let ((open (agent-workflow-open-issues repo)))
@@ -98,11 +106,13 @@ its label, taken off once it's over."
 
 (defconst +test-awbd--script "#!/bin/sh
 # bd's stand-in: each call a line in $BD_LOG (its actor, its arguments),
-# after $BD_SLEEP seconds; one with fail in it exits 1, saying so.
+# after $BD_SLEEP seconds; one with fail in it exits 1, saying so. show
+# prints $BD_SHOW, after $BD_WARN on stderr if it's set.
 sleep \"${BD_SLEEP:-0}\"
 echo \"$BEADS_ACTOR $*\" >> \"$BD_LOG\"
 case \"$*\" in *fail*) echo 'no such issue' >&2; exit 1 ;; esac
-case \"$1\" in show|list) echo '[]' ;; esac
+[ -n \"$BD_WARN\" ] && echo \"$BD_WARN\" >&2
+case \"$1\" in show) echo \"${BD_SHOW:-[]}\" ;; list) echo '[]' ;; esac
 ")
 
 (defmacro +test-awbd (sleep &rest body)
@@ -187,6 +197,39 @@ what they wrote."
                    '("agent-workflow update demo-1 --status in_progress"
                      "agent-workflow update demo-1 --append-notes x"
                      "agent-workflow show demo-1 --json")))))
+
+(ert-deftest agent-workflow-beads/the-watch-s-read-waits-for-nothing ()
+  "The watch's read (:issue-later): queued after the writes before it, Emacs
+not waiting; its issue given once bd is over (its sentinel), its labels
+noted (a summary's are made from them), what bd says on stderr skipped.
+One failing: nil, said nowhere (the watch reads again 30 s later)."
+  (+test-awbd 0.3
+    (let ((process-environment
+           (append (list "BD_SHOW=[{\"id\":\"demo-1\",\"title\":\"One\",\"status\":\"closed\",\"labels\":[\"job:build\"]}]"
+                         "BD_WARN=A newer bd is out")
+                   process-environment))
+          (start (float-time))
+          (said nil)
+          (read nil)
+          (failed nil))
+      (cl-letf (((symbol-function 'message) (lambda (format &rest args) (push (apply #'format format args) said))))
+        (+my/agent-workflow-beads-update project "demo-1" '(:status "in_progress"))
+        (+my/agent-workflow-beads-issue-later project "demo-1" (lambda (issue) (setq read (list issue))))
+        (+my/agent-workflow-beads-issue-later project "fail-1" (lambda (issue) (setq failed (list issue))))
+        (should (< (- (float-time) start) 0.2))
+        (should-not read)
+        (let ((end (+ (float-time) 10)))
+          (while (and (not failed) (< (float-time) end))
+            (accept-process-output nil 0.05))))
+      (should (equal (+test-awbd--log log)
+                     '("agent-workflow update demo-1 --status in_progress"
+                       "agent-workflow show demo-1 --json"
+                       "agent-workflow show fail-1 --json")))
+      (should (equal (plist-get (car read) :status) "closed"))
+      (should (equal (plist-get (car read) :title) "One"))
+      (should (equal (gethash (cons project "demo-1") +my/agent-workflow--beads-labels) '("job:build")))
+      (should (equal failed '(nil)))
+      (should-not said))))
 
 (ert-deftest agent-workflow-beads/a-wait-ends-a-write-its-sentinel-hasn-t ()
   "A write's bd over, its sentinel not run yet (`accept-process-output' on
