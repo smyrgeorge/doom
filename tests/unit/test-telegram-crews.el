@@ -99,6 +99,21 @@ alone."
                                               (+test-telegram-bot-sent-to +test-telegram-crews--group (+test-telegram-crew-thread "ken"))))
                          "its buttons alone")))
 
+(ert-deftest telegram-crews/a-question-asked-as-a-permission-in-words ()
+  "A question the agent workspace says takes your words, its form without
+a free answer (Qwen Code's, asked as a permission): write your answer.
+An agent workspace without `agent-workspace-hand-takes-text-p': its
+form's alone."
+  (+test-telegram-crews
+    (cl-letf (((symbol-function 'agent-workspace--session-text-values) #'ignore))
+      (+test-telegram-crew-raise "ada" "q-1" "asks: Which branch?" :kind 'question :options '("Go to it") :takes-text t)
+      (should (equal (plist-get (+test-telegram-crews--hand "ada") :text)
+                     "ada (builder) asks: Which branch?\n\nWrite your answer here.")))
+    (cl-letf (((symbol-function 'agent-workspace-hand-takes-text-p) nil))
+      (+test-telegram-crew-raise "ken" "q-2" "asks: Which file?" :kind 'question :options '("Go to it") :takes-text t)
+      (should (equal (plist-get (+test-telegram-crews--hand "ken") :text)
+                     "ken (reviewer) asks: Which file?\n\nWrite your answer here.")))))
+
 (ert-deftest telegram-crews/lowered-in-emacs-first ()
   (+test-telegram-crews
     (+test-telegram-crew-raise "ken" "req-1" "wants to run rm -rf build")
