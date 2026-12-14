@@ -561,6 +561,9 @@ not linked yet (`+test-telegram-crew-link')."
                             (or (plist-get (plist-get agent :ask) :options) '("Allow" "Reject" "Go to it")))))
                  ;; A question in its session takes your words if its ask
                  ;; says :takes-text.
+                 ((symbol-function 'agent-workspace-hand-takes-text-p)
+                  (lambda (agent)
+                    (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :takes-text) t)))
                  ((symbol-function 'agent-workspace--session-text-values)
                   (lambda (agent text)
                     (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :takes-text)
