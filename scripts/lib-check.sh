@@ -30,12 +30,12 @@
 # copy (AGENT_UI: agent-ui beside them), as this config uses them with it.
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
-# the crew's maintainer): the libraries' tests time their agents, and a second run
-# beside them makes them miss (melpazoid's Docker beside them is the one taken
-# on: a test it makes miss is a bug to fix). A second waits, saying which holds
-# the lock, then runs (--no-wait: it fails at once instead); a lock left by a
-# check that died is taken over. LIB_CHECK_LOCK (default
-# ~/.cache/agent-libraries/lib-check.lock) is the lock.
+# the crew's maintainer): the libraries' tests time their agents, and a
+# second run beside them makes them miss (melpazoid's Docker runs beside
+# them all the same: a test it makes miss is a bug to fix). A second waits,
+# saying which holds the lock, then runs (--no-wait: it fails at once
+# instead); a lock left by a check that died is taken over. LIB_CHECK_LOCK
+# (default ~/.cache/agent-libraries/lib-check.lock) is the lock.
 #
 # What it passed on, for scripts/lib-push.sh, which pushes that commit and no
 # other: a check passing on a commit, nothing uncommitted before it and after
