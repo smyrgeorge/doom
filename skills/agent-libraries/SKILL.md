@@ -192,6 +192,10 @@ where nothing keeps two agents apart.
 - **It loops on the libraries' issues:** an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace`
   (not an epic) is taken, claimed, fixed, checked, pushed, loaded into the user's Emacs and closed, by itself.
   - A bug filed with a library's label is its next work: file one only when it should be fixed.
+  - Its changes to this config (a library's users here: `.agent-workflow/`, `config/agent-*.el`, docs) it commits on
+    its branch and never merges: before closing its issue it files a `build` issue for their merge, and the builder
+    merges them. Labelled `build` alone, not a child of its issue (a child takes its labels, and its loop would take
+    it back); P1 when the fix only holds once merged.
   - An issue that turns out to be this config's work, it gives back unassigned, without the label.
 - **Its tools:**
   - reading and editing `~/dev/agent-ui`, `~/dev/agent-workflow` and `~/dev/agent-workspace`;

@@ -108,6 +108,11 @@ This config's crew has a role of its own for the agent libraries (Agent UI, Agen
   `lib-check.sh` passed on. When it refuses, the maintainer fixes what it says or asks you. Editing
   `~/.cache/agent-libraries/`, where `lib-check.sh` records what it passed on, is denied too. It never pushes this
   config.
+- Its changes to this config (a library's users here: `.agent-workflow/`, `config/agent-*.el`, docs) it commits on its
+  branch and never merges: before closing its issue it files a `build` issue for their merge, related to its own, and
+  the [builder](#this-projects-builder) merges them. That issue is labelled `build` alone, not a child of its issue (a
+  child takes its labels, and the maintainer would take it back), P1 when the fix only holds once merged; its close
+  reason names it.
 - It reads the skill and runs the scripts from your main checkout, so its own branch needn't have them.
 - The crew's lead is the package's starter lead: it changes nothing itself, and a change you give it goes to the role
   that makes it. Library work goes to the maintainer: on your word the lead gives it an issue, or files one with the
