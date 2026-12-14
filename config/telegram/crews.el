@@ -28,6 +28,7 @@
 (declare-function agent-workspace-hand-options "agent-workspace-hands")
 (declare-function agent-workspace-hand-answer "agent-workspace-hands")
 (declare-function agent-workspace-hand-answer-text "agent-workspace-hands")
+(declare-function agent-workspace-hand-takes-text-p "agent-workspace-hands")
 (declare-function agent-workspace--session-text-values "agent-workspace-hands")
 (declare-function agent-workspace--ask-key "agent-workspace-hands")
 (declare-function agent-workspace-open "agent-workspace")
@@ -69,10 +70,14 @@ canvas (whose answer is a prompt): your words go to it as its answer."
 
 (defun +my/telegram--hand-takes-text-p (agent)
   "Non-nil if AGENT's question in its session takes your own words: one
-question with a free answer (its \"Other\"), or a text field alone."
+question with a free answer (its \"Other\"), a text field alone, or one
+question asked as a permission (Qwen Code's). An agent workspace before
+`agent-workspace-hand-takes-text-p': its form's alone."
   (and (+my/telegram--hand-question-p agent)
-       (fboundp 'agent-workspace--session-text-values)
-       (agent-workspace--session-text-values agent "")
+       (cond ((fboundp 'agent-workspace-hand-takes-text-p)
+              (agent-workspace-hand-takes-text-p agent))
+             ((fboundp 'agent-workspace--session-text-values)
+              (agent-workspace--session-text-values agent "")))
        t))
 
 (defun +my/telegram--hand-buttons-p (agent)
