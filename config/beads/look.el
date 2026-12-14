@@ -434,9 +434,10 @@ title on several), or nil off a row."
 
 (defun +my/beads--resized-h (window)
   "WINDOW showing the list, resized or new to it: drawn again (in the
-background, a moment after its last change: a border dragged) if its titles
-were wrapped for another width than its narrowest window's (or none), or
-that crossed the narrow width (see THE LOOK)."
+background, a moment after its last change: a border dragged; its issues
+changed or not) if its titles were wrapped for another width than its
+narrowest window's (or none), or that crossed the narrow width (see THE
+LOOK)."
   (let ((buffer (window-buffer window)))
     (with-current-buffer buffer
       (when (or (and +my/beads--wrapped-at
@@ -448,7 +449,7 @@ that crossed the narrow width (see THE LOOK)."
                                         (when (buffer-live-p buffer)
                                           (with-current-buffer buffer
                                             (setq +my/beads--rewrap-timer nil)
-                                            (+my/beads-refresh-async buffer t))))))))))
+                                            (+my/beads-refresh-async buffer t t))))))))))
 
 (defun +my/beads--rows-h ()
   "A list: its rows highlighted whole, drawn again when its windows' widths

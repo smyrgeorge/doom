@@ -70,7 +70,8 @@ How it behaves:
 - A notice over the list says how many closed issues it hides, with **Show closed** (then **Hide closed**). `f s closed`
   lists only the closed ones.
 - With a filter on, a notice says which one, with **Clear filter**.
-- While it's shown, the list refreshes itself every 30 seconds, in the background.
+- While it's shown, the list refreshes itself every 30 seconds, in the background. It's drawn again only when its issues
+  changed.
 - An issue opened from the list opens below it, and the next ones open in that same window. Issues keep their tabs as
   files do, and close once no window has them as a tab.
 - The preview (`P`) opens beside the list, and closes with it. When the list's pane is narrow, the preview takes room

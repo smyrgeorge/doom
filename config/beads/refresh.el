@@ -26,11 +26,24 @@
 ;; start (no bd) leaves nothing behind, and is said once (the timer's every
 ;; 30 s said it again, and left a process and two buffers each time), until
 ;; a refresh works again.
+;;
+;; Drawn again only when bd's answers changed: the timer's refresh every 30 s
+;; read bd's whole answer (3 MB of JSON for 1300 issues: 0.2 s, Emacs
+;; waiting) and drew the list again, nothing changed. A list or an issue keeps
+;; bd's outputs it was drawn from in the background; the same again, and the
+;; buffer untouched since (no gr, no other draw), they're neither read nor
+;; drawn (doom-ijuj.29). A list whose width changed is drawn again all the
+;; same (config/beads/look.el).
 (defvar-local +my/beads--fetching nil
   "This buffer's refresh on its way: (TOKEN . PROCESSES).")
 
 (defvar-local +my/beads--stale nil
   "Non-nil when this buffer wasn't refreshed while not shown.")
+
+(defvar-local +my/beads--drawn nil
+  "What this buffer shows, drawn in the background: (TICK . OUTPUTS), bd's
+outputs ((OPERATION . TEXT) ...) and its `buffer-chars-modified-tick' once
+drawn from them; nil once it may show something else (see above).")
 
 (defvar +my/beads--failure nil
   "What a refresh in the background said last of its failure (said once).")
@@ -45,23 +58,30 @@ alist ((OPERATION . ANSWER) ...), what beads.el's client then returns.")
         (file-name-directory (directory-file-name (file-name-directory db))))
       default-directory))
 
-(defun +my/beads--answer (process errors)
-  "PROCESS's answer, finished: its JSON read as beads.el reads it (a list for
-an array), or (:error MESSAGE) with ERRORS, its standard error."
+(defun +my/beads--output (process errors)
+  "PROCESS's output, finished: its text, or (:error MESSAGE) with ERRORS, its
+standard error."
   (with-current-buffer (process-buffer process)
     (let ((code (process-exit-status process)))
-      (if (not (and (eq (process-status process) 'exit) (zerop code)))
-          (list :error (format "CLI failed with exit code %d: %s" code
-                               (string-trim (concat (buffer-string) errors))))
-        (goto-char (point-min))
-        (condition-case nil
-            (let ((output (json-read)))
-              (if (vectorp output) (append output nil) output))
-          (error (list :error (format "CLI returned invalid JSON: %s" (buffer-string)))))))))
+      (if (and (eq (process-status process) 'exit) (zerop code))
+          (buffer-string)
+        (list :error (format "CLI failed with exit code %d: %s" code
+                             (string-trim (concat (buffer-string) errors))))))))
+
+(defun +my/beads--read (text)
+  "bd's output TEXT read as beads.el reads it (a list for an array), or
+\(:error MESSAGE)."
+  (with-temp-buffer
+    (insert text)
+    (goto-char (point-min))
+    (condition-case nil
+        (let ((output (json-read)))
+          (if (vectorp output) (append output nil) output))
+      (error (list :error (format "CLI returned invalid JSON: %s" text))))))
 
 (defun +my/beads--bd-async (operation args callback)
   "bd run for OPERATION with ARGS (an alist), as beads.el's command line runs
-it, not waited for: CALLBACK called with its answer (see `+my/beads--answer')
+it, not waited for: CALLBACK called with its output (see `+my/beads--output')
 when it ends, unless it was deleted. The process. bd not started (not found):
 an error, nothing left behind."
   (let* ((backend (beads-backend-for-project))
@@ -85,7 +105,7 @@ an error, nothing left behind."
                      (unless (process-live-p process)
                        (unwind-protect
                            (unless (process-get process 'cancelled)
-                             (funcall callback (+my/beads--answer
+                             (funcall callback (+my/beads--output
                                                 process (with-current-buffer err (buffer-string)))))
                          (delete-process stderr)
                          (kill-buffer out)
@@ -113,36 +133,55 @@ last time (see above)."
         (when (process-live-p process)
           (delete-process process))))))
 
-(defun +my/beads--fetch (buffer operations done)
+(defun +my/beads--fetch (buffer operations done &optional changed)
   "bd asked for each of OPERATIONS ((OPERATION . ARGS) ...) in the background,
 from BUFFER: DONE called in BUFFER with their answers ((OPERATION . ANSWER)
 ...) once all came. One failed, or bd couldn't start: said as beads.el says
-it (once, see above), the rest dropped."
+it (once, see above), the rest dropped. CHANGED: DONE called only if their
+outputs aren't those BUFFER shows (see `+my/beads--drawn')."
   (with-current-buffer buffer
     (let ((token (list 'fetch))
-          (answers nil))
+          (outputs nil))
       (setq +my/beads--fetching (list token))
       (condition-case error
           (dolist (operation operations)
             (push (+my/beads--bd-async
                    (car operation) (cdr operation)
-                   (lambda (answer)
+                   (lambda (output)
                      (when (buffer-live-p buffer)
                        (with-current-buffer buffer
                          ;; Still this buffer's refresh (not cancelled).
                          (when (eq (car +my/beads--fetching) token)
-                           (if (eq (car-safe answer) :error)
+                           (if (eq (car-safe output) :error)
                                (progn (+my/beads--cancel)
-                                      (+my/beads--failed (format "Failed to fetch issues: %s" (cadr answer))))
-                             (push (cons (car operation) answer) answers)
-                             (when (= (length answers) (length operations))
-                               (setq +my/beads--fetching nil
-                                     +my/beads--failure nil)
-                               (funcall done answers))))))))
+                                      (+my/beads--failed (format "Failed to fetch issues: %s" (cadr output))))
+                             (push (cons (car operation) output) outputs)
+                             (when (= (length outputs) (length operations))
+                               (setq +my/beads--fetching nil)
+                               (+my/beads--arrived outputs done changed))))))))
                   (cdr +my/beads--fetching)))
         (error
          (+my/beads--cancel)
          (+my/beads--failed (format "Failed to fetch issues: %s" (error-message-string error))))))))
+
+(defun +my/beads--arrived (outputs done changed)
+  "A refresh's OUTPUTS ((OPERATION . TEXT) ...), all come, in its buffer: read
+and given to DONE (see `+my/beads--fetch'); with CHANGED, not if they're
+those the buffer shows, and kept as those it shows once DONE drew them."
+  (let ((outputs (sort outputs (lambda (a b) (string< (car a) (car b))))))
+    (if (and changed
+             (equal (cdr +my/beads--drawn) outputs)
+             (eql (car +my/beads--drawn) (buffer-chars-modified-tick)))
+        (setq +my/beads--failure nil)
+      (let* ((answers (mapcar (lambda (output) (cons (car output) (+my/beads--read (cdr output))))
+                              outputs))
+             (failed (seq-find (lambda (answer) (eq (car-safe (cdr answer)) :error)) answers)))
+        (if failed
+            (+my/beads--failed (format "Failed to fetch issues: %s" (nth 2 failed)))
+          (setq +my/beads--failure nil)
+          (funcall done answers)
+          (when changed
+            (setq +my/beads--drawn (cons (buffer-chars-modified-tick) outputs))))))))
 
 (defun +my/beads--redraw (buffer answers fn &rest args)
   "FN called with ARGS in BUFFER, beads.el's client answering with ANSWERS
@@ -157,12 +196,15 @@ the place of the selected one), and quietly."
         (with-current-buffer buffer
           (apply fn args))))))
 
-(defun +my/beads-refresh-async (&optional buffer silent)
+(defun +my/beads-refresh-async (&optional buffer silent redraw)
   "Refresh BUFFER (else this one), an issue list or an issue, in the
-background (see above); SILENT, no message."
+background (see above); SILENT, no message. Drawn again only if bd's
+answers changed (see above), or REDRAW."
   (let ((buffer (or buffer (current-buffer))))
     (when (buffer-live-p buffer)
       (with-current-buffer buffer
+        (when redraw
+          (setq +my/beads--drawn nil))
         (cond ((not (derived-mode-p '(beads-list-mode beads-detail-mode beads-detail-vui-mode))))
               ((not (get-buffer-window buffer 'visible))
                (setq +my/beads--stale t))
@@ -173,7 +215,8 @@ background (see above); SILENT, no message."
                 buffer
                 `(("list") ,@(and beads-list-show-header-stats '(("stats"))))
                 (lambda (answers)
-                  (+my/beads--redraw buffer answers #'beads-list-refresh silent))))
+                  (+my/beads--redraw buffer answers #'beads-list-refresh silent))
+                'changed))
               (beads-detail--current-issue-id
                (setq +my/beads--stale nil)
                (+my/beads--fetch
@@ -181,7 +224,8 @@ background (see above); SILENT, no message."
                 `(("show" (id . ,beads-detail--current-issue-id)))
                 (lambda (answers)
                   (let ((inhibit-message t))
-                    (+my/beads--redraw buffer answers #'beads-detail-refresh))))))))))
+                    (+my/beads--redraw buffer answers #'beads-detail-refresh)))
+                'changed)))))))
 
 ;; beads.el's client, answering with what was fetched.
 (defun +my/beads--fetched-list-a (fn &rest args)
@@ -206,8 +250,10 @@ it, config/beads/bd.el), else bd's answer."
     (apply fn id args)))
 
 (defun +my/beads-cancel-a (&rest _)
-  "A refresh waited for (gr, an edit): the one on its way cancelled."
+  "A refresh waited for (gr, an edit): the one on its way cancelled, and
+what it was drawn from in the background forgotten (see above)."
   (unless +my/beads--fetched
+    (setq +my/beads--drawn nil)
     (+my/beads--cancel)))
 
 ;; beads.el's timer and its lists after an issue's edit: in the background.
