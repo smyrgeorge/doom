@@ -210,8 +210,8 @@ keeps the list as it was, and says so once; bd back, it refreshes again."
   "Refreshed in the background, bd's answers those it was drawn from: neither
 read nor drawn again (the timer's every 30 s read 3 MB of JSON and drew the
 list again); an issue added: drawn again; drawn otherwise meanwhile (gr, its
-text changed), or its width changed: drawn again, the same answers. An
-issue's buffer: the same."
+text changed), its width changed or a theme loaded: drawn again, the same
+answers. An issue's buffer: the same."
   (+test-beads-with-project
     (let ((id (+test-beads--create "First"))
           (reads 0)
@@ -262,6 +262,13 @@ issue's buffer: the same."
             (should (equal (refresh list) '(2 1)))
             ;; Its width changed (config/beads/look.el): drawn again.
             (should (equal (refresh list t) '(2 1)))
+            (should (equal (refresh list) '(0 0)))
+            ;; A theme loaded (its badges in its colours): the same.
+            (should (memq #'+my/beads-redraw-h doom-load-theme-hook))
+            (setq reads 0 draws 0)
+            (+my/beads-redraw-h)
+            (+test-beads--settle list)
+            (should (equal (list reads draws) '(2 1)))
             (should (equal (refresh list) '(0 0)))
             ;; An issue's buffer (drawn again, it refreshes the list: the
             ;; same, not drawn; its issue's title changed, drawn).

@@ -48,3 +48,17 @@ face each one takes instead.")
 (after! (:any beads-faces beads-list beads-activity)
   (+my/beads-faces))
 (add-hook 'doom-load-theme-hook #'+my/beads-faces)
+
+;; DRAWN AGAIN IN THE NEW THEME
+;; A P0's and a P1's badges take the theme's colours when drawn
+;; (config/beads/look.el), and a list or an issue is drawn again in the
+;; background only when its issues changed (config/beads/refresh.el): each
+;; one drawn again, in the background, once a theme is loaded.
+(defun +my/beads-redraw-h ()
+  "Each issue list and issue drawn again, in the background (see above)."
+  (dolist (buffer (buffer-list))
+    (when (with-current-buffer buffer
+            (derived-mode-p '(beads-list-mode beads-detail-mode beads-detail-vui-mode)))
+      (+my/beads-refresh-async buffer t t))))
+
+(add-hook 'doom-load-theme-hook #'+my/beads-redraw-h 'append)
