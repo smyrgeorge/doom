@@ -705,8 +705,13 @@ one: opening a file can wait for input before anything was displayed)."
 only window, jit-lock on, its colouring recorded in `coloured' ((START
 . END)... the latest first) instead of done."
   (declare (indent 0))
+  `(+test-editor--colouring-text (make-string 5000 ?x) ,@body))
+
+(defmacro +test-editor--colouring-text (content &rest body)
+  "`+test-editor--colouring', the file's text CONTENT."
+  (declare (indent 1))
   `(+test-with-reset
-     (+test-editor--visiting "ahead.el" (make-string 5000 ?x)
+     (+test-editor--visiting "ahead.el" ,content
        (switch-to-buffer (current-buffer))
        (delete-other-windows)
        (let ((coloured nil))
@@ -776,6 +781,93 @@ only window, jit-lock on, its colouring recorded in `coloured' ((START
     (emacs-lisp-mode)
     (setq-local jit-lock-mode t)
     (should-not (+my/fontify-ahead-p (current-buffer)))))   ; no file
+
+;; Once edited, around the windows only: from the end of each window to a few
+;; screens past it, then as many before its start.
+
+(defun +test-editor--lines-text (n)
+  "N lines \"line I\"."
+  (mapconcat (lambda (i) (format "line %d\n" i)) (number-sequence 1 n) ""))
+
+(defun +test-editor--line-position (line)
+  "The position of LINE's start (from 1)."
+  (save-excursion (goto-char (point-min)) (forward-line (1- line)) (point)))
+
+(defun +test-editor--uncolour ()
+  "Nothing coloured, as an edit at the file's start leaves it (jit-lock's
+contextual pass)."
+  (with-silent-modifications
+    (remove-text-properties (point-min) (point-max) '(fontified nil))))
+
+(ert-deftest editor/fontify-ahead-whole-until-edited ()
+  "Coloured whole until its text is edited: uncoloured again meanwhile (a
+theme changed), whole again; once edited, even back as it was, not whole."
+  (+test-editor--colouring
+    (should (+my/fontify-ahead-whole-p))
+    (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+      (+my/fontify-ahead))
+    (with-silent-modifications
+      (remove-text-properties (point-min) (point-max) '(fontified nil)))
+    (should (+my/fontify-ahead-whole-p))
+    (goto-char (point-max))
+    (insert "y")
+    (should-not (+my/fontify-ahead-whole-p))
+    (delete-char -1)
+    (should-not (+my/fontify-ahead-whole-p))))
+
+(ert-deftest editor/fontify-ahead-once-edited-around-the-window ()
+  "An edit uncolours the file from there to its end: coloured again from the
+window's end to `+my/fontify-ahead-screens' screens past it, then as many
+before its start, not to the end of the file (2 MB at most, at each pause in
+typing)."
+  (+test-editor--colouring-text (+test-editor--lines-text 3000)
+    (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+      (+my/fontify-ahead)                       ; not edited: whole
+      (should-not (text-property-not-all (point-min) (point-max) 'fontified t))
+      (goto-char (point-min))
+      (insert ";")
+      (+test-editor--uncolour)
+      (setq coloured nil)
+      (let* ((screens (* +my/fontify-ahead-screens (window-body-height)))
+             (start (+test-editor--line-position 1001))
+             (end (+test-editor--line-position (+ 1001 (window-body-height))))
+             (after (+test-editor--line-position (+ 1001 (window-body-height) screens)))
+             (before (+test-editor--line-position (- 1001 screens))))
+        (set-window-start nil start)
+        ;; A batch Emacs doesn't redisplay: its window ends at the buffer's.
+        (cl-letf (((symbol-function 'window-end) (lambda (&rest _) end)))
+          (+my/fontify-ahead))
+        (setq coloured (nreverse coloured))
+        (should (= (car (car coloured)) end))  ; from the window's end
+        (should (= (cdr (car (last coloured))) start))
+        (should-not (text-property-not-all end after 'fontified t))
+        (should-not (text-property-not-all before start 'fontified t))
+        ;; Not the window (redisplay colours it), nor the rest of the file.
+        (should-not (text-property-any start end 'fontified t))
+        (should-not (text-property-any after (point-max) 'fontified t))
+        (should-not (text-property-any (point-min) before 'fontified t))))))
+
+(ert-deftest editor/fontify-ahead-once-edited-each-window ()
+  "Two windows show the edited file, in different places: around each."
+  (+test-editor--colouring-text (+test-editor--lines-text 3000)
+    (cl-letf (((symbol-function 'input-pending-p) #'ignore))
+      (+my/fontify-ahead)
+      (goto-char (point-min))
+      (insert ";")
+      (+test-editor--uncolour)
+      (let* ((top (selected-window))
+             (bottom (split-window-below))
+             (top-end (+test-editor--line-position (+ 501 (window-body-height top))))
+             (bottom-end (+test-editor--line-position (+ 2001 (window-body-height bottom)))))
+        (set-window-start top (+test-editor--line-position 501))
+        (set-window-start bottom (+test-editor--line-position 2001))
+        (cl-letf (((symbol-function 'window-end)
+                   (lambda (&optional window _) (if (eq window bottom) bottom-end top-end))))
+          (+my/fontify-ahead))
+        (should (get-text-property top-end 'fontified))
+        (should (get-text-property bottom-end 'fontified))
+        (should-not (get-text-property (+test-editor--line-position 1500) 'fontified))
+        (should-not (get-text-property (1- (point-max)) 'fontified))))))
 
 ;; ====== EMACS LISP PACKAGES CHECKED ======
 

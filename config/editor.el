@@ -48,13 +48,17 @@ come, not glided.")
 ;; second, not at each frame: less garbage, fewer pauses to collect it
 ;; (config/editor/modeline.el).
 ;; Files shown in windows are coloured whole once Emacs is idle, so a scroll
-;; into a part not seen yet draws text coloured already
-;; (config/editor/fontify.el).
+;; into a part not seen yet draws text coloured already; once edited, only a
+;; few screens around each window (config/editor/fontify.el).
 (defvar +my/fontify-ahead-idle 1.0
   "Seconds of idle before the files shown in windows are coloured whole.")
 
 (defvar +my/fontify-ahead-max-size 2000000
   "Files bigger than this many characters aren't coloured ahead.")
+
+(defvar +my/fontify-ahead-screens 3
+  "Once a file shown was edited, screens of it coloured ahead past the end of
+each window showing it, and as many before its start: not the whole file.")
 
 (defvar +my/modeline-scroll-interval 0.1
   "While a wheel or trackpad scroll goes on, seconds at least between a

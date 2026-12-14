@@ -58,6 +58,14 @@
 ;; Files of code, text and configuration up to `+my/fontify-ahead-max-size';
 ;; not those opened light (`so-long'), nor one whose first colours wait for
 ;; its display (see above).
+;;
+;; Whole until the file is edited. An edit uncolours it from there to its end
+;; (half a second later, for the colours that depend on the text before:
+;; jit-lock's contextual pass), and colouring all that again at each pause in
+;; typing was a burst of work and garbage each time, up to a whole big file.
+;; Once edited (an agent's edit reverted in too), only the text from the end
+;; of each window showing it to `+my/fontify-ahead-screens' screens past it,
+;; then as many before its start, is coloured again.
 (defun +my/fontify-ahead-p (buffer)
   "Non-nil if BUFFER is to be coloured ahead of a scroll (see above)."
   (with-current-buffer buffer
@@ -69,34 +77,63 @@
          (not (derived-mode-p 'so-long-mode))
          (not (bound-and-true-p so-long-minor-mode)))))
 
+(defvar-local +my/fontify-ahead--tick nil
+  "The buffer's `buffer-chars-modified-tick' as it was first coloured ahead.")
+
+(defun +my/fontify-ahead-whole-p ()
+  "Non-nil if the current buffer is to be coloured whole: its text not edited
+since it was first coloured ahead (see above)."
+  (let ((tick (buffer-chars-modified-tick)))
+    (eql tick (or +my/fontify-ahead--tick
+                  (setq +my/fontify-ahead--tick tick)))))
+
+(defun +my/fontify-ahead-region (start end)
+  "Colour the current buffer's text from START to END not coloured yet, a
+jit-lock chunk at a time, until input arrives. Non-nil if it's all coloured."
+  (let ((pos (text-property-any start end 'fontified nil))
+        (last nil))
+    ;; A piece left uncoloured (it can't be): stop there, not again and again.
+    (while (and pos (not (eql pos last)) (not (input-pending-p)))
+      (setq last pos)
+      (jit-lock-fontify-now pos (min end (+ pos jit-lock-chunk-size)))
+      (setq pos (text-property-any pos end 'fontified nil)))
+    (not pos)))
+
 (defun +my/fontify-ahead-buffer (from)
-  "Colour the current buffer's text not coloured yet, a jit-lock chunk at a
-time, from FROM to its end then from its start, until input arrives.
-Non-nil if it's all coloured."
+  "Colour the current buffer's text not coloured yet, from FROM to its end
+then from its start, until input arrives. Non-nil if it's all coloured."
   (save-restriction
     (widen)
-    (let ((pos (or (text-property-any (min from (point-max)) (point-max) 'fontified nil)
-                   (text-property-any (point-min) (point-max) 'fontified nil)))
-          (last nil))
-      ;; A piece left uncoloured (it can't be): stop there, not again and again.
-      (while (and pos (not (eql pos last)) (not (input-pending-p)))
-        (setq last pos)
-        (jit-lock-fontify-now pos (min (point-max) (+ pos jit-lock-chunk-size)))
-        (setq pos (or (text-property-any pos (point-max) 'fontified nil)
-                      (text-property-any (point-min) (point-max) 'fontified nil))))
-      (not pos))))
+    (let ((from (min from (point-max))))
+      (and (+my/fontify-ahead-region from (point-max))
+           (+my/fontify-ahead-region (point-min) from)))))
+
+(defun +my/fontify-ahead-window (window)
+  "Colour the current buffer's text not coloured yet from the end of WINDOW
+\(showing it) to `+my/fontify-ahead-screens' screens past it, then as many
+before its start, until input arrives. Non-nil if it's all coloured."
+  (save-excursion
+    (let* ((lines (* +my/fontify-ahead-screens (window-body-height window)))
+           (end (progn (goto-char (window-end window)) (point)))
+           (after (progn (forward-line lines) (point)))
+           (start (progn (goto-char (window-start window)) (point)))
+           (before (progn (forward-line (- lines)) (point))))
+      (and (+my/fontify-ahead-region end after)
+           (+my/fontify-ahead-region before start)))))
 
 (defun +my/fontify-ahead ()
   "Colour the files shown in windows ahead of a scroll (see above)."
-  (let ((done nil))
+  (let ((whole nil))
     (dolist (window (window-list-1 nil 'nomini 'visible))
       (let ((buffer (window-buffer window)))
-        (unless (or (memq buffer done) (input-pending-p)
+        (unless (or (memq buffer whole) (input-pending-p)
                     (not (+my/fontify-ahead-p buffer)))
-          (push buffer done)
           (with-current-buffer buffer
             (with-demoted-errors "Colouring ahead: %S"
-              (+my/fontify-ahead-buffer (window-end window)))))))))
+              (if (not (+my/fontify-ahead-whole-p))
+                  (+my/fontify-ahead-window window)
+                (push buffer whole)
+                (+my/fontify-ahead-buffer (window-end window))))))))))
 
 (defvar +my/fontify-ahead--timer nil)
 
