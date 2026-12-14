@@ -140,6 +140,22 @@ and in normal state, q and Q there as in the app."
   (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-compose-mode-map 'normal) "Q")
               #'agent-workspace-quit)))
 
+(ert-deftest agent-workspace-config/its-keys-bound-again ()
+  "The app's keys bound in evil's states again, as each time the package's
+keys load (a reload): the same keys, not evil's states' maps copied into
+themselves, a state deeper each time (doom-0buf: ? and a reload took
+minutes)."
+  (dotimes (_ 3) (+my/agent-workspace-evil-keys))
+  (dolist (variable agent-workspace-keymaps)
+    (dolist (state '(normal-state motion-state))
+      (dolist (inner '(normal-state motion-state))
+        (should-not (keymapp (lookup-key (symbol-value variable) (vector state inner)))))))
+  (dolist (state '(normal motion))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-issues-mode-map state) "j")
+                #'agent-workspace-issue-next))
+    (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-issues-mode-map state) "gr")
+                #'agent-workspace-issues-refresh))))
+
 ;; ====== THE APP UNDER DOOM ======
 
 (require 'agent-shell)

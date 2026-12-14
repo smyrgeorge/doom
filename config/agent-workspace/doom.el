@@ -9,6 +9,7 @@
 (defvar agent-workspace-keymaps)
 (defvar agent-workspace-compose-mode-map)
 (declare-function agent-workspace-agent-context "agent-workspace-session")
+(declare-function agent-workspace-keymap-bindings "agent-workspace-keys")
 (declare-function agent-workspace-frame-p "agent-workspace-app")
 (declare-function agent-workspace-tab-prefix "agent-workspace-names")
 
@@ -19,26 +20,15 @@
 ;; macro recorded, its lines). The compose line, typed in insert state: RET
 ;; sends and M-p/M-n its history there too, TAB completes; in normal state q
 ;; leaves, Q closes. Once its keys are bound (the rest of it loaded) and evil
-;; is.
-(defun +my/agent-workspace--bindings (map)
-  "MAP's own bindings (not its parent's): ((KEYS . COMMAND)...), KEYS a
-vector, a prefix's keys too (g r)."
-  (let (bindings)
-    (named-let walk ((map map) (prefix []))
-      (map-keymap-internal
-       (lambda (event binding)
-         (let ((keys (vconcat prefix (vector event))))
-           (cond ((keymapp binding) (walk binding keys))
-                 ((and binding (symbolp binding)) (push (cons keys binding) bindings)))))
-       map))
-    (nreverse bindings)))
-
+;; is; again each time they're bound (the package reloaded): a map's keys
+;; without evil's states' maps in it, which bound again would nest a state
+;; deeper each time.
 (defun +my/agent-workspace-evil-keys ()
   "The app's keys in evil's normal and motion states too (see above)."
   (dolist (variable agent-workspace-keymaps)
     (unless (eq variable 'agent-workspace-compose-mode-map)
       (let ((map (symbol-value variable)))
-        (pcase-dolist (`(,keys . ,command) (+my/agent-workspace--bindings map))
+        (pcase-dolist (`(,keys . ,command) (agent-workspace-keymap-bindings map))
           (evil-define-key* '(normal motion) map keys command)))))
   (evil-set-initial-state 'agent-workspace-compose-mode 'insert)
   (evil-define-key* '(normal insert) agent-workspace-compose-mode-map
