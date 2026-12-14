@@ -10,7 +10,9 @@
 ;; most of those were spent for little. Now gcmh's idle collection runs once
 ;; `+my/gc-idle-garbage' bytes were allocated since the last one, else waits
 ;; for a later pause; gcmh's high limit stays meanwhile (one collection when
-;; it's reached, as before).
+;; it's reached, as before). That limit must stay well above the gate (256
+;; MB, config/emacs.el): at the gate's own, a collection always comes first
+;; and this one never runs.
 (defvar +my/gc--counts nil
   "`memory-use-counts' right after the last garbage collection.")
 

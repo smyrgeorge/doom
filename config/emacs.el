@@ -115,9 +115,9 @@ Set before this config loads (config.el).")
 ;; hover help in the echo area, never in a tooltip.
 
 ;; GARBAGE COLLECTION
-;; gcmh (Doom) lets garbage pile up to 64 MB while you work, collects once
-;; you've been idle a moment, then drops the limit to 800 KB until the next
-;; command. But work keeps happening "idle" (a language server's replies,
+;; gcmh (Doom) lets garbage pile up while you work (256 MB, below), collects
+;; once you've been idle a moment, then drops the limit to 800 KB until the
+;; next command. But work keeps happening "idle" (a language server's replies,
 ;; highlighting, redraws after opening a file), and at 800 KB it collected
 ;; every few redraws, ~70 ms each (the heap is big): opening a file stuttered
 ;; for a second after it showed. 32 MB while idle: rarely a collection then.
@@ -132,6 +132,16 @@ Set before this config loads (config.el).")
 (defvar +my/gc-idle-garbage (* 64 1024 1024)
   "Bytes allocated since the last collection before gcmh collects when idle
 \(0: every time).")
+
+;; While you work, gcmh collects once 256 MB were allocated. Doom's 64 MB was
+;; the gate's own: a collection always came first, wherever 64 MB ran out
+;; (mid-scroll, mid-typing), and the idle one never ran. Well above the gate,
+;; the garbage left over at a pause is collected at a later one. A collection
+;; costs about as much after 256 MB of garbage as after 64 (it walks the live
+;; heap); Emacs holds up to 256 MB more meanwhile. Set once gcmh loads, after
+;; Doom's own.
+(after! gcmh
+  (setq gcmh-high-cons-threshold (* 256 1024 1024)))
 
 ;; PROFILING (config/emacs/profiling/)
 ;; SPC h T (Doom's profiler toggle, taken over) starts Emacs's CPU and memory

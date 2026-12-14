@@ -1,8 +1,24 @@
 ;;; tests/unit/test-emacs.el -*- lexical-binding: t; -*-
 ;; config/emacs.el's garbage collection: it waits for 32 MB while idle (gcmh's
-;; low threshold), instead of gcmh's 800 KB. Its parts' tests: test-os.el,
+;; low threshold), instead of gcmh's 800 KB, and for 256 MB while you work
+;; (gcmh's high one), instead of Doom's 64 MB. Its parts' tests: test-os.el,
 ;; test-libraries.el, test-profiling.el, test-compile.el, test-gc.el.
 
+(defun +test-emacs--doom-gcmh ()
+  "Doom's own gcmh setup (its `use-package! gcmh' in modules/doom/init.el:
+64 MB while you work, once gcmh loads), as Doom has it before a config loads."
+  (let ((file (seq-find #'file-exists-p
+                        (mapcar (lambda (dir) (expand-file-name "doom/init.el" dir))
+                                (list (expand-file-name "sources/doom+/modules" +test-doom-emacs-dir)
+                                      (expand-file-name "modules" +test-doom-emacs-dir))))))
+    (with-temp-buffer
+      (insert-file-contents file)
+      (let (form)
+        (while (not (equal (seq-take (setq form (read (current-buffer))) 2)
+                           '(use-package! gcmh))))
+        (eval form t)))))
+
+(+test-emacs--doom-gcmh)
 (+test-load "config/emacs")
 
 ;; Set before gcmh loads (Doom loads it with the first buffer).
@@ -38,9 +54,40 @@
       (gcmh-idle-garbage-collect))
     (should (= gc-cons-threshold (* 32 1024 1024)))))
 
-(ert-deftest emacs/working-threshold-unchanged ()
-  "While commands run, gcmh's high threshold: not this file's."
-  (should (= gcmh-high-cons-threshold (eval (car (get 'gcmh-high-cons-threshold 'standard-value))))))
+(ert-deftest emacs/working-threshold-256mb ()
+  "While commands run, 256 MB: Doom's 64 MB (its setup run first, as in Doom:
+it turns gcmh on with the first buffer) replaced once gcmh loads; well above
+the idle collection's gate (config/emacs/gc.el)."
+  (should (memq #'gcmh-mode doom-first-buffer-hook))
+  (should (= gcmh-high-cons-threshold (* 256 1024 1024)))
+  (should (<= (* 2 +my/gc-idle-garbage) gcmh-high-cons-threshold)))
+
+(defun +test-emacs--allocate (megabytes)
+  "MEGABYTES of conses allocated and dropped, a thousand at a time (a
+collection can come between two)."
+  (dotimes (_ (/ (* megabytes 1024 1024) 16000))
+    (make-list 1000 nil)))
+
+(ert-deftest emacs/collected-at-pauses-not-mid-work ()
+  "Short bursts of work, a pause after each: their garbage is collected at a
+pause, once there's `+my/gc-idle-garbage' of it (config/emacs/gc.el), never
+mid-work. At Doom's 64 MB, the gate's own, every collection came mid-work,
+wherever 64 MB ran out, and none at a pause."
+  (let ((gc-cons-threshold gc-cons-threshold)
+        (gc-cons-percentage 0.1)              ; Doom's, once started
+        (mid-work 0)
+        (at-pauses 0))
+    (garbage-collect)
+    (dotimes (_ 8)                            ; 12 MB each: 72 at the 6th pause
+      (gcmh-set-high-threshold)               ; a command starts
+      (let ((before gcs-done))
+        (+test-emacs--allocate 12)
+        (cl-incf mid-work (- gcs-done before)))
+      (let ((before gcs-done))
+        (gcmh-idle-garbage-collect)           ; gcmh's timer, after the command
+        (cl-incf at-pauses (- gcs-done before))))
+    (should (= mid-work 0))
+    (should (= at-pauses 1))))
 
 (ert-deftest emacs/gcmh-mode-off-leaves-32mb ()
   (let ((gc-cons-threshold gc-cons-threshold))
