@@ -200,6 +200,12 @@
   "Linux: the Secret Service collection secrets go in, by its alias: the
 default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 
+;; RESTARTED, WHAT WAS OPEN BROUGHT BACK (config/emacs/restart.el)
+;; scripts/restart.sh restarts Emacs, its frames, workspaces, windows, tabs,
+;; files and crews back after (docs/restart.md). Never while a buffer would be
+;; lost (a file not saved): it says which. Its part stands alone: the script
+;; loads it into an Emacs started before it came.
+
 ;; COMPILE (config/emacs/compile.el)
 ;; Doom loads config.el and config/*.el as source, so their functions ran
 ;; interpreted, several times slower than compiled: e.g. the stripe's redraw on
@@ -235,3 +241,4 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/compile")
 (load! "emacs/gc")
 (load! "emacs/deleted")
+(load! "emacs/restart")
