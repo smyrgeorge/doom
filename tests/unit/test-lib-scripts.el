@@ -17,7 +17,8 @@
 ;; for the others; wrong uses. lib-reload: a file new in the working copy
 ;; linked (its folders' too), one gone unlinked (its .elc too), all
 ;; compiled, the form loading it sent; its form loads what's loaded in the
-;; order its -parts.el gives, leaves the rest, empties its caches, sets a
+;; order its -parts.el gives, then what's loaded on first use (no part
+;; requiring it), leaves the rest, empties its caches, sets a
 ;; variable whose default changed again (not one customized, set since, a
 ;; buffer's own), a face whose spec changed (not one customized, a theme's,
 ;; set since), says which, and when it couldn't tell; not built from the
@@ -407,6 +408,51 @@ emptied; what it said."
         (setq features (seq-remove (lambda (feature) (string-prefix-p "agent-workflow" (symbol-name feature)))
                                    features))
         (makunbound 'agent-workflow--test-cache)))))
+
+(ert-deftest lib-scripts/files-loaded-on-use ()
+  "A file of the library its -parts.el doesn't require, loaded on first
+use (agent-ui's types): reloaded once your Emacs has it, after the parts'
+files, counted, a variable of it whose default changed set again. One not
+used yet: left unloaded."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (main ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-
+\(defvar +test-lib--order nil)
+\(push 'main +test-lib--order)
+\(provide 'agent-workflow)
+")
+         (type (lambda (version)
+                 (format ";;; agent-workflow-type.el --- x  -*- lexical-binding: t; -*-
+\(defvar +test-lib--order nil)
+\(push 'type +test-lib--order)
+\(defvar agent-workflow-type-table '(%s))
+\(defun agent-workflow-type () '%s)
+\(provide 'agent-workflow-type)
+" version version))))
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow-unused.el" libs)
+                      ";;; agent-workflow-unused.el --- x  -*- lexical-binding: t; -*-
+\(defvar +test-lib--order nil)
+\(push 'unused +test-lib--order)
+\(provide 'agent-workflow-unused)
+")
+    (defvar +test-lib--order nil)
+    (unwind-protect
+        (progn
+          (+test-lib--as-loaded libs build `(("agent-workflow.el" . ,main)
+                                             ("agent-workflow-type.el" . ,(funcall type 'old))))
+          (should (eq (agent-workflow-type) 'old))
+          (setq +test-lib--order nil)
+          (should (string-match-p
+                   "\\`2 of its files in [0-9.]+ s|agent-workflow-type-table|||\\'"
+                   (+test-lib--reloaded libs build `(("agent-workflow-type.el" . ,(funcall type 'new))))))
+          (should (equal +test-lib--order '(type main)))
+          (should (eq (agent-workflow-type) 'new))
+          (should (equal agent-workflow-type-table '(new)))
+          (should-not (featurep 'agent-workflow-unused)))
+      (fmakunbound 'agent-workflow-type)
+      (makunbound 'agent-workflow-type-table)
+      (setplist 'agent-workflow-type-table nil)
+      (+test-lib--forget))))
 
 (defconst +test-lib--variables
   '(agent-workflow-test-table agent-workflow-test-option agent-workflow-test-mine
