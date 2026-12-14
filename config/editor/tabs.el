@@ -134,14 +134,16 @@ tabs are the other workspace's."
 ;; session's spinner, its output). Each time its tabs were found afresh: its
 ;; history sorted in their order, each buffer asked whether it's real and the
 ;; workspace's. Drawn, a window's tabs are kept, and found again only once
-;; they may have changed: a command run (a key, a click), a buffer made,
-;; killed or renamed, a buffer's mode changed, one added to or removed from a
-;; workspace, a workspace switched to, tab-line told to draw them again
-;; (`tab-line-force-update'), or the window's buffer, history or tab order
-;; changed. What its tabs show (their •, labels, the texts they start with:
-;; THE CACHE below) is still read each time. Only the tab line uses them:
-;; what asks for a window's tabs (a command, `tab-line-tabs-function') finds
-;; them afresh.
+;; they may have changed: a command run (a key, a click), a buffer's mode
+;; changed, one added to or removed from a workspace, a workspace switched
+;; to, tab-line told to draw them again (`tab-line-force-update'), one of
+;; them killed or renamed, or the window's buffer, history or tab order
+;; changed. Not for a buffer made or killed elsewhere (a process's output, as
+;; agents' tools make and kill several a second): a new buffer is in no
+;; window's history, and one killed was no tab. What its tabs show (their •,
+;; labels, the texts they start with: THE CACHE below) is still read each
+;; time. Only the tab line uses them: what asks for a window's tabs (a
+;; command, `tab-line-tabs-function') finds them afresh.
 (defvar +my/tabs--generation 0
   "Changed whenever a window's tabs may have changed: tabs kept before then
 are found again (see above).")
@@ -158,11 +160,18 @@ buffer of its mode), which is a tab only while shown."
     (+my/tabs--changed-h)))
 
 (add-hook 'post-command-hook #'+my/tabs--changed-h)
-(add-hook 'buffer-list-update-hook #'+my/tabs--changed-h)
 (add-hook 'after-change-major-mode-hook #'+my/tabs--mode-changed-h)
 (add-hook 'persp-activated-functions #'+my/tabs--changed-h)
 (add-hook 'persp-buffer-state-changed-functions #'+my/tabs--changed-h)
 (advice-add 'tab-line-force-update :before #'+my/tabs--changed-h)
+
+(defun +my/tabs--named-p (tabs names)
+  "Non-nil if TABS are still named NAMES, the very strings: none of them
+killed (no name) or renamed (a new one)."
+  (while (and tabs (eq (buffer-name (car tabs)) (car names)))
+    (setq tabs (cdr tabs)
+          names (cdr names)))
+  (null tabs))
 
 (defun +my/tabs--kept ()
   "The selected window's tabs (`+my/tabs-window-buffers'), kept until they may
@@ -174,14 +183,15 @@ have changed (see above)."
              (eq (aref kept 1) buffer)
              (eq (aref kept 2) (window-prev-buffers))
              (eq (aref kept 3) (window-next-buffers))
-             (eq (aref kept 4) (window-parameter nil 'tab-line-buffers)))
+             (eq (aref kept 4) (window-parameter nil 'tab-line-buffers))
+             (+my/tabs--named-p (aref kept 5) (aref kept 6)))
         (aref kept 5)
       (let ((tabs (+my/tabs-window-buffers)))
         (set-window-parameter nil '+my/tabs--kept
                               (vector +my/tabs--generation buffer
                                       (window-prev-buffers) (window-next-buffers)
                                       (window-parameter nil 'tab-line-buffers)
-                                      tabs))
+                                      tabs (mapcar #'buffer-name tabs)))
         tabs))))
 
 (defun +my/tabs-kept-a (fn)

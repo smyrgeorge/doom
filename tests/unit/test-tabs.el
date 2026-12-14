@@ -697,10 +697,10 @@ its own. What asks for a window's tabs finds them afresh."
           (should (= found 4)))))))
 
 (ert-deftest tabs/kept-tabs-found-again-once-they-may-have-changed ()
-  "Found again, and drawn as they are now, after: another buffer shown, one
-made, renamed, killed, a buffer's mode changed (not a temporary buffer's), a
+  "Found again, and drawn as they are now, after: another buffer shown, a tab
+renamed, killed, a buffer's mode changed (not a temporary buffer's), a
 command, tab-line told to draw them again, the window's tab order or history
-changed."
+changed. Kept after a buffer made or killed elsewhere (a process's output)."
   (+test-tabs
     (let ((a (+test-tabs--file "a.txt"))
           (b (+test-tabs--file "b.txt"))
@@ -712,23 +712,26 @@ changed."
                     (let ((before found))
                       (should (equal (+test-tabs--drawn-tabs) expected))
                       (should (equal (+test-tabs--drawn-tabs) expected))
-                      (should (= found (1+ before))))))
+                      (should (= found (1+ before)))))
+                  (kept (expected)
+                    (let ((before found))
+                      (should (equal (+test-tabs--drawn-tabs) expected))
+                      (should (= found before)))))
           (again '("a.txt" "b.txt"))
           (+test-tabs--show c)
           (again '("a.txt" "b.txt" "c.txt"))
+          (kill-buffer (get-buffer-create " *output*"))
           (get-buffer-create "*made*")
-          (again '("a.txt" "b.txt" "c.txt"))
+          (kept '("a.txt" "b.txt" "c.txt"))
           (with-current-buffer b (rename-buffer "b2.txt"))
           (again '("a.txt" "b2.txt" "c.txt"))
           (kill-buffer b)
           (again '("a.txt" "c.txt"))
           (with-current-buffer a (fundamental-mode))
           (again '("a.txt" "c.txt"))
-          ;; A temporary buffer's mode (text fontified in one): kept.
-          (let ((before found))
-            (with-temp-buffer (text-mode))
-            (should (equal (+test-tabs--drawn-tabs) '("a.txt" "c.txt")))
-            (should (= found before)))
+          ;; A temporary buffer's mode (text fontified in one).
+          (with-temp-buffer (text-mode))
+          (kept '("a.txt" "c.txt"))
           ;; A command run.
           (should (memq #'+my/tabs--changed-h (default-value 'post-command-hook)))
           (+my/tabs--changed-h)
