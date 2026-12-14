@@ -77,11 +77,8 @@
 
 (defun +my/treemacs--tree-workspace ()
   "The workspace of the treemacs tree in the current buffer, if it is one."
-  (seq-some (lambda (scope)
-              (let ((shelf (cdr scope)))
-                (and (eq (treemacs-scope-shelf->buffer shelf) (current-buffer))
-                     (treemacs-scope-shelf->workspace shelf))))
-            (treemacs--scope-store)))
+  (when-let* ((shelf (+my/treemacs--own-shelf)))
+    (treemacs-scope-shelf->workspace shelf)))
 
 (defadvice! +my/treemacs-find-in-own-workspace-a (fn &rest args)
   :around #'treemacs-find-file-node

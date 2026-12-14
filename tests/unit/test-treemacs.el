@@ -14,7 +14,9 @@
 (let ((build (file-name-directory
               (directory-file-name (file-name-directory (locate-library "treemacs"))))))
   (dolist (package '("treemacs" "persp-mode" "winum"))
-    (load (expand-file-name (format "%s/%s-autoloads" package package) build) t t)))
+    (load (expand-file-name (format "%s/%s-autoloads" package package) build) t t))
+  ;; treemacs-persp (workspaces' trees): no autoloads, required by its tests.
+  (add-to-list 'load-path (expand-file-name "treemacs-persp" build)))
 
 (setq treemacs-persist-file (+test-tmp-file "treemacs/persist")
       treemacs-last-error-persist-file (+test-tmp-file "treemacs/last-error"))
@@ -416,6 +418,8 @@ file) on Linux only (config/emacs.el, KEYS)."
   (should (advice-member-p #'+my/treemacs-stale-annotations-a #'treemacs--apply-annotations-deferred))
   (should (advice-member-p #'+my/treemacs-follow-guard-a #'treemacs--follow))
   (should (advice-member-p #'+my/treemacs-find-in-own-workspace-a #'treemacs-find-file-node))
+  (should (advice-member-p #'+my/treemacs-kill-forgets-own-tree-a #'treemacs--on-buffer-kill))
+  (should (advice-member-p #'+my/treemacs-new-tree-empty-a #'treemacs--create-buffer-for-scope))
   (should (advice-member-p #'+my/treemacs-menu-reveal-a #'treemacs-rightclick-menu)))
 
 (ert-deftest treemacs/git-poll-timer ()
@@ -1284,6 +1288,95 @@ coloured there, not \"Wrong type argument: arrayp, nil\"."
             (should (markerp button))
             (should (equal (treemacs-button-get button :path) file))
             (should (eq (get-text-property button 'face) 'treemacs-git-modified-face))))))))
+
+;; A TREE KILLED
+
+(defun +test-treemacs--count (text)
+  "How many times TEXT is in treemacs' buffer."
+  (with-current-buffer (treemacs-get-local-buffer)
+    (save-excursion
+      (goto-char (point-min))
+      (how-many (regexp-quote text)))))
+
+(defun +test-treemacs--drawn-once (root)
+  "Treemacs' buffer holds ROOT's project once: its name, its README.md."
+  (should (= (+test-treemacs--count (file-name-nondirectory (directory-file-name root))) 1))
+  (should (= (+test-treemacs--count "README.md") 1)))
+
+(ert-deftest treemacs/a-killed-tree-forgets-only-itself ()
+  "Another workspace's tree killed (its workspace deleted, another one
+current): treemacs forgets that tree and stops its file watches; the current
+workspace's tree it still knows (doom-djc.72)."
+  (+test-treemacs
+    (let* ((treemacs--scope-storage nil)
+           (tree (+test-treemacs--show-project (+test-treemacs--project "own" "README.md")))
+           (other (generate-new-buffer " *Treemacs-Other*"))
+           (stopped nil)
+           (record (lambda (&rest _) (push (treemacs-get-local-buffer) stopped))))
+      (with-current-buffer other
+        (setq-local treemacs--in-this-buffer t)
+        (treemacs-mode))
+      (push (cons 'other (treemacs-scope-shelf->create! :buffer other)) treemacs--scope-storage)
+      (advice-add 'treemacs--stop-filewatch-for-current-buffer :before record)
+      (unwind-protect (treemacs--on-scope-kill 'other)
+        (advice-remove 'treemacs--stop-filewatch-for-current-buffer record))
+      (should-not (buffer-live-p other))
+      (should-not (assq 'other treemacs--scope-storage))
+      (should (equal stopped (list other)))
+      (should (eq (treemacs-get-local-buffer) tree))
+      (should (eq (treemacs-current-visibility) 'visible))
+      ;; The current tree killed: forgotten, as before.
+      (kill-buffer tree)
+      (should-not (treemacs-scope-shelf->buffer (treemacs-current-scope-shelf)))
+      (should (eq (treemacs-current-visibility) 'none)))))
+
+(ert-deftest treemacs/deleting-a-workspace-keeps-the-other-s-tree ()
+  "Two workspaces with a tree each; one deleted while the other is current (as
+Doom's `+workspace/kill' does: it switches first, then kills): the current
+one's tree, opened again, is the one it had, its project's root drawn once,
+not its old text and the root again: \"doom  main\" twice in its header
+(doom-djc.72)."
+  (+test-treemacs
+    (require 'treemacs-persp)
+    (let* ((treemacs--current-scope-type 'treemacs-persp-scope)
+           (treemacs--scope-storage nil)
+           (treemacs--workspaces (copy-sequence treemacs--workspaces))
+           (persp-mode t)
+           (one (make-persp :name "one"))
+           (two (make-persp :name "two"))
+           (current one)
+           (a (+test-treemacs--project "aaa" "README.md"))
+           (b (+test-treemacs--project "bbb" "README.md")))
+      (cl-letf (((symbol-function 'get-current-persp) (lambda (&rest _) current)))
+        (let ((tree-one (+test-treemacs--show-project a)))
+          (+test-treemacs--drawn-once a)
+          (delete-window (get-buffer-window tree-one))
+          (setq current two)
+          (let ((tree-two (+test-treemacs--show-project b)))
+            (should-not (eq tree-two tree-one))
+            (delete-window (get-buffer-window tree-two))
+            (setq current one)
+            (treemacs--on-scope-kill two)
+            (should-not (buffer-live-p tree-two))
+            (should (eq (treemacs-get-local-buffer) tree-one))
+            (should (eq (+test-treemacs--show-project a) tree-one))
+            (+test-treemacs--drawn-once a)))))))
+
+(ert-deftest treemacs/a-new-tree-starts-empty ()
+  "A tree treemacs no longer knows of, though its buffer is still there (by
+a cause not yet seen): opened again, treemacs draws it anew in that buffer,
+found by its name. It starts empty, its old overlays gone (the sticky title's
+hidden line): the project's root once, not after the old text."
+  (+test-treemacs
+    (let* ((root (+test-treemacs--project "aaa" "README.md"))
+           (tree (+test-treemacs--show-project root))
+           (stale (with-current-buffer tree (make-overlay (point-min) (point-min)))))
+      (delete-window (get-buffer-window tree))
+      (setf (treemacs-scope-shelf->buffer (treemacs-current-scope-shelf)) nil)
+      (should (eq (treemacs-current-visibility) 'none))
+      (should (eq (+test-treemacs--show-project root) tree))
+      (+test-treemacs--drawn-once root)
+      (should-not (overlay-buffer stale)))))
 
 ;; ====== GIT STATUS ON SAVE / REVERT ======
 

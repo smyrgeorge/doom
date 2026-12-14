@@ -42,3 +42,48 @@
               ((not (eq taken old))))
     (setq treemacs--workspaces (delq taken treemacs--workspaces)))
   (funcall fn perspective old-name new-name))
+
+;; A TREE KILLED FORGETS ONLY ITSELF
+;; A tree killed (`treemacs--on-buffer-kill', on its kill-buffer-hook) made
+;; treemacs forget the CURRENT workspace's tree, not the killed one, and stop
+;; the current tree's file watches, not the killed one's. Deleting a
+;; workspace kills its tree once Doom has switched to another
+;; (`+workspace/kill'): that one's tree was forgotten, though still there.
+;; Opened again (a switch, follow.el's auto-open), treemacs made it anew in
+;; the buffer of its name, the old one, and drew the project after the old
+;; text: the root twice, the header "doom  main" twice (doom-djc.72). Now,
+;; while the hook runs, the current workspace's shelf (its tree, its treemacs
+;; workspace) is the killed tree's own, a throwaway one if no workspace holds
+;; it: treemacs forgets that tree and stops its watches, the others kept.
+(defvar treemacs--scope-storage)
+
+(defun +my/treemacs--own-shelf ()
+  "The shelf (a workspace's tree and treemacs workspace) whose tree is the
+current buffer; nil if none."
+  (cdr (seq-find (lambda (scope) (eq (treemacs-scope-shelf->buffer (cdr scope)) (current-buffer)))
+                 (treemacs--scope-store))))
+
+(defadvice! +my/treemacs-kill-forgets-own-tree-a (fn)
+  :around #'treemacs--on-buffer-kill
+  (let ((treemacs--scope-storage
+         (cons (cons (treemacs-current-scope)
+                     (or (+my/treemacs--own-shelf)
+                         (treemacs-scope-shelf->create! :buffer (current-buffer))))
+               treemacs--scope-storage)))
+    (funcall fn)))
+
+;; A NEW TREE STARTS EMPTY
+;; Treemacs makes a workspace's tree in the buffer of its name, an old one if
+;; it's still there: `treemacs-mode' resets its state, not its text, and the
+;; projects are drawn at point, among the old lines. A tree forgotten though
+;; still there (as above, or by a cause not seen yet) came back with its root
+;; twice. Now a tree made anew starts from an empty buffer, its overlays gone
+;; (the sticky title's hidden line: config/treemacs/sticky.el).
+(defadvice! +my/treemacs-new-tree-empty-a (buffer)
+  :filter-return #'treemacs--create-buffer-for-scope
+  (with-current-buffer buffer
+    (let ((inhibit-read-only t))
+      (widen)
+      (erase-buffer)
+      (delete-all-overlays)))
+  buffer)
