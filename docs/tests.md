@@ -27,7 +27,7 @@ run:
 | `E2E_JOBS` | 8, at most `JOBS` | How many end-to-end test files run at once (`1`: one at a time) |
 | `EMACS` | `emacs` | The Emacs for the unit tests |
 | `EMACS_GUI` | macOS's `/Applications/Emacs.app`, else `emacs` | The GUI Emacs for the end-to-end tests |
-| `E2E_TIMEOUT` | 180 | Seconds each end-to-end test file may take |
+| `E2E_TIMEOUT` | 180 | Seconds each end-to-end test file may take, not counting those its page was hidden |
 | `E2E_WINDOW` | Off screen | `front`: show the end-to-end tests' frames whole, each a step down and right of the one before |
 | `NICE` | 10 | How nice the tests' Emacsen are: they keep every CPU busy, so your apps go first (`0`: as any other) |
 | `RAM_DISK` | 4096 | On macOS, the size in MB of the RAM disk for the unit tests' folders (`0`: on the disk) |
@@ -54,7 +54,8 @@ page in a covered frame.
 
 - Keep that corner clear while they run. A window over it (a video call's picture in picture) hides the frames too, and
   so does another Space shown (a video full screen, a desktop of its own).
-- While WebKit says a frame's page is hidden, its tests' waits stop their clock, for 2 minutes at most.
+- While WebKit says a frame's page is hidden, its tests' waits stop their clock, for 2 minutes at most. The file's
+  `E2E_TIMEOUT` doesn't count those seconds either; a file stuck still ends at it.
 - The PDF tests' log says how long each page took, and how long it was hidden.
 - `E2E_WINDOW=front` shows the frames whole instead.
 
