@@ -98,7 +98,7 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 - **Timing:** agent-workflow takes about 4 to 6 minutes: `deps` to `lint` about one, then its tests (about 3) and
   melpazoid (1.5 to 5, in Docker) at once. Run it in the background, then read its output.
   - A late check failing: fix it. `--from compile`, `--from test` (the tests and melpazoid), or `--from melpazoid` (it
-    alone) for a change that touches no code, tries the fix quicker, committed or not. Then commit it and run every
+    alone, for a change that touches no code) tries the fix quicker, committed or not. Then commit it and run every
     check on that commit: a `--from` run counts only on a commit the checks it skips passed on, and the fix's commit is
     a new one.
   - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.

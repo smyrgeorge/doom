@@ -97,6 +97,15 @@ at most, then fail.")
 "
   "A melpazoid report with nothing but information.")
 
+(defconst +test-lib--finding-report
+  (concat "━ `agent-workflow-extra.el` with check-declare-file using Emacs 31.1:
+```
+agent-workflow-extra.el:3:Warning (check-declare): said `x' was defined in y.el: function not found
+```
+
+" +test-lib--clean-report)
+  "A melpazoid report with a finding.")
+
 (defun +test-lib--libs ()
   "A folder of working copies (AGENT_LIBS): agent-ui's main file, and a
 stand-in agent-workflow (its Makefile, two files and a -parts.el, a .deps/
@@ -240,12 +249,7 @@ compiles with the others, not alone (as melpazoid compiles it)."
 exits 0: the finding shown. Information alone passes."
   (let* ((libs (+test-lib--libs))
          (run (+test-lib--check libs (concat "MELPAZOID_REPORT="
-                                             (+test-lib--report libs (concat "━ `agent-workflow-extra.el` with check-declare-file using Emacs 31.1:
-```
-agent-workflow-extra.el:3:Warning (check-declare): said `x' was defined in y.el: function not found
-```
-
-" +test-lib--clean-report))))))
+                                             (+test-lib--report libs +test-lib--finding-report)))))
     (should (eql (car run) 1))
     (should (string-match-p "^  ✖ melpazoid " (cdr run)))
     (should (string-match-p "^    ━ `agent-workflow-extra.el` with check-declare-file" (cdr run)))
@@ -270,13 +274,7 @@ stamp, recorded once said) pass, said after it."
 each waited for, each failure said with its log's end, the run failed
 naming them; what passed recorded, what failed taken back."
   (let* ((libs (+test-lib--libs))
-         (dir (expand-file-name "agent-workflow/" libs))
-         (finding (concat "━ `agent-workflow-extra.el` with check-declare-file using Emacs 31.1:
-```
-agent-workflow-extra.el:3:Warning (check-declare): said `x' was defined in y.el: function not found
-```
-
-" +test-lib--clean-report)))
+         (dir (expand-file-name "agent-workflow/" libs)))
     (+test-lib--github libs "agent-workflow")
     (let ((commit (+test-lib--git dir "rev-parse" "HEAD")))
       ;; The tests failing, melpazoid passing.
@@ -289,7 +287,7 @@ agent-workflow-extra.el:3:Warning (check-declare): said `x' was defined in y.el:
         (should (equal (+test-lib--stamp libs "melpazoid") commit))
         (should-not (+test-lib--stamp libs "test")))
       ;; melpazoid failing (a finding), the tests passing.
-      (let ((run (+test-lib--check libs (concat "MELPAZOID_REPORT=" (+test-lib--report libs finding)))))
+      (let ((run (+test-lib--check libs (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--finding-report)))))
         (should (eql (car run) 1))
         (should (string-match-p "^  ✔ test ([0-9]+ s)$" (cdr run)))
         (should (string-match-p "^  ✖ melpazoid ([0-9]+ s): .*/melpazoid\\.log$" (cdr run)))

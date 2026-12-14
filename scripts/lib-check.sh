@@ -324,7 +324,8 @@ kill_tree() {
 }
 
 # Those still running stopped, as the run ends (interrupted, killed): none
-# left beside the next check once the lock is let go.
+# left beside the next check once the lock is let go. In the background,
+# they ignore a Ctrl-C (bash's way), so it reaches them only so.
 stop_running() {
   local job
   for job in $RUNNING; do kill_tree "${job#*:}"; done
