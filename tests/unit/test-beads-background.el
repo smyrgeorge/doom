@@ -205,6 +205,78 @@ keeps the list as it was, and says so once; bd back, it refreshes again."
       (+test-beads--settle list)
       (should (string-match-p "Second" (+test-beads--text list))))))
 
+;; doom-ijuj.29
+(ert-deftest beads/nothing-changed-not-drawn-again ()
+  "Refreshed in the background, bd's answers those it was drawn from: neither
+read nor drawn again (the timer's every 30 s read 3 MB of JSON and drew the
+list again); an issue added: drawn again; drawn otherwise meanwhile (gr, its
+text changed), or its width changed: drawn again, the same answers. An
+issue's buffer: the same."
+  (+test-beads-with-project
+    (let ((id (+test-beads--create "First"))
+          (reads 0)
+          (draws 0)
+          (reading nil))
+      (+my/beads-project)
+      (let ((list (+test-beads--list))
+            (json-read (symbol-function 'json-read))
+            (redraw (symbol-function '+my/beads--redraw)))
+        (cl-letf (((symbol-function 'json-read)
+                   ;; bd's answers read (json-read reads each value with itself).
+                   (lambda (&rest args)
+                     (if reading
+                         (apply json-read args)
+                       (cl-incf reads)
+                       (setq reading t)
+                       (unwind-protect (apply json-read args)
+                         (setq reading nil)))))
+                  ((symbol-function '+my/beads--redraw)
+                   (lambda (&rest args) (cl-incf draws) (apply redraw args))))
+          (cl-flet ((refresh (buffer &optional redraw)
+                      (setq reads 0 draws 0)
+                      (if redraw
+                          (+my/beads-refresh-async buffer t t)
+                        (+my/beads-refresh-async buffer t))
+                      (+test-beads--settle buffer)
+                      ;; An issue drawn again refreshes the lists too.
+                      (+test-beads--settle list)
+                      (list reads draws)))
+            ;; Drawn from bd's answers once (bd list, bd stats); the same again:
+            ;; neither read nor drawn.
+            (should (equal (refresh list) '(2 1)))
+            (should (equal (refresh list) '(0 0)))
+            (should (equal (refresh list) '(0 0)))
+            ;; An issue added.
+            (+test-beads--run "bd" "create" "Second" "--quiet")
+            (should (equal (refresh list) '(2 1)))
+            (should (string-match-p "Second" (+test-beads--text list)))
+            (should (equal (refresh list) '(0 0)))
+            ;; gr meanwhile (with no change): drawn again the next time.
+            (with-current-buffer list (beads-list-refresh t))
+            (should (equal (refresh list) '(2 1)))
+            (should (equal (refresh list) '(0 0)))
+            ;; Its text changed some other way: the same.
+            (with-current-buffer list
+              (let ((inhibit-read-only t))
+                (save-excursion (goto-char (point-max)) (insert "\n"))))
+            (should (equal (refresh list) '(2 1)))
+            ;; Its width changed (config/beads/look.el): drawn again.
+            (should (equal (refresh list t) '(2 1)))
+            (should (equal (refresh list) '(0 0)))
+            ;; An issue's buffer (drawn again, it refreshes the list: the
+            ;; same, not drawn; its issue's title changed, drawn).
+            (beads-detail-open (beads-client-show id))
+            (let ((detail (get-buffer (format "*Beads Detail: %s*" id))))
+              (should (get-buffer-window detail 'visible))
+              (should (get-buffer-window list 'visible))
+              (should (equal (refresh detail) '(1 1)))
+              (should (equal (refresh detail) '(0 0)))
+              (+test-beads--run "bd" "update" id "--title" "New title" "--quiet")
+              (should (equal (refresh detail) '(3 2)))
+              (should (string-match-p "New title" (+test-beads--text detail)))
+              (should (string-match-p "New title" (+test-beads--text list)))
+              (should (equal (refresh detail) '(0 0))))))))))
+
 (ert-deftest beads/background-refresh-wired ()
   (should (advice-member-p #'+my/beads-autoupdate-a 'beads-autoupdate--refresh))
   (should (advice-member-p #'+my/beads-refresh-lists-a 'beads-detail--refresh-list-buffers))
