@@ -165,7 +165,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   the commits, then runs `lib-reload.sh` (`--sync` passed on). Refusing, it says why and pushes nothing. Its exit
   status: 0 pushed and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to load it into.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
-  your Emacs has loaded of the library and empties its caches.
+  your Emacs has loaded of the library (what it loads on first use too: agent-ui's types) and empties its caches.
 - A variable whose default changed in the library (a table's new entry, a new default) gets its new one, as a restart
   would give it, when its value is still the library's old default. `lib-reload.sh` names each. One you customized or
   set, and what the library has going, stay as they are.

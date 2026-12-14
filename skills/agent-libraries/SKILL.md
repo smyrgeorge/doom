@@ -154,7 +154,8 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
   - Makes straight's build folder match the working copy: a new file linked (its recipe's `bin/`, `skills/`...
     too), a link to a file gone removed.
   - Compiles it there with the Emacs's own program, in a process of its own.
-  - Loads into Emacs the files it had loaded, in its `-parts.el` order, and empties its caches.
+  - Loads into Emacs the files it had loaded, in its `-parts.el` order, then those it loaded on first use (agent-ui's
+    types), and empties its caches.
   - Sets a `defvar` or `defcustom` whose default changed (a table's new entry, a new default) to its new one, as a
     restart would. Only if its value is still what its load gave it: a fresh Emacs loads the files before and after
     compiling to tell. It names them: `set again to its new default: agent-workspace-glyphs`.

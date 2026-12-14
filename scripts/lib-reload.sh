@@ -14,7 +14,8 @@
 # 2. Compiled there by your Emacs's own program (its byte-code), in a process
 #    of its own: straight's rebuild compiles from inside Emacs, which waits.
 # 3. Loaded into your Emacs: the package's files it has loaded, in the order
-#    its -parts.el requires them (a new file comes with the one requiring
+#    its -parts.el requires them, then those it loaded on first use
+#    (agent-ui's types), by name (a new file comes with the one requiring
 #    it); those it hasn't loaded stay so, new once first used. Its caches
 #    (NAME--...cache hash tables) emptied. What it has going (a workflow's
 #    runs, a crew's agents, a canvas) goes on: its functions change, not its
@@ -284,7 +285,12 @@ load_form() {
                                    (while (re-search-forward "(require '\\([a-z0-9-]+\\))" nil t)
                                      (push (match-string 1) found))
                                    (nreverse found))))
-                          (list (concat name "-parts"))))
+                          (list (concat name "-parts"))
+                          ;; Then those it loads on first use, no part
+                          ;; requiring them (agent-ui's types): its build
+                          ;; folder's others, by name.
+                          (mapcar #'file-name-sans-extension
+                                  (directory-files build nil "\\`[^.].*\\.el\\'"))))
            ;; (VARIABLE FEATURE OLD [NEW]): a fresh Emacs's value of it,
            ;; its files as you loaded them, and as they are now.
            (changed '@CHANGED@)
@@ -294,7 +300,9 @@ load_form() {
            files again kept fresh locals emptied
            faces-again faces-kept faces-fresh faces-emptied)
       (dolist (feature (delete-dups order))
-        (when (and (string-prefix-p name feature) (featurep (intern feature)))
+        (when (and (string-prefix-p name feature)
+                   (not (string-suffix-p "-autoloads" feature))
+                   (featurep (intern feature)))
           (push feature files)))
       (setq files (nreverse files))
       ;; A variable whose default changed, its value still the one its
