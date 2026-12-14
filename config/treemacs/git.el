@@ -1,17 +1,17 @@
 ;;; $DOOMDIR/config/treemacs/git.el -*- lexical-binding: t; -*-
 ;; Git colours kept up to date. Loaded from config/treemacs.el.
 
-;; Refresh git colors when a repo changes outside a save in Emacs, e.g. a commit
-;; from the CLI or an agent. Watch each project's .git directory: git updates
-;; its index/HEAD via lock-file renames, which kqueue does report. Also refresh
-;; when Emacs regains focus, and re-check a file after it is reverted (edited
-;; outside Emacs). Debounced; a short cooldown avoids a loop when `git status'
-;; itself rewrites the index.
-(defvar +my/treemacs--git-watches (make-hash-table :test #'equal))
-
+;; The trees' git colours follow changes made outside a save in Emacs (an
+;; agent, a terminal). A file saved or reverted is checked again (config/
+;; treemacs/follow.el). The rest is the poll's: each shown project's `git
+;; status' compared with its last one, the trees redrawn only if it changed.
+;; It runs every few seconds while Emacs is in front, at once when Emacs
+;; comes to the front, and when a shown project's git folder changes (a
+;; commit, git add, a checkout), in front or not. Nothing else redraws the
+;; trees: a redraw on each focus and on any entry of .git changing
+;; (index.lock, with each git command) redrew every tree each time, for a
+;; status the poll had mostly seen already (doom-ijuj.27).
 (defvar +my/treemacs--refresh-timer nil)
-
-(defvar +my/treemacs--last-refresh 0)
 
 (defvar treemacs-silent-refresh)
 
@@ -40,9 +40,10 @@
 ;; a file: .agent-shell's review checkouts) lists every file under it, up to
 ;; `treemacs-max-git-entries' (5000), each nested folder again: after two
 ;; days, 202 folders, 76k files, 12 MB of paths, three quarters of them for
-;; folders shut long ago. As treemacs records a folder's status, those of
-;; folders no tree has open are dropped (one opened again: its colours come
-;; with its own fresh status, half a second later).
+;; folders shut long ago. As treemacs records folders' statuses, those of
+;; folders no tree has open are dropped, once for a burst (a redraw records
+;; every open folder's; one opened again: its colours come with its own
+;; fresh status, half a second later).
 (defun +my/treemacs--open-folders ()
   "The folders open in any treemacs tree (its DOM's keys)."
   (let ((open (make-hash-table :test #'equal)))
@@ -53,15 +54,27 @@
             (maphash (lambda (key _) (puthash key t open)) dom)))))
     open))
 
-(defadvice! +my/treemacs-git-cache-open-only-a (&rest _)
-  "After a folder's git status is recorded: the shut folders' dropped (see above)."
-  :after #'treemacs--apply-annotations-deferred
+(defvar +my/treemacs--git-cache-prune-timer nil
+  "The cache's pruning to come: once for a burst of folders' statuses (a
+redraw records one per open folder, each pruning walking every tree).")
+
+(defun +my/treemacs--git-cache-prune ()
+  "The cached git statuses of folders no tree has open, dropped (see above)."
+  (setq +my/treemacs--git-cache-prune-timer nil)
   (when (bound-and-true-p treemacs--git-cache)
     (let ((open (+my/treemacs--open-folders)))
       (maphash (lambda (folder _)
                  (unless (gethash folder open)
                    (remhash folder treemacs--git-cache)))
                treemacs--git-cache))))
+
+(defadvice! +my/treemacs-git-cache-open-only-a (&rest _)
+  "After a folder's git status is recorded: the shut folders' dropped a
+second later, once for those recorded meanwhile (see above)."
+  :after #'treemacs--apply-annotations-deferred
+  (unless (timerp +my/treemacs--git-cache-prune-timer)
+    (setq +my/treemacs--git-cache-prune-timer
+          (run-with-timer 1 nil #'+my/treemacs--git-cache-prune))))
 
 ;; ANOTHER WORKSPACE'S TREE
 ;; Each workspace has a tree of its own (treemacs-persp). A file changing in
@@ -92,9 +105,8 @@ their git colours wait until they're shown, when the poll compares their
 projects' status with the last one it saw (forgotten if a hidden tree was
 redrawn meanwhile: A HIDDEN TREE REDRAWN)."
   (when (featurep 'treemacs)
-    (setq +my/treemacs--last-refresh (float-time))
-    ;; Quietly: no "[Treemacs] Refresh complete." on every focus / git change
-    ;; (a manual refresh, g in treemacs, still says it).
+    ;; Quietly: no "[Treemacs] Refresh complete." on every change the poll
+    ;; sees (a manual refresh, g in treemacs, still says it).
     (let ((treemacs-silent-refresh t))
       (treemacs-run-in-every-buffer
        (when (get-buffer-window (current-buffer) t)
@@ -138,30 +150,11 @@ if one is."
         (funcall fn buffer project))
     (funcall fn buffer project)))
 
-(defun +my/treemacs-schedule-refresh (&rest _)
-  (when (> (- (float-time) +my/treemacs--last-refresh) 3)
-    (when (timerp +my/treemacs--refresh-timer)
-      (cancel-timer +my/treemacs--refresh-timer))
-    (setq +my/treemacs--refresh-timer
-          (run-with-timer 1 nil #'+my/treemacs-refresh-all))))
-
-(defun +my/treemacs-watch-git-h (&rest _)
-  (when-let* ((buf (window-buffer (selected-window)))
-              ((buffer-file-name buf))
-              (root (with-current-buffer buf (doom-project-root)))
-              (git (expand-file-name ".git" root))
-              ((file-directory-p git))
-              ((not (gethash git +my/treemacs--git-watches))))
-    (puthash git (file-notify-add-watch git '(change) #'+my/treemacs-schedule-refresh)
-             +my/treemacs--git-watches)))
-
-(add-hook 'window-buffer-change-functions #'+my/treemacs-watch-git-h)
-
 (defun +my/treemacs--git-poll-project (root)
   "Compare ROOT's `git status' with the last one; refresh treemacs if it changed."
   (unless (gethash root +my/treemacs--git-poll-running)
     (puthash root t +my/treemacs--git-poll-running)
-    (let ((output (generate-new-buffer " *treemacs-git-poll*"))
+    (let ((output (generate-new-buffer " *treemacs-git-poll*" t)) ; no buffer hooks, every 3 s
           ;; Started from the project: the current buffer's folder may be gone
           ;; (deleted outside Emacs), and git couldn't start there.
           (default-directory root))
@@ -185,8 +178,6 @@ if one is."
                  (when status
                    (puthash root status +my/treemacs--git-poll-state)
                    (unless (or (eq old 'none) (equal old status))
-                     ;; Not `+my/treemacs-schedule-refresh': its cooldown
-                     ;; would drop a change right after another refresh.
                      (when (timerp +my/treemacs--refresh-timer)
                        (cancel-timer +my/treemacs--refresh-timer))
                      (setq +my/treemacs--refresh-timer
@@ -213,15 +204,23 @@ something: PROJECT's last status forgotten (see above)."
       (puthash (treemacs-project->path project) 'redrawn-hidden +my/treemacs--git-poll-state))
     refreshed))
 
-(defun +my/treemacs--git-poll ()
+(defun +my/treemacs--shown-projects ()
+  "The roots of the projects of the tree on screen (the current workspace's);
+none while it isn't shown (a hidden tree is checked once shown again)."
   (when (and (featurep 'treemacs)
-             (frame-focus-state)          ; focusing Emacs refreshes anyway
              (eq (treemacs-current-visibility) 'visible))
-    (dolist (project (ignore-errors
-                       (treemacs-workspace->projects (treemacs-current-workspace))))
-      (let ((root (treemacs-project->path project)))
-        (when (file-directory-p root)
-          (+my/treemacs--git-poll-project root))))))
+    (mapcar #'treemacs-project->path
+            (ignore-errors
+              (treemacs-workspace->projects (treemacs-current-workspace))))))
+
+(defun +my/treemacs--git-poll ()
+  "While Emacs is in front: each shown project checked (see above), its git
+folder watched (see .git CHANGES)."
+  (when (frame-focus-state)       ; not in front: its git folders' changes only
+    (dolist (root (+my/treemacs--shown-projects))
+      (when (file-directory-p root)
+        (when (fboundp '+my/git-watch) (+my/git-watch root))
+        (+my/treemacs--git-poll-project root)))))
 
 (defvar +my/treemacs--git-poll-timer nil)
 
@@ -234,8 +233,40 @@ something: PROJECT's last status forgotten (see above)."
                            #'+my/treemacs--git-poll)))
 
 (defun +my/treemacs-focus-refresh ()
-  (when (frame-focus-state) (+my/treemacs-schedule-refresh)))
+  "Emacs come to the front: the shown projects checked at once, not at the
+poll's next tick (what changed while it wasn't: an agent's edits); the trees
+redrawn only if their status changed."
+  (when (frame-focus-state) (+my/treemacs--git-poll)))
 
 (add-function :after after-focus-change-function #'+my/treemacs-focus-refresh)
+
+;; .git CHANGES
+;; A commit, git add, a reset or a checkout made outside Emacs changes a
+;; project's git status, maybe nothing else. The poll has each shown
+;; project's git folder watched, by the gutter's watch (config/git/
+;; gutter.el): its index, HEAD, ORIG_HEAD and packed-refs only, once for a
+;; burst, kept while the tree shows the project. One changed: its projects
+;; in the shown tree checked as the poll does, in front or not.
+(defun +my/treemacs--in-repo-p (path root)
+  "Non-nil if PATH (a project's) is ROOT (a repository's root) or in it."
+  (string-prefix-p (file-name-as-directory (expand-file-name root))
+                   (file-name-as-directory (expand-file-name path))))
+
+(defun +my/treemacs-git-changed-h (root)
+  "ROOT's git folder changed (`+my/git-changed-functions'): its projects in
+the shown tree checked, redrawn if their status changed (see above)."
+  (dolist (path (+my/treemacs--shown-projects))
+    (when (+my/treemacs--in-repo-p path root)
+      (+my/treemacs--git-poll-project path))))
+
+(add-hook '+my/git-changed-functions #'+my/treemacs-git-changed-h)
+
+(defun +my/treemacs-git-watch-wanted-p (root)
+  "Non-nil while the shown tree has a project in ROOT (a repository's root):
+its git folder stays watched (`+my/git-watch-wanted-functions')."
+  (seq-some (lambda (path) (+my/treemacs--in-repo-p path root))
+            (+my/treemacs--shown-projects)))
+
+(add-hook '+my/git-watch-wanted-functions #'+my/treemacs-git-watch-wanted-p)
 
 (add-hook 'after-revert-hook #'+my/treemacs-git-update-on-save-h)
