@@ -145,6 +145,17 @@ DIAGRAMS IN REPLIES above).")
   "Nyan Cat's width in a session's mode line, in 8-pixel units (3 for the cat
 alone): half of nyan's own (`nyan-bar-length', 32).")
 
+;; BUSY INDICATORS
+;; While its agent works, a session shows agent-shell's own spinners, in its
+;; header line and before its prompt, moving
+;; `+my/agent-shell-busy-frames-per-second' frames a second, not agent-shell's
+;; 10 (config/agent-shell/busy.el): each frame redraws the session's window
+;; where it shows, so 10 a second kept Emacs redrawing all through a turn.
+(defvar +my/agent-shell-busy-frames-per-second 2
+  "How many frames a second a working session's busy indicators (agent-shell's
+spinners, in its header line and before its prompt) move, a positive number:
+agent-shell's own is 10. See BUSY INDICATORS above.")
+
 ;; THIS CONFIG'S SKILLS
 ;; A session's / menu has this config's skills (skills/NAME/SKILL.md) after
 ;; the agent's commands, each as /doom-NAME (config/agent-shell/skills.el).
@@ -268,6 +279,7 @@ KEYS above.")
 (load! "agent-shell/prompt")
 (load! "agent-shell/indent-guides")
 (load! "agent-shell/nyan")
+(load! "agent-shell/busy")
 (load! "agent-shell/here")
 (load! "agent-shell/permissions")
 (load! "agent-shell/submit")

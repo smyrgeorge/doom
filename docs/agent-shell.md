@@ -32,6 +32,7 @@ Set these in `config.el`:
 | `agent-shell-context-sources` | `'(files region)` | What a new session's prompt starts with. Add `error` and `line` for the error at point, or else the line you're on |
 | `agent-shell-elicitation--experimental-feature-enabled` | `t` | A quick question as a form in the conversation. `nil` turns the forms off |
 | `+my/agent-shell-nyan-bar-length` | `16` | The width of Nyan Cat in a session's mode line, in 8-pixel units. nyan's own is 32 |
+| `+my/agent-shell-busy-frames-per-second` | `2` | How many frames a second a working session's spinners move. agent-shell's own is 10 |
 
 ## Sessions
 
@@ -42,6 +43,8 @@ Set these in `config.el`:
   those in the selection there), or the image you're on.
 - A session's mode line shows an animated Nyan Cat for where you are in the conversation. Other buffers' mode lines
   don't.
+- While its agent works, a session shows agent-shell's own spinners, in its header line and before its prompt. They
+  move 2 frames a second, not agent-shell's 10, so a working session you can see isn't redrawn 10 times a second.
 - Sessions are told they run in Emacs. `path:line` references become links, images show inline in the theme's colours,
   and the agent can ask Emacs what you're looking at.
 - Every agent is told the same. It's in the agent's system prompt where it takes one from Emacs, as Claude Code does.
