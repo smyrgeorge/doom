@@ -149,6 +149,46 @@ when nothing is, nor once it stops; off with +my/telegram-mode-line."
       (kill-buffer telega-root-buffer-name))
     (should (equal +my/telegram--mode-line ""))))
 
+(ert-deftest notify-telegram/mode-line-mentions ()
+  "The chats mentioning you: those telega starts with, one it gets later, one
+an update says mentions you; one whose mentions are read gone."
+  (+test-telegram-with
+    (+my/telegram-standin-add-chat (+my/telegram-standin-chat -2002 "Noisy" :type 'group :mentions 2))
+    (+test-telega-start)
+    ;; Its chats may still be coming (the start waits for the first).
+    (+test-telegram-wait (lambda () (equal (substring-no-properties +my/telegram--mode-line) " Telegram @1 "))
+                         "the mode line's mention at start")
+    (+my/telegram-standin-add-chat (+my/telegram-standin-chat -2003 "Quiet" :type 'group :mentions 1))
+    (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @2 "))
+    (+my/telegram-standin-event '(:@type "updateChatUnreadMentionCount" :chat_id -1001 :unread_mention_count 3))
+    (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @3 "))
+    (+my/telegram-standin-event '(:@type "updateMessageMentionRead" :chat_id -2002 :message_id 1
+                                 :unread_mention_count 0))
+    (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @2 "))
+    ;; Counted over all chats again (telega ready, its chats fetched): the same.
+    (clrhash +my/telegram--mention-chats)
+    (+my/telegram--count-mentions-h)
+    (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @2 "))))
+
+(ert-deftest notify-telegram/mode-line-redrawn-only-on-a-change ()
+  "An update leaving the text as it was redraws no mode line; neither counts
+over all chats (doom-ijuj.28)."
+  (+test-telegram-with
+    (+test-telega-start)
+    (let ((redrawn 0))
+      (cl-letf (((symbol-function 'force-mode-line-update) (lambda (&rest _) (cl-incf redrawn)))
+                ((symbol-function 'telega-filter-chats) (lambda (&rest _) (error "All chats filtered"))))
+        (dotimes (_ 2)
+          (+my/telegram-standin-event '(:@type "updateUnreadChatCount" :chat_list (:@type "chatListMain")
+                                       :total_count 3 :unread_count 2 :unread_unmuted_count 2
+                                       :marked_as_unread_count 0 :marked_as_unread_unmuted_count 0)))
+        (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram 2 "))
+        (should (= redrawn 1))
+        (dotimes (_ 2)
+          (+my/telegram-standin-event '(:@type "updateChatUnreadMentionCount" :chat_id -1001 :unread_mention_count 1)))
+        (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @1 2 "))
+        (should (= redrawn 2))))))
+
 (ert-deftest notify-telegram/a-photo-without-a-caption ()
   "What isn't text said as telega shows it; the sender once."
   (+test-notify-telegram
