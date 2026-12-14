@@ -350,7 +350,7 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
 | Any time | `scripts/emacs.sh` and `scripts/tools.sh`: each updates what it installs (`tools.sh`: on macOS, the Homebrew libraries its tools use too) |
 | Doom's packages | `scripts/upgrade.sh`, then restart Emacs |
 | Changing `init.el` or `packages.el` | `scripts/sync.sh` (pulls this config's repository, then the `~/dev` working copies of agent-ui, agent-workflow and agent-workspace, then Doom's `doom sync` for this config), then restart (and `tools.sh` for a new module) |
-| Changing `config.el` or `config/*.el` | Restart Emacs |
+| Changing `config.el` or `config/*.el` | Restart Emacs: `scripts/restart.sh` brings back what was open ([more](docs/restart.md)) |
 
 `packages.el` pins the packages whose internals this config changes (agent-shell, acp, shell-maker, beads.el, vui).
 `upgrade.sh` moves each pin to its package's latest commit, runs the tests, and commits `packages.el` if they pass. If a
@@ -399,6 +399,7 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 - [Issues](docs/issues.md): the project's Beads issues
 - [AI agents](docs/ai-agents.md): this config's skills for agents (profiling Emacs, brainstorming, databases, email,
   AppleScript, changing the agent libraries)
+- [Restarting Emacs](docs/restart.md): `scripts/restart.sh`, what was open brought back
 - [Terminal](docs/terminal.md): what differs in `emacs -nw`
 - [Examples](docs/examples.md): each feature on files of its own, with screenshots
 - [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workflow`, `cmd/database`,
