@@ -168,7 +168,11 @@ an update says mentions you; one whose mentions are read gone."
     ;; Counted over all chats again (telega ready, its chats fetched): the same.
     (clrhash +my/telegram--mention-chats)
     (+my/telegram--count-mentions-h)
-    (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @2 "))))
+    (should (equal (substring-no-properties +my/telegram--mode-line) " Telegram @2 "))
+    ;; telega killed: forgotten, not shown again by its next start's updates.
+    (let ((kill-buffer-query-functions nil))
+      (kill-buffer telega-root-buffer-name))
+    (should (zerop (hash-table-count +my/telegram--mention-chats)))))
 
 (ert-deftest notify-telegram/mode-line-redrawn-only-on-a-change ()
   "An update leaving the text as it was redraws no mode line; neither counts

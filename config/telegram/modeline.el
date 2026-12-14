@@ -82,7 +82,9 @@ alone, then the mode line (see above)."
 (defun +my/telegram--mode-line-off-h ()
   "telega killed (`telega-kill-hook'): its part of the mode line gone at once.
 Not worked out again: its server's process, just killed, still counts as
-running then (Emacs sees it exit later), and the counts were kept."
+running then (Emacs sees it exit later), and the counts were kept. The chats
+mentioning you forgotten: counted again once it runs again."
+  (clrhash +my/telegram--mention-chats)
   (setq +my/telegram--mode-line "")
   (force-mode-line-update t))
 
