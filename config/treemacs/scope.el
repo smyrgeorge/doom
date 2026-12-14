@@ -45,15 +45,16 @@
 
 ;; A TREE KILLED FORGETS ONLY ITSELF
 ;; A tree killed (`treemacs--on-buffer-kill', on its kill-buffer-hook) made
-;; treemacs forget the CURRENT workspace's tree, not the killed one, and
-;; stopped that one's file watches. Deleting a workspace kills its tree once
-;; Doom has switched to another (`+workspace/kill'): that one's tree was
-;; forgotten, though still there. Opened again (a switch, follow.el's
-;; auto-open), treemacs made it anew in the buffer of its name, the old one,
-;; and drew the project after the old text: the root twice, the header
-;; "doom  main" twice (doom-djc.72). Now the hook runs with the current
-;; workspace's shelf (its tree and treemacs workspace) the killed tree's
-;; own: a throwaway one when no workspace holds it.
+;; treemacs forget the CURRENT workspace's tree, not the killed one, and stop
+;; the current tree's file watches, not the killed one's. Deleting a
+;; workspace kills its tree once Doom has switched to another
+;; (`+workspace/kill'): that one's tree was forgotten, though still there.
+;; Opened again (a switch, follow.el's auto-open), treemacs made it anew in
+;; the buffer of its name, the old one, and drew the project after the old
+;; text: the root twice, the header "doom  main" twice (doom-djc.72). Now,
+;; while the hook runs, the current workspace's shelf (its tree, its treemacs
+;; workspace) is the killed tree's own, a throwaway one if no workspace holds
+;; it: treemacs forgets that tree and stops its watches, the others kept.
 (defvar treemacs--scope-storage)
 
 (defun +my/treemacs--own-shelf ()

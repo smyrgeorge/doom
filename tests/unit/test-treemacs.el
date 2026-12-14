@@ -1304,9 +1304,9 @@ coloured there, not \"Wrong type argument: arrayp, nil\"."
   (should (= (+test-treemacs--count "README.md") 1)))
 
 (ert-deftest treemacs/a-killed-tree-forgets-only-itself ()
-  "Another workspace's tree killed (its workspace deleted, the current one
-another): the tree it was is forgotten, its file watches stopped; the current
-one's tree is still known (doom-djc.72)."
+  "Another workspace's tree killed (its workspace deleted, another one
+current): treemacs forgets that tree and stops its file watches; the current
+workspace's tree it still knows (doom-djc.72)."
   (+test-treemacs
     (let* ((treemacs--scope-storage nil)
            (tree (+test-treemacs--show-project (+test-treemacs--project "own" "README.md")))
