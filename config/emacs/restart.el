@@ -472,7 +472,8 @@ it's set); left, placed again once that's done."
 (defun +my/restart--open-crew (project frame)
   "PROJECT's crew's app opened in FRAME: its crew started from crew.json."
   (with-selected-frame frame
-    (let ((default-directory (file-name-as-directory project)))
+    (with-temp-buffer
+      (setq default-directory (file-name-as-directory project))
       (agent-workspace-open))))
 
 (defun +my/restart--sidebar (frame)
@@ -553,9 +554,12 @@ SAID)."
       (when persp
         (try "its workspaces"
              (lambda () (persp-load-state-from-file file *persp-hash* nil nil (+my/restart--files-there persp)))))
-      ;; Its frames: the first this one, the others made.
+      ;; Its frames: the first this one, the others made. A daemon's first
+      ;; frame (no display of its own) none of them.
       (dolist (saved saved-frames)
-        (let ((frame (if frames (make-frame (+my/restart--frame-parameters saved)) (selected-frame))))
+        (let ((frame (if (or frames (and (daemonp) (equal (terminal-name (frame-terminal)) "initial_terminal")))
+                         (make-frame (+my/restart--frame-parameters saved))
+                       (selected-frame))))
           (push frame frames)
           (try "a frame" (lambda () (+my/restart--place frame saved)))))
       (setq frames (nreverse frames))

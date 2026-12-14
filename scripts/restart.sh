@@ -182,6 +182,9 @@ fi
 
 # ====== QUITTING ======
 
+if inside "$pid"; then
+  ui_warn "run from inside your Emacs: this ends with it; Emacs comes back all the same"
+fi
 ui_step "What comes back"
 token=$(date +%s)-$$-$RANDOM
 if ! state=$(ask "(+my/restart \"$token\" \"$report\")"); then
@@ -199,9 +202,6 @@ case $state in
     ui_error "restart.sh: not restarted: your Emacs said $state"
     exit 1 ;;
 esac
-if inside "$pid"; then
-  ui_warn "run from inside your Emacs: this ends with it; Emacs comes back all the same"
-fi
 
 ui_step "Restarting"
 began=$SECONDS
