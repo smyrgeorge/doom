@@ -16,11 +16,18 @@
 them.")
 
 (defmacro +test-crew-board (&rest body)
-  "BODY on the stand-in crew, its group linked."
+  "BODY on the stand-in crew, its group linked; a working agent's state
+said as agent-workspace says it (\"working on proj-7\")."
   (declare (indent 0))
   `(+test-telegram-crew
-     (let ((+test-crew-board--ready 'none))
-       (cl-letf (((symbol-function 'agent-workspace-activity) (lambda (agent) (plist-get agent :activity)))
+     (let ((+test-crew-board--ready 'none)
+           (stand-in-said (symbol-function 'agent-workspace-state-text)))
+       (cl-letf (((symbol-function 'agent-workspace-state-text)
+                  (lambda (agent)
+                    (if (eq (plist-get agent :state) 'working)
+                        (if-let* ((issue (plist-get agent :issue))) (format "working on %s" issue) "working")
+                      (funcall stand-in-said agent))))
+                 ((symbol-function 'agent-workspace-activity) (lambda (agent) (plist-get agent :activity)))
                  ((symbol-function 'agent-workspace-activity-where) (lambda (agent) (plist-get agent :where)))
                  ((symbol-function 'agent-workspace-issues-ready) (lambda (_) +test-crew-board--ready)))
          (+test-telegram-crew-link)

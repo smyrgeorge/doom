@@ -622,19 +622,21 @@ within `+my/notify-crew-quiet' seconds."
     (should-not +test-notify--shown)))
 
 (ert-deftest notify/crew-napping ()
-  "A looping agent with nothing left naps: said once, in its role's verb
-\(its loop calls the hook once, until it takes an issue again)."
+  "A looping agent with nothing left naps: said once (its loop calls the
+hook once, until it takes an issue again). Its role this config's, with
+no verb, not agent-workspace's starter builder."
   (+test-notify-crew
-    (setf (agent-workspace-agent-state ada) 'nap)
-    (run-hook-with-args 'agent-workspace-nap-functions ada)
-    (should (equal (mapcar #'butlast +test-notify--shown)
-                   '(("Agent crew" "ada (builder) is napping: nothing to build"))))
-    (funcall (nth 2 (car +test-notify--shown)))
-    (should (equal selected (list (list ada t))))
-    (let ((+my/notify-off '(agent-napping)))
-      (clrhash +my/notify-crew--last)
+    (let ((agent-workspace-role-function (lambda (_project role) (list :name role))))
+      (setf (agent-workspace-agent-state ada) 'nap)
       (run-hook-with-args 'agent-workspace-nap-functions ada)
-      (should (= (length +test-notify--shown) 1)))))
+      (should (equal (mapcar #'butlast +test-notify--shown)
+                     '(("Agent crew" "ada (builder) is napping: nothing to do"))))
+      (funcall (nth 2 (car +test-notify--shown)))
+      (should (equal selected (list (list ada t))))
+      (let ((+my/notify-off '(agent-napping)))
+        (clrhash +my/notify-crew--last)
+        (run-hook-with-args 'agent-workspace-nap-functions ada)
+        (should (= (length +test-notify--shown) 1))))))
 
 (ert-deftest notify/crew-claude-s-kinds-leave-them ()
   "A crew's agent's session: Claude Code's kinds leave it (no notification
