@@ -413,7 +413,8 @@ emptied; what it said."
   "A file of the library its -parts.el doesn't require, loaded on first
 use (agent-ui's types): reloaded once your Emacs has it, after the parts'
 files, counted, a variable of it whose default changed set again. One not
-used yet: left unloaded."
+used yet, and its autoloads (straight's, in the build folder): left
+unloaded."
   (let* ((libs (+test-lib--libs))
          (build (+test-lib--build libs))
          (main ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-
@@ -435,12 +436,15 @@ used yet: left unloaded."
 \(push 'unused +test-lib--order)
 \(provide 'agent-workflow-unused)
 ")
+    (+test-lib--write (expand-file-name "agent-workflow-autoloads.el" build)
+                      "(defvar +test-lib--order nil)\n(push 'autoloads +test-lib--order)\n(provide 'agent-workflow-autoloads)\n")
     (defvar +test-lib--order nil)
     (unwind-protect
         (progn
           (+test-lib--as-loaded libs build `(("agent-workflow.el" . ,main)
                                              ("agent-workflow-type.el" . ,(funcall type 'old))))
           (should (eq (agent-workflow-type) 'old))
+          (provide 'agent-workflow-autoloads)
           (setq +test-lib--order nil)
           (should (string-match-p
                    "\\`2 of its files in [0-9.]+ s|agent-workflow-type-table|||\\'"
