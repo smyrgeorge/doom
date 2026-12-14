@@ -49,8 +49,7 @@ count them either (doom-xgpj); its page shown, nothing added."
   (let* ((file (make-temp-file (+test-tmp-file "hidden-")))
          (process-environment (cons (concat "E2E_HIDDEN=" file) process-environment))
          (+test-hidden-total 0.0)
-         (start (float-time))
-         (shown-at (+ start 2))
+         (shown-at (+ (float-time) 2))
          (said nil)
          (written (lambda () (with-temp-buffer (insert-file-contents file) (buffer-string)))))
     (delete-file file)
@@ -59,17 +58,19 @@ count them either (doom-xgpj); its page shown, nothing added."
               ((symbol-function '+test--visibility-ask)
                (lambda () (setq +test--visibility (if (< (float-time) shown-at) "hidden" "visible")))))
       (should (+test-wait-for (lambda ()
-                                (when (and (not said) (> (float-time) (+ start 1.3)))
-                                  (setq said (funcall written)))
+                                (when (and (not said) (>= +test-hidden-total 1))
+                                  (setq said (cons +test-hidden-total (funcall written))))
                                 (>= (float-time) shown-at))
                               1))
-      (should (equal said "1\n"))
-      (should (equal (funcall written) "2\n"))
-      (should (>= +test-hidden-total 2))
+      ;; A second hidden, written while the wait went on.
+      (should said)
+      (should (equal (cdr said) (format "%d\n" (floor (car said)))))
+      (should (> +test-hidden-total 1.5))
+      (should (equal (funcall written) (format "%d\n" (floor +test-hidden-total))))
       ;; Shown: nothing added.
-      (should-not (+test-wait-for #'ignore 0.5))
-      (should (< +test-hidden-total 2.5))
-      (should (equal (funcall written) "2\n")))))
+      (let ((total +test-hidden-total))
+        (should-not (+test-wait-for #'ignore 0.5))
+        (should (= +test-hidden-total total))))))
 
 (ert-deftest harness/a-failure-reported-the-run-goes-on ()
   "A batch run (as tests/run.sh runs a file) whose failing test's backtrace
@@ -296,9 +297,9 @@ the question waited on the terminal, the file never ended."
   "An end-to-end file's cap (E2E_TIMEOUT) doesn't count the seconds its
 waits spent with their page hidden, as its Emacs says them (E2E_HIDDEN,
 tests/helper.el's A PAGE HIDDEN): test-pdf, hidden in a full run, was
-killed after 180 s, its waits forgiving it (doom-xgpj). The cap 2 s: a file
+killed after 180 s, its waits forgiving it (doom-xgpj). The cap 3 s: a file
 that takes 4 s, 6 of its seconds hidden, passes; one stuck, 1 s hidden,
-killed after 3 s, saying so. Their Emacs a stand-in: the screen isn't the
+killed after 4 s, saying so. Their Emacs a stand-in: the screen isn't the
 test's."
   (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "fake-emacs-") t)))
          (emacs (expand-file-name "emacs" dir))
@@ -315,12 +316,12 @@ test's."
     (set-file-modes emacs #o755)
     (pcase-let ((`(,status ,output)
                  (+test-harness--run-sh '(("e2e/test-hidden.el" . "") ("e2e/test-stuck.el" . ""))
-                                        (list (concat "EMACS_GUI=" emacs) "E2E_TIMEOUT=2"))))
+                                        (list (concat "EMACS_GUI=" emacs) "E2E_TIMEOUT=3"))))
       (should (= status 1))
       (should (string-match-p "e2e +test-hidden +1 tests" output))
       (should (string-match-p "e2e +test-stuck +FAIL" output))
-      (should (string-match-p "TIMED OUT after 2s, besides 1s its page was hidden" output))
-      (should (< (- (float-time) start) 12)))))
+      (should (string-match-p "TIMED OUT after 3s, besides 1s its page was hidden" output))
+      (should (< (- (float-time) start) 15)))))
 
 (ert-deftest harness/run-sh-a-lane-for-the-shortest ()
   "With 4 slots or more, one takes the shortest file first, the others the

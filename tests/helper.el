@@ -745,7 +745,8 @@ and written to E2E_HIDDEN, if run.sh gave one."
   (setq +test-hidden-total (+ +test-hidden-total seconds))
   (when-let* ((file (getenv "E2E_HIDDEN")))
     (ignore-errors
-      (let ((coding-system-for-write 'utf-8-unix))
+      (let ((coding-system-for-write 'utf-8-unix)
+            (create-lockfiles nil))
         (write-region (format "%d\n" (floor +test-hidden-total)) nil file nil 'quiet)))))
 
 (defun +test--watch-pages-p ()
