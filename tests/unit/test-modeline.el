@@ -367,10 +367,41 @@ tests/e2e/test-modeline.el."
               (should-not (window-parameter nil '+my/modeline-fit))
               (should-not (window-parameter nil '+my/modeline-narrower)))
             (should-not measured)
-            ;; In its own window: fitted, measured there.
+            ;; In its own window: fitted, measured there (formatted again
+            ;; with the name chosen, if not the one shown).
             (+test-modeline--draw file-window)
-            (should (equal measured (list (buffer-name file)))))
+            (should (equal (delete-dups measured) (list (buffer-name file)))))
         (kill-buffer other)))))
+
+(ert-deftest modeline/the-left-side-formatted-once ()
+  "The wide layout's left side formatted once a render, with the name the
+window showed last, its text (each % doubled) in the format in place of
+its forms (Emacs ran them again to draw it); again only when another name
+is chosen. The right side formatted only to choose. Drawn:
+tests/e2e/test-modeline.el."
+  (+test-modeline--deep
+    (let ((lefts 0) (rights 0))
+      (+test-modeline--widths 100 30
+        (cl-letf* ((left (symbol-function '+my/modeline--left))
+                   (right (symbol-function '+my/modeline--right))
+                   ((symbol-function '+my/modeline--left)
+                    (lambda (format) (cl-incf lefts) (concat (funcall left format) " 9%")))
+                   ((symbol-function '+my/modeline--right)
+                    (lambda (format) (cl-incf rights) (funcall right format))))
+          ;; The first time: with the whole path, again with the one chosen.
+          (let ((format (+test-modeline--draw (selected-window))))
+            (should (= (length format) 3))
+            (should (equal (car format) "<<<<<<<<<<app/s/m/k/c/e/a/AgreementController.kt 9%%"))
+            (should (eq (car (get-text-property 0 'display (nth 1 format))) 'space))
+            (should (equal (list lefts rights) '(2 1))))
+          ;; Then once, with the name chosen; the right side not formatted.
+          (let ((format (+test-modeline--draw (selected-window))))
+            (should (equal (car format) "<<<<<<<<<<app/s/m/k/c/e/a/AgreementController.kt 9%%"))
+            (should (equal (list lefts rights) '(3 1))))
+          ;; Chosen again (another width): the name kept is the same.
+          (split-window nil nil 'right)
+          (+test-modeline--draw (selected-window))
+          (should (equal (list lefts rights) '(4 2))))))))
 
 (ert-deftest modeline/the-narrow-layout-chooses-no-path ()
   "The narrow layout (the buffer's name only): no path chosen, the names
@@ -408,12 +439,38 @@ side's segments (10 columns)."
   (list '("left") (propertize " " 'display display) (list "check" "+ " "mode" " ")))
 
 (ert-deftest modeline/narrower-room-for-it-all ()
-  "Room for both sides: as it is, measured once while the line is the same."
+  "Room for both sides: as it is, its left side's text (each % doubled) in
+place of its forms; measured once while the line is the same."
   (+test-modeline--narrow 60
     (let ((format (+test-modeline--narrow-format '(space :align-to (- right (10))))))
-      (should (eq (+my/modeline--narrower format +test-modeline--narrow-left) format))
-      (should (eq (+my/modeline--narrower format +test-modeline--narrow-left) format))
+      (dotimes (_ 2)
+        (let ((result (+my/modeline--narrower format +test-modeline--narrow-left)))
+          (should (equal (car result) "<<AgreementController.kt  1:0 50%%"))
+          (should (string-prefix-p "Buffer name" (get-text-property 2 'help-echo (car result))))
+          (should (eq (cdr result) (cdr format)))))
       (should (= measured 1)))))
+
+(ert-deftest modeline/narrower-the-right-side-formatted-to-choose ()
+  "The right side formatted only to choose: kept, its width as doom-modeline
+worked it out (in the space's `display') the same, not formatted; that width
+changed, chosen again."
+  (+test-modeline--narrow 40
+    (let ((formatted 0))
+      (cl-letf* ((format-mode-line (symbol-function 'format-mode-line))
+                 ((symbol-function 'format-mode-line)
+                  (lambda (&rest args) (cl-incf formatted) (apply format-mode-line args))))
+        (+my/modeline--narrower (+test-modeline--narrow-format '(space :align-to (- right (10))))
+                                +test-modeline--narrow-left)
+        (should (> formatted 0))
+        (setq formatted 0)
+        (+my/modeline--narrower (+test-modeline--narrow-format '(space :align-to (- right (10))))
+                                +test-modeline--narrow-left)
+        (should (= formatted 0))
+        (should (= measured 1))
+        (+my/modeline--narrower (+test-modeline--narrow-format '(space :align-to (- right (12))))
+                                +test-modeline--narrow-left)
+        (should (> formatted 0))
+        (should (= measured 2))))))
 
 (ert-deftest modeline/narrower-the-right-side-goes-first ()
   "No room: the right side's segments dropped from its left (the last kept
@@ -422,7 +479,7 @@ longest), its space aligned to what's left (GUI's and a terminal's)."
     (let ((result (+my/modeline--narrower (+test-modeline--narrow-format '(space :align-to (- right (10))))
                                           +test-modeline--narrow-left)))
       ;; The left side 33 wide, so 7 for the right: "+ ", "mode" and " ".
-      (should (equal (car result) '("left")))
+      (should (equal (car result) "<<AgreementController.kt  1:0 50%%"))
       (should (equal (nth 2 result) '("+ " "mode" " ")))
       (should (equal (get-text-property 0 'display (nth 1 result)) '(space :align-to (- right (7)))))))
   (+test-modeline--narrow 40

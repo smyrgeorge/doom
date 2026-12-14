@@ -67,6 +67,27 @@ text and the width of both and of the mode line, in pixels."
   (pcase-let ((`(,_ ,_ ,left ,right ,room) (+test-modeline--sides window)))
     (<= (+ left right) room)))
 
+(defun +test-modeline--but-element (text)
+  "TEXT, a mode line's as drawn, but the number of the element each
+character came from (`mode-line-elt-no', Emacs's: the left side's text is
+one element)."
+  (let ((text (copy-sequence text)))
+    (remove-list-of-text-properties 0 (length text) '(mode-line-elt-no) text)
+    text))
+
+(defun +test-modeline--runs (window)
+  "How many times WINDOW's mode line, drawn once, runs a segment of its left
+side (the buffer's name) and one of its right side (the check): (LEFT RIGHT)."
+  (let ((left 0) (right 0))
+    (cl-letf* ((info (symbol-function 'doom-modeline-segment--buffer-info))
+               (check (symbol-function 'doom-modeline-segment--check))
+               ((symbol-function 'doom-modeline-segment--buffer-info)
+                (lambda () (cl-incf left) (funcall info)))
+               ((symbol-function 'doom-modeline-segment--check)
+                (lambda () (cl-incf right) (funcall check))))
+      (format-mode-line (buffer-local-value 'mode-line-format (window-buffer window)) nil window))
+    (list left right)))
+
 ;; ====== TESTS ======
 
 (ert-deftest e2e-modeline/a-deep-path-in-100-columns ()
@@ -222,3 +243,29 @@ file's name too (alone, it would start a %-construct), with the same faces."
             (let ((at (string-search "100%.kt" built)))
               (should (equal (get-text-property at 'face kept)
                              (get-text-property at 'face built))))))))))
+
+(ert-deftest e2e-modeline/each-side-run-once-a-render ()
+  "Drawn again (the choice kept from the render before), a mode line runs
+its left side once, its right side twice (doom-modeline formats it once
+to measure it): in a wide pane with a deep path (its left side ran twice,
+formatted to measure it, then by Emacs), in a narrow one (its right side
+three times), in one so narrow the right side's segments are dropped, in
+one where the name is cut. Shown as doom-modeline's left side makes it."
+  (+test-with-reset
+    (+test-e2e-frame-reset)
+    (let ((buffer (+test-modeline--visit +test-modeline--path))
+          (window (selected-window))
+          (lhs (doom-modeline--prepare-segments (nth 1 (assq 'main doom-modeline--modelines)))))
+      (switch-to-buffer buffer)
+      (dolist (case '((100 1 2) (60 1 2) (40 1 1) (30 1 1)))
+        (delete-other-windows)
+        (set-window-buffer (split-window window (car case) 'right) (+test-buffer "other"))
+        (+test-modeline--drawn)
+        (should (equal (cons (car case) (+test-modeline--runs window)) case))
+        (with-selected-window window
+          (let ((drawn (format-mode-line mode-line-format))
+                (left (format-mode-line lhs)))
+            (unless (= (car case) 30)       ; its name cut
+              (should (equal-including-properties
+                       (+test-modeline--but-element (substring drawn 0 (length left)))
+                       (+test-modeline--but-element left))))))))))
