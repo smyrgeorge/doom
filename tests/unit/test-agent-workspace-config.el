@@ -244,9 +244,10 @@ as their 0.2 s would: how many there were."
 
 (ert-deftest agent-workspace-config/a-file-shown-elsewhere-with-doom-popups ()
   "With Doom's popups on, a file shown from the app still goes where you came
-from, the app left, the crew going on: from the issue list, a link in an
-agent's session, find-file in its pane (its rule lost, it went in a bar a
-row high, or over the agent's session)."
+from once the command showing it is over (the package's timer), the app
+left, the crew going on: from the issue list, a link in an agent's session,
+find-file in its pane (its rule lost, it went in a bar a row high, or over
+the agent's session)."
   (+test-with-doom-popups
     (dolist (open (list (lambda (file _pane issues)
                           (with-current-buffer issues
@@ -264,7 +265,7 @@ row high, or over the agent's session)."
           (let ((file (find-file-noselect (expand-file-name "README" project)))
                 (session (agent-workspace-agent-buffer ada)))
             (funcall open file (get-buffer-window session) (agent-workspace--issues-buffer project))
-            (should-not (agent-workspace-frame-p))
+            (should (+test-wait-for (lambda () (not (agent-workspace-frame-p))) 2))
             (should (equal (mapcar #'car (+test-awcfg--windows)) '("README")))
             (should-not (get-buffer-window session))
             (should (agent-workspace-agents project))))))))
