@@ -88,7 +88,8 @@ a copy of it to follow (doom-djc.69); none of them left out, no problem."
 (ert-deftest agent-workspace-config/the-maintainer-pushes-with-lib-push ()
   "The maintainer's rules (doom-djc.71): the main checkout's lib-check.sh,
 lib-push.sh and lib-reload.sh allowed, git in a library a subcommand at a
-time; git push refused in every form (a library's, by its full path too,
+time, the build issue for its config commits' merge filed and linked
+(doom-o1nb); git push refused in every form (a library's, by its full path too,
 chained after another); what lib-check.sh records not edited."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
@@ -102,7 +103,10 @@ chained after another); what lib-check.sh records not edited."
                            rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
           (dolist (command '("/main/scripts/lib-check.sh agent-ui" "/main/scripts/lib-push.sh agent-ui"
                              "/main/scripts/lib-push.sh agent-workflow --sync" "/main/scripts/lib-reload.sh agent-ui"
-                             "git -C ~/dev/agent-ui commit -m x" "git -C ~/dev/agent-workflow pull --rebase"))
+                             "git -C ~/dev/agent-ui commit -m x" "git -C ~/dev/agent-workflow pull --rebase"
+                             ;; Its config commits' merge, a build issue for the builder (doom-o1nb).
+                             "bd create --type chore --labels build --title \"Merge doom-x's config commits: y\" --description z"
+                             "bd dep add doom-y doom-x --type related"))
             (ert-info (command) (should (eq (funcall verdict command) 'allow))))
           (dolist (command '("git push" "git push origin main" "git -C ~/dev/agent-ui push"
                              "git -C ~/dev/agent-ui push origin main" "git -C /Users/me/dev/agent-ui push origin main"
