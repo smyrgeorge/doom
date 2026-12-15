@@ -603,13 +603,13 @@ resized, or Emacs coming to the front, starts it again."
           (mapc (lambda (b) (when (buffer-live-p b) (kill-buffer b)))
                 (list first second other)))))))
 
-(ert-deftest agent-shell/busy-indicators-two-frames-a-second ()
-  "A working session's busy indicators, agent-shell's own spinners, move 2
+(ert-deftest agent-shell/busy-indicators-five-frames-a-second ()
+  "A working session's busy indicators, agent-shell's own spinners, move 5
 frames a second, not agent-shell's 10: the heartbeat they're drawn on, made as
-agent-shell makes a session's, ticks every half second once a turn starts it,
-and follows a changed `+my/agent-shell-busy-frames-per-second' from the next
-turn. Each tick whose frames changed redraws the session where it shows."
-  (should (= +my/agent-shell-busy-frames-per-second 2))
+agent-shell makes a session's, ticks every fifth of a second once a turn starts
+it, and follows a changed `+my/agent-shell-busy-frames-per-second' from the
+next turn. Each tick whose frames changed redraws the session where it shows."
+  (should (= +my/agent-shell-busy-frames-per-second 5))
   (dolist (frames '(agent-shell-busy-indicator-frames agent-shell-prompt-busy-frames))
     (should (equal (symbol-value frames)
                    (eval (car (get frames 'standard-value)) t))))
@@ -619,7 +619,7 @@ turn. Each tick whose frames changed redraws the session where it shows."
       (unwind-protect
           (progn
             (agent-shell-heartbeat-start :heartbeat heartbeat)
-            (should (= (delay) 0.5))
+            (should (= (delay) 0.2))
             (agent-shell-heartbeat-stop :heartbeat heartbeat)
             (let ((+my/agent-shell-busy-frames-per-second 4))
               (agent-shell-heartbeat-start :heartbeat heartbeat))

@@ -151,7 +151,7 @@ alone): half of nyan's own (`nyan-bar-length', 32).")
 ;; `+my/agent-shell-busy-frames-per-second' frames a second, not agent-shell's
 ;; 10 (config/agent-shell/busy.el): each frame redraws the session's window
 ;; where it shows, so 10 a second kept Emacs redrawing all through a turn.
-(defvar +my/agent-shell-busy-frames-per-second 2
+(defvar +my/agent-shell-busy-frames-per-second 5
   "How many frames a second a working session's busy indicators (agent-shell's
 spinners, in its header line and before its prompt) move, a positive number:
 agent-shell's own is 10. See BUSY INDICATORS above.")
