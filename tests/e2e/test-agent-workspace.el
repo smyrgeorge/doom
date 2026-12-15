@@ -20,6 +20,10 @@
 (+test-load "config/beads/look")
 (require 'agent-workspace-parts)
 
+;; The room under the stage is closed by default (agent-workspace-room.el):
+;; the tests of it open it.
+(defvar agent-workspace-room-shown)
+
 (defun +test-e2e-aw--project ()
   "A git repository with a commit: its folder."
   (let ((dir (file-name-as-directory (file-truename (make-temp-file (+test-tmp-file "aw-e2e-") t)))))
@@ -151,12 +155,14 @@ to what it was."
   (/ (window-body-height window t) (window-default-line-height window)))
 
 (ert-deftest e2e-agent-workspace/the-room ()
-  "The room under the stage in a wide frame, as wide as the open pane above
-it: its feed above its compose line (a line of text, its header line above
-it); the compose line growing as its text needs (5 lines at most), the
-app not laid out again for it, the feed following its end; a message sent
-from it said in the feed, the compose line a line again."
-  (let ((+test-e2e-frame-size '(230 . 50)))
+  "The room under the stage (opened) in a wide frame, as wide as the open
+pane above it: its feed above its compose line (a line of text, its
+header line above it); the compose line growing as its text needs (5
+lines at most), the app not laid out again for it, the feed following its
+end; a message sent from it said in the feed, the compose line a line
+again."
+  (let ((+test-e2e-frame-size '(230 . 50))
+        (agent-workspace-room-shown t))
     (+test-e2e-aw
       (let* ((sent nil)
              (app (agent-workspace--app project))
@@ -196,12 +202,13 @@ from it said in the feed, the compose line a line again."
 (ert-deftest e2e-agent-workspace/an-empty-crew-with-window-dividers ()
   "An empty crew opened in a frame with window dividers (Doom's, a pixel):
 laid out whole, the stage's hint in it (no agents yet, c makes one), the
-compose line a line of text; the frame resized, no error. In whole lines a
+room shown under it, its compose line a line of text; the frame resized, no error. In whole lines a
 divider made the compose line's least 3 lines, more than its line of text
 needed: its rows never given back (\"No resizable window below this one\"),
 the layout stopped half done, the hint never shown."
   (let* ((project (+test-e2e-aw--project))
          (default-directory project)
+         (agent-workspace-room-shown t)
          (window-divider-default-places t)
          (window-divider-default-bottom-width 1)
          (window-divider-default-right-width 1))
