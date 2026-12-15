@@ -100,6 +100,91 @@ package's own system prompt too (said twice)."
     (should (eq (car shown) 'agent-ui-dashboard-pdf))
     (should (equal (plist-get (cddr shown) :actions) '(("Export PDF" . agent-ui-export-pdf))))))
 
+;; ====== THE REPOS DASHBOARD ======
+
+(defun +test-agent-ui--repos-answer (root command)
+  "What .agent-ui/dashboards/repos.el's COMMAND (sh -c SCRIPT sh ARGS...)
+answers, made up: ROOT (this config) 2 commits ahead and a new file,
+agent-ui's fetch failed, agent-workflow's last Tests failed (its run 42:
+a test, its exit code said twice), doom's last run not on its last commit."
+  (pcase-let ((`(,_ ,_ ,script ,_ . ,args) command)
+              (now (format-time-string "%FT%TZ" (time-subtract nil 120) t)))
+    (cond
+     ((string-search "git status" script)
+      (pcase (car args)
+        ((pred (equal root))
+         "# branch.oid 1111111aaaa\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +2 -0\n? new.el\nupstream-sha 1111111aaaa\n")
+        ((pred (string-search "agent-ui"))
+         "fetch-error ssh: Could not resolve hostname github.com\n# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\nupstream-sha 2222222bbbb\n")
+        (_ "# branch.head main\n# branch.upstream origin/main\n# branch.ab +0 -0\nupstream-sha 2222222bbbb\n")))
+     ((string-search "gh run list" script)
+      (let ((run (lambda (id workflow conclusion sha)
+                   `((databaseId . ,id) (workflowName . ,workflow) (status . "completed")
+                     (conclusion . ,conclusion) (headSha . ,sha) (createdAt . ,now)
+                     (url . ,(format "https://github.com/x/runs/%d" id))))))
+        (pcase (car args)
+          ("smyrgeorge/agent-workflow"
+           (list (funcall run 42 "Tests" "failure" "2222222bbbb")
+                 (funcall run 41 "melpazoid" "success" "2222222bbbb")
+                 (funcall run 40 "Tests" "success" "0000000cccc")))
+          ("smyrgeorge/doom" (list (funcall run 30 "Tests" "success" "0000000cccc")))
+          (_ (list (funcall run 20 "Tests" "success" "2222222bbbb"))))))
+     ((string-search "--log-failed" script)
+      (concat "job\t7\tEmacs 29.1\tfailure\tUnit tests\n"
+              "note\t7\tProcess completed with exit code 2.\n"
+              "---\n"
+              "Emacs 29.1\t   FAILED   65/218  pkg/a-test (0.1 sec)\n"
+              "Emacs 29.1\t##[error]Process completed with exit code 2.\n")))))
+
+(ert-deftest agent-ui-config/the-repos-dashboard ()
+  "This config's repos dashboard: each repository pulled and pushed (2 to
+push and a file: out of sync, Sync offered; a fetch failed, said), each
+workflow's last run on GitHub, a failed one's why (its job and step, its
+failed test) and its log's lines, each once; a run not on the last commit
+said; the summary."
+  (let* ((root (file-name-as-directory (make-temp-file (+test-tmp-file "repos-dashboard-") t)))
+         (dashboards (expand-file-name ".agent-ui/dashboards/" root))
+         (reasons 0))
+    (make-directory dashboards t)
+    (copy-file (expand-file-name ".agent-ui/dashboards/repos.el" doom-user-dir) dashboards)
+    (cl-letf (((symbol-function 'agent-ui-dashboard-run)
+               (lambda (_dashboard command callback &rest _)
+                 (when (string-search "--log-failed" (nth 2 command)) (cl-incf reasons))
+                 (funcall callback (+test-agent-ui--repos-answer root command)))))
+      (let* ((agent-ui-dashboard-allow-function (lambda (_dashboard) t))
+             (canvas (agent-ui-open-dashboard-here "repos" root))
+             (get (lambda (id) (agent-ui-get id :canvas canvas))))
+        (unwind-protect
+            (progn
+              (should (+test-wait-for (lambda () (plist-get (funcall get "ci") :rows)) 10))
+              (let ((sync (plist-get (funcall get "sync") :rows))
+                    (ci (plist-get (funcall get "ci") :rows)))
+                (should (equal (seq-take (car sync) 7) '("doom" "main" "✗" 2 0 1 "")))
+                (should (nth 7 (car sync)))
+                (should (equal (nth 6 (nth 1 sync)) "fetch failed: ssh: Could not resolve hostname github.com"))
+                (should (equal (mapcar (lambda (row) (nth 2 row)) sync) '("✗" "✗" "✓" "✓")))
+                (should-not (nth 7 (nth 2 sync)))
+                (should (equal (mapcar #'car ci)
+                               '("doom · Tests" "agent-ui · Tests" "agent-workflow · Tests"
+                                 "agent-workflow · melpazoid" "agent-workspace · Tests")))
+                (let ((tests (assoc "agent-workflow · Tests" ci)))
+                  (should (equal (seq-take tests 5)
+                                 '("agent-workflow · Tests" "failed" "2222222" "2 min ago"
+                                   "Emacs 29.1 › Unit tests: pkg/a-test")))
+                  (should (nth 5 tests)))
+                (should (equal (nth 2 (assoc "doom · Tests" ci)) "0000000 (not the last)"))
+                (should-not (nth 5 (assoc "agent-workflow · melpazoid" ci))))
+              (should (equal (mapcar (lambda (line) (plist-get line :text))
+                                     (plist-get (funcall get "why") :lines))
+                             '("Emacs 29.1: Process completed with exit code 2."
+                               "Emacs 29.1: FAILED   65/218  pkg/a-test (0.1 sec)")))
+              (should (= reasons 1))
+              (should (equal (mapcar (lambda (figure) (plist-get figure :value))
+                                     (plist-get (funcall get "summary") :figures))
+                             '("2/4" "4/5" 1))))
+          (kill-buffer canvas)
+          (delete-directory root t))))))
+
 (ert-deftest agent-ui-config/the-rest-of-its-wiring ()
   (should (memq #'+my/agent-ui-canvas-label +my/tabs-label-functions))
   (should (memq #'+my/agent-ui-kept-issue agent-ui-kept-functions))

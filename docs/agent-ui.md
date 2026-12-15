@@ -55,8 +55,16 @@ out in columns. Under them, Doom's mode line, saying what Agent UI's own bar wou
 
 ## Project dashboards
 
-A project's dashboards are in `.agent-ui/dashboards/` in its repository. This config has two, `cpu` and `memory`
-(`M-x +my/example-dashboard`). Each dashboard opened offers, in a notice, to export it as a PDF (`SPC m e`).
+A project's dashboards are in `.agent-ui/dashboards/` in its repository. This config has `repos`, and two demos, `cpu`
+and `memory` (`M-x +my/example-dashboard`). Each dashboard opened offers, in a notice, to export it as a PDF (`SPC m e`).
+
+`repos` shows this config and the agent libraries (agent-ui, agent-workflow and agent-workspace, in `~/dev`), checked
+every minute:
+
+- Whether each is pulled and pushed: fetched from GitHub, then its commits to push and to pull and its uncommitted files.
+- Each workflow's last run on GitHub, on `main`. A failed one says why: its failed jobs and steps, its failed tests, what
+  GitHub says of a cancelled job, and the lines of its log that say it.
+- `Fix` on a failed pipeline and `Sync` on a repository out of sync put a prompt in the project's agent session.
 
 ## What the agent is told
 
