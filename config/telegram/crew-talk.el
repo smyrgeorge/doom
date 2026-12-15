@@ -436,7 +436,6 @@ is longer than `+my/telegram-crew-backlog', a second later."
            agent (lambda (where)
                    (apply #'+my/telegram-bot-send text
                           :about (list :agent agent)
-                          :open (+my/telegram--agent-open agent)
                           :reply-to (+my/telegram-crew-talk--reply-to prompt (plist-get where :chat)
                                                                       (plist-get where :thread))
                           where)))))))))

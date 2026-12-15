@@ -50,9 +50,6 @@
 ;; - a table's rows (info, config/database/table.el), opened from the
 ;;   database explorer: its table, connection and WHERE ("Clear filter",
 ;;   "500 rows a page", "Edit as SQL");
-;; - Telegram while you were away (info, config/telegram/away.el): back at
-;;   Emacs, how much went there, was answered there, still waits (a warning
-;;   while one does); "Show" lists them.
 ;; - voice input (info, config/voice/recording.el): recording and its time
 ;;   ("Stop", "Cancel"), then transcribing and its % ("Cancel"); nothing
 ;;   heard (a warning: where to allow the microphone, "Open settings" on

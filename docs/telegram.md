@@ -328,11 +328,6 @@ agent's session ends mid-turn, it says so and stays.
 
 `(setq +my/telegram-crew-live nil)` in `config.el`: no live messages.
 
-## Back at Emacs
-
-Back from [away](presence.md), a notice says how much went to Telegram, how much you answered there, and what still
-waits. "Show" lists them, and `RET` on one opens what it's about. `M-x +my/telegram-away-show` shows the list again.
-
 ## The bot's commands
 
 From your phone, in the bot's chat (its menu lists them):

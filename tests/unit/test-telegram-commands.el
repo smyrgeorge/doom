@@ -40,6 +40,26 @@
     (should (string-prefix-p "Here:" (+test-telegram-commands--say "/here")))
     (should (eq (+my/presence) 'here))))
 
+(ert-deftest telegram-commands/back-at-emacs-no-notice ()
+  "Away, the bot sending you an answer and a question meanwhile; back:
+Telegram's own reactions to your presence show no notice of what went
+there (no \"While you were away\")."
+  (let ((telegram (seq-filter (lambda (function) (string-prefix-p "+my/telegram" (symbol-name function)))
+                              +my/presence-change-functions))
+        (notices nil))
+    (+test-telegram-commands
+      (let ((+my/presence-change-functions telegram))
+        (cl-letf (((symbol-function '+my/banner-show) (lambda (id &rest _) (push id notices))))
+          (+test-telegram-commands--say "/away")
+          (let ((before (length +test-telegram-bot-sent)))
+            (+my/telegram-bot-send "Done: the tests pass.")
+            (+my/telegram-bot-send "Allow npm install?" :buttons '(("Allow")))
+            (+test-telegram-wait (lambda () (= (length +test-telegram-bot-sent) (+ before 2))) "both sent"))
+          (should (string-prefix-p "Here:" (+test-telegram-commands--say "/here")))
+          (should (eq (+my/presence) 'here))
+          (+test-telegram-settle 0.05)
+          (should-not notices))))))
+
 ;; ====== /STATUS ======
 
 (ert-deftest telegram-commands/status ()

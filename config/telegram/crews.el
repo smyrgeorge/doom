@@ -31,20 +31,12 @@
 (declare-function agent-workspace-hand-takes-text-p "agent-workspace-hands")
 (declare-function agent-workspace--session-text-values "agent-workspace-hands")
 (declare-function agent-workspace--ask-key "agent-workspace-hands")
-(declare-function agent-workspace-open "agent-workspace")
-(declare-function agent-workspace-select "agent-workspace-app")
 
 (defvar +my/telegram--hands (make-hash-table :test #'eq)
   "Each raised hand sent: AGENT → (:handle :key).")
 
 (defun +my/telegram--agent-name (agent)
   (format "%s (%s)" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
-
-(defun +my/telegram--agent-open (agent)
-  (lambda ()
-    (let ((default-directory (agent-workspace-agent-project agent)))
-      (agent-workspace-open))
-    (agent-workspace-select agent t)))
 
 ;; WHERE AN AGENT'S MESSAGES GO
 (defun +my/telegram--crew-linked-p (agent)
@@ -122,7 +114,6 @@ raised, to Telegram with its options; lowered (answered in Emacs), said."
                              :buttons (and labels (list (mapcar (lambda (label) (cons label label)) labels)))
                              ;; Its key: a reply to it answers this hand alone.
                              :about (list :agent agent :hand key)
-                             :open (+my/telegram--agent-open agent)
                              :still (lambda () (and (eq (agent-workspace-agent-state agent) 'hand)
                                                     (equal (agent-workspace--ask-key (agent-workspace-agent-ask agent))
                                                            key)))
