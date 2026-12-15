@@ -75,7 +75,7 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 
 | Check | What | What it catches |
 |---|---|---|
-| `deps` | `make deps`, then each `.deps/` clone at its latest commit | CI tests against the latest agent-shell, acp, vertico... |
+| `deps` | `make deps`, then each `.deps/` clone at its latest commit (a link to a working copy, `~/dev/agent-ui`, or to straight's repository, left as it is) | CI tests against the latest agent-shell, acp, vertico... |
 | `compile` | `make compile`, a warning an error | The package and its tests |
 | `alone` | Each package file compiled alone | A function of another file without its `declare-function` |
 | `lint` | `make lint` | package-lint, checkdoc (docstrings within 80 columns) |

@@ -222,6 +222,37 @@ check passed."
     (should (equal (+test-lib--git (expand-file-name "agent-workflow/.deps/dep" libs) "log" "-1" "--format=%s")
                    "second"))))
 
+(ert-deftest lib-scripts/deps-linked-elsewhere-left-alone ()
+  "A .deps/ link to a checkout that isn't a clone in a .deps/ (Agent UI's
+working copy, straight's repository of a package Doom pins) left as it
+is: not fetched shallow (its history cut there, grafted), not reset (its
+work not committed or pushed lost, a pin left); a link to another's .deps/
+clone brought to its latest, as a clone of its own is."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-workflow/" libs))
+         (origin (expand-file-name "origin.git" libs))
+         (mine (expand-file-name "mine/" libs))
+         (shared (expand-file-name "other/.deps/shared/" libs)))
+    (+test-lib--git libs "clone" "-q" origin mine)
+    (+test-lib--git mine "reset" "-q" "--hard" "HEAD~1")
+    (+test-lib--write (expand-file-name "work.txt" mine) "not committed\n")
+    (+test-lib--git libs "clone" "-q" origin shared)
+    (+test-lib--git shared "reset" "-q" "--hard" "HEAD~1")
+    (make-symbolic-link (directory-file-name mine) (expand-file-name ".deps/mine" dir))
+    (make-symbolic-link (directory-file-name shared) (expand-file-name ".deps/shared" dir))
+    (let ((run (+test-lib--check libs)))
+      (should (eql (car run) 0))
+      (should (string-match "logs in \\(.*\\)$" (cdr run)))
+      (should (string-match-p "\\.deps/mine: [0-9a-f]+ .* first (a link to .*mine: left as it is)"
+                              (with-temp-buffer
+                                (insert-file-contents (expand-file-name "deps.log" (match-string 1 (cdr run))))
+                                (buffer-string))))
+      (should (equal (+test-lib--git mine "log" "-1" "--format=%s") "first"))
+      (should (equal (+test-lib--git mine "rev-parse" "--is-shallow-repository") "false"))
+      (should (file-exists-p (expand-file-name "work.txt" mine)))
+      (should (equal (+test-lib--git shared "log" "-1" "--format=%s") "second"))
+      (should (equal (+test-lib--git (expand-file-name ".deps/dep" dir) "log" "-1" "--format=%s") "second")))))
+
 (ert-deftest lib-scripts/stops-at-the-first-failure ()
   "A check failing: said, with its log; none after it runs."
   (let* ((libs (+test-lib--libs))

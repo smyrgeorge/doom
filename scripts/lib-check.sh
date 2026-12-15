@@ -16,7 +16,10 @@
 # failure shown:
 #
 #   deps       make deps, then each clone in its .deps/ at its latest commit,
-#              as CI tests against them (--no-update: left as they are)
+#              as CI tests against them (--no-update: left as they are); a
+#              link to a checkout elsewhere, not a clone in a .deps/ (Agent
+#              UI's working copy, straight's repository of a package), left
+#              as it is
 #   compile    make compile: the package and its tests, a warning an error
 #   alone      each file of the package compiled alone, as melpazoid does: a
 #              function of another file called without its declare-function
@@ -156,9 +159,22 @@ check_deps() {
   make deps "${MAKE_ARGS[@]}" || return 1
   [ "$update" = 1 ] || { echo "(--no-update: .deps/ as it is)"; return 0; }
   local dep
+  local real
   for dep in .deps/*/; do
     dep=${dep%/}
     [ -e "$dep/.git" ] || continue
+    # A link to a checkout that isn't a clone in a .deps/ (agent-ui's
+    # working copy, ~/dev/agent-ui; straight's repository of a package
+    # Doom pins): someone's own, left as it is. Fetched shallow and reset,
+    # its history was cut there (git log said grafted), its work not
+    # committed or pushed lost, a package moved off its pin.
+    if [ -L "$dep" ]; then
+      real=$(cd "$dep" && pwd -P)
+      if [ "$(basename "$(dirname "$real")")" != .deps ]; then
+        echo "$dep: $(git -C "$dep" log -1 --format='%h %cs %s') (a link to $real: left as it is)"
+        continue
+      fi
+    fi
     git -C "$dep" fetch -q --depth 1 origin HEAD || { echo "$dep: fetch failed"; return 1; }
     git -C "$dep" reset -q --hard FETCH_HEAD || return 1
     echo "$dep: $(git -C "$dep" log -1 --format='%h %cs %s')"
