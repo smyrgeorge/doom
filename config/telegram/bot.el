@@ -695,13 +695,13 @@ link), a FILE or a PHOTO (a path; TEXT its caption), ABOUT what it's
 about (a reply to it gets it), CALLBACK called with (VALUE ABOUT) when a
 button is pressed, STILL a function saying whether what it asks still
 waits (/status: config/telegram/commands.el), LABEL a line in bold on top
-\(who it's from), TAKES-TEXT
-non-nil if a reply's text answers it (in a topic, what you write there
-does, while it waits), SENT called once Telegram answered: with nil (it
-has it all), or why not, CHAT a group to send it to (its id; nil: your
-chat with the bot), THREAD its topic there (nil: its General, or, while
-the bot answers you there, where you wrote), REPLY-TO the id of a message
-there it replies to. A handle (for `+my/telegram-bot-edit')."
+\(who it's from), TAKES-TEXT non-nil if a reply's text answers it (in a
+topic, what you write there does, while it waits), SENT called once
+Telegram answered: with nil (it has it all), or why not, CHAT a group to
+send it to (its id; nil: your chat with the bot), THREAD its topic there
+\(nil: its General, or, while the bot answers you there, where you wrote),
+REPLY-TO the id of a message there it replies to. A handle (for
+`+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
