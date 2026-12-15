@@ -246,14 +246,21 @@ it causes, delivered later. Nil: no answer."
                      '(:@type "error" :code 404 :message "Not Found")))
       ("loadChats"
        ;; The main list's chats, each as TDLib sends them, then: all loaded.
+       ;; Delivered before that answer, not after it as other events are:
+       ;; TDLib sends a loadChats' chats before answering it, and telega
+       ;; does its work on all its chats (`telega-chats-fetched-hook') on
+       ;; the answer.
        (when (equal (plist-get (plist-get request :chat_list) :@type) "chatListMain")
-         (dolist (scope '("notificationSettingsScopePrivateChats" "notificationSettingsScopeGroupChats"
-                          "notificationSettingsScopeChannelChats"))
-           (+my/telegram-standin--then (+my/telegram-standin--scope-settings scope)))
-         (dolist (user (cons +my/telegram-standin-me +my/telegram-standin-users))
-           (+my/telegram-standin--then (list :@type "updateUser" :user user)))
-         (dolist (chat +my/telegram-standin-chats)
-           (+my/telegram-standin--introduce chat)))
+         (let ((+my/telegram-standin--then nil))
+           (dolist (scope '("notificationSettingsScopePrivateChats" "notificationSettingsScopeGroupChats"
+                            "notificationSettingsScopeChannelChats"))
+             (+my/telegram-standin--then (+my/telegram-standin--scope-settings scope)))
+           (dolist (user (cons +my/telegram-standin-me +my/telegram-standin-users))
+             (+my/telegram-standin--then (list :@type "updateUser" :user user)))
+           (dolist (chat +my/telegram-standin-chats)
+             (+my/telegram-standin--introduce chat))
+           (dolist (event +my/telegram-standin--then)
+             (+my/telegram-standin--deliver event))))
        '(:@type "error" :code 404 :message "Not Found"))
       ("getChatHistory" (+my/telegram-standin--chat-history request))
       ("searchChatMessages"

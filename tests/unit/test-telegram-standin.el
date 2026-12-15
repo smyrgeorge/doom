@@ -11,6 +11,7 @@
 
 (defvar +my/telegram-bot-http-function)
 (defvar telega--auth-state)
+(defvar telega--chats)
 
 (defun +test-telegram-standin--call (method &optional params)
   "Call METHOD with PARAMS through the Bot API's function; its response."
@@ -100,6 +101,25 @@ in its root buffer."
     (+test-telegram-wait (lambda () (with-current-buffer telega-root-buffer-name
                                       (string-search "Emacs people" (buffer-string))))
                          "the chat list")))
+
+(ert-deftest telegram-standin/telega-chats-before-all-loaded ()
+  "loadChats answered as TDLib answers it: the account's chats first, then
+all loaded (404). telega's work once all its chats are fetched
+\(`telega-chats-fetched-hook') sees every one of them (doom-ucdi: the 404
+came first, the hook ran over none)."
+  (+test-telegram-with
+    (let* ((seen 'never)
+           (hook (lambda ()
+                   (setq seen (mapcar (lambda (chat) (plist-get chat :id))
+                                      (hash-table-values telega--chats))))))
+      (add-hook 'telega-chats-fetched-hook hook)
+      (unwind-protect
+          (progn
+            (+test-telega-start)
+            (+test-telegram-wait (lambda () (not (eq seen 'never))) "telega-chats-fetched-hook"))
+        (remove-hook 'telega-chats-fetched-hook hook))
+      (dolist (chat +my/telegram-standin-chats)
+        (should (member (plist-get chat :id) seen))))))
 
 (ert-deftest telegram-standin/telega-login-steps ()
   "Not logged in: the phone number, the code, the two-step password, as
