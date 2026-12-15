@@ -75,8 +75,7 @@ standard error."
     (insert text)
     (goto-char (point-min))
     (condition-case nil
-        (let ((output (json-read)))
-          (if (vectorp output) (append output nil) output))
+        (+my/beads--json)
       (error (list :error (format "CLI returned invalid JSON: %s" text))))))
 
 (defun +my/beads--bd-async (operation args callback)

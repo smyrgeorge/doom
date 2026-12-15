@@ -92,6 +92,18 @@ reads them (bd 0.49 had them there); the rest kept."
       (append summary (assq-delete-all 'summary (copy-alist stats)))
     stats))
 
+;; BD'S JSON
+;; Read by Emacs's own parser, in the shapes json.el's `json-read' gave
+;; beads.el: objects alists with symbol keys, arrays vectors, null nil, false
+;; :json-false; a top-level array a list. json-read took ~0.25 s for this
+;; project's list (bd list --all, 3 MB), Emacs waiting, at each change; this,
+;; ~10 ms. Its errors are `json-error's too.
+(defun +my/beads--json ()
+  "bd's JSON at point, read as beads.el reads it (see above)."
+  (let ((output (json-parse-buffer :object-type 'alist :array-type 'array
+                                   :null-object nil :false-object :json-false)))
+    (if (vectorp output) (append output nil) output)))
+
 ;; BD'S WARNINGS
 ;; beads.el waits for bd with its output and its warnings in one buffer
 ;; (`beads-backend-cli-execute'): a warning of bd's before its JSON (beads.role
@@ -124,8 +136,7 @@ PROJECT-ROOT, its JSON read without its warnings (see above)."
                                                (buffer-string))))))))
             (goto-char (point-min))
             (condition-case nil
-                (let ((output (json-read)))
-                  (if (vectorp output) (append output nil) output))
+                (+my/beads--json)
               (json-error
                (signal 'beads-backend-error
                        (list (format "CLI returned invalid JSON: %s" (buffer-string))))))))

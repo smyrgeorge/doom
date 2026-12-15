@@ -270,6 +270,29 @@ failure says bd's error."
       (let ((err (should-error (beads-client-show "t-none"))))
         (should (string-match-p "exit code" (format "%S" err)))))))
 
+(ert-deftest beads/bd-s-json-read-by-emacs-s-parser ()
+  "bd's answers read by Emacs's own parser, not json.el's json-read (~0.25 s
+for this project's 3 MB list, Emacs waiting, at each change), in the shapes
+json-read gave beads.el (objects alists with symbol keys, arrays vectors,
+null nil, false :json-false, a top-level array a list): by the client and
+by the background refresh alike; invalid JSON still said (doom-ijuj.30)."
+  (let* ((text "[{\"id\":\"t-1\",\"labels\":[\"a\"],\"dependencies\":[],\"metadata\":{},
+\"closed_at\":null,\"pinned\":false,\"ephemeral\":true,\"priority\":2,\"score\":1.5,
+\"title\":\"\\u00e9t\\u00e9\"},{}]\n")
+         (read (with-temp-buffer
+                 (insert text)
+                 (goto-char (point-min))
+                 (append (json-read) nil))))
+    (cl-letf (((symbol-function 'json-read) (lambda () (error "json.el's json-read used"))))
+      (should (equal (+my/beads--read text) read))
+      (should (equal (alist-get 'title (car (+my/beads--read text))) "été"))
+      (should (eq (car (+my/beads--read "not json")) :error))
+      (should-not (+my/beads--read "{}"))
+      (+test-beads-with-project
+        (let ((id (+test-beads--create "Read by Emacs's parser")))
+          (should (equal (mapcar (lambda (issue) (alist-get 'id issue)) (beads-client-list)) (list id)))
+          (should (equal (alist-get 'title (beads-client-show id)) "Read by Emacs's parser")))))))
+
 (ert-deftest beads/bd-the-list-s-counts ()
   "The list's bar and the S view: bd's counts (open, in progress, blocked,
 closed), not 0s."

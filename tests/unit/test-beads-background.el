@@ -215,21 +215,14 @@ answers. An issue's buffer: the same."
   (+test-beads-with-project
     (let ((id (+test-beads--create "First"))
           (reads 0)
-          (draws 0)
-          (reading nil))
+          (draws 0))
       (+my/beads-project)
       (let ((list (+test-beads--list))
-            (json-read (symbol-function 'json-read))
+            (read (symbol-function '+my/beads--json))
             (redraw (symbol-function '+my/beads--redraw)))
-        (cl-letf (((symbol-function 'json-read)
-                   ;; bd's answers read (json-read reads each value with itself).
-                   (lambda (&rest args)
-                     (if reading
-                         (apply json-read args)
-                       (cl-incf reads)
-                       (setq reading t)
-                       (unwind-protect (apply json-read args)
-                         (setq reading nil)))))
+        (cl-letf (((symbol-function '+my/beads--json)
+                   ;; bd's answers read.
+                   (lambda (&rest args) (cl-incf reads) (apply read args)))
                   ((symbol-function '+my/beads--redraw)
                    (lambda (&rest args) (cl-incf draws) (apply redraw args))))
           (cl-flet ((refresh (buffer &optional redraw)
