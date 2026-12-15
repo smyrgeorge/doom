@@ -318,6 +318,19 @@ scrolled to, h / l sideways."
             ;; In view (a scroll is whole pixels: a fraction of one may not).
             (should (< (+test-mermaid--page-number xwidget "document.querySelector('#diagram svg').getBoundingClientRect().right")
                        (1+ inner)))
+            ;; Drawn again (typed, re-themed) or resized: where it's scrolled
+            ;; to kept (doom-yvku: drawn fitted a moment to be measured, it
+            ;; was back at its left edge; the page's second drawing as it
+            ;; loads, late on a busy machine, did it mid-test).
+            (let ((x (+test-mermaid--page-number xwidget "scrollX")))
+              (+test-mermaid--page xwidget "document.title = 'mmd again'")
+              (+my/mermaid-preview--update mmd)
+              (should (+test-wait-for (lambda () (equal (+test-mermaid--page xwidget "document.title") "mmd drawn"))
+                                      10))
+              (should (= (+test-mermaid--page-number xwidget "scrollX") x))
+              (+test-mermaid--page xwidget "dispatchEvent(new Event('resize'))")
+              (should (= (+test-mermaid--page-number xwidget "scrollX") x))
+              (should (+test-mermaid--drawn-p xwidget (* fitted (expt 1.25 4)))))
             ;; h / l: a step sideways.
             (with-selected-window pane
               (+my/webkit-scroll-left 100)

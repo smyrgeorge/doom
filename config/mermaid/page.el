@@ -32,9 +32,10 @@
 
 ;; DRAWING IN A PAGE
 ;; A page's script (`mmd'): mermaid.js set up with the theme's config, a
-;; diagram drawn into an element. A drawing asked while another is under way:
-;; the last asked wins (one finishing late doesn't replace it). Mermaid's
-;; message for an error: the element keeps what it showed.
+;; diagram drawn into an element (or put there by the page's own function,
+;; given the element and the SVG's text). A drawing asked while another is
+;; under way: the last asked wins (one finishing late doesn't replace it).
+;; Mermaid's message for an error: the element keeps what it showed.
 (defconst +my/mermaid-page-js
   "window.mmd = (function () {
   var count = 0, latest = new WeakMap();
@@ -42,12 +43,15 @@
     mermaid.initialize(Object.assign({startOnLoad: false, securityLevel: 'strict',
                                       suppressErrorRendering: true}, config));
   }
-  async function draw(element, source) {
+  async function draw(element, source, put) {
     var id = 'mmd-' + (++count);
     latest.set(element, id);
     try {
       var result = await mermaid.render(id, source);
-      if (latest.get(element) === id) element.innerHTML = result.svg;
+      if (latest.get(element) === id) {
+        if (put) put(element, result.svg);
+        else element.innerHTML = result.svg;
+      }
       return null;
     } catch (e) {
       return String((e && e.message) || e);
@@ -76,29 +80,43 @@
 ;; item would be) nor centred past its left edge (auto margins centre only
 ;; what fits). A narrow pane's margins narrower. An error under it, the last
 ;; drawing kept. The page's colours the theme's: re-themed in place.
+;; Zoomed, it keeps where it's scrolled to as it's drawn again (typed,
+;; re-themed), resized or zoomed: the fitted width is worked out from its
+;; natural size and its box's width, never by drawing it fitted a moment (the
+;; page laid out so, a diagram wider than the pane, scrolled right, was back
+;; at its left edge), and a new drawing comes in at its size.
 (defconst +my/mermaid--preview-js
   "var shown = null, zoom = 1;
-function fit() {
-  var svg = document.querySelector('#diagram svg');
-  if (!svg) return;
+function size(svg, room) {
   if (!('maxWidth' in svg.dataset)) svg.dataset.maxWidth = svg.style.maxWidth;
-  svg.style.width = '';
-  svg.style.maxWidth = svg.dataset.maxWidth;
-  if (zoom === 1) return;
-  var fitted = svg.getBoundingClientRect().width || svg.viewBox.baseVal.width;
+  if (zoom === 1) {
+    svg.style.width = '';
+    svg.style.maxWidth = svg.dataset.maxWidth;
+    return;
+  }
+  var natural = parseFloat(svg.dataset.maxWidth) || svg.viewBox.baseVal.width;
   svg.style.maxWidth = 'none';
-  svg.style.width = (fitted * zoom) + 'px';
+  svg.style.width = ((room > 0 ? Math.min(natural, room) : natural) * zoom) + 'px';
+}
+function fit() {
+  var box = document.getElementById('diagram'), svg = box.querySelector('svg');
+  if (svg) size(svg, box.clientWidth);
+}
+function put(box, text) {
+  var room = box.clientWidth;
+  box.innerHTML = text;
+  var svg = box.querySelector('svg');
+  if (svg) size(svg, room);
 }
 addEventListener('resize', function () { if (zoom !== 1) fit(); });
 async function show(source) {
   shown = source;
-  var error = await mmd.draw(document.getElementById('diagram'), source);
+  var error = await mmd.draw(document.getElementById('diagram'), source, put);
   if (shown !== source) return;
   var box = document.getElementById('error');
   box.textContent = error || '';
   box.hidden = !error;
   document.title = error ? 'mmd error' : 'mmd drawn';
-  fit();
 }
 function zoomBy(factor) { zoom = factor ? Math.max(0.1, Math.min(10, zoom * factor)) : 1; fit(); }
 function theme(config, background, foreground, error) {
