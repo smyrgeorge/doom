@@ -654,6 +654,19 @@ told."
           (should (< (float-time (time-subtract nil (file-attribute-modification-time (file-attributes file))))
                      60)))))))
 
+;; Its time set at most once a day: Agent UI keeps a diagram's image by its
+;; file's time, and setting it at each use made it read the file each draw.
+(ert-deftest mermaid/render-a-diagram-used-today-keeps-its-time ()
+  (+test-mermaid--theme +test-mermaid--dark
+    (+test-mermaid--with-mmdc
+      (let ((results (cdr (+test-mermaid--render "flowchart TD\n"))))
+        (should (+test-mermaid--wait (lambda () (car results))))
+        (let ((file (car (caar results)))
+              (time (time-convert (time-subtract nil 3600) 'integer)))
+          (set-file-times file time)
+          (should (equal (+my/mermaid-cached "flowchart TD\n") file))
+          (should (time-equal-p (file-attribute-modification-time (file-attributes file)) time)))))))
+
 (ert-deftest mermaid/render-a-failing-callback-spares-the-others ()
   (+test-mermaid--theme +test-mermaid--dark
     (+test-mermaid--with-mmdc

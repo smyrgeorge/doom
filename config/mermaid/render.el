@@ -36,12 +36,17 @@ visiting it shows it anew."
   "The cached SVG of KEY (drawn or not)."
   (expand-file-name (concat key ".svg") +my/mermaid-cache-directory))
 
+;; A used SVG's time set at most once a day: Agent UI keeps a diagram's
+;; image by its file and the file's time (agent-ui-mermaid--svgs), and a
+;; time set at each use made it read and resize the SVG at each draw.
 (defun +my/mermaid-cached (source)
   "SOURCE's SVG in the current theme's colours if it's drawn already, else
-nil. Used: kept a month longer."
+nil. Used: kept a month longer (see above)."
   (let ((file (+my/mermaid--svg (+my/mermaid--key source (+my/mermaid-theme-json)))))
     (when (file-exists-p file)
-      (ignore-errors (set-file-times file))
+      (when (time-less-p (file-attribute-modification-time (file-attributes file))
+                         (time-subtract nil (days-to-time 1)))
+        (ignore-errors (set-file-times file)))
       file)))
 
 (defvar +my/mermaid--pruned nil "Non-nil once this session pruned the cache.")
