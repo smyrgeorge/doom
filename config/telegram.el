@@ -231,11 +231,6 @@ waits, then goes together.")
   "Seconds between two edits of an agent's live message, at least: 6 a
 minute, well within Telegram's 20 a minute in a group.")
 
-;; Back at Emacs (config/telegram/away.el), a notice in the buffer you're in
-;; says how much went, how much you answered on Telegram, what still waits;
-;; "Show" lists them, each opening what it's about (M-x +my/telegram-away-
-;; show, again later).
-
 ;; YOUR VOICE NOTES THERE (config/telegram/voice.el)
 ;; A voice note from you in a crew's group is transcribed on this machine,
 ;; by voice input (config/voice.el: the same model, language and words as
@@ -288,7 +283,6 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/modeline")
 (load! "telegram/bot-http")
 (load! "telegram/bot")
-(load! "telegram/away")
 (load! "telegram/crews")
 (load! "telegram/groups")
 (load! "telegram/crew-link")

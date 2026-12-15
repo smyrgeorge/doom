@@ -688,22 +688,20 @@ KEY:INDEX; and their values, in order (a link's none). (KEYBOARD . VALUES)."
                         buttons))
           (nreverse values))))
 
-(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback open still label takes-text sent chat thread reply-to)
+(cl-defun +my/telegram-bot-send (text &key buttons file photo about callback still label takes-text sent chat thread reply-to)
   "Send TEXT to you (its Markdown as `+my/telegram-bot-html' shows it):
 with BUTTONS (rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a
 link), a FILE or a PHOTO (a path; TEXT its caption), ABOUT what it's
-about (a reply to it
-gets it), CALLBACK called with (VALUE ABOUT) when a button is pressed, OPEN
-a function showing its subject in Emacs (back at Emacs: config/telegram/
-away.el), STILL a function
-saying whether what it asks still waits (/status: config/telegram/
-commands.el), LABEL a line in bold on top (who it's from), TAKES-TEXT
-non-nil if a reply's text answers it (in a topic, what you write there
-does, while it waits), SENT called once Telegram answered: with nil (it
-has it all), or why not, CHAT a group to send it to (its id; nil: your
-chat with the bot), THREAD its topic there (nil: its General, or, while
-the bot answers you there, where you wrote), REPLY-TO the id of a message
-there it replies to. A handle (for `+my/telegram-bot-edit')."
+about (a reply to it gets it), CALLBACK called with (VALUE ABOUT) when a
+button is pressed, STILL a function saying whether what it asks still
+waits (/status: config/telegram/commands.el), LABEL a line in bold on top
+\(who it's from), TAKES-TEXT non-nil if a reply's text answers it (in a
+topic, what you write there does, while it waits), SENT called once
+Telegram answered: with nil (it has it all), or why not, CHAT a group to
+send it to (its id; nil: your chat with the bot), THREAD its topic there
+\(nil: its General, or, while the bot answers you there, where you wrote),
+REPLY-TO the id of a message there it replies to. A handle (for
+`+my/telegram-bot-edit')."
   (unless (+my/telegram-bot-paired-p)
     (user-error "The Telegram bot isn't set up: M-x +my/telegram-bot-setup"))
   (let* ((key (cl-incf +my/telegram-bot--next))
@@ -711,7 +709,7 @@ there it replies to. A handle (for `+my/telegram-bot-edit')."
          (deliver (lambda (thread)
                     (+my/telegram-bot--deliver key thread (or text "") (or file photo) (and photo t) keyboard))))
     (puthash key (list :about about :callback callback :values (cdr keyboard) :text text
-                       :label label :time (float-time) :open open :answered nil :buttons buttons :still still
+                       :label label :time (float-time) :answered nil :buttons buttons :still still
                        :takes-text takes-text :sent sent :chat (or chat (+my/telegram-bot-chat))
                        :reply-to reply-to)
              +my/telegram-bot--handles)
@@ -899,17 +897,6 @@ under its text, its buttons gone, so it isn't answered twice."
   "HANDLE's message settled from Telegram: TEXT under it, its buttons gone."
   (+my/telegram-bot-mark-answered handle 'telegram)
   (+my/telegram-bot-edit handle (format "%s\n\n✓ %s" (+my/telegram-bot-handle-text handle) text)))
-
-(defun +my/telegram-bot-sent-since (time)
-  "What the bot sent since TIME (`float-time'): (HANDLE . ENTRY) each, the
-oldest first; ENTRY's :text, :label, :time, :open,
-:answered (emacs, telegram, or nil), :values (its buttons')."
-  (let (sent)
-    (maphash (lambda (handle entry)
-               (when (>= (plist-get entry :time) time)
-                 (push (cons handle entry) sent)))
-             +my/telegram-bot--handles)
-    (sort sent (lambda (a b) (< (plist-get (cdr a) :time) (plist-get (cdr b) :time))))))
 
 ;; THE RATE
 (defun +my/telegram-bot--enqueue (method params done)
