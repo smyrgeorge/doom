@@ -343,6 +343,42 @@ hand over a link, else the I-beam; nothing before the page has said."
         (+md-preview--watch 'w 'xw)))
     (should (equal (nreverse shapes) '(hand text text)))))
 
+(ert-deftest markdown/page-says-a-link-clicked ()
+  "A link out of the preview's page clicked: not followed by WebKit (a file's
+hid the preview, and WebKit showed the file where the page should be until
+it showed again), said in the title, its URL and the click's token. The
+watch follows it once a click, after the watch: the same click seen again
+isn't followed again, the next one is (doom-tpkp)."
+  (should (string-search "e.preventDefault();\n       state.link=url.href" +md-preview--pointer-js))
+  (let ((said nil) (props nil) (followed nil))
+    (cl-letf (((symbol-function '+my/webkit-title-json) (lambda (&rest _) said))
+              ((symbol-function '+my/webkit-pointer) #'ignore)
+              ((symbol-function 'xwidget-get) (lambda (_xwidget key) (plist-get props key)))
+              ((symbol-function 'xwidget-put)
+               (lambda (_xwidget key value) (setq props (plist-put props key value))))
+              ((symbol-function '+md-preview--follow)
+               (lambda (url) (push (cons (buffer-name) url) followed))))
+      (with-temp-buffer
+        (rename-buffer "Preview: notes.md" t)
+        (let ((preview (buffer-name))
+              (each nil))
+          (dolist (state (list (list :cursor "hand")
+                               (list :cursor "hand" :link "file:///p/other.md" :at "1")
+                               (list :cursor "text" :link "file:///p/other.md" :at "1")
+                               (list :cursor "hand" :link "file:///p/other.md" :at "2")
+                               (list :cursor "hand" :link "https://example.com/" :at "3")))
+            (setq said state followed nil)
+            (+md-preview--watch 'w 'xw)
+            (should-not followed)
+            (accept-process-output nil 0.01)
+            (push followed each))
+          (should (equal (nreverse each)
+                         `(nil
+                           ((,preview . "file:///p/other.md"))
+                           nil
+                           ((,preview . "file:///p/other.md"))
+                           ((,preview . "https://example.com/"))))))))))
+
 (defun +test-md--base (page)
   "The folder PAGE's <base> says relative links are in."
   (should (string-match "<base href=\\(?:\"\\([^\"]*\\)\"\\|'\\([^']*\\)'\\)>" page))

@@ -425,31 +425,46 @@ stays, beside its file again."
       (should-not +test-browsed)
       (should (string-suffix-p ".html" (+test-md--js preview-window "location.href"))))))
 
+(defmacro +test-md--never-left (&rest body)
+  "BODY, then WebKit never having left the preview's page for a link: the
+page said it, Emacs followed it (doom-tpkp: WebKit followed it, then went
+back, a file's link only once the preview, hidden meanwhile, showed again)."
+  (declare (indent 0))
+  `(let ((left 0))
+     (cl-letf* ((link-out (symbol-function '+my/webkit--link-out))
+                ((symbol-function '+my/webkit--link-out)
+                 (lambda (&rest args) (cl-incf left) (apply link-out args))))
+       ,@body)
+     (should (= left 0))))
+
 (ert-deftest e2e-markdown/a-file-link-opens-in-the-file-s-pane ()
   "A link to a file: opened in the Markdown file's pane, a tab over it, the
 preview hidden with its file (still on); the Markdown file's tab back, the
-preview back, its page doc.md's."
+preview back, its page doc.md's at once. WebKit never left it."
   (+test-md
-    (let ((source-window (selected-window)))
-      (+test-md--open)
-      (let ((preview-window (car (+test-md--windows))))
-        (+test-md--click preview-window "a[href=\"other.md\"]")
-        (should (+test-wait-for (lambda () (get-file-buffer +test-md--other)) 5))
-        (should (eq (window-buffer source-window) (get-file-buffer +test-md--other)))
-        (should (eq (selected-window) source-window))
-        (should (+test-wait-for (lambda () (redisplay t) (null (+test-md--windows))) 3))
-        (should (buffer-local-value '+md-preview-mode (+test-md--source)))
-        (should-not +test-browsed)
-        ;; Back to doc.md: the preview back, on its page, showing doc.md.
-        (switch-to-buffer (+test-md--source))
-        (should (+test-wait-for (lambda () (redisplay t) (+test-md--windows)) 3))
-        (setq preview-window (car (+test-md--windows)))
-        (should (eq (window-prev-sibling preview-window) source-window))
-        (should (+test-md--ready preview-window))
-        (should (string-suffix-p ".html" (+test-md--js preview-window "location.href")))
-        (should (+test-md--has preview-window "Paragraph 40 of the second part"))))))
+    (+test-md--never-left
+      (let ((source-window (selected-window)))
+        (+test-md--open)
+        (let ((preview-window (car (+test-md--windows))))
+          (+test-md--click preview-window "a[href=\"other.md\"]")
+          (should (+test-wait-for (lambda () (get-file-buffer +test-md--other)) 5))
+          (should (eq (window-buffer source-window) (get-file-buffer +test-md--other)))
+          (should (eq (selected-window) source-window))
+          (should (+test-wait-for (lambda () (redisplay t) (null (+test-md--windows))) 3))
+          (should (buffer-local-value '+md-preview-mode (+test-md--source)))
+          (should-not +test-browsed)
+          ;; Back to doc.md: the preview back, on its page, showing doc.md.
+          (switch-to-buffer (+test-md--source))
+          (should (+test-wait-for (lambda () (redisplay t) (+test-md--windows)) 3))
+          (setq preview-window (car (+test-md--windows)))
+          (should (eq (window-prev-sibling preview-window) source-window))
+          (should (+test-md--ready preview-window))
+          (should (string-suffix-p ".html" (+test-md--js preview-window "location.href")))
+          (should (+test-md--has preview-window "Paragraph 40 of the second part")))))))
 
 (ert-deftest e2e-markdown/a-web-link-opens-in-the-browser ()
+  "A web link: opened in the browser; the preview stays on its page, with the
+Markdown as it is now. WebKit never left it."
   (+test-md
     (+test-md--open)
     (let ((preview-window (car (+test-md--windows))))
@@ -458,14 +473,14 @@ preview back, its page doc.md's."
         (insert "\nTYPED before the link\n")
         (+md-preview--update (current-buffer)))
       (should (+test-wait-for (lambda () (+test-md--has preview-window "TYPED before the link")) 5))
-      (+test-md--click preview-window "a[href^=\"https\"]")
-      (should (+test-wait-for (lambda () +test-browsed) 5))
-      (should (equal +test-browsed '("https://example.com/page")))
-      ;; Back on its page, with the Markdown as it is now (not as the page's
-      ;; file was written).
-      (+test-sleep 0.5)
-      (should (+test-md--ready preview-window))
-      (should (+test-wait-for (lambda () (+test-md--has preview-window "TYPED before the link")) 5)))))
+      (+test-md--never-left
+        (+test-md--click preview-window "a[href^=\"https\"]")
+        (should (+test-wait-for (lambda () +test-browsed) 5))
+        (should (equal +test-browsed '("https://example.com/page")))
+        (+test-sleep 0.5)
+        (should (+test-md--ready preview-window))
+        (should (string-suffix-p ".html" (+test-md--js preview-window "location.href")))
+        (should (+test-md--has preview-window "TYPED before the link"))))))
 
 (ert-deftest e2e-markdown/the-hand-over-a-link ()
   "The mouse over a link: Emacs shows the hand (it drew its I-beam over the

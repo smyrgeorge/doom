@@ -36,14 +36,29 @@
 ;; its hand. So the page says in its title which one it wants under the mouse
 ;; ("mdp " and JSON, see `+md-preview--watch'): the hand over a link or what
 ;; the page's style gives one (a details' summary), else the I-beam.
+;; A link out of the page clicked (a file, the web): not followed by WebKit,
+;; said in the title too (its URL, and a token of the click's own), for Emacs
+;; to follow (`+md-preview--follow'). Followed by WebKit, it took the page
+;; away, then back (config/webkit/links.el); a file's link hides the preview
+;; (the file opens in its pane), and WebKit went back only once the preview
+;; showed again: the file, a moment, where the page should be.
 (defconst +md-preview--pointer-js
   "(function(){
-     var said='';
+     var state={cursor:''};
+     function say(){document.title='mdp '+JSON.stringify(state);}
      document.addEventListener('mousemove',function(e){
        var t=e.target instanceof Element?e.target:null, next='text';
        if(t && (t.closest('a[href]') || getComputedStyle(t).cursor==='pointer')) next='hand';
-       if(next!==said){said=next; document.title='mdp '+JSON.stringify({cursor:next});}
+       if(next!==state.cursor){state.cursor=next; say();}
      },{passive:true});
+     document.addEventListener('click',function(e){
+       var a=e.defaultPrevented?null:e.target.closest && e.target.closest('a[href]');
+       if(!a) return;
+       var url=new URL(a.getAttribute('href'),document.baseURI);
+       if(url.protocol==='javascript:') return;
+       e.preventDefault();
+       state.link=url.href; state.at=Date.now()+'-'+Math.random(); say();
+     });
    })();")
 
 ;; The cursor's line a third of the way down; also the page's reading place

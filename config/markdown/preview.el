@@ -40,9 +40,19 @@ file's pane (else beside the preview); anything else in the browser."
 
 (defun +md-preview--watch (window xwidget)
   "WINDOW shows XWIDGET's view of the preview: the mouse pointer its page
-wants (see `+md-preview--pointer-js'), the hand over a link."
+wants (see `+md-preview--pointer-js'), the hand over a link; a link clicked
+there followed, once (after this watch: following changes the windows)."
   (when-let* ((state (+my/webkit-title-json xwidget "mdp ")))
-    (+my/webkit-pointer window (if (equal (plist-get state :cursor) "hand") 'hand 'text))))
+    (+my/webkit-pointer window (if (equal (plist-get state :cursor) "hand") 'hand 'text))
+    (when-let* ((at (plist-get state :at))
+                (url (plist-get state :link))
+                ((not (equal at (xwidget-get xwidget '+md-preview-link-at)))))
+      (xwidget-put xwidget '+md-preview-link-at at)
+      (let ((preview (current-buffer)))
+        (run-at-time 0 nil (lambda ()
+                             (when (buffer-live-p preview)
+                               (with-current-buffer preview
+                                 (+md-preview--follow url)))))))))
 
 (defvar +md-preview-mode)               ; below
 (declare-function +md-preview--notice-hide "notice")
