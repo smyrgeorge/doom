@@ -322,6 +322,25 @@ refused, nothing made."
   (with-selected-window window
     (substring-no-properties (format-mode-line (window-parameter window 'header-line-format) nil window))))
 
+;; A layout is done in steps, on timers: the app's laid out again after a
+;; resize (0.2 s), Agent UI's views fitted again once drawn (0.15 s), planned
+;; again for a resized pane, a canvas drawn for its window's new size once
+;; that settles. A pump is up to its seconds (an input event ends it):
+;; heights read after one were read mid-layout, now and then (CI, macOS:
+;; V twice, the session a line taller than its share).
+(defun +test-e2e-aw--settled-p (project)
+  "Non-nil once PROJECT's app and Agent UI's panes are laid out: nothing of
+theirs waiting (see above)."
+  (and (not (when-let* ((app (agent-workspace--app project)))
+              (timerp (agent-workspace--app-relayout app))))
+       (not (timerp agent-ui--pane-fit-timer))
+       (not (timerp agent-ui--pane-resize-timer))
+       (not (seq-some (lambda (buffer)
+                        (and (eq (buffer-local-value 'major-mode buffer) 'agent-ui-canvas-mode)
+                             (or (timerp (buffer-local-value 'agent-ui--redraw-timer buffer))
+                                 (timerp (buffer-local-value 'agent-ui--resize-timer buffer)))))
+                      (buffer-list)))))
+
 (ert-deftest e2e-agent-workspace/its-agent-ui-in-its-pane ()
   "ada with a canvas and two panels (logs, tests): its Agent UI below its
 session in its open pane, every view shown (laid out to use the room, its
@@ -366,13 +385,19 @@ Agent UI's own changes not taken for a border dragged (no layout again)."
             (with-current-buffer (window-buffer) (agent-workspace-panels-here))
             (should (memq (window-buffer) (list logs tests)))
             ;; V: the pane's room, the session its last lines; V again: back.
-            (let ((shared (window-total-height (get-buffer-window session))))
-              (with-current-buffer (window-buffer) (agent-workspace-full-here))
-              (+test--pump 0.3)
-              (should (= (window-total-height (get-buffer-window session)) agent-ui-pane-min-lines))
-              (with-current-buffer (window-buffer) (agent-workspace-full-here))
-              (+test--pump 0.3)
-              (should (= (window-total-height (get-buffer-window session)) shared)))))))))
+            ;; Each read once laid out (see `+test-e2e-aw--settled-p').
+            (let ((height (lambda () (window-total-height (get-buffer-window session))))
+                  (settled (lambda () (+test-e2e-aw--settled-p project))))
+              (should (+test-wait-for settled 5))
+              (let ((shared (funcall height)))
+                (with-current-buffer (window-buffer) (agent-workspace-full-here))
+                (+test-wait-for (lambda () (and (funcall settled) (= (funcall height) agent-ui-pane-min-lines))) 5)
+                (should (funcall settled))
+                (should (= (funcall height) agent-ui-pane-min-lines))
+                (with-current-buffer (window-buffer) (agent-workspace-full-here))
+                (+test-wait-for (lambda () (and (funcall settled) (= (funcall height) shared))) 5)
+                (should (funcall settled))
+                (should (= (funcall height) shared))))))))))
 
 (+test-e2e-run)
 
