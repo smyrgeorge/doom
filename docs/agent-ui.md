@@ -62,9 +62,12 @@ and `memory` (`M-x +my/example-dashboard`). Each dashboard opened offers, in a n
 every minute:
 
 - Whether each is pulled and pushed: fetched from GitHub, then its commits to push and to pull and its uncommitted files.
+- Its open issues and pull requests on GitHub: how many (`Open on GitHub`, and the summary), then each (its title,
+  author and age, a pull request's draft or review state). GitHub not answering is said in the repository's note.
 - Each workflow's last run on GitHub, on `main`. A failed one says why: its failed jobs and steps, its failed tests, what
   GitHub says of a cancelled job, and the lines of its log that say it.
-- `Fix` on a failed pipeline and `Sync` on a repository out of sync put a prompt in the project's agent session.
+- `Fix` on a failed pipeline, `Sync` on a repository out of sync and `Look` on an open issue or pull request (read it,
+  say what it asks) put a prompt in the project's agent session.
 
 ## What the agent is told
 

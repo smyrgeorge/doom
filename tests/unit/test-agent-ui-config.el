@@ -102,14 +102,22 @@ package's own system prompt too (said twice)."
 
 ;; ====== THE REPOS DASHBOARD ======
 
+(defvar +test-agent-ui--repos-open nil
+  "What the repos dashboard's gh says is open on GitHub: by a repository's
+slug, its script's output (NOW in it: 2 minutes ago); else nothing open.")
+
 (defun +test-agent-ui--repos-answer (root command)
   "What .agent-ui/dashboards/repos.el's COMMAND (sh -c SCRIPT sh ARGS...)
 answers, made up: ROOT (this config) 2 commits ahead and a new file,
 agent-ui's fetch failed, agent-workflow's last Tests failed (its run 42:
-a test, its exit code said twice), doom's last run not on its last commit."
+a test, its exit code said twice), doom's last run not on its last commit;
+open on GitHub, `+test-agent-ui--repos-open'."
   (pcase-let ((`(,_ ,_ ,script ,_ . ,args) command)
               (now (format-time-string "%FT%TZ" (time-subtract nil 120) t)))
     (cond
+     ((string-search "--state open" script)
+      (string-replace "NOW" now (or (cdr (assoc (car args) +test-agent-ui--repos-open))
+                                    "issue\t[]\npr\t[]\n")))
      ((string-search "git status" script)
       (pcase (car args)
         ((pred (equal root))
@@ -181,7 +189,92 @@ said; the summary."
               (should (= reasons 1))
               (should (equal (mapcar (lambda (figure) (plist-get figure :value))
                                      (plist-get (funcall get "summary") :figures))
-                             '("2/4" "4/5" 1))))
+                             '("2/4" 0 0 "4/5" 1))))
+          (kill-buffer canvas)
+          (delete-directory root t))))))
+
+(ert-deftest agent-ui-config/the-repos-dashboard-open-on-github ()
+  "The repos dashboard's open issues and pull requests on GitHub: how many,
+a row each repository and in the summary, then each (a pull request's draft
+and review state, a Look button with its URL); gh failing, said in its
+repository's row. Fetched again: one closed goes; none open, a line saying
+so."
+  (let* ((root (file-name-as-directory (make-temp-file (+test-tmp-file "repos-dashboard-") t)))
+         (dashboards (expand-file-name ".agent-ui/dashboards/" root))
+         (+test-agent-ui--repos-open
+          (copy-tree
+            '(("smyrgeorge/agent-ui" . "error\terror connecting to api.github.com\n")
+             ("smyrgeorge/agent-workflow"
+              . "issue\t[]\npr\t[{\"author\":{\"login\":\"someone\"},\"createdAt\":\"NOW\",\"isDraft\":true,\"number\":3,\"reviewDecision\":\"REVIEW_REQUIRED\",\"title\":\"Use a worktree\",\"url\":\"https://github.com/smyrgeorge/agent-workflow/pull/3\"}]\n")
+             ("smyrgeorge/agent-workspace"
+              . "issue\t[{\"author\":{\"login\":\"outsider\"},\"createdAt\":\"NOW\",\"number\":1,\"title\":\"Recover a worktree\",\"url\":\"https://github.com/smyrgeorge/agent-workspace/issues/1\"}]\npr\t[]\n")))))
+    (make-directory dashboards t)
+    (copy-file (expand-file-name ".agent-ui/dashboards/repos.el" doom-user-dir) dashboards)
+    (cl-letf (((symbol-function 'agent-ui-dashboard-run)
+               (lambda (_dashboard command callback &rest _)
+                 (funcall callback (+test-agent-ui--repos-answer root command)))))
+      (let* ((agent-ui-dashboard-allow-function (lambda (_dashboard) t))
+             (canvas (agent-ui-open-dashboard-here "repos" root))
+             (get (lambda (id) (agent-ui-get id :canvas canvas)))
+             (figures (lambda ()
+                        (mapcar (lambda (figure) (list (plist-get figure :value) (plist-get figure :face)))
+                                (seq-subseq (plist-get (funcall get "summary") :figures) 1 3))))
+             (fetch (lambda ()
+                      (agent-ui-dashboards--fetch-now (buffer-local-value 'agent-ui-dashboards--state canvas)))))
+        (unwind-protect
+            (progn
+              (should (+test-wait-for (lambda () (plist-get (funcall get "open") :rows)) 10))
+              (let ((open (plist-get (funcall get "open") :rows)))
+                ;; How many, a row each repository; gh failing, said there.
+                (should (equal (plist-get (funcall get "github") :rows)
+                               '(("doom" 0 0 nil)
+                                 ("agent-ui" "?" "?" "not read: error connecting to api.github.com")
+                                 ("agent-workflow" 0 1 nil) ("agent-workspace" 1 0 nil))))
+                ;; Pulled and pushed, as it was: its note its own.
+                (should (equal (nth 6 (nth 1 (plist-get (funcall get "sync") :rows)))
+                               "fetch failed: ssh: Could not resolve hostname github.com"))
+                ;; Each, in its repository's order: a pull request's state.
+                (should (equal (plist-get (funcall get "open") :columns)
+                               '("Open" "Kind" "Title" "Author" "When" "State" "")))
+                (should (equal (mapcar (lambda (row) (seq-take row 6)) open)
+                               '(("agent-workflow#3" "PR" "Use a worktree" "someone" "2 min ago"
+                                  "draft, review required")
+                                 ("agent-workspace#1" "issue" "Recover a worktree" "outsider" "2 min ago" nil))))
+                (let ((look (nth 6 (nth 1 open))))
+                  (should (equal (plist-get look :button) "Look"))
+                  (should (equal (plist-get look :help) "https://github.com/smyrgeorge/agent-workspace/issues/1"))
+                  (should (string-search "agent-workspace's issue #1 on GitHub (https://github.com/smyrgeorge/agent-workspace/issues/1)"
+                                         (plist-get look :prompt))))
+                (should (string-search "agent-workflow's pull request #3"
+                                       (plist-get (nth 6 (car open)) :prompt))))
+              (should (equal (funcall figures) '((1 "warning") (1 "warning"))))
+              ;; Fetched again, the pull request closed: it goes.
+              (setf (alist-get "smyrgeorge/agent-workflow" +test-agent-ui--repos-open nil t #'equal) nil)
+              (funcall fetch)
+              (should (equal (mapcar #'car (plist-get (funcall get "open") :rows)) '("agent-workspace#1")))
+              (should (equal (funcall figures) '((1 "warning") (0 "warning"))))
+              ;; None open where GitHub answered: a line saying so.
+              (setf (alist-get "smyrgeorge/agent-workspace" +test-agent-ui--repos-open nil t #'equal) nil)
+              (funcall fetch)
+              (should (equal (plist-get (funcall get "open") :columns) '("")))
+              (should (equal (plist-get (funcall get "open") :rows)
+                             '(("None open on GitHub, as far as it answered (not for agent-ui: see its note)."))))
+              (should (equal (funcall figures) '((0 "warning") (0 "warning"))))
+              ;; GitHub answering them all: none open, said so; 0, success.
+              (setq +test-agent-ui--repos-open nil)
+              (funcall fetch)
+              (should (equal (plist-get (funcall get "open") :rows) '(("No issue or pull request open on GitHub."))))
+              (should (equal (nth 1 (plist-get (funcall get "github") :rows)) '("agent-ui" 0 0 nil)))
+              (should (equal (funcall figures) '((0 "success") (0 "success"))))
+              ;; One opened again: the table's header back.
+              (setq +test-agent-ui--repos-open
+                    '(("smyrgeorge/doom" . "issue\t[]\npr\t[{\"author\":{\"login\":\"me\"},\"createdAt\":\"NOW\",\"isDraft\":false,\"number\":9,\"reviewDecision\":\"\",\"title\":\"A fix\",\"url\":\"https://github.com/smyrgeorge/doom/pull/9\"}]\n")))
+              (funcall fetch)
+              (should (equal (plist-get (funcall get "open") :columns)
+                             '("Open" "Kind" "Title" "Author" "When" "State" "")))
+              (should (equal (mapcar (lambda (row) (seq-take row 6)) (plist-get (funcall get "open") :rows))
+                             '(("doom#9" "PR" "A fix" "me" "2 min ago" nil))))
+              (should (equal (funcall figures) '((0 "success") (1 "warning")))))
           (kill-buffer canvas)
           (delete-directory root t))))))
 
