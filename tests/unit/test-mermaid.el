@@ -828,11 +828,14 @@ right, half its pane, in it (config/emacs/attached.el)."
       ;; the page; the zoom of the fitted width, again once the pane resized.
       ;; The fitted width from its natural one and its box's, never drawn
       ;; fitted to be measured, a new drawing put in at its size: where it's
-      ;; scrolled to kept (doom-yvku).
+      ;; scrolled to kept (doom-yvku). The box's width exact, not clientWidth's
+      ;; whole pixels (zoomed 2.4 times, more than a pixel off).
       (should (string-search "#diagram svg{flex:none;margin:0 auto;" page))
       (should-not (string-search "justify-content:center" page))
-      (should (string-search "size(svg, box.clientWidth)" page))
-      (should-not (string-search "getBoundingClientRect" page))
+      (should (string-search "size(svg, room(box))" page))
+      (should (string-search "return box.getBoundingClientRect().width;" page))
+      (should-not (string-search "svg.getBoundingClientRect" page))
+      (should-not (string-search "clientWidth" page))
       (should (string-search "mmd.draw(document.getElementById('diagram'), source, put)" page))
       (should (string-search "addEventListener('resize'" page)))))
 

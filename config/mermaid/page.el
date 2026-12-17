@@ -84,7 +84,9 @@
 ;; re-themed), resized or zoomed: the fitted width is worked out from its
 ;; natural size and its box's width, never by drawing it fitted a moment (the
 ;; page laid out so, a diagram wider than the pane, scrolled right, was back
-;; at its left edge), and a new drawing comes in at its size.
+;; at its left edge), and a new drawing comes in at its size. The box's width
+;; exact (a fitted diagram is drawn a fraction of a pixel wide, clientWidth
+;; rounds it: zoomed 2.4 times, it was more than a pixel off).
 (defconst +my/mermaid--preview-js
   "var shown = null, zoom = 1;
 function size(svg, room) {
@@ -98,15 +100,16 @@ function size(svg, room) {
   svg.style.maxWidth = 'none';
   svg.style.width = ((room > 0 ? Math.min(natural, room) : natural) * zoom) + 'px';
 }
+function room(box) { return box.getBoundingClientRect().width; }
 function fit() {
   var box = document.getElementById('diagram'), svg = box.querySelector('svg');
-  if (svg) size(svg, box.clientWidth);
+  if (svg) size(svg, room(box));
 }
 function put(box, text) {
-  var room = box.clientWidth;
+  var width = room(box);
   box.innerHTML = text;
   var svg = box.querySelector('svg');
-  if (svg) size(svg, room);
+  if (svg) size(svg, width);
 }
 addEventListener('resize', function () { if (zoom !== 1) fit(); });
 async function show(source) {
