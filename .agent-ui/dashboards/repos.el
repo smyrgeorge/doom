@@ -2,33 +2,47 @@
 ;; This config and the agent libraries it develops (agent-ui, agent-workflow,
 ;; agent-workspace, their working copies in ~/dev): each pulled and pushed
 ;; (fetched from GitHub, then its commits to push, to pull, its uncommitted
-;; files), and its last pipelines on GitHub (each workflow's last run on
-;; main), a failed one's jobs and steps and its log's lines saying why. Every
-;; minute, git and gh run without waiting, a repository each; a failed run's
-;; log read once. The Fix and Sync buttons put a prompt in the project's agent
-;; session, to send or not.
+;; files), its open issues and pull requests on GitHub (how many, then each:
+;; its title, author, age, a pull request's draft or review state), and its
+;; last pipelines on GitHub (each workflow's last run on main), a failed one's
+;; jobs and steps and its log's lines saying why. Every minute, git and gh run
+;; without waiting, a repository each; a failed run's log read once; gh
+;; failing, said in its repository's note. The Fix, Sync and Look buttons put
+;; a prompt in the project's agent session, to send or not.
 (agent-ui-dashboard
  :version 1
- :ui (:type "panel" :id "repos" :title "Repositories: pulled and pushed, their pipelines"
+ :ui (:type "panel" :id "repos" :title "Repositories: pulled and pushed, open on GitHub, their pipelines"
       :children
       ((:type "stats" :id "summary"
         :figures ((:label "In sync" :value "…" :good "none")
+                  (:label "Open issues" :value "…" :good "none")
+                  (:label "Open pull requests" :value "…" :good "none")
                   (:label "Pipelines passing" :value "…" :good "none")
                   (:label "Failed" :value "…" :good "none")))
        (:type "table" :id "sync" :title "Pulled and pushed"
         :columns ("Repository" "Branch" "Synced" "Ahead" "Behind" "Changed" "Note" "")
         :align ("left" "left" "center" "right" "right" "right" "left" "left")
         :key "Repository")
+       ;; Its own table, not Pulled and pushed's columns: there, a pane under
+       ;; ~95 columns wide left out its Note and Sync.
+       (:type "table" :id "github" :title "Open on GitHub"
+        :columns ("Repository" "Issues" "PRs" "Note")
+        :key "Repository")
+       (:type "table" :id "open" :title "Open issues and pull requests"
+        :columns ("Open" "Kind" "Title" "Author" "When" "State" "")
+        :key "Open")
        (:type "table" :id "ci" :title "Last pipelines on GitHub"
         :columns ("Pipeline" "Status" "Commit" "When" "Why" "")
         :key "Pipeline")
        (:type "log" :id "why" :title "Why they failed: their logs" :show 40)))
  :every 60
  :fetch
- ;; What the last fetches said: each repository's sync (a plist), its
- ;; workflows' last runs (alists, gh's), and a failed run's reasons, by its
- ;; id (read once: a run's log doesn't change).
+ ;; What the last fetches said: each repository's sync (a plist), its open
+ ;; issues and pull requests (a plist), its workflows' last runs (alists,
+ ;; gh's), and a failed run's reasons, by its id (read once: a run's log
+ ;; doesn't change).
  (let ((sync (make-hash-table :test #'equal))
+       (open (make-hash-table :test #'equal))
        (runs (make-hash-table :test #'equal))
        (reasons (make-hash-table :test #'equal)))
    (lambda (dashboard)
@@ -49,6 +63,23 @@
                                 "git status --porcelain=v2 --branch\n"
                                 "echo \"upstream-sha $(git rev-parse -q --verify '@{u}' 2>/dev/null)\"\n"))
            (runs-script "GH_PAGER=cat exec gh run list -R \"$1\" -b main -L 30 --json databaseId,workflowName,status,conclusion,headSha,createdAt,url")
+           ;; Its open issues, then its open pull requests: a line each, KIND
+           ;; (issue, pr), a tab, gh's JSON; gh failing, error, a tab, the
+           ;; first line it said (the rest not asked).
+           (open-script
+            (concat "export GH_PAGER=cat GH_PROMPT_DISABLED=1\n"
+                    "err=$(mktemp) || exit 1\n"
+                    "trap 'rm -f \"$err\"' EXIT\n"
+                    "for kind in issue pr; do\n"
+                    "  fields=number,title,author,createdAt,url\n"
+                    "  [ \"$kind\" = pr ] && fields=$fields,isDraft,reviewDecision\n"
+                    "  if out=$(gh \"$kind\" list -R \"$1\" --state open -L 100 --json \"$fields\" 2>\"$err\"); then\n"
+                    "    printf '%s\\t%s\\n' \"$kind\" \"$out\"\n"
+                    "  else\n"
+                    "    printf 'error\\t%s\\n' \"$(grep -m 1 . \"$err\")\"\n"
+                    "    exit 0\n"
+                    "  fi\n"
+                    "done\n"))
            ;; A failed run: its failed (or cancelled) jobs and their failed
            ;; steps, what GitHub says of each job (its annotations: "not
            ;; acquired by a runner", a cancelled job's only word), then its
@@ -111,6 +142,41 @@
                       :sha (and sha (not (string-empty-p sha)) sha)
                       :ok (and upstream (not notes) (= ahead 0) (= behind 0) (= changed 0))
                       :note (string-join (nreverse notes) "; "))))
+            ;; Its open issues and pull requests, gh's (:issues, :prs: each
+            ;; there once read, nil when none), and why one wasn't (:error).
+            (parse-open (out)
+              (let ((open nil))
+                (dolist (line (split-string (if (stringp out) out "") "\n" t))
+                  (when (string-match "\\`\\([a-z]+\\)\t\\(.*\\)\\'" line)
+                    (let ((kind (match-string 1 line))
+                          (text (string-trim (match-string 2 line))))
+                      (pcase kind
+                        ("error" (setq open (plist-put open :error (if (string-empty-p text) "gh failed" text))))
+                        ((or "issue" "pr")
+                         (condition-case nil
+                             (setq open (plist-put open (if (equal kind "issue") :issues :prs)
+                                                   (json-parse-string text :object-type 'alist :array-type 'list
+                                                                      :null-object nil :false-object nil)))
+                           (error (setq open (plist-put open :error "gh's answer unreadable")))))))))
+                (unless (or (plist-member open :prs) (plist-get open :error))
+                  (setq open (plist-put open :error "gh said nothing")))
+                open))
+            ;; A pull request's state: a draft, its review's decision.
+            (pr-state (pr)
+              (let ((state (delq nil (list (and (alist-get 'isDraft pr) "draft")
+                                           (pcase (alist-get 'reviewDecision pr)
+                                             ("APPROVED" "approved")
+                                             ("CHANGES_REQUESTED" "changes requested")
+                                             ("REVIEW_REQUIRED" "review required"))))))
+                (and state (string-join state ", "))))
+            ;; A figure of what's open on GitHub: N, of the KNOWN (read)
+            ;; counts of the ANSWERED repositories; one not read, a warning.
+            (open-figure (label n known answered)
+              (list :label label :good "none"
+                    :value (cond ((= answered 0) "…") ((= known 0) "?") (t n))
+                    :face (cond ((= answered 0) nil)
+                                ((or (> n 0) (< known answered)) "warning")
+                                (t "success"))))
             ;; Its jobs (cancelled ones said so), then the lines saying why:
             ;; GitHub's word on each job, its log's lines (a line said by
             ;; both once); why in a line: its jobs and failed tests, else its
@@ -146,11 +212,49 @@
                                            (lines (concat (and jobs ": ") (cdr (car lines))))))
                         :lines lines))))
             (render ()
-              (let ((sync-rows nil) (ci-rows nil) (why-lines nil)
-                    (in-sync 0) (passing 0) (failed 0) (reading 0) (pipelines 0))
+              (let ((sync-rows nil) (github-rows nil) (open-rows nil) (ci-rows nil) (why-lines nil)
+                    (in-sync 0) (passing 0) (failed 0) (reading 0) (pipelines 0)
+                    ;; Open on GitHub: how many, of how many repositories
+                    ;; answered (KIND-known: its count read), those not read.
+                    (issues 0) (issues-known 0) (prs 0) (prs-known 0) (answered 0) (unread nil))
                 (dolist (repo repos)
                   (let* ((name (car repo))
-                         (s (gethash name sync)))
+                         (s (gethash name sync))
+                         (o (gethash name open)))
+                    (when o
+                      (setq answered (1+ answered))
+                      (when (plist-get o :error) (push name unread))
+                      (when (plist-member o :issues)
+                        (setq issues (+ issues (length (plist-get o :issues))) issues-known (1+ issues-known)))
+                      (when (plist-member o :prs)
+                        (setq prs (+ prs (length (plist-get o :prs))) prs-known (1+ prs-known)))
+                      (dolist (item (append (mapcar (lambda (issue) (cons "issue" issue)) (plist-get o :issues))
+                                            (mapcar (lambda (pr) (cons "PR" pr)) (plist-get o :prs))))
+                        (pcase-let* ((`(,kind . ,it) item)
+                                     (number (alist-get 'number it))
+                                     (url (alist-get 'url it)))
+                          (push (list (format "%s#%s" name number) kind (alist-get 'title it)
+                                      (alist-get 'login (alist-get 'author it))
+                                      (ago (alist-get 'createdAt it))
+                                      (and (equal kind "PR") (pr-state it))
+                                      (list :button "Look" :help url
+                                            :prompt (if (equal kind "PR")
+                                                        (format (concat "Read %s's pull request #%s on GitHub (%s):"
+                                                                        " its changes, description and comments."
+                                                                        " Say what it does and asks, and what you'd"
+                                                                        " do about it. Change nothing yet.")
+                                                                name number url)
+                                                      (format (concat "Read %s's issue #%s on GitHub (%s), its"
+                                                                      " comments too. Say what it asks, and what"
+                                                                      " you'd do about it. Change nothing yet.")
+                                                              name number url))))
+                                open-rows)))
+                      ;; gh failing: what it said, its counts unknown.
+                      (push (list name
+                                  (if (plist-member o :issues) (length (plist-get o :issues)) "?")
+                                  (if (plist-member o :prs) (length (plist-get o :prs)) "?")
+                                  (and (plist-get o :error) (concat "not read: " (plist-get o :error))))
+                            github-rows))
                     (when s
                       (when (plist-get s :ok) (setq in-sync (1+ in-sync)))
                       (push (list name (plist-get s :branch) (if (plist-get s :ok) "✓" "✗")
@@ -191,6 +295,21 @@
                                       :text (format "%s: %s" (car line) (cdr line)))
                                 why-lines))))))
                 (agent-ui-dashboard-update dashboard "sync" :rows (nreverse sync-rows))
+                (agent-ui-dashboard-update dashboard "github" :rows (nreverse github-rows))
+                ;; None open, once every repository answered (till then: no
+                ;; rows yet): a line saying so, the table's header gone.
+                (if (or open-rows (< answered (length repos)))
+                    (agent-ui-dashboard-update dashboard "open"
+                                               :columns (list "Open" "Kind" "Title" "Author" "When" "State" "")
+                                               :key "Open" :rows (nreverse open-rows))
+                  (agent-ui-dashboard-update
+                   dashboard "open" :columns (list "") :key nil
+                   :rows (list (list (cond ((null unread) "No issue or pull request open on GitHub.")
+                                           ((= (length unread) (length repos))
+                                            "GitHub didn't answer: see the repositories' notes.")
+                                           (t (format "None open on GitHub, as far as it answered (not for %s: see %s note)."
+                                                      (string-join (reverse unread) ", ")
+                                                      (if (cdr unread) "their" "its"))))))))
                 (agent-ui-dashboard-update dashboard "ci" :rows (nreverse ci-rows))
                 (agent-ui-dashboard-update
                  dashboard "why"
@@ -203,6 +322,8 @@
                  dashboard "summary"
                  :figures (list (list :label "In sync" :value (format "%d/%d" in-sync (length repos)) :good "none"
                                       :face (if (= in-sync (length repos)) "success" "warning"))
+                                (open-figure "Open issues" issues issues-known answered)
+                                (open-figure "Open pull requests" prs prs-known answered)
                                 (list :label "Pipelines passing" :value (format "%d/%d" passing pipelines)
                                       :good "none" :face (if (= passing pipelines) "success" "warning"))
                                 (list :label "Failed" :value failed :good "none"
@@ -215,6 +336,12 @@
                 (puthash name (parse-sync out) sync)
                 (render))
               :component "sync" :timeout 90)
+             (agent-ui-dashboard-run
+              dashboard (list "sh" "-c" open-script "sh" slug)
+              (lambda (out)
+                (puthash name (parse-open out) open)
+                (render))
+              :component "github" :timeout 60)
              (agent-ui-dashboard-run
               dashboard (list "sh" "-c" runs-script "sh" slug)
               (lambda (list)
