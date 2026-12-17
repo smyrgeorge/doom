@@ -84,7 +84,8 @@ terminal with `git init` typed in it (`git add -A && git commit -m 'First commit
 
 The crew's issues are the project's [Beads](issues.md) issues.
 
-- `I` (its issue), and `RET` on an issue nobody's on, open it in Beads' issue view.
+- `I` (an agent's issue) opens it in Beads' issue view. `RET` on an issue in the list shows it below the list, in
+  the app (`q` there closes it).
 - The issue list draws each issue's type as the [issue list](issues.md#the-list) does: its icon in its colour, its
   first letter in a terminal (`config/beads/look.el`).
 
