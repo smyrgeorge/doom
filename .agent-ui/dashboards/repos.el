@@ -65,18 +65,18 @@
            (runs-script "GH_PAGER=cat exec gh run list -R \"$1\" -b main -L 30 --json databaseId,workflowName,status,conclusion,headSha,createdAt,url")
            ;; Its open issues, then its open pull requests: a line each, KIND
            ;; (issue, pr), a tab, gh's JSON; gh failing, error, a tab, the
-           ;; first line it said (the rest not asked).
+           ;; first line it says (asked again for it alone: no file kept for
+           ;; it, left behind when a timeout kills this), the rest not asked.
            (open-script
             (concat "export GH_PAGER=cat GH_PROMPT_DISABLED=1\n"
-                    "err=$(mktemp) || exit 1\n"
-                    "trap 'rm -f \"$err\"' EXIT\n"
                     "for kind in issue pr; do\n"
                     "  fields=number,title,author,createdAt,url\n"
                     "  [ \"$kind\" = pr ] && fields=$fields,isDraft,reviewDecision\n"
-                    "  if out=$(gh \"$kind\" list -R \"$1\" --state open -L 100 --json \"$fields\" 2>\"$err\"); then\n"
+                    "  if out=$(gh \"$kind\" list -R \"$1\" --state open -L 100 --json \"$fields\" 2>/dev/null); then\n"
                     "    printf '%s\\t%s\\n' \"$kind\" \"$out\"\n"
                     "  else\n"
-                    "    printf 'error\\t%s\\n' \"$(grep -m 1 . \"$err\")\"\n"
+                    "    err=$(gh \"$kind\" list -R \"$1\" --state open -L 1 --json number 2>&1 >/dev/null | grep -m 1 .)\n"
+                    "    printf 'error\\t%s\\n' \"$err\"\n"
                     "    exit 0\n"
                     "  fi\n"
                     "done\n"))
@@ -145,22 +145,22 @@
             ;; Its open issues and pull requests, gh's (:issues, :prs: each
             ;; there once read, nil when none), and why one wasn't (:error).
             (parse-open (out)
-              (let ((open nil))
+              (let ((result nil))
                 (dolist (line (split-string (if (stringp out) out "") "\n" t))
                   (when (string-match "\\`\\([a-z]+\\)\t\\(.*\\)\\'" line)
                     (let ((kind (match-string 1 line))
                           (text (string-trim (match-string 2 line))))
                       (pcase kind
-                        ("error" (setq open (plist-put open :error (if (string-empty-p text) "gh failed" text))))
+                        ("error" (setq result (plist-put result :error (if (string-empty-p text) "gh failed" text))))
                         ((or "issue" "pr")
                          (condition-case nil
-                             (setq open (plist-put open (if (equal kind "issue") :issues :prs)
+                             (setq result (plist-put result (if (equal kind "issue") :issues :prs)
                                                    (json-parse-string text :object-type 'alist :array-type 'list
                                                                       :null-object nil :false-object nil)))
-                           (error (setq open (plist-put open :error "gh's answer unreadable")))))))))
-                (unless (or (plist-member open :prs) (plist-get open :error))
-                  (setq open (plist-put open :error "gh said nothing")))
-                open))
+                           (error (setq result (plist-put result :error "gh's answer unreadable")))))))))
+                (unless (or (plist-member result :prs) (plist-get result :error))
+                  (setq result (plist-put result :error "gh said nothing")))
+                result))
             ;; A pull request's state: a draft, its review's decision.
             (pr-state (pr)
               (let ((state (delq nil (list (and (alist-get 'isDraft pr) "draft")
@@ -249,7 +249,7 @@
                                                                       " you'd do about it. Change nothing yet.")
                                                               name number url))))
                                 open-rows)))
-                      ;; gh failing: what it said, its counts unknown.
+                      ;; How many; gh failing, what it said, a count not read ?.
                       (push (list name
                                   (if (plist-member o :issues) (length (plist-get o :issues)) "?")
                                   (if (plist-member o :prs) (length (plist-get o :prs)) "?")
