@@ -51,8 +51,8 @@
 ;; NO CREW HERE (a project not in git, or without a commit): a terminal
 ;; offered, git init typed in it.
 (setq agent-workspace-no-crew-function #'+my/agent-workspace-git-init)
-;; AN ISSUE SHOWN (I, RET on one nobody's on): Beads' issue view
-;; (config/agent-ui.el's, config/beads.el).
+;; AN AGENT'S ISSUE SHOWN (I): Beads' issue view (config/agent-ui.el's,
+;; config/beads.el). RET in the issue list shows one below it, the app's own.
 (setq agent-workspace-open-issue-function #'+my/agent-ui-open-issue)
 ;; AN ISSUE'S TYPE as the issue list draws it (config/beads/look.el, loaded
 ;; after this file, at startup; the workspace's parts later, when first
