@@ -190,26 +190,40 @@ half Commit and Push, their keys on hover."
             (should (eq (selected-window) box)))))
       (should (equal ran '(push commit-push commit))))))
 
+(defmacro +test-commit-message-slow-tree (&rest body)
+  "BODY with the tree's git slow, as on a loaded machine: each time a commit
+or a push draws it again, Emacs busy half a second, its timers not run."
+  (declare (indent 0))
+  `(let ((refresh (symbol-function '+my/commit--refresh-tree)))
+     (cl-letf (((symbol-function '+my/commit--refresh-tree)
+                (lambda (root)
+                  (funcall refresh root)
+                  (let ((end (+ (float-time) 0.5)))
+                    (while (< (float-time) end))))))
+       ,@body)))
+
 (ert-deftest commit-message/the-bar-while-committing-and-once-done ()
-  "Committing…, the spinner turning; done, the commit's hash a moment, then
-what's staged again; failed, so a moment."
+  "Committing…, the spinner turning; done, the commit's hash a moment (once
+the tree is drawn again, however slow: not taken by it), then what's staged
+again; failed, so a moment."
   (+test-commit-message
     (with-current-buffer (window-buffer (+test-commit-message-box))
       (insert "Change b")
-      (let ((+my/commit-done-seconds 0.3))
-        (+my/commit-commit)
-        (should (string-suffix-p "Committing…" (+test-commit-message-left)))
-        (should (timerp +my/commit--spinner-timer))
-        ;; Its button dimmed meanwhile.
-        (should-not (seq-some #'cadr (+test-commit-message-halves)))
-        (+test-wait-for (lambda () (null +my/commit--running)) 20)
-        (should (equal (+test-commit-message-left)
-                       (format "✓ %s committed" (string-trim (+test-commit-git "rev-parse" "--short" "HEAD")))))
-        (+test-wait-for (lambda () (null +my/commit--flash)) 5)
-        (should (equal (+test-commit-message-left) "Nothing staged"))
-        ;; The spinner stops once nothing runs.
-        (+test-wait-for (lambda () (null +my/commit--spinner-timer)) 5)
-        (should-not +my/commit--spinner-timer)))))
+      (+test-commit-message-slow-tree
+        (let ((+my/commit-done-seconds 0.3))
+          (+my/commit-commit)
+          (should (string-suffix-p "Committing…" (+test-commit-message-left)))
+          (should (timerp +my/commit--spinner-timer))
+          ;; Its button dimmed meanwhile.
+          (should-not (seq-some #'cadr (+test-commit-message-halves)))
+          (+test-wait-for (lambda () (null +my/commit--running)) 20)
+          (should (equal (+test-commit-message-left)
+                         (format "✓ %s committed" (string-trim (+test-commit-git "rev-parse" "--short" "HEAD")))))
+          (+test-wait-for (lambda () (null +my/commit--flash)) 5)
+          (should (equal (+test-commit-message-left) "Nothing staged"))
+          ;; The spinner stops once nothing runs.
+          (+test-wait-for (lambda () (null +my/commit--spinner-timer)) 5)
+          (should-not +my/commit--spinner-timer))))))
 
 (ert-deftest commit-message/the-bar-once-a-commit-failed ()
   (+test-commit-message
@@ -310,23 +324,27 @@ the remote's folder."
     (string-trim (+test-commit-git "rev-parse" "main"))))
 
 (ert-deftest commit-message/commit-and-push ()
+  "Committed, then pushed: the bar says so a moment once the tree is drawn
+again, however slow (not taken by it)."
   (+test-commit-message
-    (let ((remote (+test-commit-message-remote)))
-      (with-current-buffer (window-buffer (+test-commit-message-box))
-        (insert "Pushed")
-        (+my/commit-commit-and-push)
-        (+test-wait-for (lambda () (null +my/commit--running)) 20))
-      (should (equal (car (+test-commit-message-log)) "Pushed"))
-      (+test-wait-for (lambda () (equal (+test-commit-message-remote-head remote)
-                                        (string-trim (+test-commit-git "rev-parse" "HEAD"))))
-                      20)
-      (should (equal (+test-commit-message-remote-head remote)
-                     (string-trim (+test-commit-git "rev-parse" "HEAD"))))
-      (should-not +my/commit--push-after)
-      ;; The push done (its git ended, Magit's log written), the bar says so.
-      (with-current-buffer (window-buffer (+test-commit-message-box))
-        (should (+test-wait-for (lambda () (null +my/commit--pushing)) 20))
-        (should (string-match-p "\\`✓ [0-9a-f]+ pushed" (+test-commit-message-left)))))))
+    (+test-commit-message-slow-tree
+      (let ((remote (+test-commit-message-remote))
+            (+my/commit-done-seconds 0.3))
+        (with-current-buffer (window-buffer (+test-commit-message-box))
+          (insert "Pushed")
+          (+my/commit-commit-and-push)
+          (+test-wait-for (lambda () (null +my/commit--running)) 20))
+        (should (equal (car (+test-commit-message-log)) "Pushed"))
+        (+test-wait-for (lambda () (equal (+test-commit-message-remote-head remote)
+                                          (string-trim (+test-commit-git "rev-parse" "HEAD"))))
+                        20)
+        (should (equal (+test-commit-message-remote-head remote)
+                       (string-trim (+test-commit-git "rev-parse" "HEAD"))))
+        (should-not +my/commit--push-after)
+        ;; The push done (its git ended, Magit's log written), the bar says so.
+        (with-current-buffer (window-buffer (+test-commit-message-box))
+          (should (+test-wait-for (lambda () (null +my/commit--pushing)) 20))
+          (should (string-match-p "\\`✓ [0-9a-f]+ pushed" (+test-commit-message-left))))))))
 
 (ert-deftest commit-message/a-failing-push-keeps-the-commit ()
   (+test-commit-message

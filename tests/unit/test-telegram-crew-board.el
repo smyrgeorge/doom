@@ -3,8 +3,9 @@
 ;; (tests/helper-telegram.el): a linked crew's board, sent by /status in
 ;; its group's General as a new message (each agent's state and time,
 ;; issue, step, changed files, loop; a raised hand, stuck; the ready
-;; issues), never posted by itself, pinned or edited; the crew not open,
-;; none ready; /status in the bot's chat.
+;; issues), never posted by itself, pinned or edited; the issues' full
+;; titles, cut past a message's limit, past it still each agent brief; the
+;; crew not open, none ready; /status in the bot's chat.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -86,7 +87,7 @@ each /status another."
       (should (= (length (+test-crew-board--posts)) 2))
       (should (string-search
                (concat "🔵 <b>ada</b> · builder\n⚙️ working · 12m\n"
-                       "📋 proj-7 Fix the lexer's last token at the end of the fi…\n"
+                       "📋 proj-7 Fix the lexer's last token at the end of the file, and its tests\n"
                        "📍 src/lexer.rs:120\n"
                        "📝 2 files changed · 🔁 loop on\n\n"
                        "🟣 <b>ken</b> · reviewer\n🪑 at the desk · ")
@@ -101,7 +102,8 @@ given to an agent meanwhile."
   (+test-crew-board
     (setq +test-crew-board--ready
           (list (list :id "proj-1" :title "Lexer & <parser>" :role "builder")
-                (list :id "proj-2" :title "Review the lexer" :role "reviewer")
+                (list :id "proj-2" :title "Review the lexer's last token at the end of the file, and its tests"
+                      :role "reviewer")
                 (list :id "proj-3" :title "Profile it" :role "profiler")
                 (list :id "proj-4" :title "Given to ada" :role "builder" :given "ada")))
     (+test-crew-board--set "ken" :state 'hand :ask '(:key 1 :text "wants to run npm install"))
@@ -111,7 +113,7 @@ given to an agent meanwhile."
       (should (string-search (format "✋ wants to run npm install · just now · <a href=\"https://t.me/c/1500/%s\">its topic</a>"
                                      (+test-telegram-crew-thread "ken"))
                              text))
-      (should (string-suffix-p "<b>Ready</b> (2)\n• proj-1 · builder: Lexer &amp; &lt;parser&gt;\n• proj-2 · reviewer: Review the lexer"
+      (should (string-suffix-p "<b>Ready</b> (2)\n• proj-1 · builder: Lexer &amp; &lt;parser&gt;\n• proj-2 · reviewer: Review the lexer's last token at the end of the file, and its tests"
                                text)))))
 
 (ert-deftest telegram-crew-board/the-crew-not-open-none-ready ()
@@ -123,8 +125,28 @@ given to an agent meanwhile."
     (cl-letf (((symbol-function 'agent-workspace-crews) #'ignore))
       (should (string-suffix-p "\n\nThe crew isn't open in Emacs." (+my/telegram-crew-board-text "/proj/"))))))
 
-(ert-deftest telegram-crew-board/too-long-each-agent-brief ()
-  "A board too long for a message: each agent's name and state only."
+(ert-deftest telegram-crew-board/too-long-the-titles-cut ()
+  "A board too long for a message with the issues' full titles: their
+titles cut, an agent's and a ready one's."
+  (+test-crew-board
+    (let ((title (concat "Fix the lexer's last token at the end of the file" (make-string 400 ?x))))
+      (setq +test-crew-board--ready (list (list :id "proj-1" :title title :role "builder")))
+      (dotimes (i 10)
+        (setq +test-telegram-crew-agents
+              (append +test-telegram-crew-agents
+                      (list (list :name (format "a%d" i) :role "builder" :colour "green" :project "/proj/"
+                                  :state 'desk :issue (format "proj-%d" i) :issue-title title)))))
+      (should (>= (length (+my/telegram-crew-board--text "/proj/" (+my/telegram-crew-board--body "/proj/"))) 4000))
+      (let ((text (+my/telegram-crew-board-text "/proj/")))
+        (should (< (length text) 4000))
+        (should-not (string-search title text))
+        (should (string-search "🟢 <b>a9</b> · builder\n🪑 at the desk · just now\n📋 proj-9 Fix the lexer's last token at the end of the fi…\n"
+                               text))
+        (should (string-suffix-p "• proj-1 · builder: Fix the lexer's last token at the end of the fi…" text))))))
+
+(ert-deftest telegram-crew-board/too-long-still-each-agent-brief ()
+  "A board too long for a message with the titles cut too: each agent's
+name and state only."
   (+test-crew-board
     (let ((title (make-string 40 ?x)))
       (dotimes (i 60)

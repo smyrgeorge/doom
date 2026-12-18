@@ -12,8 +12,9 @@
 ;; (the minimap's, a file and line: `agent-workspace-activity-where'); its
 ;; changed files; its loop on or off. A raised hand: ✋, what it asks, a
 ;; link to its topic. Stuck: ⛔ and why. Under them, the ready issues for
-;; the crew's roles. Telegram's HTML: plain lines and emoji. Too long for
-;; a message: each agent's name and state only.
+;; the crew's roles. Telegram's HTML: plain lines and emoji. Each issue
+;; with its full title; too long for a message, the titles cut; too long
+;; still, each agent's name and state only.
 ;;
 ;; Its lines' helpers (an agent's state and for how long, where it is,
 ;; HTML escaped, cut) are the card's and the live message's too
@@ -61,8 +62,9 @@ none.")
   (+my/telegram-bot--escape (substring-no-properties (or text ""))))
 
 (defun +my/telegram-crew-board--cut (text width)
-  "TEXT on one line, WIDTH columns at most (…)."
-  (truncate-string-to-width (car (split-string (string-trim (or text "")) "\n")) width nil nil "…"))
+  "TEXT on one line, WIDTH columns at most (…); WIDTH nil, the whole line."
+  (let ((line (car (split-string (string-trim (or text "")) "\n"))))
+    (if width (truncate-string-to-width line width nil nil "…") line)))
 
 (defun +my/telegram-crew-board--cut-left (text width)
   "TEXT, WIDTH columns at most, its start cut (…): a path's end kept."
@@ -129,10 +131,12 @@ CHAT, its group: a raised hand's topic linked)."
             " · " time
             (if link (format " · <a href=\"%s\">its topic</a>" link) ""))))
 
-(defun +my/telegram-crew-board--agent (agent chat &optional brief)
-  "AGENT on its crew's board in CHAT (its group): its lines. BRIEF: its
-name and state only."
-  (let* ((issue (agent-workspace-agent-issue agent))
+(defun +my/telegram-crew-board--agent (agent chat &optional level)
+  "AGENT on its crew's board in CHAT (its group): its lines. LEVEL (the
+board's, `+my/telegram-crew-board-text'): nil, its issue's full title;
+`cut', its title cut; `brief', its name and state only."
+  (let* ((brief (eq level 'brief))
+         (issue (agent-workspace-agent-issue agent))
          (title (agent-workspace-agent-issue-title agent))
          (activity (and (fboundp 'agent-workspace-activity) (agent-workspace-activity agent)))
          (where (and (eq (agent-workspace-agent-state agent) 'working)
@@ -148,16 +152,20 @@ name and state only."
                  (+my/telegram-crew-board--state-line agent chat)
                  (and issue (not brief)
                       (format "📋 %s%s" (+my/telegram-crew-board--escape issue)
-                              (if title (concat " " (+my/telegram-crew-board--escape (+my/telegram-crew-board--cut title 48))) "")))
+                              (if title
+                                  (concat " " (+my/telegram-crew-board--escape
+                                               (+my/telegram-crew-board--cut title (and level 48))))
+                                "")))
                  (and where (not brief) (+my/telegram-crew-board--place where))
                  (and (not brief)
                       (concat (if (> changed 0) (format "📝 %d file%s changed · " changed (if (= changed 1) "" "s")) "")
                               (if (agent-workspace-agent-loop agent) "🔁 loop on" "loop off")))))
      "\n")))
 
-(defun +my/telegram-crew-board--ready (project agents)
+(defun +my/telegram-crew-board--ready (project agents &optional cut)
   "The ready issues for the roles of AGENTS (PROJECT's crew), as its room's
-offers know them: their lines, or nil when none were fetched."
+offers know them: their lines (CUT: their titles cut), or nil when none
+were fetched."
   (let ((ready (if (fboundp 'agent-workspace-issues-ready) (agent-workspace-issues-ready project) 'none)))
     (unless (eq ready 'none)
       (let* ((roles (mapcar #'agent-workspace-agent-role agents))
@@ -175,22 +183,23 @@ offers know them: their lines, or nil when none were fetched."
                                        (+my/telegram-crew-board--escape (plist-get issue :id))
                                        (+my/telegram-crew-board--escape (plist-get issue :role))
                                        (+my/telegram-crew-board--escape
-                                        (+my/telegram-crew-board--cut (plist-get issue :title) 48))))
+                                        (+my/telegram-crew-board--cut (plist-get issue :title) (and cut 48)))))
                              (seq-take issues most) "\n")
                   (if (> (length issues) most) (format "\n… and %d more" (- (length issues) most)) "")))))))
 
-(defun +my/telegram-crew-board--body (project &optional brief)
-  "PROJECT's crew as its board shows it under its top line (HTML). BRIEF:
-each agent's name and state only."
+(defun +my/telegram-crew-board--body (project &optional level)
+  "PROJECT's crew as its board shows it under its top line (HTML). LEVEL
+(`+my/telegram-crew-board-text'): nil, the issues' full titles; `cut',
+their titles cut; `brief', each agent's name and state only."
   (if (not (and (featurep 'agent-workspace-core) (member project (agent-workspace-crews))))
       "The crew isn't open in Emacs."
     (let* ((agents (if (fboundp 'agent-workspace--ordered)
                        (agent-workspace--ordered project)
                      (agent-workspace-agents project)))
            (chat (+my/telegram-group project)))
-      (string-join (delq nil (append (or (mapcar (lambda (agent) (+my/telegram-crew-board--agent agent chat brief)) agents)
+      (string-join (delq nil (append (or (mapcar (lambda (agent) (+my/telegram-crew-board--agent agent chat level)) agents)
                                          (list "No agent in the crew."))
-                                     (list (+my/telegram-crew-board--ready project agents))))
+                                     (list (+my/telegram-crew-board--ready project agents level))))
                    "\n\n"))))
 
 (defun +my/telegram-crew-board--text (project body)
@@ -202,12 +211,13 @@ made (now)."
           body))
 
 (defun +my/telegram-crew-board-text (project)
-  "PROJECT's crew's board as it is now (Telegram's HTML): short enough for
-a message (each agent's name and state only, when the whole isn't)."
-  (let ((text (+my/telegram-crew-board--text project (+my/telegram-crew-board--body project))))
-    (if (< (length text) 4000)
-        text
-      (+my/telegram-crew-board--text project (+my/telegram-crew-board--body project t)))))
+  "PROJECT's crew's board as it is now (Telegram's HTML), short enough for
+a message (4096 characters at most): the issues' full titles; too long,
+their titles cut; too long still, each agent's name and state only."
+  (cl-loop for level in '(nil cut brief)
+           for text = (+my/telegram-crew-board--text project (+my/telegram-crew-board--body project level))
+           when (or (eq level 'brief) (< (length text) 4000))
+           return text))
 
 ;; /STATUS
 (defun +my/telegram-crew-board-show (project chat &optional thread)
