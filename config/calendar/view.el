@@ -22,7 +22,8 @@
 (defun +my/calendar-open-calendar ()
   "Doom's view of the calendar (`+calendar/open-calendar'), in the selected
 window: Org's agenda in calfw's grid, today selected. Agenda files that don't
-exist left out, said: not asked about."
+exist left out, said: not asked about. A command: Doom calls it so."
+  (interactive)
   (let ((missing (+my/calendar--missing-files)))
     (let ((org-agenda-skip-unavailable-files t))
       (+calendar/open-calendar))
@@ -30,6 +31,24 @@ exist left out, said: not asked about."
       (message "Calendar: %s not there: no events from %s"
                (mapconcat #'abbreviate-file-name missing ", ")
                (if (cdr missing) "them" "it")))))
+
+;; EVIL'S STATE IN ITS BUFFERS
+;; calfw's modes (the grid's, a day's items') aren't made by
+;; `define-derived-mode': nothing runs `after-change-major-mode-hook' as one
+;; starts, so evil wasn't set up there, Doom's keys (motion state's) not
+;; there either: no evil (Doom's =calendar), or normal state's (a buffer
+;; shown before it was the calendar's, as tiling shows it), q recording a
+;; macro.
+(declare-function evil-initialize "evil-core")
+
+(defun +my/calendar-evil-h ()
+  "In the calendar's buffers: evil set up, in its state for them (Doom's
+motion state, its keys there)."
+  (when (bound-and-true-p evil-mode)
+    (evil-initialize)))
+
+(add-hook 'calfw-calendar-mode-hook #'+my/calendar-evil-h)
+(add-hook 'calfw-details-mode-hook #'+my/calendar-evil-h)
 
 ;; THE GRID FITTED TO ITS WINDOW
 (defvar +my/calendar--fit-timer nil
