@@ -393,8 +393,8 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
   (being built)
 - [Telegram](docs/telegram.md): telega.el in Emacs
 - [Email](docs/email.md): your Google accounts' mail, through notmuch and lieer; your agent reads it and drafts replies
-- [Calendar](docs/calendar.md): your Org agenda as a month's calendar; Google Calendar's sign-in (its events being
-  built)
+- [Calendar](docs/calendar.md): your Org agenda and your Google calendars as a month's calendar; events added, changed
+  and deleted from Emacs
 - [Presence](docs/presence.md): here, away or quiet; what needs you goes elsewhere while you're away
 - [Voice input](docs/voice.md): speak instead of typing (`SPC i v`), transcribed on this machine
 - [Notifications](docs/notifications.md): on the desktop while you're in another app (your agent finished, needs you)
