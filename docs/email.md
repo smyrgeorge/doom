@@ -21,7 +21,8 @@ Try it on a made-up mailbox, none of your mail read: `M-x +my/example-email`.
      Google warns that the app isn't verified: it's yours, go on;
    - create an **OAuth client**, of type *Desktop app*, and download its JSON as `~/Mail/client_secret.json`.
 
-   One client serves every account. A company account's admin can block apps Google hasn't verified.
+   One client serves every account, and the [calendar](calendar.md#google-calendar) too. A company account's admin
+   can block apps Google hasn't verified.
 2. **Each account:** `M-x +my/email-add-account`, with its address. The address names the account: its folder in
    `~/Mail`, its searches.
    Google's sign-in opens in the browser. Then its mail downloads, in a buffer of its own (a big mailbox takes a
