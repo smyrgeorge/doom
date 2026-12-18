@@ -39,6 +39,8 @@ This page is what this config adds on top of it (`config/agent-workspace.el`).
 | `SPC m w ]` / `SPC m w [` | In an agent's session: the next / previous agent |
 | `M-]` / `M-[` | Anywhere in the app, an agent's session too (insert state as well): the next / previous agent on the stage. Elsewhere the next / previous buffer as always; in a terminal neither (`SPC m w ]` / `[` there) |
 | `` M-` `` | Anywhere in the app: the agent you were on before; again, back |
+| `M-*` | Anywhere in the app, an agent's session too (insert state as well), in a terminal too: the next [favourite](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md#favourites); again, the one after |
+| `*` (on an agent's bar), `SPC m w *` (in its session) | Mark the agent a favourite, first on the stage, or unmark it. The lead is one until you mark or unmark one |
 | `M-x +my/example-agent-workspace` | Try it: three offline agents |
 
 The app opens in a workspace of its own, one of Doom's. The package binds its keys in its buffers as plain Emacs keys
