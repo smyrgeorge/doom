@@ -9,8 +9,8 @@
 ;; Doom's =calendar: a month of Org's agenda (`org-agenda-files': its
 ;; scheduled items, deadlines, timestamps), today selected. In a pane of its
 ;; own, where tiling puts it (config/tiling/apps.el), the calendar being one
-;; of tiling's applications (config.el's `+my/tiling-apps'); left out of them,
-;; in Doom's *calendar* workspace. In it Doom's keys: h / j / k / l a day / a
+;; of tiling's applications (chosen in config.el); left out of them, in
+;; Doom's *calendar* workspace. In it Doom's keys: h / j / k / l a day / a
 ;; week, < / > a month, t today, D / W / T / M a day / week / two weeks /
 ;; month, RET a day's items, gr drawn again; q closes it.
 

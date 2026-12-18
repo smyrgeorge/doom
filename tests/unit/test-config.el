@@ -290,6 +290,8 @@ header says what loads it: config.el, or for a part its file (config/merge.el)."
   (should (memq 'ghostel-mode (+my/tiling--apps)))
   ;; Mail left out for now (config.el): Doom's *notmuch* workspace.
   (should-not (memq 'notmuch-hello-mode (+my/tiling--apps)))
+  ;; The calendar one of them (SPC o k): a pane of its own.
+  (should (memq 'calfw-calendar-mode (+my/tiling--apps)))
   (should (memq 'agent-shell-mode (+my/tiling--apps))))
 
 (ert-deftest config/tiling-can-be-taken-out ()
