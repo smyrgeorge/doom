@@ -82,9 +82,12 @@ fi
 
 if [ -n "$commit" ]; then
   # A branch merged (its tip a merge's second parent, on this branch's
-  # first-parent line): that merge, as another may have landed since.
+  # first-parent line): that merge, as another may have landed since. awk
+  # reads git's output to its end: stopping at the first, git's next write
+  # was cut (SIGPIPE, with pipefail the script's end).
   tip=$(git rev-parse "$commit^{commit}")
-  merge=$(git log --first-parent --merges --format='%H %P' HEAD | awk -v tip="$tip" '$3 == tip { print $1; exit }')
+  merge=$(git log --first-parent --merges --format='%H %P' HEAD |
+            awk -v tip="$tip" '$3 == tip && !found { print $1; found = 1 }')
   [ -z "$merge" ] || commit=$merge
   git rev-parse -q --verify "$commit^1" >/dev/null || {
     ui_error "config-reload.sh: $commit has no parent to compare it with"; exit 2; }
@@ -134,6 +137,7 @@ if [ ${#load[@]} -gt 0 ]; then
   }
   dir=${dir#\"}
   dir=${dir%\"}
+  dir=${dir%/}
   if [ "$(cd "$dir" 2>/dev/null && pwd -P)" != "$(cd "$ROOT" && pwd -P)" ]; then
     ui_error "config-reload.sh: your Emacs loads its config from $dir, not $ROOT: $dir/scripts/config-reload.sh"
     exit 1

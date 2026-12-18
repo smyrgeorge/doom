@@ -56,6 +56,21 @@
   (+test-crs--commit dir "On main meanwhile" '(("docs/x.md" . "x")))
   (+test-crs--git dir "merge" "-q" "--no-ff" "--no-edit" "feature"))
 
+(defun +test-crs--history (dir count)
+  "COUNT merges added to DIR's main (git fast-import: one process), each of
+a side commit: a long history, as this config's."
+  (let ((head (+test-crs--git dir "rev-parse" "HEAD")))
+    (with-temp-buffer
+      (dotimes (i count)
+        (insert (format "commit refs/heads/side\nmark :%d\ncommitter t <t@t> %d +0000\ndata 4\nside\nfrom %s\n\n"
+                        (1+ (* 2 i)) (+ 1000 i) (if (zerop i) head (format ":%d" (* 2 i)))))
+        (insert (format "commit refs/heads/main\nmark :%d\ncommitter t <t@t> %d +0000\ndata 5\nmerge\nfrom %s\nmerge :%d\n\n"
+                        (* 2 (1+ i)) (+ 1000 i) (if (zerop i) head (format ":%d" (* 2 i))) (1+ (* 2 i)))))
+      (let ((default-directory (file-name-as-directory dir)))
+        (unless (eql 0 (call-process-region (point-min) (point-max) "git" nil nil nil "fast-import" "--quiet"))
+          (ert-fail "git fast-import"))))
+    (+test-crs--git dir "reset" "-q" "--hard" "main")))
+
 (defun +test-crs--config ()
   "A config of the test's: a git repository with the script and its
 Emacs side, config.el loading config/a.el, which loads config/a/one.el;
@@ -183,8 +198,11 @@ named, not run."
       (should (integerp (+test-crs--eval setup '(emacs-pid)))))))
 
 (ert-deftest config-reload-script/a-branch-s-merge ()
-  "BRANCH: the merge that brought it in, though another landed since."
+  "BRANCH: the merge that brought it in, though another landed since; in
+a long history (looking for it went on after it was found: git log's
+output cut, the script ended with no word, 141)."
   (let ((dir (+test-crs--config)))
+    (+test-crs--history dir 1000)
     (+test-crs (setup dir)
       (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'merged)")))
       (+test-crs--commit dir "Another since" '(("config/a.el" . "(defvar +test-crs-a 1)\n(load! \"a/one\")\n(error \"Not this one\")")))
@@ -274,7 +292,7 @@ script named, nothing loaded."
       (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'other)")))
       (let ((run (+test-crs--run dir (plist-get setup :socket))))
         (should (eql (car run) 1))
-        (should (string-match-p (concat "loads its config from " (regexp-quote other)) (cdr run))))
+        (should (string-match-p (concat "loads its config from " (regexp-quote (directory-file-name other)) ", not") (cdr run))))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-old)))))
 
 (ert-deftest config-reload-script/wrong-uses ()
