@@ -110,16 +110,19 @@ quote or (unless ALL) a function's body: what runs as the file loads."
     (mapc #'walk forms)))
 
 (defun +my/reload--loads (file)
-  "The files FILE load!s, in order."
+  "The files FILE load!s, in order (a regexp over its text, not its forms
+read: every file of the config is looked at, quickly; one in a comment
+or a string skipped)."
   (let ((dir (file-name-directory file))
         found)
-    (+my/reload--walk (+my/reload--forms file)
-                      (lambda (form)
-                        (pcase form
-                          (`(load! ,(and name (pred stringp)))
-                           (when-let* ((part (+my/reload--el (expand-file-name name dir))))
-                             (push part found)))))
-                      t)
+    (with-temp-buffer
+      (set-syntax-table emacs-lisp-mode-syntax-table)
+      (insert-file-contents file)
+      (goto-char (point-min))
+      (while (re-search-forward "(load! \"\\([^\"]+\\)\")" nil t)
+        (unless (nth 8 (save-excursion (syntax-ppss (match-beginning 0)))) ; a comment's, a string's
+          (when-let* ((part (+my/reload--el (expand-file-name (match-string 1) dir))))
+            (push part found)))))
     (nreverse found)))
 
 (defun +my/reload--order (dir)

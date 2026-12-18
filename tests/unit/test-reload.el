@@ -70,13 +70,17 @@ place, an unchanged one skipped, a new one loaded. A changed file not
 loaded yet (on first use) left, said; each loaded said."
   (setq +test-rl-log nil)
   (let ((dir (+test-rl--config
-              '(("config.el" . "(load! \"config/a\")\n(load! \"config/b\")")
+              '(("config.el" . "(load! \"config/a\")\n;; (load! \"config/c\")\n(load! \"config/b\")")
                 ("config/a.el" . "(push 'a +test-rl-log)\n(load! \"a/one\")\n(load! \"a/two\")\n(push 'a-end +test-rl-log)")
                 ("config/a/one.el" . "(push 'one +test-rl-log)")
                 ("config/a/two.el" . "(push 'two +test-rl-log)")
                 ("config/b.el" . "(push 'b +test-rl-log)\n(with-eval-after-load '+test-rl-later (load! \"b/lazy\"))")
-                ("config/b/lazy.el" . "(push 'lazy +test-rl-log)")))))
+                ("config/b/lazy.el" . "(push 'lazy +test-rl-log)")
+                ("config/c.el" . "(push 'c +test-rl-log)")))))
     (should (equal (reverse +test-rl-log) '(a one two a-end b)))
+    ;; Doom's order: what config.el loads, depth first; one in a comment not.
+    (should (equal (mapcar (lambda (file) (file-relative-name file dir)) (+my/reload--order dir))
+                   '("config.el" "config/a.el" "config/a/one.el" "config/a/two.el" "config/b.el" "config/b/lazy.el")))
     (setq +test-rl-log nil)
     (let ((run (+test-rl--reload
                 dir '(("config/b/lazy.el" . "(push 'lazy-new +test-rl-log)")
