@@ -126,7 +126,7 @@ Set these in `config.el`:
 | Setting | Default | What |
 |---|---|---|
 | `+my/tiling-strategy` | `'tall` | The strategy: `tall`, `tall-right`, `wide`, `fullscreen` or `bsp` |
-| `+my/tiling-apps` | `'all` | The applications that open in a new pane: `all`, or a list of `agent-shell`, `terminal`, `drawings`, `agent-ui`, `html`, `database`, `telegram`, `email`. Magit isn't one: it opens in the window you're in |
+| `+my/tiling-apps` | `'all` | The applications that open in a new pane: `all`, or a list of `agent-shell`, `terminal`, `drawings`, `agent-ui`, `html`, `database`, `telegram`, `email`, `calendar`. Magit isn't one: it opens in the window you're in |
 
 - `M-x customize-variable +my/tiling-apps` lets you tick them.
 - An application left out opens as it would without tiling. The terminal, for one, opens as a popup.

@@ -110,9 +110,10 @@
 ;; or a list of: agent-shell (your agent's sessions), terminal, drawings,
 ;; agent-ui (Agent UI's canvas), html (a page in WebKit), database (a
 ;; database's session), telegram (its chat list, its chats), email (mail:
-;; SPC o e). One left out opens as it would without tiling. Magit opens in the
-;; window you're in. For now, mail as Doom has it: its *notmuch* workspace.
-(setq +my/tiling-apps '(agent-shell terminal drawings agent-ui html database telegram))
+;; SPC o e), calendar (SPC o k). One left out opens as it would without
+;; tiling. Magit opens in the window you're in. For now, mail as Doom has it:
+;; its *notmuch* workspace.
+(setq +my/tiling-apps '(agent-shell terminal drawings agent-ui html database telegram calendar))
 
 ;; Your agent: Claude Code. SPC o c / SPC o C start it, as new shells (the
 ;; Option+Enter actions') do, without asking which: another of agent-shell's
@@ -239,6 +240,9 @@
 ;; EMAIL (Doom's notmuch, your Google accounts synced by lieer: SPC o e;
 ;; M-x +my/email-add-account; nothing about them in this repo)
 (load! "config/email")
+
+;; CALENDAR (Doom's calendar: Org's agenda in calfw's grid, SPC o k)
+(load! "config/calendar")
 
 ;; NOTIFICATIONS (on the desktop while Emacs isn't in front: Claude Code
 ;; finished, or needs your permission; SPC t n)

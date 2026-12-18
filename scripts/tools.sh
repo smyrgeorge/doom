@@ -202,6 +202,7 @@ NOTHING=(
   ":lang emacs-lisp" ":lang org"
   ":lang gdscript +lsp"                                 # Godot's editor is the server, while open
   ":lang java +lsp"                                     # lsp-java downloads jdtls itself
+  ":app calendar"                                       # calfw draws Org's agenda, in Emacs
   ":config default"
 )
 
