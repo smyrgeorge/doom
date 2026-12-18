@@ -32,8 +32,8 @@ ends every agent's session.
 - A file deleted: what it defined stays until a restart.
 - A setting or a face kept as you had it.
 
-A function or a key binding a file no longer has stays until a restart too, and so does an `after!` block changed
-before its package loads.
+A function or a key binding a file no longer has stays until a restart too, and so does code a file runs once a package
+loads, changed before that package loaded.
 
 | Setting | Default | What |
 |---|---|---|
