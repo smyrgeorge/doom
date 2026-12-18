@@ -14,7 +14,7 @@ and delete them from Emacs ([org-gcal](https://github.com/kidd/org-gcal.el)).
 | `t` | Today |
 | `D` / `W` / `T` / `M` | A day / a week / two weeks / a month |
 | `TAB` / `S-TAB` | From item to item |
-| `RET` | The day's items (`q` closes them); on an item, its Org entry |
+| `RET` | The day's items (`q` closes them) |
 | `c` | A new event, on the day selected |
 | `e` | The event at point changed |
 | `x` | The event at point deleted (asked first) |
@@ -59,7 +59,7 @@ They're synced with Google in the background, Emacs never waiting for it:
 - every 15 minutes (`+my/calendar-sync-interval`).
 
 When a sync fails, it says which account and why: not signed in, its sign-in expired, Google not reached, the Google
-Calendar API off. Every 15 minutes it says so again only when the reason changed. An account never signed in is left
+Calendar API off, or which of its calendars Google refused. Every 15 minutes it says so again only when the reason changed. An account never signed in is left
 out, unless you sync with `gr`. What changed in Google Calendar is in Emacs after the next sync: an event deleted there
 is gone here too.
 
@@ -76,8 +76,8 @@ heading:
 | `M-x +my/calendar-delete-event` | The event at point deleted, asked first |
 | `M-x +my/calendar-push-event` | The event at point sent to Google as you edited it in its file (its description too) |
 
-When asks for a date and a time (`10:00`, `+1 14:30`, `fri 9:00`); without a time, the event is all day, and then it
-asks for how many days. How long takes `1:30`, `45min` or `2h` (`+my/calendar-default-duration`, `1:00`, is offered).
+*When* takes a date and a time (`10:00`, `+1 14:30`, `fri 9:00`); without a time, the event is all day, and it asks
+for how many days. How long takes `1:30`, `45min` or `2h` (`+my/calendar-default-duration`, `1:00`, is offered).
 
 Each is sent to Google at once, in the background, and the calendar says when it's done, or why not. If Google
 refuses, the event is left as it was in Emacs. If an event was changed in Google Calendar since the last sync, your

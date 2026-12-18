@@ -74,8 +74,15 @@ if they don't."
   (+my/calendar--find id (+my/calendar-calendars)))
 
 (defun +my/calendar--account-of (id)
-  "The address of the account calendar ID is synced with, or nil."
-  (plist-get (+my/calendar-calendar id) :account))
+  "The address of the account calendar ID is synced with, or nil: an
+account's own (its id its address) that account's, else as its file says."
+  (or (seq-find (lambda (account) (string-equal-ignore-case account id)) (+my/calendar--accounts))
+      (plist-get (+my/calendar-calendar id) :account)))
+
+(defun +my/calendar--account-for (id)
+  "The address of the account to ask Google with for calendar ID: its
+account's, else ID itself (an address)."
+  (or (+my/calendar--account-of id) id))
 
 (defun +my/calendar-file-p (file)
   "Non-nil if FILE is a calendar's."
@@ -158,10 +165,13 @@ Google Calendar (checked in its list): plists, without their files."
             items))
 
 (defun +my/calendar--theirs-p (account calendar)
-  "Non-nil if CALENDAR, which ACCOUNT lists, is synced with another account
-\(one listing it too, synced before): a calendar is synced once."
+  "Non-nil if CALENDAR, which ACCOUNT lists, is synced with another account:
+its own (shared with ACCOUNT), or one listing it too, synced before. A
+calendar is synced once."
   (let ((owner (+my/calendar--account-of (plist-get calendar :id))))
-    (and owner (not (equal owner account)) (member owner (+my/calendar--accounts)) t)))
+    (and owner (not (string-equal-ignore-case owner account))
+         (seq-find (lambda (other) (string-equal-ignore-case other owner)) (+my/calendar--accounts))
+         t)))
 
 (defun +my/calendar--remember (account calendars)
   "ACCOUNT's CALENDARS (with their files) the ones known for it, the other
@@ -185,7 +195,12 @@ the email's."
 ;; ====== SYNCING ======
 
 (defvar +my/calendar--sync nil
-  "The sync running: a plist (:quiet QUIET :failed FAILED), or nil.")
+  "The sync running: a plist (:quiet QUIET :failed FAILED :started TIME),
+or nil.")
+
+(defconst +my/calendar--sync-timeout 300
+  "Seconds after which a sync that hasn't ended (Google never answered) is
+given up: the next one starts, the old one's answers ignored.")
 
 (defvar +my/calendar--failures (make-hash-table :test #'equal)
   "Each account's last failure (why), said: a quiet sync says it again only
@@ -206,6 +221,10 @@ timer's, the calendar's opening): only failures said, those a quiet sync
 said before not again, accounts never signed in left out."
   (interactive)
   (let ((accounts (+my/calendar--accounts)))
+    (when (and +my/calendar--sync
+               (> (float-time (time-since (plist-get +my/calendar--sync :started)))
+                  +my/calendar--sync-timeout))
+      (setq +my/calendar--sync nil))
     (cond (+my/calendar--sync (unless quiet (message "Calendar: syncing already")))
           ((null accounts)
            (unless quiet (message "Calendar: no Google account: M-x +my/calendar-sign-in")))
@@ -214,23 +233,27 @@ said before not again, accounts never signed in left out."
              (message (concat "Calendar: Google Calendar's packages aren't installed: Doom's :app"
                               " calendar (init.el), doom sync, a restart"))))
           (t
-           (setq +my/calendar--sync (list :quiet quiet :failed nil))
-           (unless quiet (message "Calendar: syncing…"))
-           (+my/calendar--sync-next accounts)))
+           (let ((sync (list :quiet quiet :failed nil :started (current-time))))
+             (setq +my/calendar--sync sync)
+             (unless quiet (message "Calendar: syncing…"))
+             (+my/calendar--sync-next sync accounts))))
     nil))
 
-(defun +my/calendar--sync-next (accounts)
-  "Sync ACCOUNTS, the first then the others, then end."
-  (if (null accounts)
-      (+my/calendar--sync-done)
-    (let ((account (car accounts)))
-      (+my/calendar--sync-account
-       account
-       (lambda (why)
-         (if why
-             (+my/calendar--failed account why)
-           (remhash account +my/calendar--failures))
-         (+my/calendar--sync-next (cdr accounts)))))))
+(defun +my/calendar--sync-next (sync accounts)
+  "Sync ACCOUNTS, the first then the others, then end SYNC; nothing if SYNC
+was given up (it took too long)."
+  (when (eq sync +my/calendar--sync)
+    (if (null accounts)
+        (+my/calendar--sync-done)
+      (let ((account (car accounts)))
+        (+my/calendar--sync-account
+         sync account
+         (lambda (why)
+           (when (eq sync +my/calendar--sync)
+             (if why
+                 (+my/calendar--failed account why)
+               (remhash account +my/calendar--failures))
+             (+my/calendar--sync-next sync (cdr accounts)))))))))
 
 (defun +my/calendar--failed (account why)
   "ACCOUNT's sync failed, WHY: said (a quiet sync: unless it said so last)."
@@ -245,36 +268,41 @@ said before not again, accounts never signed in left out."
   (let (called)
     (lambda (why) (unless called (setq called t) (funcall done why)))))
 
-(defun +my/calendar--sync-account (account done)
-  "Sync ACCOUNT's calendars, then call DONE with nil, or why not (a string).
-Never signed in and quiet: left out, DONE called with nil."
+(defun +my/calendar--sync-account (sync account done)
+  "Sync ACCOUNT's calendars (in SYNC), then call DONE with nil, or why not
+\(a string). Never signed in and quiet: left out, DONE called with nil.
+SYNC given up meanwhile: no more done."
   (let ((done (+my/calendar--once done)))
     (condition-case err
-        (if (and (plist-get +my/calendar--sync :quiet) (not (+my/calendar-signed-in-p account)))
+        (if (and (plist-get sync :quiet) (not (+my/calendar-signed-in-p account)))
             (funcall done nil)
           (+my/calendar--fresh-token
            account
            (lambda (token &optional why)
-             (if (not token)
-                 (funcall done why)
-               (+my/calendar--list account token done)))))
+             (cond ((not (eq sync +my/calendar--sync)))
+                   ((not token) (funcall done why))
+                   (t (+my/calendar--list sync account token done))))))
       (error (funcall done (error-message-string err))))))
 
-(defun +my/calendar--list (account token done)
+(defun +my/calendar--list (sync account token done)
   "Ask Google for ACCOUNT's calendars (its access TOKEN), their files made,
-then their events fetched; DONE as `+my/calendar--sync-account' calls it."
+then their events fetched (unless SYNC was given up meanwhile); DONE as
+`+my/calendar--sync-account' calls it."
   (+my/calendar--request
    "GET" +my/calendar--list-url token nil
    (lambda (code json status)
      (condition-case err
-         (if (not (eql code 200))
-             (funcall done (+my/calendar--refused-text code json status))
+         (cond
+          ((not (eq sync +my/calendar--sync)))
+          ((not (eql code 200))
+           (funcall done (+my/calendar--refused-text code json status)))
+          (t
            (let ((calendars (mapcar #'+my/calendar--save-calendar
                                     (seq-remove (apply-partially #'+my/calendar--theirs-p account)
                                                 (+my/calendar--listed
                                                  account (and (consp json) (alist-get 'items json)))))))
              (+my/calendar--remember account calendars)
-             (+my/calendar--fetch account done)))
+             (+my/calendar--fetch account done))))
        (error (funcall done (error-message-string err)))))))
 
 (defun +my/calendar--fetch (account done)
@@ -293,16 +321,25 @@ before its calendars' events do (its loop doesn't wait for them)."
             (message-log-max nil))
         (org-generic-id-update-id-locations
          org-gcal-entry-id-property (mapcar (lambda (calendar) (plist-get calendar :file)) calendars) t))
-      (deferred:error
-       (deferred:nextc
-        (deferred:loop calendars
-                       (lambda (calendar)
-                         (org-gcal--sync-calendar (cons (plist-get calendar :id) (plist-get calendar :file))
-                                                  t t up down)))
-        (lambda (_) (+my/calendar--save-buffers) (funcall done nil)))
-       (lambda (err)
-         (+my/calendar--save-buffers)
-         (funcall done (+my/calendar--error-text-of err)))))))
+      ;; Each calendar's failure kept (its name, why), the others fetched.
+      (let (failures)
+        (deferred:error
+         (deferred:nextc
+          (deferred:loop calendars
+                         (lambda (calendar)
+                           (deferred:error
+                            (org-gcal--sync-calendar (cons (plist-get calendar :id) (plist-get calendar :file))
+                                                     t t up down)
+                            (lambda (err)
+                              (push (format "%s: %s" (plist-get calendar :name) (+my/calendar--error-text-of err))
+                                    failures)
+                              nil))))
+          (lambda (_)
+            (+my/calendar--save-buffers)
+            (funcall done (and failures (string-join (nreverse failures) "; ")))))
+         (lambda (err)
+           (+my/calendar--save-buffers)
+           (funcall done (+my/calendar--error-text-of err))))))))
 
 (defun +my/calendar--error-text-of (err)
   "Why org-gcal failed, from its error ERR: Google's answer, said simply."
@@ -326,6 +363,7 @@ before its calendars' events do (its loop doesn't wait for them)."
   (let ((sync +my/calendar--sync))
     (setq +my/calendar--sync nil)
     (+my/calendar--save-buffers)
+    (+my/calendar-agenda-files-h)
     (+my/calendar-redraw)
     (unless (or (plist-get sync :quiet) (plist-get sync :failed))
       (message "Calendar: synced"))
@@ -350,11 +388,14 @@ the first a minute from now; nil: no timer."
 ;; Org has its own (Doom's: `org-directory').
 
 (defun +my/calendar-agenda-files-h ()
-  "The calendars' folder in `org-agenda-files', if that's a list."
-  (when (listp org-agenda-files)
-    (let ((dir (+my/calendar--directory)))
-      (unless (member dir (mapcar #'file-name-as-directory (mapcar #'expand-file-name org-agenda-files)))
-        (setq-default org-agenda-files (append org-agenda-files (list dir)))))))
+  "The calendars' folder in `org-agenda-files', if that's a list and the
+folder is there (made by the first sync): Org's agenda asks about a file
+that isn't."
+  (let ((dir (+my/calendar--directory)))
+    (when (and (boundp 'org-agenda-files) (listp org-agenda-files) (file-directory-p dir)
+               (not (member dir (mapcar (lambda (file) (file-name-as-directory (expand-file-name file)))
+                                        org-agenda-files))))
+      (setq-default org-agenda-files (append org-agenda-files (list dir))))))
 
 (with-eval-after-load 'org
   (+my/calendar-agenda-files-h))

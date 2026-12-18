@@ -106,15 +106,11 @@ org-gcal's from `+my/calendar-sign-in' only, else an error saying to run it."
   "Each account's tokens this session, by address (lower case):
 oauth2-auto's plist (:access-token, :refresh-token, :expiration).")
 
-(declare-function +my/calendar--account-of "sync")
+(declare-function +my/calendar--account-for "sync")
 
-(defun +my/calendar--key (name)
-  "NAME as tokens are kept by: its account's address, trimmed, lower case.
-NAME an address, or one of its calendars' ids (org-gcal asks for a
-calendar's token by its id: an account's own calendar's is its address,
-another's its account's, as its file says)."
-  (let ((name (string-trim name)))
-    (downcase (or (+my/calendar--account-of name) name))))
+(defun +my/calendar--key (address)
+  "ADDRESS as tokens are kept by: trimmed, lower case."
+  (downcase (string-trim address)))
 
 (defun +my/calendar--saved (key)
   "The tokens saved for the account KEY (`+my/calendar--key'): this
@@ -142,6 +138,16 @@ its refresh token in the keyring when it's a new one, the rest in memory."
         (+my/keyring-save :host +my/calendar--keyring-host :user key :secret refresh))
       (puthash key plist +my/calendar--tokens)
       plist)))
+
+(defun +my/calendar--calendar-token-a (args)
+  "ARGS of org-gcal's token functions, a calendar's id first: its
+account's address instead (an account's own calendar's id is its address;
+another's, its account's, as its file says)."
+  (cons (+my/calendar--account-for (car args)) (cdr args)))
+
+(with-eval-after-load 'org-gcal
+  (advice-add 'org-gcal--get-access-token :filter-args #'+my/calendar--calendar-token-a)
+  (advice-add 'org-gcal--refresh-token :filter-args #'+my/calendar--calendar-token-a))
 
 (with-eval-after-load 'oauth2-auto
   (require 'json)                       ; oauth2-auto reads Google's answers with it

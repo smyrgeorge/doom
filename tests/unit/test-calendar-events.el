@@ -75,6 +75,9 @@ reached; or nil.")
 (defvar +test-cal--list-answer nil
   "The calendar list's answer instead: (STATUS . JSON), or nil.")
 
+(defvar +test-cal--unanswered nil
+  "Non-nil: the token endpoint and the calendar list never answer.")
+
 (defvar +test-cal--api-answer nil
   "A function (METHOD CALENDAR EVENT-ID) answering org-gcal instead:
 \(STATUS . JSON), or nil to answer as Google.")
@@ -146,7 +149,7 @@ access token (1//a: ya29.a)."
                         ((string-search "/users/me/calendarList" url)
                          (+test-cal--calendar-list authorization))
                         (t '(404 . "{}")))))
-      (run-at-time 0 nil
+      (run-at-time (if +test-cal--unanswered 3600 0) nil
                    (lambda ()
                      (with-current-buffer (+test-cal--http answer)
                        (apply callback (if (car answer) nil '(:error (error connection-failed "refused")))
@@ -333,6 +336,7 @@ the calendars' folder a new one, Org's agenda it; nothing synced yet."
           (+test-cal--requests nil)
           (+test-cal--token-answer nil)
           (+test-cal--list-answer nil)
+          (+test-cal--unanswered nil)
           (+test-cal--api-answer nil)
           (dir (file-name-as-directory (make-temp-file (+test-tmp-file "cal/run-") t)))
           (+my/calendar-client-secret (+test-cal--client-file))
@@ -508,8 +512,8 @@ account's token (a calendar's id isn't its account's address: mapped)."
     (dolist (request +test-cal--requests)
       (pcase-let ((`(,_ ,url ,token) request))
         (should (equal token (if (string-search "work.example" url) "ya29.b" "ya29.a")))))
-    (should (equal (aio-wait-for (oauth2-auto-access-token "family@group.calendar.google.com" 'org-gcal))
-                   "ya29.a"))
+    (should (equal (org-gcal--get-access-token "family@group.calendar.google.com") "ya29.a"))
+    (should (equal (org-gcal--get-access-token "me@work.example") "ya29.b"))
     ;; Saved: nothing left to save.
     (should-not (seq-find #'buffer-modified-p (+test-cal--buffers)))))
 
@@ -550,6 +554,32 @@ there: gone in Emacs too, never asked."
         (should (string-search (format "<%s 15:00-16:00>" (+test-cal--org-date 1)) text))
         (should-not (string-search "Gym" text))))))
 
+;; An account's own calendar shared with the other: its own account's,
+;; whichever is synced first; signing it in keeps its token as its own.
+(ert-deftest calendar-events/own-calendar-shared-with-the-other ()
+  "An account's own calendar the other lists too (shared with it): synced
+with its own account, whichever is synced first, its events asked with its
+token; its token never kept as the other's."
+  (+test-cal
+    (setf (alist-get "me@work.example" +test-cal--lists nil nil #'equal)
+          (append (cdr (assoc "me@work.example" +test-cal--lists))
+                  '(((id . "me@example.com") (summary . "Home's") (backgroundColor . "#000000")
+                     (accessRole . "reader") (selected . t)))))
+    (+test-cal--add "me@example.com" "Dentist" (+test-cal--at 1 10) (+test-cal--at 1 11))
+    (let ((+my/calendar-accounts '("me@work.example" "me@example.com")))
+      (should (+test-cal--sync))
+      (should (equal (plist-get (+my/calendar-calendar "me@example.com") :account) "me@example.com"))
+      (should (string-search "#+calendar_access: owner" (+test-cal--text "me@example.com")))
+      (should (string-search "* Dentist" (+test-cal--text "me@example.com")))
+      (dolist (request +test-cal--requests)
+        (when (string-search "/calendars/me%40example.com/" (nth 1 request))
+          (should (equal (nth 2 request) "ya29.a")))))
+    ;; Its sign-in's token: kept as its own.
+    (+my/calendar--write-a #'ignore "me@example.com" 'org-gcal
+                           '(:access-token "ya29.new" :refresh-token "1//new" :expiration 0))
+    (should (equal (cdr (assoc (cons +test-cal--host "me@example.com") +test-cal--keyring)) "1//new"))
+    (should (equal (cdr (assoc (cons +test-cal--host "me@work.example") +test-cal--keyring)) "1//b"))))
+
 ;; ====== FAILURES SAID ======
 
 (ert-deftest calendar-events/failure-said-other-account-synced ()
@@ -587,12 +617,50 @@ account's calendar (org-gcal's error)."
       (+test-clear-messages)
       (let ((+test-cal--api-answer (lambda (&rest _) (+test-cal--error 500 "Backend Error"))))
         (should (+test-cal--sync))
-        (should (+test-cal--said (regexp-quote "Calendar: me@example.com not synced: Google Calendar refused it (500)")))
+        (should (+test-cal--said (regexp-quote "Calendar: me@example.com not synced: me@example.com: Google Calendar refused it (500); Home: Google Calendar refused it (500)")))
         (should-not org-gcal--sync-lock))
       ;; Then it works again.
       (+test-clear-messages)
       (should (+test-cal--sync))
       (should (+test-cal--said "^Calendar: synced$")))))
+
+(ert-deftest calendar-events/one-calendar-failing-others-synced ()
+  "A calendar Google refuses (gone, its access lost): said, its name and
+why; the account's other calendars synced."
+  (+test-cal
+    (let ((+my/calendar-accounts '("me@example.com"))
+          (+test-cal--api-answer (lambda (_method calendar _id)
+                                   (and (equal calendar "family@group.calendar.google.com")
+                                        (+test-cal--error 404 "Not Found")))))
+      (+test-cal--add "me@example.com" "Dentist" (+test-cal--at 1 10) (+test-cal--at 1 11))
+      (+test-cal--add "en.greek#holiday@group.v.calendar.google.com" "Holiday" (+test-cal--date 3) (+test-cal--date 4))
+      (should (+test-cal--sync))
+      (should (+test-cal--said (regexp-quote "Calendar: me@example.com not synced: Home: Google Calendar refused it (404)")))
+      (should (string-search "* Dentist" (+test-cal--text "me@example.com")))
+      (should (string-search "* Holiday" (+test-cal--text "en.greek#holiday@group.v.calendar.google.com"))))))
+
+(ert-deftest calendar-events/sync-never-answered-given-up ()
+  "A sync Google never answers: \"syncing already\" for a while, then given
+up (`+my/calendar--sync-timeout'): the next one runs, the old one's answers
+ignored if they come."
+  (+test-cal
+    (let ((+test-cal--unanswered t))
+      (+my/calendar-sync 'quiet))
+    (let ((stuck +my/calendar--sync))
+      (should stuck)
+      (+my/calendar-sync)
+      (should (+test-cal--said "^Calendar: syncing already$"))
+      (plist-put stuck :started (time-subtract nil (1+ +my/calendar--sync-timeout)))
+      (should (+test-cal--sync))
+      (should (+test-cal--said "^Calendar: synced$"))
+      (should-not (eq +my/calendar--sync stuck))
+      ;; Its answers, late: nothing asked of Google after them.
+      (setq +test-cal--fetches nil)
+      (dolist (timer timer-list)
+        (when (> (timer-until timer nil) 1000)
+          (timer-event-handler timer)))
+      (should-not +test-cal--fetches)
+      (should-not +my/calendar--sync))))
 
 (ert-deftest calendar-events/quiet-says-failures-once ()
   "A quiet sync (the timer's, the calendar opening): nothing said when it
@@ -676,6 +744,10 @@ timer."
 Org's agenda in its colour."
   (+test-cal
     (let ((org-agenda-files (list (+test-tmp-file "cal/notes.org"))))
+      ;; Not there yet (no sync yet): not in them (Org's agenda would ask).
+      (let ((+my/calendar-directory (expand-file-name "not-yet/" dir)))
+        (+my/calendar-agenda-files-h)
+        (should (equal org-agenda-files (list (+test-tmp-file "cal/notes.org")))))
       (+my/calendar-agenda-files-h)
       (should (equal org-agenda-files (list (+test-tmp-file "cal/notes.org") dir)))
       (+my/calendar-agenda-files-h)
