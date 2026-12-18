@@ -62,8 +62,8 @@
 ;; steering: the agent-workspace package's agent-workspace-session.el), checked
 ;; with these commits; the tests on GitHub build the same.
 (package! shell-maker :pin "6745635b4f5e62c3fe07a0f09b8dd4d92b79839d")
-(package! acp :pin "041470ecff003630e03f061584d41071c36f0124")
-(package! agent-shell :pin "780cc68ad2099265e775f3b50736e17fc6063408")
+(package! acp :pin "d88257acea098a4777366a42c177a27f0b2ca103")
+(package! agent-shell :pin "439f06176ce7429fd29405fa7766b8fddaeecce7")
 
 ;; Nyan Cat in a session's mode line, where you are in the conversation
 ;; (config/agent-shell/nyan.el); not in other buffers.
@@ -138,7 +138,7 @@
 ;; purpose. Its master, not its release branch (release-0.8.0, TDLib 1.8.0,
 ;; unchanged since 2022). What it needs (visual-fill-column, transient) comes
 ;; with it; its server/ and contrib/ (Org links, dired) too.
-(package! telega :pin "7ed9347ddd6e316c0353dfe986438bef4fc07a86")
+(package! telega :pin "08ba2e493f1f1145e4f2940bf9c5784253fdc9d0")
 
 ;; Voice input: whisper.el records (ffmpeg), runs whisper.cpp and puts the
 ;; text where recording started (config/voice.el). Not on MELPA. Pinned:
