@@ -46,6 +46,7 @@
 (require 'seq)
 (require 'subr-x)
 
+(defvar doom-user-dir)
 (defvar +popup--display-buffer-alist)
 
 ;; ====== THE STATE OF A RELOAD ======
@@ -237,31 +238,35 @@ a buffer-local one's default to set after."
                    (not (equal (nth 2 was) default))
                    (not (assq variable emptied))
                    (not (memq variable (append again kept (mapcar #'car locals)))))
-          (let ((value (default-value variable))
-                (old-value (and (not (+my/reload--customized-p variable))
-                                (+my/reload--value (nth 2 was)))))
-            (cond
-             ((not old-value) (push variable kept))
-             ;; A keymap: what holds it (a mode, a text property) keeps
-             ;; it, its bindings changed in place, evil's states' maps
-             ;; (bound by the file's map!s, or another's) kept.
-             ((and (consp value) (keymapp value) (keymapp (car old-value)))
-              (let ((map (and (equal (+my/reload--bindings value) (+my/reload--bindings (car old-value)))
-                              (car (+my/reload--value default)))))
-                (if (not (keymapp map))
-                    (push variable kept)
-                  (setcdr value (append (seq-filter #'+my/reload--aux-p (+my/reload--own value))
-                                        (+my/reload--own map)
-                                        (or (keymap-parent map) (keymap-parent value))))
-                  (push variable again))))
-             ((not (equal value (car old-value))) (push variable kept))
-             ((or local (with-temp-buffer (local-variable-if-set-p variable)))
-              (if (+my/reload--pure-p default)
-                  (push (cons variable default) locals)
-                (push variable kept)))
-             (t
-              (push (cons variable value) emptied)
-              (with-temp-buffer (makunbound variable))))))))
+          (condition-case nil
+              (let ((value (default-value variable))
+                    (old-value (and (not (+my/reload--customized-p variable))
+                                    (+my/reload--value (nth 2 was)))))
+                (cond
+                 ((not old-value) (push variable kept))
+                 ;; A keymap: what holds it (a mode, a text property) keeps
+                 ;; it, its bindings changed in place, evil's states' maps
+                 ;; (bound by the file's map!s, or another's) kept.
+                 ((and (consp value) (keymapp value) (keymapp (car old-value)))
+                  (let ((map (and (equal (+my/reload--bindings value) (+my/reload--bindings (car old-value)))
+                                  (car (+my/reload--value default)))))
+                    (if (not (keymapp map))
+                        (push variable kept)
+                      (setcdr value (append (seq-filter #'+my/reload--aux-p (+my/reload--own value))
+                                            (+my/reload--own map)
+                                            (or (keymap-parent map) (keymap-parent value))))
+                      (push variable again))))
+                 ((not (equal value (car old-value))) (push variable kept))
+                 ((or local (with-temp-buffer (local-variable-if-set-p variable)))
+                  (if (+my/reload--pure-p default)
+                      (push (cons variable default) locals)
+                    (push variable kept)))
+                 (t
+                  (push (cons variable value) emptied)
+                  (with-temp-buffer (makunbound variable)))))
+            ;; Not told (a keymap bound into itself, `equal' lost in it):
+            ;; kept.
+            (error (push variable kept))))))
     (list emptied locals again kept)))
 
 ;; ====== FACES ======
@@ -464,6 +469,14 @@ load. The later of the same dropped."
 
 ;; ====== LOADING ======
 
+(defmacro +my/reload--guard (name &rest body)
+  "BODY's value, nil if it fails: said, NAME the file it was for."
+  (declare (indent 1))
+  `(condition-case err
+       (progn ,@body)
+     (error (+my/reload--say 'warn "%s: not compared with how it was: %s" ,name (error-message-string err))
+            nil)))
+
 (defun +my/reload--load (file &optional new)
   "FILE (a full name) loaded again, as above; NEW: your Emacs never loaded
 it. Non-nil if it loaded."
@@ -476,9 +489,11 @@ it. Non-nil if it loaded."
          (start (float-time))
          ;; Copied whole: a timer started goes into the lists in place.
          (timers (append timer-list timer-idle-list nil))
-         (unhooked (and old (+my/reload--unhook old now)))
-         (variables (if old (+my/reload--variables old now) (list nil nil nil nil)))
-         (faces (if old (+my/reload--faces old now) (list nil nil)))
+         (unhooked (and old (+my/reload--guard name (+my/reload--unhook old now))))
+         (variables (or (and old (+my/reload--guard name (+my/reload--variables old now)))
+                        (list nil nil nil nil)))
+         (faces (or (and old (+my/reload--guard name (+my/reload--faces old now)))
+                    (list nil nil)))
          (emptied (nth 0 variables))
          (again (nth 2 variables))
          (kept (nth 3 variables))
@@ -560,7 +575,7 @@ fail, restart). The number of files that failed."
          (+my/reload--old-dir (and old-dir (file-name-as-directory (expand-file-name old-dir))))
          (+my/reload--changed (mapcar (lambda (file) (expand-file-name file +my/reload--dir)) files))
          (+my/reload--done (make-hash-table :test #'equal))
-         (+my/reload--added (mapcan (lambda (file) (+my/reload--hooks (+my/reload--forms file)))
+         (+my/reload--added (mapcan (lambda (file) (ignore-errors (+my/reload--hooks (+my/reload--forms file))))
                                     +my/reload--changed))
          (+my/reload--lines nil)
          (+my/reload--failed 0)

@@ -47,9 +47,13 @@ EMACSCLIENT=${EMACSCLIENT:-emacsclient}
 
 git() { command git -C "$ROOT" "$@"; }
 
-# A file named, as its name in this config: it's here (or was: gone).
+# A file named (from here, or in this config), as its name in this config.
 relative() {
   local file=$1
+  case $file in
+    /*) ;;
+    *) [ -e "$file" ] && [ ! -e "$ROOT/$file" ] && file=$PWD/$file ;;
+  esac
   case $file in
     /*) case $file in
           "$ROOT"/*) file=${file#"$ROOT"/} ;;

@@ -220,6 +220,13 @@ reached."
         (should (+test-crs--said run "==> Loaded into your Emacs: 1 file"))
         (should (+test-crs--said run "  • config/a/one\\.el: set to its new default: \\+test-crs-one$")))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'edited))
+      ;; Named from where it runs.
+      (+test-crs--write dir '(("config/a/one.el" . "(defun +test-crs-one () 'from-here)")))
+      (let* ((default-directory (expand-file-name "config/" dir))
+             (run (+test-crs--run dir (plist-get setup :socket) "a/one.el")))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "  ✔ config/a/one\\.el (")))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'from-here))
       ;; A commit's, then one of the docs only.
       (+test-crs--commit dir "One" '(("config/a/one.el" . "(defun +test-crs-one () 'committed)")))
       (+test-crs--commit dir "Docs" '(("docs/b.md" . "b")))
