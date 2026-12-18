@@ -1,7 +1,8 @@
 # Restarting Emacs
 
 `scripts/restart.sh` restarts Emacs and brings back what was open. Use it for a change that only takes effect on a
-restart (`config.el`, a package) without losing your place.
+restart (a package, `init.el`) without losing your place. A change to `config.el` or `config/` loads without one:
+[Reloading the config](config-reload.md).
 
 | Command | What |
 |---|---|

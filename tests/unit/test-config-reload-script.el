@@ -9,7 +9,7 @@
 ;; (a new part, a default changed), what waits for a restart said
 ;; (packages.el, init.el, a file gone), sync.sh and restart.sh named, not
 ;; run. A file failing: said, the others loaded, 1. FILE...: those, as they
-;; are; COMMIT: that commit's; nothing of Emacs's changed: said, no Emacs
+;; are; COMMIT: that commit's; BRANCH: the merge that brought it in; nothing of Emacs's changed: said, no Emacs
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
 ;; uses: 2.
 
@@ -181,6 +181,19 @@ named, not run."
       (should (eql (+test-crs--eval setup '+test-crs-two) 2))
       ;; Not run: the same Emacs.
       (should (integerp (+test-crs--eval setup '(emacs-pid)))))))
+
+(ert-deftest config-reload-script/a-branch-s-merge ()
+  "BRANCH: the merge that brought it in, though another landed since."
+  (let ((dir (+test-crs--config)))
+    (+test-crs (setup dir)
+      (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'merged)")))
+      (+test-crs--commit dir "Another since" '(("config/a.el" . "(defvar +test-crs-a 1)\n(load! \"a/one\")\n(error \"Not this one\")")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket) "feature")))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "==> Loaded into your Emacs: [0-9a-f]+ Merge branch 'feature'"))
+        (should (+test-crs--said run "  ✔ config/a/one\\.el ("))
+        (should-not (string-match-p "config/a\\.el" (cdr run))))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'merged)))))
 
 (ert-deftest config-reload-script/a-file-failing ()
   "A file failing to load: said (its error), the others loaded; 1."

@@ -1,0 +1,43 @@
+# Reloading the config
+
+`scripts/config-reload.sh` loads what a change did to this config into your running Emacs, without a restart. The
+builder runs it after each merge, so the merge is in your Emacs as it lands.
+
+| Command | What |
+|---|---|
+| `scripts/config-reload.sh` | The last commit's changes (a merge's: what it brought into `main`) |
+| `scripts/config-reload.sh BRANCH` | The changes of the merge that brought `BRANCH` in |
+| `scripts/config-reload.sh COMMIT` | That commit's changes |
+| `scripts/config-reload.sh FILE...` | Those files, as they are now |
+
+It says each file it loaded, and what waits for a restart.
+
+## What it loads
+
+- `config.el` and the files of `config/`, in the order Emacs loads them as it starts. A new file loads with the file
+  that loads it. A file Emacs loads only when first used (`config/commit/`, with Magit) waits for that.
+- A file that fails to load is named with its error. The others still load, and the script exits with 1.
+- A file loaded again leaves Emacs as loading it once:
+  - a setting whose default changed gets its new one, unless you changed it since (then it's kept, and named);
+  - a face whose look changed gets its new one, unless you customized it or a theme sets it;
+  - a hook or an advice the file no longer adds is taken off;
+  - a timer isn't started twice, and keys aren't bound twice into evil's states.
+
+## What waits for a restart
+
+The script names these, then the commands for you to run. It never restarts Emacs or runs `doom sync` itself: a restart
+ends every agent's session.
+
+- `packages.el` and `init.el`: `scripts/sync.sh`, then `scripts/restart.sh`.
+- A file deleted: what it defined stays until a restart.
+- A setting or a face kept as you had it.
+
+A function or a key binding a file no longer has stays until a restart too, and so does an `after!` block changed
+before its package loads.
+
+| Setting | Default | What |
+|---|---|---|
+| `EMACSCLIENT` | `emacsclient` | How it reaches your Emacs |
+
+It loads from the checkout your Emacs loads its config from, and refuses to run from another. Exit status: 0 loaded (or
+nothing to load), 1 a file failed, 2 a wrong use, 3 no Emacs running.

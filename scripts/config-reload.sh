@@ -5,6 +5,7 @@
 #   scripts/config-reload.sh            the last commit's (a merge's: what it
 #                                       brought, against its first parent)
 #   scripts/config-reload.sh COMMIT     that commit's
+#   scripts/config-reload.sh BRANCH     the merge that brought BRANCH in
 #   scripts/config-reload.sh FILE...    those files, against their last commit
 #
 # 1. config.el and config/**/*.el loaded again into your Emacs (its server,
@@ -76,6 +77,11 @@ elif [ ${#files[@]} -eq 0 ]; then
 fi
 
 if [ -n "$commit" ]; then
+  # A branch merged (its tip a merge's second parent, on this branch's
+  # first-parent line): that merge, as another may have landed since.
+  tip=$(git rev-parse "$commit^{commit}")
+  merge=$(git log --first-parent --merges --format='%H %P' HEAD | awk -v tip="$tip" '$3 == tip { print $1; exit }')
+  [ -z "$merge" ] || commit=$merge
   git rev-parse -q --verify "$commit^1" >/dev/null || {
     ui_error "config-reload.sh: $commit has no parent to compare it with"; exit 2; }
   before="$commit^1"

@@ -119,6 +119,27 @@ chained after another); what lib-check.sh records not edited."
             (should (eq (+my/agent-shell-permission-by-rules rules stamp) 'reject))))
       (remhash +test-root agent-workspace--roles-cache))))
 
+(ert-deftest agent-workspace-config/the-builder-loads-its-merge ()
+  "The builder's rules (doom-djc.73): its merges, then the main checkout's
+config-reload.sh allowed; git push refused."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (let* ((role (alist-get "builder" (agent-workspace-roles +test-root) nil nil #'equal))
+               (fill (lambda (rules) (mapcar (lambda (rule) (string-replace "{main}" "/main" rule)) rules)))
+               (rules (list :tools (funcall fill (plist-get role :tools)) :deny (funcall fill (plist-get role :deny))))
+               (verdict (lambda (command)
+                          (+my/agent-shell-permission-by-rules
+                           rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
+          (should (string-search "{main}/scripts/config-reload.sh BRANCH" (plist-get role :instructions)))
+          (dolist (command '("git -C /main merge --no-ff --no-edit feat/doom-x-y"
+                             "/main/scripts/config-reload.sh feat/doom-x-y"))
+            (ert-info (command) (should (eq (funcall verdict command) 'allow))))
+          (dolist (command '("git push" "git -C /main push origin main" "/main/scripts/restart.sh"))
+            (ert-info (command) (should-not (eq (funcall verdict command) 'allow)))))
+      (remhash +test-root agent-workspace--roles-cache))))
+
 (ert-deftest agent-workspace-config/its-keys ()
   "SPC o w opens the crew, in its own workspace only (no SPC o W: in the
 window you're in); C-c w in an agent's session its keys;
