@@ -33,7 +33,7 @@ What each file and folder of this config is for.
 | `config/presence.el`, `presence/` | [Presence](presence.md): here, away or quiet |
 | `config/telegram.el`, `telegram/` | [Telegram](telegram.md): telega.el, its server installed by `scripts/telega.sh` |
 | `config/email.el`, `email/` | [Email](email.md): notmuch, each Google account synced by lieer, drafts for your agent |
-| `config/calendar.el`, `calendar/` | [Calendar](calendar.md): Doom's calendar, your Org agenda in calfw's grid |
+| `config/calendar.el`, `calendar/` | [Calendar](calendar.md): Doom's calendar, your Org agenda in calfw's grid; Google Calendar's sign-in |
 | `config/stripe.el`, `stripe/` | [Error stripe](editor.md#error-stripe) |
 | `config/tiling.el`, `tiling/` | [Tiling](editor.md#tiling) |
 | `config/treemacs.el`, `treemacs/` | [Sidebar](sidebar.md) |

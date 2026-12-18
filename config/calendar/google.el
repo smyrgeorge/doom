@@ -1,0 +1,241 @@
+;;; $DOOMDIR/config/calendar/google.el -*- lexical-binding: t; -*-
+;; Google Calendar's sign-in (see config/calendar.el): org-gcal's, through
+;; oauth2-auto (its provider `org-gcal', each token by an address), with your
+;; Google Cloud client read from its file as it's needed, and each account's
+;; token in the system's keyring, never a file. Loaded from config/calendar.el.
+
+;; oauth2-auto is changed for org-gcal's provider only (others are its own):
+;; - its client: yours, from `+my/calendar-client-secret' (the email's), read
+;;   each time oauth2-auto asks for it (a sign-in, an hour's refresh), never
+;;   kept in a variable or copied (org-gcal's `org-gcal-client-id' and
+;;   `-secret' stay unset);
+;; - its tokens: the refresh token (what stays signed in) in the keyring, by
+;;   the address (lower case) at `+my/calendar--keyring-host'; the access
+;;   token (an hour's) in memory only. oauth2-auto's GPG file
+;;   (`oauth2-auto-plstore') never written;
+;; - Google's page always asks you to allow it (prompt=consent): an account
+;;   that had allowed it before got no refresh token from Google otherwise,
+;;   and oauth2-auto failed;
+;; - the browser opened by `+my/calendar-sign-in' only: an account not
+;;   signed in, or whose sign-in expired (its refresh refused), is an error
+;;   saying so, where oauth2-auto would open Google's page by itself (in the
+;;   middle of a sync).
+
+(defvar oauth2-auto-plstore)
+(defvar url-request-extra-headers)
+(declare-function aio-listen "aio")
+(declare-function oauth2-auto-force-reauth "oauth2-auto")
+(declare-function +my/email-accounts "accounts")
+
+(defconst +my/calendar--provider 'org-gcal
+  "oauth2-auto's provider org-gcal signs in with.")
+
+(defconst +my/calendar--keyring-host "calendar.google.com"
+  "The keyring's host for each account's token, its user the address.")
+
+(defvar +my/calendar--check-url
+  "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=1"
+  "What a sign-in asks Google Calendar for, to check it answers.")
+
+;; ====== YOUR GOOGLE CLOUD CLIENT ======
+
+(defun +my/calendar--client-file ()
+  "The Google Cloud client's file: the calendar's, else the email's."
+  (let ((file (or +my/calendar-client-secret (bound-and-true-p +my/email-client-secret))))
+    (and file (expand-file-name file))))
+
+(defun +my/calendar--client ()
+  "Your Google Cloud client, read from its file now: its \"installed\" (a
+Desktop app's) or \"web\" part, an alist. A user error saying what's wrong."
+  (let ((file (+my/calendar--client-file)))
+    (unless (and file (file-readable-p file))
+      (user-error "No Google Cloud client at %s: the email's, see docs/calendar.md"
+                  (if file (abbreviate-file-name file) "`+my/calendar-client-secret'")))
+    (let* ((json (ignore-errors
+                   (json-parse-string (with-temp-buffer
+                                        (insert-file-contents file)
+                                        (buffer-string))
+                                      :object-type 'alist)))
+           (client (and (consp json) (or (alist-get 'installed json) (alist-get 'web json)))))
+      (unless (seq-every-p (lambda (key)
+                             (let ((value (alist-get key client)))
+                               (and (stringp value) (not (string-empty-p value)))))
+                           '(client_id client_secret))
+        (user-error "%s isn't a Google Cloud OAuth client's JSON (docs/calendar.md)"
+                    (abbreviate-file-name file)))
+      client)))
+
+;; ====== OAUTH2-AUTO, FOR ORG-GCAL ======
+
+(defun +my/calendar--provider-info-a (fn provider)
+  "oauth2-auto's data for PROVIDER (FN's); org-gcal's: your client's, read
+now, and the calendar's scope."
+  (if (not (eq provider +my/calendar--provider))
+      (funcall fn provider)
+    (let ((client (+my/calendar--client)))
+      `((authorize_url . ,(or (alist-get 'auth_uri client) "https://accounts.google.com/o/oauth2/auth"))
+        (token_url . ,(or (alist-get 'token_uri client) "https://oauth2.googleapis.com/token"))
+        (scope . ,+my/calendar-google-scope)
+        (client_id . ,(alist-get 'client_id client))
+        (client_secret . ,(alist-get 'client_secret client))))))
+
+(defun +my/calendar--browser-request-a (args)
+  "ARGS of oauth2-auto's sign-in in the browser; org-gcal's: Google asked
+for a refresh token each time (prompt=consent), oauth2-auto's own alert left
+out (`+my/calendar-sign-in' says it)."
+  (pcase-let ((`(,provider ,url-key ,data-keys ,extra . ,_) args))
+    (if (eq provider +my/calendar--provider)
+        (list provider url-key data-keys (cons '(prompt . "consent") extra) t)
+      args)))
+
+(defvar +my/calendar--signing-in nil
+  "Non-nil while `+my/calendar-sign-in' starts Google's sign-in: the only
+time org-gcal's provider opens it.")
+
+(defun +my/calendar--authenticate-a (fn username provider)
+  "oauth2-auto's sign-in in the browser (FN) for USERNAME at PROVIDER;
+org-gcal's from `+my/calendar-sign-in' only, else an error saying to run it."
+  (if (or +my/calendar--signing-in (not (eq provider +my/calendar--provider)))
+      (funcall fn username provider)
+    (error "%s isn't signed in to Google Calendar, or its sign-in expired: M-x +my/calendar-sign-in"
+           username)))
+
+(defvar +my/calendar--tokens (make-hash-table :test #'equal)
+  "Each account's tokens this session, by address (lower case):
+oauth2-auto's plist (:access-token, :refresh-token, :expiration).")
+
+(defun +my/calendar--key (address)
+  "ADDRESS as tokens are kept by: trimmed, lower case."
+  (downcase (string-trim address)))
+
+(defun +my/calendar--read-a (fn username provider)
+  "oauth2-auto's saved tokens for USERNAME at PROVIDER (FN's); org-gcal's:
+this session's, else the refresh token in the keyring (oauth2-auto gets an
+access token with it), else nil."
+  (if (not (eq provider +my/calendar--provider))
+      (funcall fn username provider)
+    (let ((key (+my/calendar--key username)))
+      (or (gethash key +my/calendar--tokens)
+          (when-let* ((refresh (+my/keyring-get :host +my/calendar--keyring-host :user key)))
+            (puthash key (list :refresh-token refresh) +my/calendar--tokens))))))
+
+(defun +my/calendar--write-a (fn username provider plist)
+  "Save oauth2-auto's tokens PLIST for USERNAME at PROVIDER (FN); org-gcal's:
+its refresh token in the keyring when it's a new one, the rest in memory."
+  (if (not (eq provider +my/calendar--provider))
+      (funcall fn username provider plist)
+    (let* ((key (+my/calendar--key username))
+           (refresh (plist-get plist :refresh-token)))
+      (unless (equal refresh (plist-get (gethash key +my/calendar--tokens) :refresh-token))
+        (+my/keyring-save :host +my/calendar--keyring-host :user key :secret refresh))
+      (puthash key plist +my/calendar--tokens)
+      plist)))
+
+(with-eval-after-load 'oauth2-auto
+  (require 'json)                       ; oauth2-auto reads Google's answers with it
+  (advice-add 'oauth2-auto--provider-info :around #'+my/calendar--provider-info-a)
+  (advice-add 'oauth2-auto--browser-request :filter-args #'+my/calendar--browser-request-a)
+  (advice-add 'oauth2-auto-authenticate :around #'+my/calendar--authenticate-a)
+  (advice-add 'oauth2-auto--plstore-read :around #'+my/calendar--read-a)
+  (advice-add 'oauth2-auto--plstore-write :around #'+my/calendar--write-a))
+
+;; ====== SIGNING IN ======
+
+(defun +my/calendar--read-address ()
+  "An account's address, asked: the email's offered, another one typed."
+  (let ((addresses (and (fboundp '+my/email-accounts)
+                        (delq nil (mapcar (lambda (account) (plist-get account :address))
+                                          (+my/email-accounts))))))
+    (completing-read "Sign in to Google Calendar: " addresses)))
+
+(defun +my/calendar-sign-in (address)
+  "Sign ADDRESS's Google account in to Google Calendar, or again (its
+sign-in expired, or was revoked): Google's sign-in in the browser, with your
+Google Cloud client; its token kept in the keyring, then Google Calendar
+asked, to check it answers."
+  (interactive (list (+my/calendar--read-address)))
+  (let ((address (string-trim address)))
+    (unless (string-match-p "\\`[^@ \t]+@[^@ \t]+\\'" address)
+      (user-error "Not an address: %S" address))
+    (+my/calendar--client)              ; its file there and right, first
+    (unless (require 'oauth2-auto nil t)
+      (user-error (concat "Google Calendar's packages aren't installed: Doom's :app calendar"
+                          " (init.el), doom sync, a restart")))
+    (let ((promise (let ((+my/calendar--signing-in t))
+                     (oauth2-auto-force-reauth (+my/calendar--key address) +my/calendar--provider))))
+      (message "Calendar: sign in to %s in your browser" address)
+      (aio-listen promise (lambda (result) (+my/calendar--signed-in address result))))
+    nil))
+
+(defun +my/calendar--signed-in (address result)
+  "ADDRESS's sign-in ended with RESULT (aio's value function): its token
+checked, or its failure said."
+  (when-let* ((token (condition-case err
+                          (plist-get (funcall result) :access-token)
+                        (error (message "Calendar: %s not signed in: %s"
+                                        address (+my/calendar--error-text err))
+                               nil))))
+    (+my/calendar--check address token)))
+
+(defun +my/calendar--error-text (err)
+  "ERR's message, never with what oauth2-auto puts in it of its request or
+Google's answer (your client's secret, a code, a token): Google's error only."
+  (let ((text (error-message-string err)))
+    (cond ((string-prefix-p "OAuth error" text)
+           (format "Google refused it (%s)"
+                   (string-join
+                    (seq-keep (lambda (key)
+                                (and (string-match (format "(%s \\. \"\\([^\"]*\\)\")" key) text)
+                                     (match-string 1 text)))
+                              '("error" "error_description"))
+                    ": ")))
+          ((string-prefix-p "No refresh token" text) "Google gave no refresh token")
+          (t text))))
+
+;; ====== CHECKING IT ======
+
+(defun +my/calendar--check (address token)
+  "Ask Google Calendar for ADDRESS's first calendar with its access TOKEN,
+then say whether it answered (signed in) or why not."
+  (let ((url-request-extra-headers `(("Authorization" . ,(concat "Bearer " token)))))
+    (url-retrieve +my/calendar--check-url
+                  (lambda (status)
+                    (let ((buffer (current-buffer)))
+                      (unwind-protect
+                          (message "%s" (+my/calendar--check-text address status))
+                        (kill-buffer buffer))))
+                  nil t t)))
+
+(defun +my/calendar--response ()
+  "The HTTP response in this buffer: (CODE . JSON), CODE its status (nil if
+there's none), JSON its body (alists and lists) or nil."
+  (save-excursion
+    (goto-char (point-min))
+    (cons (and (looking-at "HTTP/[0-9.]+ \\([0-9]+\\)")
+               (string-to-number (match-string 1)))
+          (and (re-search-forward "\r?\n\r?\n" nil t)
+               (ignore-errors (json-parse-buffer :object-type 'alist :array-type 'list))))))
+
+(defun +my/calendar--check-text (address status)
+  "What checking ADDRESS's sign-in found, from Google Calendar's answer in
+this buffer (`url-retrieve''s STATUS)."
+  (pcase-let* ((`(,code . ,json) (+my/calendar--response))
+               (err (and (consp json) (alist-get 'error json)))
+               (reasons (and (consp err)
+                             (seq-keep (lambda (item) (and (consp item) (alist-get 'reason item)))
+                                       (append (alist-get 'errors err) (alist-get 'details err))))))
+    (cond ((eql code 200) (format "Calendar: %s signed in" address))
+          ((seq-intersection reasons '("SERVICE_DISABLED" "accessNotConfigured"))
+           (format (concat "Calendar: %s signed in, but the Google Calendar API is off in your"
+                           " Google Cloud project: turn it on (docs/calendar.md)")
+                   address))
+          ((seq-intersection reasons '("ACCESS_TOKEN_SCOPE_INSUFFICIENT" "insufficientPermissions"))
+           (format (concat "Calendar: %s signed in without Google Calendar's permission: allow it"
+                           " (its scope on your consent screen, docs/calendar.md), then"
+                           " M-x +my/calendar-sign-in again")
+                   address))
+          (code (format "Calendar: %s signed in, but Google Calendar refused it (%s%s)" address code
+                        (let ((said (and (consp err) (alist-get 'message err))))
+                          (if (stringp said) (concat ": " said) ""))))
+          (t (format "Calendar: %s signed in; Google Calendar not reached, to check it (%s)" address
+                     (or (plist-get status :error) "no answer"))))))

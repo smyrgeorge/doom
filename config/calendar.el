@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/config/calendar.el -*- lexical-binding: t; -*-
 ;; The calendar: Doom's :app calendar module (init.el), calfw's grid of Org's
-;; agenda. Loaded from config.el; its code is in config/calendar/
-;; (docs/calendar.md).
+;; agenda; Google Calendar's sign-in. Loaded from config.el; its code is in
+;; config/calendar/ (docs/calendar.md).
 
 ;; ====== VARIABLES ======
 
@@ -35,6 +35,27 @@
   "Seconds the calendar's window stays the same size before its grid is
 drawn again to fit it.")
 
+;; GOOGLE CALENDAR'S SIGN-IN (config/calendar/google.el)
+;; Each Google account signs in once: M-x +my/calendar-sign-in, its address
+;; (the email's accounts offered), Google's sign-in in the browser. With your
+;; Google Cloud client, the email's (its project with the Google Calendar API
+;; on, the calendar's scope on its consent screen: docs/calendar.md), read
+;; from its file each time it's needed, never copied. Then Google Calendar
+;; asked, to check it answers: if it doesn't, said why (the API off, the
+;; permission not given). Again once its sign-in expired, or was revoked:
+;; what uses it says so; the browser never opens by itself. Each account's
+;; token in the system's keyring (config/emacs/keyring.el), never a file (no
+;; GPG file, as org-gcal's sign-in would keep); its hour's access token in
+;; memory only. The email's sign-ins are lieer's own, left alone: Gmail's
+;; only.
+(defvar +my/calendar-client-secret nil
+  "Your Google Cloud OAuth client's file (a Desktop app's JSON), which the
+calendar signs in with; nil: the email's, `+my/email-client-secret'.")
+
+(defvar +my/calendar-google-scope "https://www.googleapis.com/auth/calendar"
+  "What signing in asks Google for: your calendars and their events, read
+and changed.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o k: the calendar (Doom gives it no key; SPC o c is your agent).
@@ -43,3 +64,4 @@ drawn again to fit it.")
 ;; ====== CODE ======
 
 (load! "calendar/view")
+(load! "calendar/google")
