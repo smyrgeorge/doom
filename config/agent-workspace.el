@@ -52,8 +52,10 @@
 ;; offered, git init typed in it.
 (setq agent-workspace-no-crew-function #'+my/agent-workspace-git-init)
 ;; AN AGENT'S ISSUE SHOWN (I): Beads' issue view (config/agent-ui.el's,
-;; config/beads.el). RET in the issue list shows one below it, the app's own.
-(setq agent-workspace-open-issue-function #'+my/agent-ui-open-issue)
+;; config/beads.el). RET in the issue list reads one in the stage's place,
+;; the app's own reader; e there edits it in Beads' issue view too.
+(setq agent-workspace-open-issue-function #'+my/agent-ui-open-issue
+      agent-workspace-issue-edit-function #'+my/agent-ui-open-issue)
 ;; AN ISSUE'S TYPE as the issue list draws it (config/beads/look.el, loaded
 ;; after this file, at startup; the workspace's parts later, when first
 ;; used): read there, never copied, the two never differ.
