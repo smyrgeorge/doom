@@ -46,9 +46,9 @@
 (when (modulep! :tools lsp)
   (add-hook 'sql-mode-local-vars-hook #'lsp! 'append))
 
-(setq lsp-disabled-clients
-      (append '(sql-ls sql-ls-tramp postgres-ls postgres-ls-tramp)
-              (bound-and-true-p lsp-disabled-clients)))
+(setq lsp-disabled-clients              ; each once (loaded again: a reload)
+      (seq-union '(sql-ls sql-ls-tramp postgres-ls postgres-ls-tramp)
+                 (bound-and-true-p lsp-disabled-clients)))
 
 (defun +my/sqls-connection (connection)
   "CONNECTION (the database client's: config/database/connections.el) as

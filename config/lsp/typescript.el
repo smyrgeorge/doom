@@ -14,9 +14,9 @@
 ;;   installed on first use).
 ;; typescript-language-server (ts-ls) wraps tsserver, TypeScript 6 at most
 ;; (TypeScript 7 has none), and lsp-mode would prefer it when installed: off,
-;; and the older theia one too.
+;; and the older theia one too. Each once (loaded again: scripts/config-reload.sh).
 (setq lsp-disabled-clients
-      (append '(ts-ls jsts-ls) (bound-and-true-p lsp-disabled-clients)))
+      (seq-union '(ts-ls jsts-ls) (bound-and-true-p lsp-disabled-clients)))
 
 ;; CODE LENSES
 ;; Reference counts on every function, implementations. TypeScript 7 reads its

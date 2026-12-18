@@ -227,6 +227,13 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 ;; lost (a file not saved): it says which. Its part stands alone: the script
 ;; loads it into an Emacs started before it came.
 
+;; RELOADED, A CHANGE LOADED WITHOUT A RESTART (config/emacs/reload.el)
+;; scripts/config-reload.sh loads what a change (a merge) did to config.el
+;; and config/ into your running Emacs, in the order Doom loads them, each
+;; file's error said; loaded twice, a file leaves Emacs as loading it once
+;; (docs/config-reload.md). What only a restart brings it says. Its part
+;; stands alone: the script loads it again first, as it is now.
+
 ;; COMPILE (config/emacs/compile.el)
 ;; Doom loads config.el and config/*.el as source, so their functions ran
 ;; interpreted, several times slower than compiled: e.g. the stripe's redraw on
@@ -264,3 +271,4 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/gc")
 (load! "emacs/deleted")
 (load! "emacs/restart")
+(load! "emacs/reload")
