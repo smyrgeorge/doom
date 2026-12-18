@@ -331,7 +331,10 @@ columns; a smaller share of the window, or a size in pixels, as it is."
   (let ((text +my/agent-shell-context))
     (dolist (form '("path:line" "path:line-line" "path:line:col"))
       (should (string-match-p (regexp-quote form) text)))
-    (should (string-match-p "links that open the file at that line" text))))
+    (should (string-match-p "links that open the file at that line" text))
+    ;; A path alone on its line: a link, a PDF's or a document's a preview.
+    (should (string-match-p "path alone on its own line" text))
+    (should (string-match-p "preview of its first page" text))))
 
 (ert-deftest agent-shell/context-images ()
   (let ((text +my/agent-shell-context))
@@ -745,6 +748,8 @@ session meta."
   (should (advice-member-p #'+my/agent-shell-system-prompt-a #'agent-shell--system-prompt))
   (should (advice-member-p #'+my/agent-shell-context-new-session-a #'agent-shell--initiate-new-session))
   (should (advice-member-p #'+my/agent-shell-context-blocks-a #'agent-shell--prompt-content-blocks))
+  ;; agent-shell's built-in prompt left out: what it says is in ours.
+  (should-not agent-shell-builtin-system-prompt)
   (let ((meta (map-elt (agent-shell-anthropic-make-claude-code-config) :session-meta)))
     (should-not (assq 'systemPrompt meta))
     ;; Its thinking options, the package's, kept.

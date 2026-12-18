@@ -45,8 +45,9 @@ Set these in `config.el`:
   don't.
 - While its agent works, a session shows agent-shell's own spinners, in its header line and before its prompt. They
   move 5 frames a second, not agent-shell's 10, so a working session you can see isn't redrawn 10 times a second.
-- Sessions are told they run in Emacs. `path:line` references become links, images show inline in the theme's colours,
-  and the agent can ask Emacs what you're looking at.
+- Sessions are told they run in Emacs. `path:line` references and paths alone on a line become links (PDFs and
+  documents with a preview), images show inline in the theme's colours, and the agent can ask Emacs what you're
+  looking at.
 - Every agent is told the same. It's in the agent's system prompt where it takes one from Emacs, as Claude Code does.
   Otherwise it comes before the first message of a new session.
 - `/` at the start of the prompt shows the agent's commands, then this config's skills

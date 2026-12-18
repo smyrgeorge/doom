@@ -30,7 +30,11 @@ their language, so always name it. HTML and LaTeX math show as plain \
 text: don't use them.
 
 File references: path:line (also path:line-line or path:line:col), relative \
-or absolute, bare or in backticks, become links that open the file at that line.
+or absolute, bare or in backticks, become links that open the file at that line. \
+A file's path alone on its own line (absolute or ~/, with no backticks, bullets \
+or punctuation) becomes a link too, and a PDF's or another document's shows a \
+preview of its first page: put the paths of files worth opening (PDFs, \
+documents, files you changed) that way.
 
 Images: a Markdown image link to a local file (![chart](/abs/path/chart.png)), \
 or an image's absolute path alone on a line, shows inline, up to the window's \
@@ -264,7 +268,12 @@ KEYS above.")
         ;; them to 40% of it. Smaller ones keep their own size.
         ;; One image only: {width=100%} after its link; the ones on screen:
         ;; M-x agent-shell-markdown-image-scale-increase / -decrease.
-        agent-shell-markdown-image-max-width 1.0))
+        agent-shell-markdown-image-max-width 1.0
+        ;; How agent-shell shows paths (links, previews) is in what this
+        ;; config tells every session (INSIDE EMACS above: also the agents
+        ;; that take no system prompt), not agent-shell's built-in prompt
+        ;; too, which would say it twice.
+        agent-shell-builtin-system-prompt nil))
 
 ;; In config/agent-shell/, in this order: each part can use what the ones
 ;; before it define.
