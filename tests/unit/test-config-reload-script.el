@@ -292,7 +292,7 @@ script named, nothing loaded."
       (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'other)")))
       (let ((run (+test-crs--run dir (plist-get setup :socket))))
         (should (eql (car run) 1))
-        (should (string-match-p (concat "loads its config from " (regexp-quote other)) (cdr run))))
+        (should (string-match-p (concat "loads its config from " (regexp-quote (directory-file-name other)) ", not") (cdr run))))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-old)))))
 
 (ert-deftest config-reload-script/wrong-uses ()
