@@ -1,10 +1,12 @@
 ;;; $DOOMDIR/config/calendar/view.el -*- lexical-binding: t; -*-
-;; The calendar's view: Org's agenda files that exist, the grid fitted to its
-;; window (see config/calendar.el). Loaded from config/calendar.el.
+;; The calendar's view: Org's agenda files that exist, their TODO keywords
+;; known, evil in its buffers, the grid fitted to its window (see
+;; config/calendar.el). Loaded from config/calendar.el.
 
 (defvar calfw-component)
 (defvar org-agenda-skip-unavailable-files)
 (declare-function org-agenda-files "org")
+(declare-function org-agenda-prepare-buffers "org-agenda")
 (declare-function calfw-component-dest "calfw")
 (declare-function calfw-dest-width "calfw")
 (declare-function calfw-dest-height "calfw")
@@ -13,19 +15,26 @@
 (declare-function +calendar/open-calendar "calendar/autoload") ; Doom's :app calendar
 
 ;; ORG'S AGENDA FILES
-(defun +my/calendar--missing-files ()
-  "Org's agenda files (`org-agenda-files', a folder's files) that don't exist."
+;; Their TODO keywords known first, as Org's agenda knows them: calfw draws
+;; them in their colours only then, and said "Warning: open org-agenda buffer
+;; first." each time it opened.
+(defun +my/calendar--agenda-files ()
+  "Org's agenda files (`org-agenda-files', a folder's files), those that
+don't exist too."
   (require 'org-agenda)
   (let ((org-agenda-skip-unavailable-files nil))
-    (seq-remove #'file-exists-p (org-agenda-files nil 'ifmode))))
+    (org-agenda-files nil 'ifmode)))
 
 (defun +my/calendar-open-calendar ()
   "Doom's view of the calendar (`+calendar/open-calendar'), in the selected
-window: Org's agenda in calfw's grid, today selected. Agenda files that don't
-exist left out, said: not asked about. A command: Doom calls it so."
+window: Org's agenda in calfw's grid, today selected, its TODO keywords in
+their colours. Agenda files that don't exist left out, said: not asked
+about. A command: Doom calls it so."
   (interactive)
-  (let ((missing (+my/calendar--missing-files)))
+  (let* ((files (+my/calendar--agenda-files))
+         (missing (seq-remove #'file-exists-p files)))
     (let ((org-agenda-skip-unavailable-files t))
+      (org-agenda-prepare-buffers (seq-difference files missing))
       (+calendar/open-calendar))
     (when missing
       (message "Calendar: %s not there: no events from %s"

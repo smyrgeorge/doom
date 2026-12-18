@@ -243,6 +243,22 @@ as Doom has it)."
       (let ((face (get-text-property (match-beginning 0) 'face)))
         (should-not (plist-get (if (symbolp face) (face-all-attributes face) face) :underline))))))
 
+(ert-deftest calendar/todo-keywords-in-their-colours ()
+  "A TODO item: its keyword in Org's colour for it (as Org's agenda shows it),
+Org's agenda never opened; calfw's warning to open it first not said."
+  (+test-calendar
+    (setq org-todo-keywords-for-agenda nil)
+    (with-temp-file org-file
+      (insert (format "* TODO Call the bank\nSCHEDULED: <%s 11:00>\n" (+test-calendar--today))))
+    (let (said)
+      (cl-letf (((symbol-function 'message)
+                 (lambda (format &rest args) (when format (push (apply #'format format args) said)))))
+        (=calendar))
+      (should-not (seq-find (lambda (line) (string-match-p "org-agenda buffer first" line)) said)))
+    (goto-char (point-min))
+    (should (search-forward "11:00 TODO" nil t))
+    (should (memq 'org-todo (ensure-list (get-text-property (- (point) 4) 'face))))))
+
 ;; ====== THE GRID FITTED TO ITS WINDOW ======
 
 (ert-deftest calendar/grid-fits-its-window-once-resized ()
