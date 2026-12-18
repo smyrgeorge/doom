@@ -1,18 +1,30 @@
 ;;; $DOOMDIR/config/calendar/view.el -*- lexical-binding: t; -*-
 ;; The calendar's view: Org's agenda files that exist, their TODO keywords
-;; known, evil in its buffers, the grid fitted to its window (see
+;; known; Google Calendar's calendars, each in its colour, there and in Org's
+;; agenda; evil in its buffers, the grid fitted to its window (see
 ;; config/calendar.el). Loaded from config/calendar.el.
 
 (defvar calfw-component)
+(defvar calfw-calendar-buffer-name)
+(defvar calfw-org-schedule-map)
 (defvar org-agenda-skip-unavailable-files)
 (declare-function org-agenda-files "org")
 (declare-function org-agenda-prepare-buffers "org-agenda")
+(declare-function org-get-at-bol "org")
 (declare-function calfw-component-dest "calfw")
 (declare-function calfw-dest-width "calfw")
 (declare-function calfw-dest-height "calfw")
 (declare-function calfw-default-window-dims "calfw")
 (declare-function calfw-refresh-calendar-buffer "calfw")
-(declare-function +calendar/open-calendar "calendar/autoload") ; Doom's :app calendar
+(declare-function calfw-open-calendar-buffer "calfw")
+(declare-function calfw-navi-goto-today-command "calfw")
+(declare-function calfw-cp-get-component "calfw")
+(declare-function calfw-cp-set-contents-sources "calfw")
+(declare-function make-calfw-source "calfw")
+(declare-function calfw-org--schedule-period-to-calendar "calfw-org")
+(declare-function calfw-org--schedule-sorter "calfw-org")
+(declare-function +my/calendar-calendars "sync")
+(declare-function +my/calendar-sync "sync")
 
 ;; ORG'S AGENDA FILES
 ;; Their TODO keywords known first, as Org's agenda knows them: calfw draws
@@ -26,20 +38,106 @@ don't exist too."
     (org-agenda-files nil 'ifmode)))
 
 (defun +my/calendar-open-calendar ()
-  "Doom's view of the calendar (`+calendar/open-calendar'), in the selected
-window: Org's agenda in calfw's grid, today selected, its TODO keywords in
-their colours. Agenda files that don't exist left out, said: not asked
-about. A command: Doom calls it so."
+  "The calendar, in the selected window: Org's agenda and Google Calendar's
+calendars (each in its colour) in calfw's grid, as Doom's view draws Org's
+agenda, today selected, its TODO keywords in their colours; then synced
+with Google, quietly. Agenda files that don't exist left out, said: not
+asked about. A command: Doom calls it so."
   (interactive)
+  (require 'calfw-org)
   (let* ((files (+my/calendar--agenda-files))
          (missing (seq-remove #'file-exists-p files)))
     (let ((org-agenda-skip-unavailable-files t))
       (org-agenda-prepare-buffers (seq-difference files missing))
-      (+calendar/open-calendar))
+      (calfw-open-calendar-buffer :contents-sources (+my/calendar--sources 'reread)
+                                  :view 'month
+                                  :custom-map calfw-org-schedule-map
+                                  :sorter #'calfw-org--schedule-sorter)
+      (calfw-navi-goto-today-command))
     (when missing
       (message "Calendar: %s not there: no events from %s"
                (mapconcat #'abbreviate-file-name missing ", ")
-               (if (cdr missing) "them" "it")))))
+               (if (cdr missing) "them" "it")))
+    (+my/calendar-sync 'quiet)))
+
+;; ITS SOURCES: ORG'S AGENDA, EACH CALENDAR
+;; Each calendar's file a source of its own, in its colour; Org's agenda
+;; (those files left out of it) one more, in the text's colour (Doom's look).
+;; Each reads its files as it's drawn: one made since (a sync), there.
+
+(defun +my/calendar--draw-files (files)
+  "A source's data: FILES' items between two dates, those of FILES that
+exist (FILES a list, or a function returning one)."
+  (lambda (begin end)
+    (calfw-org--schedule-period-to-calendar
+     (seq-filter #'file-exists-p (if (functionp files) (funcall files) files))
+     begin end)))
+
+(defun +my/calendar--sources (&optional reread)
+  "The calendar's sources: Org's agenda, then each calendar (its files
+read again with REREAD)."
+  (let* ((calendars (+my/calendar-calendars reread))
+         (theirs (mapcar (lambda (calendar) (expand-file-name (plist-get calendar :file))) calendars)))
+    (cons (make-calfw-source
+           :name "org-agenda" :color (face-foreground 'default nil t)
+           :data (+my/calendar--draw-files
+                  (lambda ()
+                    (seq-remove (lambda (file) (member (expand-file-name file) theirs))
+                                (+my/calendar--agenda-files)))))
+          (mapcar (lambda (calendar)
+                    (make-calfw-source :name (plist-get calendar :name)
+                                       :color (plist-get calendar :color)
+                                       :data (+my/calendar--draw-files (list (plist-get calendar :file)))))
+                  calendars))))
+
+;; DRAWN AGAIN
+;; After a sync (its events changed), and on gr: its sources again (a
+;; calendar added), the grid drawn again, where it is.
+
+(defun +my/calendar-redraw ()
+  "The calendar drawn again, if it's open: its sources, then its grid (in
+its window, if it's shown)."
+  (when-let* ((buffer (and (boundp 'calfw-calendar-buffer-name)
+                           (get-buffer calfw-calendar-buffer-name))))
+    (with-current-buffer buffer
+      (when-let* ((component (calfw-cp-get-component t)))
+        (calfw-cp-set-contents-sources component (+my/calendar--sources 'reread))
+        (let ((org-agenda-skip-unavailable-files t))
+          (if-let* ((window (get-buffer-window buffer t)))
+              (with-selected-window window
+                (calfw-refresh-calendar-buffer))
+            (calfw-refresh-calendar-buffer t)))))))
+
+(defun +my/calendar-refresh ()
+  "gr in the calendar: drawn again now, then synced with Google, drawn
+again once it is."
+  (interactive)
+  (+my/calendar-redraw)
+  (+my/calendar-sync))
+
+;; EACH CALENDAR'S COLOUR IN ORG'S AGENDA
+;; Its events' lines in its colour, as the calendar shows them.
+
+(defun +my/calendar-agenda-colours-h ()
+  "In Org's agenda: each calendar's events in its colour."
+  (let ((colours (mapcar (lambda (calendar)
+                           (cons (expand-file-name (plist-get calendar :file))
+                                 (plist-get calendar :color)))
+                         (+my/calendar-calendars))))
+    (when colours
+      (save-excursion
+        (goto-char (point-min))
+        (while (not (eobp))
+          (when-let* ((marker (or (org-get-at-bol 'org-hd-marker) (org-get-at-bol 'org-marker)))
+                      (buffer (marker-buffer marker))
+                      (file (buffer-file-name buffer))
+                      (colour (cdr (assoc (expand-file-name file) colours))))
+            (let ((inhibit-read-only t))
+              (add-face-text-property (line-beginning-position) (line-end-position)
+                                      (list :foreground colour))))
+          (forward-line 1))))))
+
+(add-hook 'org-agenda-finalize-hook #'+my/calendar-agenda-colours-h)
 
 ;; EVIL'S STATE IN ITS BUFFERS
 ;; calfw's modes (the grid's, a day's items') aren't made by

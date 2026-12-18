@@ -1,18 +1,21 @@
 ;;; $DOOMDIR/config/calendar.el -*- lexical-binding: t; -*-
 ;; The calendar: Doom's :app calendar module (init.el), calfw's grid of Org's
-;; agenda; Google Calendar's sign-in. Loaded from config.el; its code is in
-;; config/calendar/ (docs/calendar.md).
+;; agenda; Google Calendar's events there and in Org's agenda, both ways
+;; (org-gcal). Loaded from config.el; its code is in config/calendar/
+;; (docs/calendar.md).
 
 ;; ====== VARIABLES ======
 
 ;; THE CALENDAR (SPC o k)
 ;; Doom's =calendar: a month of Org's agenda (`org-agenda-files': its
-;; scheduled items, deadlines, timestamps), today selected. In a pane of its
-;; own, where tiling puts it (config/tiling/apps.el), the calendar being one
-;; of tiling's applications (chosen in config.el); left out of them, in
-;; Doom's *calendar* workspace. In it Doom's keys: h / j / k / l a day / a
-;; week, < / > a month, t today, D / W / T / M a day / week / two weeks /
-;; month, RET a day's items, gr drawn again; q closes it.
+;; scheduled items, deadlines, timestamps) and of Google Calendar's events,
+;; each calendar in its colour, today selected. In a pane of its own, where
+;; tiling puts it (config/tiling/apps.el), the calendar being one of
+;; tiling's applications (chosen in config.el); left out of them, in Doom's
+;; *calendar* workspace. In it Doom's keys: h / j / k / l a day / a week,
+;; < / > a month, t today, D / W / T / M a day / week / two weeks / month,
+;; RET a day's items; q closes it. Its own: gr synced, drawn again; c / e /
+;; x an event (below).
 
 ;; ORG'S AGENDA FILES (config/calendar/view.el)
 ;; Those that don't exist (`org-directory' not made yet) left out, said, not
@@ -56,12 +59,76 @@ calendar signs in with; nil: the email's, `+my/email-client-secret'.")
   "What signing in asks Google for: your calendars and their events, read
 and changed.")
 
+;; GOOGLE CALENDAR'S EVENTS (config/calendar/sync.el)
+;; Each account's calendars, those you show in Google Calendar (checked in
+;; its list), each in an Org file of its own in `+my/calendar-directory', its
+;; events there (org-gcal's: a month back, two ahead), in Org's agenda and
+;; the calendar, each calendar in its colour (Google's). Synced in the
+;; background: as the calendar opens, on gr there, and every
+;; `+my/calendar-sync-interval' seconds; Emacs never waits for Google (each
+;; account's token got first, then each calendar's events). A failure said:
+;; which account, why; again from the timer only when it changed. An account
+;; never signed in left out (the timer's and the calendar's opening say
+;; nothing of it; gr does).
+(defvar +my/calendar-accounts nil
+  "The Google accounts whose calendars are synced: their addresses; nil: the
+email's (`+my/email-accounts').")
+
+(defvar +my/calendar-directory "calendar/"
+  "Where each calendar's Org file is kept: a folder, in `org-directory' if
+relative. In Org's agenda (`org-agenda-files').")
+
+(defvar +my/calendar-sync-interval 900
+  "Seconds between syncs in the background (the first a minute after Emacs
+starts); nil: none.")
+
+;; org-gcal (config/calendar/sync.el, events.el) as the calendar uses it:
+;; - its client's id and secret: never these, the email's client (its file),
+;;   given by config/calendar/google.el; set only so org-gcal doesn't warn
+;;   as it loads that they aren't;
+;; - nothing said by org-gcal itself (the calendar says what happened);
+;; - past events kept where they are (no archive files beside them);
+;; - an event deleted in Google Calendar: gone in Emacs too, never asked (a
+;;   sync runs in the background);
+;; - an event pushed to Google by the calendar's commands only (new, change,
+;;   delete): never by a sync.
+(setq org-gcal-client-id "not-this-one"
+      org-gcal-client-secret "not-this-one"
+      org-gcal-notify-p nil
+      org-gcal-auto-archive nil
+      org-gcal-remove-api-cancelled-events t
+      org-gcal-managed-create-from-entry-mode "gcal")
+
+;; EVENTS FROM EMACS (config/calendar/events.el)
+;; In the calendar: c a new event (on the day selected), e the event at
+;; point changed, x deleted (asked first); in Org's agenda or an event's Org
+;; file, the same commands (M-x +my/calendar-new-event, -change-event,
+;; -delete-event). Each pushed to Google at once, in the background: said
+;; when it's there, or why not (the event then as it was).
+(defvar +my/calendar-default-duration "1:00"
+  "A new event's length, offered: hours:minutes.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o k: the calendar (Doom gives it no key; SPC o c is your agent).
 (map! :leader :desc "Calendar" "o k" #'=calendar)
 
+;; In the calendar (its grid and a day's items): c a new event, e the event
+;; at point changed, x deleted; gr synced with Google, drawn again.
+(map! :after calfw
+      :map calfw-calendar-mode-map
+      :m "c"  #'+my/calendar-new-event
+      :m "e"  #'+my/calendar-change-event
+      :m "x"  #'+my/calendar-delete-event
+      :m "gr" #'+my/calendar-refresh
+      :map calfw-details-mode-map
+      :m "c"  #'+my/calendar-new-event
+      :m "e"  #'+my/calendar-change-event
+      :m "x"  #'+my/calendar-delete-event)
+
 ;; ====== CODE ======
 
 (load! "calendar/view")
 (load! "calendar/google")
+(load! "calendar/sync")
+(load! "calendar/events")
