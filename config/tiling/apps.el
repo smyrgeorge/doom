@@ -27,6 +27,34 @@ application; else Doom's."
 
 (advice-add '=notmuch :around #'+my/tiling-email-open-a)
 
+;; THE CALENDAR, AN APPLICATION
+;; Doom's =calendar (SPC o k) switches to a workspace of its own, *calendar*,
+;; the calendar alone there. The calendar one of the applications: in a pane
+;; where tiling puts one (a new pane, or the one showing it). A new pane made
+;; first, the calendar drawn in it then: calfw draws its grid to the size of
+;; the window it's drawn in.
+(defvar calfw-calendar-buffer-name)
+(defvar +calendar-open-function)
+
+(defun +my/tiling-calendar-p ()
+  "Non-nil if the calendar is one of the applications chosen."
+  (or (eq +my/tiling-apps 'all) (and (memq 'calendar (+my/tiling--chosen)) t)))
+
+(defun +my/tiling-calendar-open-a (open)
+  "Around Doom's =calendar (OPEN): the calendar in a pane of its own, when
+it's an application; else Doom's."
+  (if (not (+my/tiling-calendar-p))
+      (funcall open)
+    (require 'calfw)
+    (let ((buffer (get-buffer-create calfw-calendar-buffer-name)))
+      (if (with-current-buffer buffer (derived-mode-p 'calfw-calendar-mode))
+          (pop-to-buffer buffer)
+        ;; Not the calendar's yet (not an application's): a pane of its own.
+        (pop-to-buffer buffer '(nil (pane-of-its-own . t)))
+        (funcall +calendar-open-function)))))
+
+(advice-add '=calendar :around #'+my/tiling-calendar-open-a)
+
 ;; WHAT A BUFFER IS
 (defun +my/tiling-telegram-new-pane-p ()
   "In a Telegram chat being shown: non-nil if it opens in a new pane, when no
