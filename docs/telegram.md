@@ -256,7 +256,8 @@ Ready (1)
 Each agent, in its colour: its state and for how long (working, waiting on its background work, napping, done, at the
 desk, asleep, gone home), its issue, the file and line it's in, its changed files, its loop on or off. A raised hand
 shows ✋, what it asks and a link to its topic; a stuck agent ⛔ and why. Under the agents, the issues ready for the
-crew's roles. A crew too big for one message shows each agent's name and state only.
+crew's roles. Each issue shows its full title. A board too long for one message cuts the titles; still too long, it
+shows each agent's name and state only.
 
 It isn't pinned or updated after: send `/status` again for the latest. In your chat with the bot, `/status` sends
 each linked crew's board.
@@ -282,7 +283,8 @@ updated 14:32
 ```
 
 It shows the agent's state and for how long, what it asks when its hand is raised, or what it waits on. Then come
-its issue, its branch, the file and line it's in, the files it changed, its loop, and the events waiting for it.
+its issue with its full title, its branch, the file and line it's in, the files it changed, its loop, and the events
+waiting for it.
 
 | Button | What |
 |---|---|

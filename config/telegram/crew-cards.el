@@ -6,7 +6,7 @@
 ;; sends, as a new message there: its card, the agent as it is now
 ;; (config/telegram/crew-commands.el). Never pinned nor edited after: each
 ;; /status a message of its own. Its state and for how long (a raised
-;; hand: what it asks; waiting: on what); its issue, id and title; its
+;; hand: what it asks; waiting: on what); its issue, id and full title; its
 ;; branch; where it is in its turn (its file and line); its changed files,
 ;; a few by name; its loop on or off; its events waiting. Under it, when
 ;; it was made. Its buttons, for it alone (crew-commands.el does what they
@@ -54,7 +54,7 @@
             ;; Its group nil: a raised hand's topic not linked (it's here).
             (+my/telegram-crew-board--state-line agent nil)
             (and issue (format "📋 %s%s" (funcall escape issue)
-                               (if title (concat " " (funcall escape (+my/telegram-crew-board--cut title 60))) "")))
+                               (if title (concat " " (funcall escape (+my/telegram-crew-board--cut title nil))) "")))
             (and branch (format "⑂ %s" (funcall escape branch)))
             (and where (+my/telegram-crew-board--place where))
             (and changed (format "📝 %s" (funcall escape (+my/telegram-crew-cards--files changed))))

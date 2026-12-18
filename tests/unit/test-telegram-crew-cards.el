@@ -1,9 +1,9 @@
 ;;; tests/unit/test-telegram-crew-cards.el -*- lexical-binding: t; -*-
 ;; config/telegram/crew-cards.el, on the stand-in Telegram and crew
 ;; (tests/helper-telegram.el): an agent's card, sent by /status in its
-;; topic as a new message (its state and time, issue, branch, step,
-;; changed files, loop, events; a raised hand, waiting), its buttons as its
-;; state says; never posted by itself, pinned or edited.
+;; topic as a new message (its state and time, issue and its full title,
+;; branch, step, changed files, loop, events; a raised hand, waiting), its
+;; buttons as its state says; never posted by itself, pinned or edited.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -72,14 +72,14 @@ there with its buttons for it, each /status another."
                      '((("💤 Sleep" . "card:sleep:ken") ("🔁 Loop on" . "card:loop-on:ken"))
                        (("↺ Reset" . "card:reset:ken"))))))
     (+test-crew-cards--set "ada" :state 'working :since (- (float-time) 750)
-                           :issue "proj-7" :issue-title "Fix the lexer's last token & its <tests>"
+                           :issue "proj-7" :issue-title "Fix the lexer's last token & its <tests> at the end of the file, in every mode"
                            :branch "feat/proj-7-lexer" :where '("src/lexer.rs" . 120)
                            :activity '(:changed ("src/lexer.rs" "tests/lexer_test.rs" "README.md" "docs/a.md" "docs/b.md"))
                            :loop t :events 2)
     (let ((ada (+test-crew-cards--status "ada")))
       (should (string-prefix-p
                (concat "⚙️ working · 12m\n"
-                       "📋 proj-7 Fix the lexer's last token &amp; its &lt;tests&gt;\n"
+                       "📋 proj-7 Fix the lexer's last token &amp; its &lt;tests&gt; at the end of the file, in every mode\n"
                        "⑂ feat/proj-7-lexer\n"
                        "📍 src/lexer.rs:120\n"
                        "📝 lexer.rs, lexer_test.rs, README.md and 2 more\n"
