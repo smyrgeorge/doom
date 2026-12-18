@@ -1,11 +1,14 @@
 ;;; tests/unit/test-calendar.el -*- lexical-binding: t; -*-
 ;; config/calendar.el: Doom's :app calendar, calfw's grid of Org's agenda.
-;; SPC o k opens it in a pane of its own, the calendar one of tiling's
-;; applications (config/tiling/apps.el), again: that pane; q closes it, its
-;; pane too; left out of them, Doom's (its workspace). Org's agenda files that
-;; don't exist left out, said, never asked about. The grid drawn again to fit
-;; its window as that changes size, once it stops. A batch Emacs runs no
-;; window change functions: the tests run them where Emacs would.
+;; SPC o k (a key Doom leaves free) opens it in a pane of its own, the
+;; calendar one of tiling's applications (config/tiling/apps.el), again: that
+;; pane; q closes it, its pane too; failing to draw, no empty pane; left out
+;; of them, Doom's (its workspace), this config's view. Evil's motion state
+;; in its buffers, Doom's keys there. Org's agenda files that don't exist
+;; left out, said, never asked about; TODO keywords in their colours; no line
+;; under a day's items. The grid drawn again to fit its window as that
+;; changes size, once it stops. A batch Emacs runs no window change
+;; functions: the tests run them where Emacs would.
 
 (defvar doom-disabled-packages nil)     ; Doom's `use-package!' reads it
 
@@ -95,12 +98,37 @@ buffer's `window-size-change-functions'."
 ;; ====== THE KEY ======
 
 (ert-deftest calendar/key-opens-it ()
-  "SPC o k: Doom's =calendar (Doom gives it no key), in a pane as one of
-tiling's applications; the calendar one of them here (config.el)."
+  "SPC o k: Doom's =calendar, in a pane as one of tiling's applications."
   (should (eq (lookup-key doom-leader-map (kbd "o k")) #'=calendar))
   (should (advice-member-p #'+my/tiling-calendar-open-a '=calendar))
   (should (eq +calendar-open-function #'+my/calendar-open-calendar))
   (should (equal (assq 'calendar +my/tiling-known-apps) '(calendar calfw-calendar-mode))))
+
+(ert-deftest calendar/key-free-in-doom ()
+  "SPC o k is none of Doom's own keys (its SPC o map, in its
++evil-bindings.el: no k there, in any of its prefixes), nor bound by another
+of this config's files."
+  (let ((file (seq-find #'file-exists-p
+                        (mapcar (lambda (dir) (expand-file-name dir +test-doom-emacs-dir))
+                                '("sources/doom+/modules/config/default/+evil-bindings.el"
+                                  "modules/config/default/+evil-bindings.el"))))
+        open-map)
+    (with-temp-buffer
+      (insert-file-contents file)
+      (should (search-forward "(:prefix-map (\"o\" . \"open\")" nil t))
+      (goto-char (match-beginning 0))
+      (setq open-map (read (current-buffer))))
+    (cl-labels ((keys (form) (cond ((stringp form) (list form))
+                                   ((consp form) (append (keys (car form)) (keys (cdr form)))))))
+      (should (member "t" (keys open-map)))      ; its keys read (SPC o t)
+      (should-not (member "k" (keys open-map)))))
+  (let (binders)
+    (dolist (file (directory-files-recursively (expand-file-name "config" +test-root) "\\.el\\'"))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (when (re-search-forward "\"o k\"" nil t)
+          (push (file-relative-name file +test-root) binders))))
+    (should (equal binders '("config/calendar.el")))))
 
 ;; ====== IN A PANE OF ITS OWN ======
 
