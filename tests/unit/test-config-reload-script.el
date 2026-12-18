@@ -1,0 +1,268 @@
+;;; tests/unit/test-config-reload-script.el -*- lexical-binding: t; -*-
+;; run.sh: slow
+;; scripts/config-reload.sh: what a change did to this config loaded into
+;; your running Emacs. On a config of the test's (a git repository: the
+;; script, scripts/ui.sh and config/emacs/reload.el copied in, a config.el
+;; and files of its own) and an Emacs of the test's, never yours: a batch
+;; Emacs with Doom's library, its own server socket (EMACS_SOCKET_NAME),
+;; that config loaded as Doom loads it. A merge: its config files loaded
+;; (a new part, a default changed), what waits for a restart said
+;; (packages.el, init.el, a file gone), sync.sh and restart.sh named, not
+;; run. A file failing: said, the others loaded, 1. FILE...: those, as they
+;; are; COMMIT: that commit's; nothing of Emacs's changed: said, no Emacs
+;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
+;; uses: 2.
+
+(require 'server)
+
+;; ====== HELPERS ======
+
+(defconst +test-crs--emacs (expand-file-name invocation-name invocation-directory))
+(defconst +test-crs--client (executable-find "emacsclient"))
+(defvar +test-crs--count 0 "Emacsen this file started: each its own server.")
+
+(defun +test-crs--write (dir files)
+  "FILES ((NAME . TEXT)...) written in DIR; a name with no text removed."
+  (pcase-dolist (`(,name . ,text) files)
+    (let ((file (expand-file-name name dir)))
+      (if (not text)
+          (delete-file file)
+        (make-directory (file-name-directory file) t)
+        (with-temp-file file
+          (insert (if (string-suffix-p ".el" name) ";;; -*- lexical-binding: t; -*-\n" "") text "\n"))))))
+
+(defun +test-crs--git (dir &rest args)
+  "git ARGS in DIR, its output; the test fails if it does."
+  (with-temp-buffer
+    (let ((default-directory (file-name-as-directory dir)))
+      (unless (eql 0 (apply #'call-process "git" nil t nil
+                            "-c" "user.name=t" "-c" "user.email=t@t" "-c" "init.defaultBranch=main"
+                            "-c" "commit.gpgsign=false" args))
+        (ert-fail (list 'git args (buffer-string))))
+      (string-trim (buffer-string)))))
+
+(defun +test-crs--commit (dir message files)
+  "FILES written in DIR (`+test-crs--write'), committed with MESSAGE."
+  (+test-crs--write dir files)
+  (+test-crs--git dir "add" "-A")
+  (+test-crs--git dir "commit" "-q" "-m" message))
+
+(defun +test-crs--merge (dir files)
+  "FILES changed on a branch of DIR, merged into main as a builder merges
+\(a merge commit)."
+  (+test-crs--git dir "checkout" "-q" "-b" "feature")
+  (+test-crs--commit dir "On the branch" files)
+  (+test-crs--git dir "checkout" "-q" "main")
+  (+test-crs--commit dir "On main meanwhile" '(("docs/x.md" . "x")))
+  (+test-crs--git dir "merge" "-q" "--no-ff" "--no-edit" "feature"))
+
+(defun +test-crs--config ()
+  "A config of the test's: a git repository with the script and its
+Emacs side, config.el loading config/a.el, which loads config/a/one.el;
+packages.el, init.el. Its folder."
+  (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "config-reload/config-") t))))
+    (dolist (file '("scripts/config-reload.sh" "scripts/ui.sh" "config/emacs/reload.el"))
+      (make-directory (file-name-directory (expand-file-name file dir)) t)
+      (copy-file (expand-file-name file +test-root) (expand-file-name file dir)))
+    (+test-crs--git dir "init" "-q")
+    (+test-crs--commit dir "First"
+                       '(("config.el" . "(load! \"config/a\")")
+                         ("config/a.el" . "(defvar +test-crs-a 1)\n(load! \"a/one\")")
+                         ("config/a/one.el" . "(defvar +test-crs-one 'old)\n(defun +test-crs-one () 'one-old)")
+                         ("packages.el" . ";; packages")
+                         ("init.el" . ";; init")))
+    dir))
+
+(defun +test-crs--setup (dir &optional user-dir)
+  "An Emacs of the test's, not started, loading DIR's config as Doom does
+\(USER-DIR, default DIR, its `doom-user-dir'): (:dir :socket :start)."
+  (let* ((home (file-name-as-directory (make-temp-file (+test-tmp-file "config-reload/emacs-") t)))
+         (name (format "doom-test-config-reload-%d-%d" (emacs-pid) (setq +test-crs--count (1+ +test-crs--count))))
+         (socket-dir (file-name-as-directory (or server-socket-dir (temporary-file-directory))))
+         (init (expand-file-name "init.el" home))
+         (start (expand-file-name "start.sh" home)))
+    (with-temp-file init
+      (prin1 `(progn
+                (require 'server)
+                (setq server-socket-dir ,socket-dir server-name ,name)
+                (defvar doom-emacs-dir ,+test-doom-emacs-dir)
+                (defvar doom-core-dir ,doom-core-dir)
+                (defvar doom-user-dir ,(or user-dir dir))
+                (load ,(expand-file-name "doom-lib.el" doom-core-dir) nil t)
+                (doom-load ,(expand-file-name "config.el" dir))
+                (server-start)
+                (while t (sleep-for 0.05)))
+             (current-buffer)))
+    (with-temp-file start
+      (insert (format "#!/bin/sh\nexec %s --batch -Q --init-directory=%s -l %s </dev/null >>%s 2>&1\n"
+                      (shell-quote-argument +test-crs--emacs)
+                      (shell-quote-argument (expand-file-name "home" home))
+                      (shell-quote-argument init)
+                      (shell-quote-argument (expand-file-name "log" home)))))
+    (set-file-modes start #o755)
+    (list :dir dir :socket (expand-file-name name socket-dir) :start start)))
+
+(defun +test-crs--eval (setup form)
+  "FORM's value in SETUP's Emacs (read back), or `:none' if it doesn't
+answer."
+  (with-temp-buffer
+    (let ((process-environment (cons (concat "EMACS_SOCKET_NAME=" (plist-get setup :socket)) process-environment)))
+      (if (eql 0 (call-process +test-crs--client nil (list t nil) nil "--timeout=5" "--eval" (prin1-to-string form)))
+          (condition-case nil (car (read-from-string (buffer-string))) (error :unreadable))
+        :none))))
+
+(defun +test-crs--start (setup)
+  "SETUP's Emacs started, and answering."
+  (call-process "/bin/sh" nil 0 nil (plist-get setup :start))
+  (should (+test-wait-for (lambda () (integerp (+test-crs--eval setup '(emacs-pid)))) 30)))
+
+(defun +test-crs--stop (setup)
+  "SETUP's Emacs gone, if it runs."
+  (let ((pid (+test-crs--eval setup '(emacs-pid))))
+    (when (integerp pid)
+      (+test-crs--eval setup '(progn (run-at-time 0.05 nil (lambda () (kill-emacs 0))) t))
+      (+test-wait-for (lambda () (not (process-attributes pid))) 10)
+      (when (process-attributes pid)
+        (signal-process pid 'KILL)))))
+
+(defmacro +test-crs (spec &rest body)
+  "BODY with SETUP bound to an Emacs of the test's loading DIR's config,
+started, gone after. SPEC: (SETUP DIR [USER-DIR])."
+  (declare (indent 1))
+  `(progn
+     (skip-unless +test-crs--client)
+     (let ((,(car spec) (+test-crs--setup ,@(cdr spec))))
+       (unwind-protect (progn (+test-crs--start ,(car spec)) ,@body)
+         (+test-crs--stop ,(car spec))))))
+
+(defun +test-crs--run (dir socket &rest args)
+  "DIR's scripts/config-reload.sh run with ARGS, its Emacs SOCKET's:
+\(STATUS . OUTPUT)."
+  (with-temp-buffer
+    (let ((process-environment
+           (append (list (concat "EMACS_SOCKET_NAME=" socket)
+                         (concat "EMACSCLIENT=" (or +test-crs--client "emacsclient"))
+                         "NO_COLOR=1")
+                   process-environment)))
+      (cons (apply #'call-process "bash" nil t nil (expand-file-name "scripts/config-reload.sh" dir) args)
+            (buffer-string)))))
+
+(defun +test-crs--said (run regexp)
+  "Non-nil if RUN's output has a line matching REGEXP."
+  (string-match-p (concat "^" regexp) (cdr run)))
+
+;; ====== A MERGE ======
+
+(ert-deftest config-reload-script/a-merge-loaded ()
+  "The last commit a merge: its config files loaded into the Emacs, in
+Doom's order (a new part, a default changed set again), each said;
+packages.el and init.el waiting for a restart, sync.sh and restart.sh
+named, not run."
+  (let ((dir (+test-crs--config)))
+    (+test-crs (setup dir)
+      (+test-crs--merge dir '(("config/a.el" . "(defvar +test-crs-a 1)\n(load! \"a/one\")\n(load! \"a/two\")")
+                              ("config/a/one.el" . "(defvar +test-crs-one 'new)\n(defun +test-crs-one () 'one-new)")
+                              ("config/a/two.el" . "(defvar +test-crs-two 2)")
+                              ("packages.el" . ";; packages, changed")
+                              ("docs/a.md" . "a")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket))))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "==> Loaded into your Emacs: [0-9a-f]+ Merge branch 'feature'"))
+        (should (+test-crs--said run (concat "  ✔ config/a\\.el ([0-9.]+ s)\n"
+                                             "  ✔ config/a/one\\.el ([0-9.]+ s)\n"
+                                             "  • config/a/one\\.el: set to its new default: \\+test-crs-one\n"
+                                             "  ✔ config/a/two\\.el, new ([0-9.]+ s)\n")))
+        (should (+test-crs--said run "==> Waits for a restart"))
+        (should (+test-crs--said run "  • packages\\.el: Doom reads it as it starts, after doom sync"))
+        (should (+test-crs--said run "  \\$ scripts/sync\\.sh\n  \\$ scripts/restart\\.sh"))
+        (should-not (string-match-p "docs/a\\.md" (cdr run))))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-new))
+      (should (eq (+test-crs--eval setup '+test-crs-one) 'new))
+      (should (eql (+test-crs--eval setup '+test-crs-two) 2))
+      ;; Not run: the same Emacs.
+      (should (integerp (+test-crs--eval setup '(emacs-pid)))))))
+
+(ert-deftest config-reload-script/a-file-failing ()
+  "A file failing to load: said (its error), the others loaded; 1."
+  (let ((dir (+test-crs--config)))
+    (+test-crs (setup dir)
+      (+test-crs--merge dir '(("config/a.el" . "(error \"Broken a\")")
+                              ("config/a/one.el" . "(defun +test-crs-one () 'one-new)")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket))))
+        (should (eql (car run) 1))
+        (should (+test-crs--said run "  ✖ config/a\\.el: .*Broken a"))
+        (should (+test-crs--said run "  ✔ config/a/one\\.el ("))
+        (should (string-match-p "1 file failed to load" (cdr run))))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-new)))))
+
+(ert-deftest config-reload-script/files-and-a-commit ()
+  "FILE...: those files as they are, against their last commit; COMMIT:
+that commit's changes; nothing of Emacs's changed: said, no Emacs
+reached."
+  (let ((dir (+test-crs--config)))
+    (+test-crs (setup dir)
+      (+test-crs--write dir '(("config/a/one.el" . "(defvar +test-crs-one 'edited)\n(defun +test-crs-one () 'edited)")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket) "config/a/one.el")))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "==> Loaded into your Emacs: 1 file"))
+        (should (+test-crs--said run "  • config/a/one\\.el: set to its new default: \\+test-crs-one$")))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'edited))
+      ;; A commit's, then one of the docs only.
+      (+test-crs--commit dir "One" '(("config/a/one.el" . "(defun +test-crs-one () 'committed)")))
+      (+test-crs--commit dir "Docs" '(("docs/b.md" . "b")))
+      (let ((run (+test-crs--run dir "/nonexistent/socket")))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "  ✔ nothing of your Emacs's changed")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket) "HEAD~1")))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "==> Loaded into your Emacs: [0-9a-f]+ One"))
+        (should (+test-crs--said run "  ✔ config/a/one\\.el (")))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'committed)))))
+
+(ert-deftest config-reload-script/gone-and-init ()
+  "A file gone, init.el changed: waiting for a restart, said; the file
+loading the gone one loaded."
+  (let ((dir (+test-crs--config)))
+    (+test-crs (setup dir)
+      (+test-crs--merge dir '(("config/a.el" . "(defvar +test-crs-a 3)")
+                              ("config/a/one.el")
+                              ("init.el" . ";; init, changed")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket))))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "  ✔ config/a\\.el ("))
+        (should (+test-crs--said run "  • config/a/one\\.el: gone, what it defined stays"))
+        (should (+test-crs--said run "  • init\\.el: Doom reads it as it starts, after doom sync")))
+      ;; Its default changed, its value the old one: set again.
+      (should (eql (+test-crs--eval setup '+test-crs-a) 3)))))
+
+;; ====== REFUSED ======
+
+(ert-deftest config-reload-script/no-emacs ()
+  "No Emacs to reach: said, 3."
+  (let ((dir (+test-crs--config)))
+    (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'x)")))
+    (let ((run (+test-crs--run dir "/nonexistent/socket")))
+      (should (eql (car run) 3))
+      (should (string-match-p "no Emacs to reach" (cdr run))))))
+
+(ert-deftest config-reload-script/another-config ()
+  "The Emacs loading its config from another folder: refused, its own
+script named, nothing loaded."
+  (let ((dir (+test-crs--config))
+        (other (file-name-as-directory (make-temp-file (+test-tmp-file "config-reload/other-") t))))
+    (+test-crs (setup dir other)
+      (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'other)")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket))))
+        (should (eql (car run) 1))
+        (should (string-match-p (concat "loads its config from " (regexp-quote other)) (cdr run))))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-old)))))
+
+(ert-deftest config-reload-script/wrong-uses ()
+  "An option it hasn't, a file not in the config or not there, a commit
+with no parent: 2."
+  (let ((dir (+test-crs--config)))
+    (dolist (args `(("--sync") ("/tmp/elsewhere.el") ("config/nosuch.el")
+                    (,(+test-crs--git dir "rev-list" "--max-parents=0" "HEAD"))))
+      (let ((run (apply #'+test-crs--run dir "/nonexistent/socket" args)))
+        (should (eql (car run) 2))
+        (should (string-match-p "config-reload\\.sh: " (cdr run)))))))
