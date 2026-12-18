@@ -487,7 +487,8 @@ turned); none left, the timer stops."
   "PROCESS, BUFFER's commit, ended: FILE (its message) deleted; done, the box
 emptied, the bar saying the commit's hash a moment (and pushed, if it was
 to be); failed, the message kept, the bar saying so, Magit's log shown.
-The tree drawn again either way."
+The tree drawn again either way, before the bar's moment starts (its git a
+while on a loaded machine, Emacs busy, nothing drawn: it took the moment)."
   (ignore-errors (delete-file file))
   (when (buffer-live-p buffer)
     (let* ((root (buffer-local-value '+my/commit--message-root buffer))
@@ -495,7 +496,9 @@ The tree drawn again either way."
            (hash (and ok (let ((default-directory root)) (magit-rev-parse "--short" "HEAD")))))
       (with-current-buffer buffer
         (setq +my/commit--running nil)
-        (when ok (+my/commit--replace-text ""))
+        (when ok (+my/commit--replace-text "")))
+      (+my/commit--refresh-tree root)
+      (with-current-buffer buffer
         (+my/commit--flash
          (if ok
              (mapcar (lambda (text) (propertize text 'face '+my/commit-done))
@@ -504,7 +507,6 @@ The tree drawn again either way."
                                      "✓ Committed")))
            (mapcar (lambda (text) (propertize text 'face '+my/commit-failed))
                    '("✗ Commit failed" "✗ Failed")))))
-      (+my/commit--refresh-tree root)
       (when (member root +my/commit--push-after)
         (setq +my/commit--push-after (delete root +my/commit--push-after))
         (when ok (+my/commit--push root hash)))
@@ -565,12 +567,15 @@ Commit and Push does once its commit is done."
     (+my/commit--push root)))
 
 (defun +my/commit--pushed (root process target hash)
-  "PROCESS, ROOT's push to TARGET (nil: Magit asked), ended: the bar saying
-how a moment (HASH: the commit pushed, if one was just made), the tree
-drawn again (the commits ahead); failed, Magit's log shown."
+  "PROCESS, ROOT's push to TARGET (nil: Magit asked), ended: the tree drawn
+again (the commits ahead), then the bar saying how a moment (HASH: the
+commit pushed, if one was just made; see `+my/commit--committed'); failed,
+Magit's log shown."
   (let ((ok (zerop (process-exit-status process))))
     (with-current-buffer (+my/commit-message-buffer root)
-      (setq +my/commit--pushing nil)
+      (setq +my/commit--pushing nil))
+    (+my/commit--refresh-tree root)
+    (with-current-buffer (+my/commit-message-buffer root)
       (+my/commit--flash
        (if ok
            (mapcar (lambda (text) (propertize text 'face '+my/commit-done))
@@ -580,7 +585,6 @@ drawn again (the commits ahead); failed, Magit's log shown."
                                    "✓ Pushed")))
          (mapcar (lambda (text) (propertize text 'face '+my/commit-failed))
                  '("✗ Push failed" "✗ Failed")))))
-    (+my/commit--refresh-tree root)
     (unless ok (magit-process-buffer))))
 
 (defun +my/commit--push (root &optional hash)
