@@ -59,10 +59,12 @@ by this config's permissions (config/agent-shell/permissions.el)."
     (should (equal +my/agent-shell-permission-rules '(:tools ("Read") :deny ("Bash(git push:*)"))))))
 
 (ert-deftest agent-workspace-config/this-config-s-functions ()
-  "No crew here: a terminal for git init; an issue shown: Beads' view; an
-issue's type: as the issue list draws it, its own table."
+  "No crew here: a terminal for git init; an issue shown (I) and edited
+from the reader (e): Beads' view; an issue's type: as the issue list draws
+it, its own table."
   (should (eq agent-workspace-no-crew-function #'+my/agent-workspace-git-init))
   (should (eq agent-workspace-open-issue-function #'+my/agent-ui-open-issue))
+  (should (eq agent-workspace-issue-edit-function #'+my/agent-ui-open-issue))
   (should (eq agent-workspace-issue-types +my/beads--types-look)))
 
 (ert-deftest agent-workspace-config/this-config-s-roles ()
