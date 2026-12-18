@@ -1,10 +1,9 @@
 ;;; $DOOMDIR/config/calendar/events.el -*- lexical-binding: t; -*-
 ;; Events from Emacs (see config/calendar.el): a new one, one changed, one
-;; deleted (asked first), each pushed to Google at once by org-gcal, in the
-;; background, its account's token got first (config/calendar/google.el).
+;; deleted (asked first), each pushed to Google at once by org-gcal in the
+;; background, its account's token got first. Loaded from config/calendar.el.
 ;; An event is a heading in its calendar's file (config/calendar/sync.el), as
-;; org-gcal writes it: its time in its org-gcal drawer. Loaded from
-;; config/calendar.el.
+;; org-gcal writes it: its time in its org-gcal drawer.
 
 (defvar org-time-was-given)
 (defvar org-gcal-calendar-id-property)

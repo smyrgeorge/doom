@@ -1,9 +1,8 @@
 ;;; $DOOMDIR/config/calendar/sync.el -*- lexical-binding: t; -*-
 ;; Google Calendar's events in Org files (see config/calendar.el): each
-;; account's calendars, as Google lists them, each in a file of its own, its
-;; events fetched there by org-gcal; in the background, an account after the
-;; other, each account's token got first (config/calendar/google.el). Loaded
-;; from config/calendar.el.
+;; account's calendars, as Google lists them, in a file each, their events
+;; fetched there by org-gcal, in the background, each account's token got
+;; first (config/calendar/google.el). Loaded from config/calendar.el.
 
 (defvar org-directory)
 (defvar org-agenda-files)
