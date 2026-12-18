@@ -135,6 +135,18 @@ it, its pane too."
         (should-not (window-live-p pane))
         (should (equal (+my/tiling--panes) (list here)))))))
 
+(ert-deftest calendar/failing-to-draw-no-empty-pane ()
+  "Drawing the calendar failing: said (its error), its empty buffer and pane
+closed, the pane you were in selected."
+  (+test-calendar
+    (let ((here (selected-window)))
+      (cl-letf (((symbol-function '+my/calendar-open-calendar)
+                 (lambda () (interactive) (error "No calendar"))))
+        (should (equal (should-error (=calendar)) '(error "No calendar"))))
+      (should-not (get-buffer calfw-calendar-buffer-name))
+      (should (equal (+my/tiling--panes) (list here)))
+      (should (eq (selected-window) here)))))
+
 (ert-deftest calendar/doom-s-own-flow-this-view ()
   "Doom's own way to the calendar (its *calendar* workspace's, the calendar
 left out of tiling's applications) draws this config's view: a command (Doom

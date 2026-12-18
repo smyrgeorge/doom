@@ -49,9 +49,16 @@ it's an application; else Doom's."
     (let ((buffer (get-buffer-create calfw-calendar-buffer-name)))
       (if (with-current-buffer buffer (derived-mode-p 'calfw-calendar-mode))
           (pop-to-buffer buffer)
-        ;; Not the calendar's yet (not an application's): a pane of its own.
+        ;; Not the calendar's yet (not an application's): a pane of its own,
+        ;; then drawn there, as Doom draws it; failing, the empty buffer
+        ;; closed, its pane too.
         (pop-to-buffer buffer '(nil (pane-of-its-own . t)))
-        (funcall +calendar-open-function)))))
+        (let ((drawn nil))
+          (unwind-protect
+              (progn (call-interactively +calendar-open-function)
+                     (setq drawn t))
+            (unless drawn
+              (kill-buffer buffer))))))))
 
 (advice-add '=calendar :around #'+my/tiling-calendar-open-a)
 
