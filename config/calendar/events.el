@@ -38,6 +38,7 @@
 (declare-function +my/calendar-calendar "sync")
 (declare-function +my/calendar-writable-p "sync")
 (declare-function +my/calendar--save-buffers "sync")
+(declare-function +my/calendar--release-buffers "sync")
 (declare-function +my/calendar--once "sync")
 (declare-function +my/calendar--error-text-of "sync")
 (declare-function +my/calendar-redraw "view")
@@ -237,11 +238,13 @@ date (an Emacs time)."
   "Once ACCOUNT's token is fresh (in the background), run PUSH (org-gcal's
 push of an event: its deferred); then DONE with nil, or why not (a
 string). The calendars' files saved after, the calendar drawn again."
-  (let ((done (+my/calendar--once
-               (lambda (why)
-                 (funcall done why)
-                 (+my/calendar--save-buffers)
-                 (+my/calendar-redraw)))))
+  (let* ((before (buffer-list))
+         (done (+my/calendar--once
+                (lambda (why)
+                  (funcall done why)
+                  (+my/calendar--save-buffers)
+                  (+my/calendar--release-buffers before)
+                  (+my/calendar-redraw)))))
     (+my/calendar--fresh-token
      account
      (lambda (token &optional why)

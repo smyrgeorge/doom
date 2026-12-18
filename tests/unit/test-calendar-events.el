@@ -514,8 +514,15 @@ account's token (a calendar's id isn't its account's address: mapped)."
         (should (equal token (if (string-search "work.example" url) "ya29.b" "ya29.a")))))
     (should (equal (org-gcal--get-access-token "family@group.calendar.google.com") "ya29.a"))
     (should (equal (org-gcal--get-access-token "me@work.example") "ya29.b"))
-    ;; Saved: nothing left to save.
-    (should-not (seq-find #'buffer-modified-p (+test-cal--buffers)))))
+    ;; Saved, and their buffers closed (none was open before).
+    (should-not (+test-cal--buffers))
+    ;; One open before: left open.
+    (let ((buffer (find-file-noselect (+test-cal--file "me@example.com"))))
+      (+test-cal--add "me@example.com" "Gym" (+test-cal--at 2 18) (+test-cal--at 2 19))
+      (should (+test-cal--sync))
+      (should (equal (+test-cal--buffers) (list buffer)))
+      (should (string-search "* Gym" (with-current-buffer buffer (buffer-string))))
+      (should-not (buffer-modified-p buffer)))))
 
 (ert-deftest calendar-events/never-waits-for-google ()
   "A sync never waits for Google: each account's token got in the
@@ -833,6 +840,7 @@ calendar, with that account's token."
         (should (string-search (format ":entry-id: %s/family@group.calendar.google.com" (alist-get 'id event)) text))
         (should (string-search (format "<%s 20:00-21:30>" (+test-cal--org-date 2)) text))))
     (should (+test-cal--said (format "Calendar: Dinner added to Home (.* 20:00-21:30)")))
+    (should-not (+test-cal--buffers))
     (should (equal (car (car +test-cal--requests)) "POST"))
     ;; The other account's calendar: its token.
     (let ((done (list nil)))

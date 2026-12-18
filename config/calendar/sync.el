@@ -195,8 +195,8 @@ the email's."
 ;; ====== SYNCING ======
 
 (defvar +my/calendar--sync nil
-  "The sync running: a plist (:quiet QUIET :failed FAILED :started TIME),
-or nil.")
+  "The sync running: a plist (:quiet QUIET :failed FAILED :started TIME
+:buffers BUFFERS, those there as it started), or nil.")
 
 (defconst +my/calendar--sync-timeout 300
   "Seconds after which a sync that hasn't ended (Google never answered) is
@@ -233,7 +233,7 @@ said before not again, accounts never signed in left out."
              (message (concat "Calendar: Google Calendar's packages aren't installed: Doom's :app"
                               " calendar (init.el), doom sync, a restart"))))
           (t
-           (let ((sync (list :quiet quiet :failed nil :started (current-time))))
+           (let ((sync (list :quiet quiet :failed nil :started (current-time) :buffers (buffer-list))))
              (setq +my/calendar--sync sync)
              (unless quiet (message "Calendar: syncing…"))
              (+my/calendar--sync-next sync accounts))))
@@ -358,11 +358,21 @@ before its calendars' events do (its loop doesn't wait for them)."
           (let ((save-silently t))
             (save-buffer)))))))
 
+(defun +my/calendar--release-buffers (before)
+  "Kill the calendars' files' buffers org-gcal opened (not in BEFORE, the
+buffers there before), saved, unless shown: none left in your buffers
+\(nor your workspace's) from a sync in the background."
+  (dolist (calendar (+my/calendar-calendars))
+    (when-let* ((buffer (find-buffer-visiting (plist-get calendar :file))))
+      (unless (or (memq buffer before) (buffer-modified-p buffer) (get-buffer-window buffer t))
+        (kill-buffer buffer)))))
+
 (defun +my/calendar--sync-done ()
   "The sync over: the calendar drawn again, said (unless quiet, or failed)."
   (let ((sync +my/calendar--sync))
     (setq +my/calendar--sync nil)
     (+my/calendar--save-buffers)
+    (+my/calendar--release-buffers (plist-get sync :buffers))
     (+my/calendar-agenda-files-h)
     (+my/calendar-redraw)
     (unless (or (plist-get sync :quiet) (plist-get sync :failed))
