@@ -227,6 +227,22 @@ out of `org-agenda-files'. The others' items shown."
         (=calendar))
       (should-not (seq-find (lambda (line) (string-prefix-p "Calendar:" line)) said)))))
 
+;; ====== ITS LOOK ======
+
+(ert-deftest calendar/a-day-s-items-not-underlined ()
+  "Two items on a day: neither underlined (calfw's line between them off,
+as Doom has it)."
+  (+test-calendar
+    (with-temp-file org-file
+      (insert (format "* Dentist\nSCHEDULED: <%s 10:00>\n* Lunch\nSCHEDULED: <%s 13:00>\n"
+                      (+test-calendar--today) (+test-calendar--today))))
+    (=calendar)
+    (dolist (item '("10:00 Dentist" "13:00 Lunch"))
+      (goto-char (point-min))
+      (should (search-forward item nil t))
+      (let ((face (get-text-property (match-beginning 0) 'face)))
+        (should-not (plist-get (if (symbolp face) (face-all-attributes face) face) :underline))))))
+
 ;; ====== THE GRID FITTED TO ITS WINDOW ======
 
 (ert-deftest calendar/grid-fits-its-window-once-resized ()

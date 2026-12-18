@@ -21,6 +21,12 @@
 ;; made after, shown once it's opened again.
 (setq +calendar-open-function #'+my/calendar-open-calendar)
 
+;; ITS LOOK
+;; doom-one's colours (the theme has calfw's faces), Doom's frame of lines;
+;; no line under each of a day's items but its last: Doom's look, which sets
+;; calfw's old name for it (`calfw-face-item-separator-color'), not its own.
+(setq calfw-item-separator-color-face nil)
+
 ;; THE GRID (config/calendar/view.el)
 ;; calfw draws its grid to the size of its window as it opens: its window
 ;; changing size after (a pane opened beside it, SPC w ] / [), drawn again to
