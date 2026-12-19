@@ -98,25 +98,80 @@ chained after another); what lib-check.sh records not edited."
     (remhash +test-root agent-workspace--roles-cache)
     (unwind-protect
         (let* ((role (alist-get "maintainer" (agent-workspace-roles +test-root) nil nil #'equal))
-               (fill (lambda (rules) (mapcar (lambda (rule) (string-replace "{main}" "/main" rule)) rules)))
+               (fill (lambda (rules)
+                       (mapcar (lambda (rule)
+                                 (replace-regexp-in-string
+                                  "{worktree:\\([a-z-]+\\)}" "~/w/\\1"
+                                  (string-replace "{main}" "/main" rule)))
+                               rules)))
                (rules (list :tools (funcall fill (plist-get role :tools)) :deny (funcall fill (plist-get role :deny))))
                (verdict (lambda (command)
                           (+my/agent-shell-permission-by-rules
                            rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
           (dolist (command '("/main/scripts/lib-check.sh agent-ui" "/main/scripts/lib-push.sh agent-ui"
                              "/main/scripts/lib-push.sh agent-workflow --sync" "/main/scripts/lib-reload.sh agent-ui"
-                             "git -C ~/dev/agent-ui commit -m x" "git -C ~/dev/agent-workflow pull --rebase"
+                             "git -C ~/w/agent-ui commit -m x" "git -C ~/w/agent-workflow rebase origin/main"
                              ;; Its config commits' merge, a build issue for the builder (doom-o1nb).
                              "bd create --type chore --labels build --title \"Merge doom-x's config commits: y\" --description z"
                              "bd dep add doom-y doom-x --type related"))
             (ert-info (command) (should (eq (funcall verdict command) 'allow))))
           (dolist (command '("git push" "git push origin main" "git -C ~/dev/agent-ui push"
                              "git -C ~/dev/agent-ui push origin main" "git -C /Users/me/dev/agent-ui push origin main"
-                             "git -C ~/dev/agent-ui commit -m x && git -C ~/dev/agent-ui push origin main"))
+                             "git -C ~/w/agent-ui push origin main"
+                             "git -C ~/w/agent-ui commit -m x && git -C ~/w/agent-ui push origin main"))
             (ert-info (command) (should (eq (funcall verdict command) 'reject))))
           (let ((stamp (list (cons :kind "edit")
                              (cons :raw-input (list (cons 'file_path (expand-file-name "~/.cache/agent-libraries/checked/agent-ui/passed")))))))
             (should (eq (+my/agent-shell-permission-by-rules rules stamp) 'reject))))
+      (remhash +test-root agent-workspace--roles-cache))))
+
+(ert-deftest agent-workspace-config/the-maintainer-in-its-own-worktrees ()
+  "The maintainer works in its own worktree of each library (doom-djc.75):
+its role lists the three as its repositories, each selected by its label;
+git, make and edits allowed in its worktrees, not in ~/dev, which only
+lib-push.sh changes (an edit there refused, git there not allowed by
+itself); a rebase only on GitHub's main, never with git's options."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (let* ((role (alist-get "maintainer" (agent-workspace-roles +test-root) nil nil #'equal))
+               (fill (lambda (rules)
+                       (mapcar (lambda (rule)
+                                 (replace-regexp-in-string
+                                  "{worktree:\\([a-z-]+\\)}" "~/w/\\1"
+                                  (string-replace "{main}" "/main" rule)))
+                               rules)))
+               (rules (list :tools (funcall fill (plist-get role :tools)) :deny (funcall fill (plist-get role :deny))))
+               (verdict (lambda (command)
+                          (+my/agent-shell-permission-by-rules
+                           rules `((:kind . "execute") (:raw-input . ((command . ,command)))))))
+               (edit (lambda (file)
+                       (+my/agent-shell-permission-by-rules
+                        rules `((:kind . "edit") (:raw-input . ((file_path . ,(expand-file-name file)))))))))
+          (should (equal (mapcar (lambda (repository)
+                                   (list (plist-get repository :label) (plist-get repository :name)
+                                         (plist-get repository :path)))
+                                 (plist-get role :repositories))
+                         '(("agent-ui" "agent-ui" "~/dev/agent-ui")
+                           ("agent-workflow" "agent-workflow" "~/dev/agent-workflow")
+                           ("agent-workspace" "agent-workspace" "~/dev/agent-workspace"))))
+          (should (eql (plist-get role :max) 1))
+          (dolist (name '("agent-ui" "agent-workflow" "agent-workspace"))
+            (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
+            (dolist (command (list (format "git -C ~/w/%s status" name) (format "git -C ~/w/%s add x.el" name)
+                                   (format "git -C ~/w/%s commit -m x" name)
+                                   (format "git -C ~/w/%s rebase origin/main" name)
+                                   (format "git -C ~/w/%s rebase --continue" name)
+                                   (format "make -C ~/w/%s test" name)))
+              (ert-info (command) (should (eq (funcall verdict command) 'allow))))
+            (dolist (command (list (format "git -C ~/dev/%s commit -m x" name)
+                                   (format "git -C ~/dev/%s pull --rebase" name)
+                                   (format "git -C ~/w/%s rebase --exec x origin/main" name)
+                                   (format "git -C ~/w/%s -c core.pager=x log" name)))
+              (ert-info (command) (should-not (eq (funcall verdict command) 'allow))))
+            (should (eq (funcall edit (format "~/w/%s/%s.el" name name)) 'allow))
+            (should (eq (funcall edit (format "~/dev/%s/%s.el" name name)) 'reject))))
       (remhash +test-root agent-workspace--roles-cache))))
 
 (ert-deftest agent-workspace-config/the-builder-loads-its-merge ()
