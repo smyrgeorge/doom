@@ -28,8 +28,8 @@ application; else Doom's."
 (advice-add '=notmuch :around #'+my/tiling-email-open-a)
 
 ;; THE CALENDAR, AN APPLICATION
-;; Doom's =calendar (SPC o k) switches to a workspace of its own, *calendar*,
-;; the calendar alone there. The calendar one of the applications: in a pane
+;; The calendar (SPC o k: =calendar) opens as a tab in the window you're in
+;; (config/calendar/view.el). The calendar one of the applications: in a pane
 ;; where tiling puts one (a new pane, or the one showing it). A new pane made
 ;; first, the calendar drawn in it then: calfw draws its grid to the size of
 ;; the window it's drawn in.
@@ -41,8 +41,8 @@ application; else Doom's."
   (or (eq +my/tiling-apps 'all) (and (memq 'calendar (+my/tiling--chosen)) t)))
 
 (defun +my/tiling-calendar-open-a (open)
-  "Around Doom's =calendar (OPEN): the calendar in a pane of its own, when
-it's an application; else Doom's."
+  "Around =calendar (OPEN): the calendar in a pane of its own, when it's an
+application; else OPEN's (a tab in the window you're in)."
   (if (not (+my/tiling-calendar-p))
       (funcall open)
     (require 'calfw)
