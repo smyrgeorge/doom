@@ -207,21 +207,29 @@ text."
                        regexp))
 
 (defun +test-crew-monitors--labels (markup)
-  "MARKUP's buttons, row after row: (LABEL . DATA) each."
-  (mapcar (lambda (button) (cons (plist-get button :text) (plist-get button :callback_data)))
-          (apply #'append (plist-get markup :inline_keyboard))))
+  "MARKUP's buttons, row after row: a list of (LABEL . DATA) each."
+  (mapcar (lambda (row)
+            (mapcar (lambda (button) (cons (plist-get button :text) (plist-get button :callback_data))) row))
+          (plist-get markup :inline_keyboard)))
 
 (defun +test-crew-monitors--buttons (name &optional paused shown)
   "Monitor NAME's message's buttons, as `+test-crew-monitors--labels' says
-them: PAUSED, Resume; else Pause. SHOWN (its firings): Hide firings; else
-Firings."
-  (list (if paused
-            (cons "▶️ Resume" (format "mon:resume:%s" name))
-          (cons "⏸ Pause" (format "mon:pause:%s" name)))
-        (cons "⚡ Run now" (format "mon:fire:%s" name))
-        (if shown
-            (cons "🕘 Hide firings" (format "mon:hide:%s" name))
-          (cons "🕘 Firings" (format "mon:firings:%s" name)))))
+them: PAUSED, Resume; else Pause; and Run now, in a row, then SHOWN (its
+firings), Hide firings; else Firings (two in a row at most: their labels
+shown in full on a phone)."
+  (list (list (if paused
+                  (cons "▶️ Resume" (format "mon:resume:%s" name))
+                (cons "⏸ Pause" (format "mon:pause:%s" name)))
+              (cons "⚡ Run now" (format "mon:fire:%s" name)))
+        (list (if shown
+                  (cons "🕘 Hide firings" (format "mon:hide:%s" name))
+                (cons "🕘 Firings" (format "mon:firings:%s" name))))))
+
+(defun +test-crew-monitors--asking (name)
+  "Monitor NAME's message's buttons while Run now asks, as `+test-crew-
+monitors--labels' says them: Run and Cancel, in one row."
+  (list (list (cons "⚡ Run" (format "mon:run:%s" name))
+              (cons "Cancel" (format "mon:cancel:%s" name)))))
 
 (defun +test-crew-monitors--markups (name count)
   "Wait until monitor NAME's message's buttons were set COUNT times alone
@@ -511,6 +519,41 @@ none posted; one whose monitor was removed meanwhile, deleted."
       (should-not (+test-crew-monitors--kept "hands"))
       (should (= (length (+test-crew-monitors--posts)) 3)))))
 
+(ert-deftest telegram-crew-monitors/a-message-with-old-buttons-gets-the-new-ones ()
+  "A message kept with other buttons than its monitor's now (sent by an
+earlier config: Pause, Run now and Firings in one row), or kept before
+its buttons were: as the bot starts (or this file is loaded again), its
+buttons alone set, in two rows, its text not edited; kept so, after a
+restart too: the next look sends nothing."
+  (+test-crew-monitors
+    (+my/presence-set 'away)
+    (+test-crew-monitors--edited "unstick" 1)
+    (+test-crew-monitors--edited "standup" 1)
+    (+test-telegram-settle 0.4)
+    (let ((unstick (+test-crew-monitors--kept "unstick"))
+          (standup (+test-crew-monitors--kept "standup")))
+      (+my/telegram-crew-listing-put
+       'monitors "/proj/" "unstick"
+       (plist-put (copy-sequence unstick) :buttons
+                  (list :inline_keyboard
+                        (list (mapcar (lambda (button) (list :text (car button) :callback_data (cdr button)))
+                                      (list '("⏸ Pause" . "mon:pause:unstick") '("⚡ Run now" . "mon:fire:unstick")
+                                            '("🕘 Firings" . "mon:firings:unstick")))))))
+      (+my/telegram-crew-listing-put 'monitors "/proj/" "standup"
+                                     (list :id (plist-get standup :id) :text (plist-get standup :text)
+                                           :footer (plist-get standup :footer))))
+    (dotimes (_ 2)
+      (+my/telegram-crew-listing-forget 'monitors)
+      (setq +my/telegram-groups--read nil +my/telegram-groups--links nil)
+      (run-hook-with-args '+my/telegram-bot-started-functions)
+      (should (equal (+test-crew-monitors--markups "unstick" 1) (+test-crew-monitors--buttons "unstick")))
+      (should (equal (+test-crew-monitors--markups "standup" 1) (+test-crew-monitors--buttons "standup")))
+      (+test-telegram-settle 0.5))
+    (dolist (name '("unstick" "standup"))
+      (should (= (length (+test-crew-monitors--markup-calls (+test-crew-monitors--id name))) 1))
+      (should (= (length (+test-crew-monitors--edits name)) 1)))
+    (should (= (length (+test-crew-monitors--posts)) 2))))
+
 (ert-deftest telegram-crew-monitors/removed-while-emacs-wasn-t-running ()
   "A monitor removed while Emacs wasn't running (nothing in memory, the
 bot started before its crew opened): its message deleted as its crew
@@ -682,8 +725,7 @@ popup; its buttons back, its message edited at once, at Emacs too.
 Nothing posted in the topic but the messages."
   (+test-crew-monitors
     (should-not (+test-crew-monitors--press "unstick" "fire"))
-    (should (equal (+test-crew-monitors--markups "unstick" 1)
-                   '(("⚡ Run" . "mon:run:unstick") ("Cancel" . "mon:cancel:unstick"))))
+    (should (equal (+test-crew-monitors--markups "unstick" 1) (+test-crew-monitors--asking "unstick")))
     (should-not (+test-crew-monitors--done 'fire))
     (should (equal (+test-crew-monitors--press "unstick" "cancel") "Monitor unstick not run."))
     (should (equal (+test-crew-monitors--markups "unstick" 2) (+test-crew-monitors--buttons "unstick")))
