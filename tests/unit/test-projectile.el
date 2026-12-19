@@ -2,10 +2,11 @@
 ;; config/projectile.el: no search path of its own (config.el's); the project's
 ;; files listed without a cache; a project (SPC p p) opens on its README; each workspace
 ;; remembers its project (the dashboard is in the current workspace's one, SPC
-;; SPC lists it) and keeps the buffers shown in it. Projects are temp folders (with a .git);
-;; workspaces are persp-mode structs, `get-current-persp' mocked, but real
-;; persp-mode for the buffers kept and SPC p p; Doom's dashboard functions and
-;; its SPC p p come from its source.
+;; SPC lists it) and keeps the buffers shown in it; one deleted goes back to the
+;; other's main window. Projects are temp folders (with a .git); workspaces are
+;; persp-mode structs, `get-current-persp' mocked, but real persp-mode for the
+;; buffers kept, SPC p p and deleting one; Doom's dashboard functions, its SPC p
+;; p and its workspace deleting come from its source.
 
 ;; ====== LOADING ======
 
