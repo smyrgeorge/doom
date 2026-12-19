@@ -16,6 +16,13 @@
 ;; own message, with its buttons, still comes as it does
 ;; (config/telegram/crews.el), and notifies.
 ;;
+;; STOP: its one button while the turn runs, sent again with each edit
+;; (Telegram's `editMessageText' drops a keyboard it isn't given). Its data
+;; its agent's card's Stop (card:stop:NAME, config/telegram/crew-cards.el):
+;; pressed, the turn stopped as /stop does, its context kept, said in its
+;; topic; the agent no longer working, nothing stopped, said
+;; (crew-commands.el). Its last edit (a status) has none.
+;;
 ;; The turn ends: deleted, its answer sent as a new message (crew-talk.el),
 ;; a reply to yours when you started it, so your phone notifies (Telegram
 ;; never does for an edit). Stopped (cancelled, an error): said as before,
@@ -110,6 +117,10 @@ in its group's General (no topic), its agent named on top."
         text
       (format "<b>%s</b>\n%s" (+my/telegram-crew-board--escape (+my/telegram--agent-name (plist-get live :agent)))
               text))))
+
+(defun +my/telegram-crew-live--keyboard (live)
+  "LIVE's button while its turn runs: Stop, its agent's card's."
+  (+my/telegram-crew-cards--keyboard (plist-get live :agent) '((("⏹ Stop" . "stop")))))
 
 ;; ITS MESSAGE
 (defun +my/telegram-crew-live--on ()
@@ -222,7 +233,8 @@ new one then)."
            (+my/telegram-bot--enqueue
             "sendMessage"
             (append (list :chat_id chat :text (+my/telegram-crew-live--text live body) :parse_mode "HTML"
-                          :disable_notification t :link_preview_options '(:is_disabled t))
+                          :disable_notification t :link_preview_options '(:is_disabled t)
+                          :reply_markup (+my/telegram-crew-live--keyboard live))
                     (and thread (list :message_thread_id thread))
                     (and reply-to (list :reply_parameters (list :message_id reply-to :allow_sending_without_reply t))))
             (lambda (answer)
@@ -237,15 +249,16 @@ new one then)."
               (+my/telegram-crew-live--done live)))))))))
 
 (defun +my/telegram-crew-live--edit (live body)
-  "LIVE edited to show BODY. Not found (deleted in Telegram): no longer
-edited, not posted again; \"not modified\": nothing to it; another error:
-tried again with the next change."
+  "LIVE edited to show BODY, its Stop button sent again (an edit without
+it drops it). Not found (deleted in Telegram): no longer edited, not
+posted again; \"not modified\": nothing to it; another error: tried again
+with the next change."
   (+my/telegram-crew-live--sending live body)
   (+my/telegram-bot--enqueue
    "editMessageText"
    (list :chat_id (plist-get live :chat) :message_id (plist-get live :message)
          :text (+my/telegram-crew-live--text live body) :parse_mode "HTML"
-         :link_preview_options '(:is_disabled t))
+         :link_preview_options '(:is_disabled t) :reply_markup (+my/telegram-crew-live--keyboard live))
    (lambda (answer)
      (cond ((or (plist-get answer :ok) (+my/telegram-crew-live--error answer "not modified")))
            ((+my/telegram-crew-live--error answer "not found\\|can't be edited\\|message_id_invalid")
@@ -256,7 +269,8 @@ tried again with the next change."
 ;; ITS END
 (defun +my/telegram-crew-live--last (live)
   "LIVE's last call, its turn over: deleted, or edited to say why it
-stopped (its :status), no longer updated."
+stopped (its :status), its Stop button gone (not sent), no longer
+updated."
   (if-let* ((status (plist-get live :status)))
       (+my/telegram-bot--enqueue
        "editMessageText"
