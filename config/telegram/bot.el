@@ -84,8 +84,9 @@ with the bot: what the bot says meanwhile goes there.")
   "Functions called with (DATA CHAT MESSAGE-ID) for a button of yours
 pressed whose data isn't a sent message's handle (KEY:INDEX): buttons
 that work whenever pressed, after Emacs restarts too (an agent's card's,
-config/telegram/crew-cards.el; a monitor's message's, crew-monitors.el). The first returning non-nil took it;
-what the bot says meanwhile goes where the message is.")
+config/telegram/crew-cards.el; a monitor's message's, crew-monitors.el).
+The first returning non-nil took it; what the bot says meanwhile goes
+where the message is.")
 
 (defvar +my/telegram-bot-group-functions nil
   "Functions called with a group's chat id: non-nil if it's linked, a chat

@@ -75,10 +75,11 @@ in the topic, a string; :project, a function of a handle: its project;
 :member-p, a function of a handle: non-nil if its item is still in its
 crew; :body, a function of a handle and the group's chat: its message's
 text (Telegram's HTML), nil if it's gone; :keyboard, nil or a function of
-a handle: its message's buttons (an inline keyboard, nil for none); :stamp, non-nil: \"updated HH:MM\" under
-each message meanwhile; :prune, non-nil: brought up to date at once, the
-messages of items gone deleted (see `+my/telegram-crew-listing-prune'). Defined again (its file loaded again):
-its calls kept."
+a handle: its message's buttons (an inline keyboard, nil for none);
+:stamp, non-nil: \"updated HH:MM\" under each message meanwhile; :prune,
+non-nil: brought up to date at once, the messages of items gone deleted
+\(see `+my/telegram-crew-listing-prune'). Defined again (its file loaded
+again): its calls kept."
   (let* ((was (alist-get name +my/telegram-crew-listings))
          (listing (append props
                           (list :runs (or (plist-get was :runs)

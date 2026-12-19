@@ -434,9 +434,11 @@ removed meanwhile (Emacs not running) deleted."
 
 (defun +my/telegram-crew-monitors--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'): each
-monitor's message saying so, the topic closed. An error only said: the
-crew closes all the same."
+monitor's message saying so, its buttons gone (nothing asked any more),
+the topic closed. An error only said: the crew closes all the same."
   (with-demoted-errors "Telegram's Monitors topic: %S"
+    (setq +my/telegram-crew-monitors--asking
+          (seq-remove (lambda (handle) (equal (car handle) project)) +my/telegram-crew-monitors--asking))
     (when (+my/telegram-crew-listing-on-p 'monitors)
       (dolist (message (plist-get (+my/telegram-crew-listing-kept 'monitors project) :messages))
         (+my/telegram-crew-listing-closed 'monitors (cons project (car message)))))))

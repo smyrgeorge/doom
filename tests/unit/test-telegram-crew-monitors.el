@@ -481,12 +481,15 @@ opens; the others kept."
       (should (= (length (+test-telegram-bot-calls-of "deleteMessage")) 1)))))
 
 (ert-deftest telegram-crew-monitors/crew-closed-then-back ()
-  "The crew closing: each message says so; the topic closed after them.
-Back (its monitors read again): the topic reopened, the same messages
-brought up to date."
+  "The crew closing: each message says so, its buttons gone (Run or Cancel
+asked too); the topic closed after them. Back (its monitors read again):
+the topic reopened, the same messages brought up to date, their buttons
+as before."
   (+test-crew-monitors
     (let ((thread (+test-crew-monitors--thread))
           (ids (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup"))))
+      (+test-crew-monitors--press "unstick" "fire")
+      (+test-crew-monitors--markups "unstick" 1)
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
       (+test-telegram-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
                                                 (+test-telegram-bot-calls-of "closeForumTopic")))
@@ -500,7 +503,11 @@ brought up to date."
       (+test-telegram-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_thread_id) thread))
                                                 (+test-telegram-bot-calls-of "reopenForumTopic")))
                            "reopened")
-      (should (string-match-p +test-crew-monitors--here (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
+      (let ((back (+test-crew-monitors--edited "unstick" 2)))
+        (should (string-match-p +test-crew-monitors--here (plist-get back :text)))
+        (should (equal (+test-crew-monitors--labels (plist-get back :reply_markup))
+                       (+test-crew-monitors--buttons "unstick"))))
+      (should-not (plist-member (car (+test-crew-monitors--edits "unstick")) :reply_markup))
       (+test-crew-monitors--edited "standup" 2)
       (should-not (plist-get (+my/telegram-group-monitors "/proj/") :closed))
       (should (equal (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup")) ids))

@@ -420,7 +420,7 @@ has its message deleted.
 Pausing and resuming show on the monitor's message at once, even while you're at Emacs, and the monitor stays paused
 after Emacs restarts. **Run now** asks first, on the message itself: **Run** fires it, **Cancel** puts the buttons
 back. A monitor that's paused, not trusted yet or refused says why instead. Once it ran, what it did comes as a new
-message, and its outcome as the message is updated:
+message. Its outcome shows in **Firings** once it's known, and on the monitor's message while you're away:
 
 ```text
 ⚡ Ran unstick now:
