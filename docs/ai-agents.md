@@ -165,7 +165,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - `lib-check.sh` checks a commit: commit first. Each check passing on it, nothing uncommitted before and after, is
   recorded. Once every check passed on the same commit (a `--from` run's skipped ones in a run before), it says
   `for lib-push.sh: every check passed on COMMIT`. Uncommitted changes, a change while it checks, and `--no-update`'s
-  deps aren't recorded. A check failing takes back what passed on its commit.
+  deps aren't recorded. Each commit's are kept: a check of another commit of the library after it leaves it passed.
+  A check failing takes back what passed on its commit, on no other. A commit's record untouched for 30 days goes.
 - `lib-push.sh` pushes the library's `main`, or an agent's worktree's branch, only when nothing there is uncommitted
   and every check passed on its commit. The working copy must be on `main` with nothing uncommitted, and its `main`
   can't have a commit the pushed one hasn't. For Agent workflow and Agent workspace, the commits of the Agent UI they
