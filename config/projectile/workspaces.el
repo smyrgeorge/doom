@@ -1,6 +1,7 @@
 ;;; $DOOMDIR/config/projectile/workspaces.el -*- lexical-binding: t; -*-
 ;; Each workspace remembers its project, and keeps the buffers shown in it;
-;; saved without its window history's message. Loaded from config/projectile.el.
+;; one deleted goes back to the other's main window; saved without its window
+;; history's message. Loaded from config/projectile.el.
 
 ;; WORKSPACES REMEMBER THEIR PROJECT
 ;; What an empty workspace shows is Doom's dashboard, shared by the
@@ -172,6 +173,70 @@ and didn't as its prompt opened, added to the workspace (see above)."
                 ((frame-live-p (car before))))
       (+my/workspace--add-shown (car before)
                                 (lambda (window) (alist-get window (cdr before)))))))
+
+;; DELETING A WORKSPACE, BACK IN THE OTHER'S MAIN WINDOW
+;; Deleting the current workspace (SPC TAB d; SPC m q deletes mail's
+;; *notmuch* one) switches to the one before, then puts Doom's dashboard in
+;; its selected window if that shows no real buffer. One left with a side
+;; window selected (the sidebar, the crew under it) got it there: the
+;; dashboard took the crew's place, or a window beside its file. Back there
+;; now, its main window is selected first, the one used last that isn't a
+;; side window: Doom finds its file, and the side windows keep their buffers.
+;; A workspace's windows come back new, none used yet: which one that was is
+;; noted as it's left. As Doom's switch starts: a new workspace (mail's) is
+;; made with the windows deleted and put back, used anew, before persp-mode
+;; says the other is left; as persp-mode says so for a switch not Doom's (a
+;; crew's workspace, agent-workspace).
+(defun +my/workspace--main-windows ()
+  "The selected frame's windows that aren't side windows, in order."
+  (seq-remove (lambda (window) (window-parameter window 'window-side))
+              (window-list nil 'nomini (frame-first-window))))
+
+(defun +my/workspace--note-main-window ()
+  "Note which of the current workspace's main windows was used last, as its
+place among them (see above): the workspace, or nil without one."
+  (when-let* ((persp (get-current-persp))
+              (windows (+my/workspace--main-windows)))
+    (set-persp-parameter '+my/main-window
+                         (cl-position (apply #'max (mapcar #'window-use-time windows))
+                                      windows :key #'window-use-time)
+                         persp)
+    persp))
+
+(defvar +my/workspace--noted nil
+  "The workspace `+workspace-switch' leaves, its main window noted.")
+
+(defadvice! +my/workspace-note-main-window-a (fn &rest args)
+  :around #'+workspace-switch
+  (let ((+my/workspace--noted (+my/workspace--note-main-window)))
+    (apply fn args)))
+
+(defun +my/workspace-note-main-window-h (type)
+  "For `persp-before-deactivate-functions': the selected frame's workspace
+left (TYPE `frame'), its main window used last noted, unless Doom's switch
+did (see above)."
+  (when (and (eq type 'frame)
+             (not (and +my/workspace--noted (eq (get-current-persp) +my/workspace--noted))))
+    (+my/workspace--note-main-window)))
+
+(add-hook 'persp-before-deactivate-functions #'+my/workspace-note-main-window-h)
+
+(defvar +my/workspace--deleting nil
+  "Non-nil while `+workspace/kill' deletes a workspace (see above).")
+
+(defadvice! +my/workspace-deleting-a (fn &rest args)
+  :around #'+workspace/kill
+  (let ((+my/workspace--deleting t))
+    (apply fn args)))
+
+(defadvice! +my/workspace-back-in-its-main-window-a (&rest _)
+  "Back in a workspace as another is deleted, in one of its side windows:
+in its main window used last instead (see above)."
+  :after #'+workspace-switch
+  (when (and +my/workspace--deleting (window-parameter nil 'window-side))
+    (when-let* ((windows (+my/workspace--main-windows)))
+      (select-window (or (nth (or (persp-parameter '+my/main-window) 0) windows)
+                         (car windows))))))
 
 ;; WORKSPACES SAVED WITHOUT THEIR WINDOW HISTORY'S MESSAGE
 ;; Quitting Emacs saves the workspaces to a file (persp-mode), and leaves out
