@@ -16,7 +16,7 @@
 ;; when); nothing while here. For other modules: (+my/presence) is here,
 ;; away or quiet, and `+my/presence-change-functions' runs on each change.
 
-;; AWAY BY ITSELF, BACK BY ITSELF (config/presence/auto.el)
+;; AWAY BY ITSELF, BACK BY ITSELF (config/presence/auto.el; the lock: lock.el)
 ;; Away once Emacs has had no input for `+my/away-after' minutes while not in
 ;; front (another app is, or the screen's off); at once when the screen
 ;; locks (checked every `+my/presence-poll' seconds while Emacs isn't in
@@ -54,5 +54,6 @@ works (see above).")
 ;; ====== CODE ======
 
 (load! "presence/state")
+(load! "presence/lock")
 (load! "presence/auto")
 (load! "presence/awake")
