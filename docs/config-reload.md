@@ -31,6 +31,9 @@ ends every agent's session.
 - `packages.el` and `init.el`: `scripts/sync.sh`, then `scripts/restart.sh`.
 - A file deleted: what it defined stays until a restart.
 - A setting or a face kept as you had it.
+- A key the change binds to a command Emacs doesn't have until a restart, such as one of a module just turned on in
+  `init.el` (Doom loads modules as Emacs starts). Until then, the key says that it needs a restart of Emacs and names
+  `scripts/restart.sh`, instead of failing with `commandp`. If the command comes before that, the key runs it.
 
 A function or a key binding a file no longer has stays until a restart too, and so does code a file runs once a package
 loads, changed before that package loaded.

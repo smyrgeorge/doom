@@ -42,11 +42,23 @@
 ;; binding the file no longer has; an (after! FEATURE ...) changed before
 ;; FEATURE loads (the block as it was runs too).
 
+;; KEYS WAITING FOR A RESTART
+;; A key bound to a command that isn't defined (a module init.el just turned
+;; on: Doom loads modules as Emacs starts) failed when pressed (commandp).
+;; The functions the changed files name (#'COMMAND) that aren't defined,
+;; their keys found before the files load and after (the keymaps variables
+;; hold, and those in them): a key bound to one since, still not defined nor
+;; by a file of this config (its own come as their part loads), made to say
+;; that it needs a restart of Emacs, scripts/restart.sh (running it, once
+;; it's defined); said, under what waits for a restart. A key bound so before
+;; (as Emacs started) left: a restart doesn't change it.
+
 (require 'cl-lib)
 (require 'seq)
 (require 'subr-x)
 
 (defvar doom-user-dir)
+(defvar doom-leader-key)
 (defvar +popup--display-buffer-alist)
 
 ;; ====== THE STATE OF A RELOAD ======
@@ -470,6 +482,148 @@ load. The later of the same dropped."
               (remove-hook 'after-load-functions fn)
             (push key seen)))))))
 
+;; ====== KEYS WAITING FOR A RESTART ======
+
+(defun +my/reload--undefined-functions (files)
+  "The symbols FILES' forms name as functions (#\\='S) that aren't defined: a
+module's commands (one init.el just turned on), or a package's, until Emacs
+restarts with them. Only #\\='S: keymaps bind quoted symbols that are no
+command, nor ever will be (follow-link's mouse-face, `query-replace-map''s
+answers, evil's intercept-state)."
+  (let (found)
+    (dolist (file files)
+      (+my/reload--walk (+my/reload--forms file)
+                        (lambda (form)
+                          (pcase form
+                            (`(function ,(and symbol (pred symbolp)))
+                             (unless (or (null symbol) (fboundp symbol) (memq symbol found))
+                               (push symbol found)))))
+                        t))
+    found))
+
+(defun +my/reload--defined-here (symbols)
+  "Those of SYMBOLS a file of this config defines (defun, defalias...): its
+own, defined as their part loads (one loaded on first use, as
+config/commit/'s with Magit), not at a restart."
+  (let (found)
+    (dolist (file (cons (expand-file-name "config.el" +my/reload--dir)
+                        (directory-files-recursively (expand-file-name "config" +my/reload--dir) "\\.el\\'")))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (dolist (symbol symbols)
+          (goto-char (point-min))
+          (when (re-search-forward (format "(\\(?:cl-\\)?def[a-z!*-]*[ \t\n]+['#]*%s[ \t\n)]"
+                                           (regexp-quote (symbol-name symbol)))
+                                   nil t)
+            (push symbol found)))))
+    found))
+
+(defun +my/reload--binding-command (binding)
+  "The command BINDING, a key's as bound, gives: (STRING . COMMAND), the key
+described; (menu-item NAME COMMAND...); COMMAND."
+  (pcase binding
+    (`(,(pred stringp) . ,command) command)
+    (`(menu-item ,_ ,command . ,_) command)
+    (_ binding)))
+
+(defun +my/reload--key-name (root keys)
+  "KEYS, from ROOT's keymap, as named: the leader's as pressed (SPC o k),
+another's with its map's (C-c x in foo-mode-map)."
+  (let ((keys (key-description keys)))
+    (if (and (eq root 'doom-leader-map) (bound-and-true-p doom-leader-key))
+        (concat doom-leader-key " " keys)
+      (format "%s in %s" keys root))))
+
+(defun +my/reload--keys-to (symbols)
+  "The keys bound to one of SYMBOLS, in the keymaps variables hold and those
+bound in them: ((MAP EVENT BINDING NAME)...), MAP the keymap the key is in,
+BINDING as bound there, NAME the key's (`+my/reload--key-name'). Each map
+walked once, its own bindings only, not its parents' (walking those over
+evil's state maps took a minute: `+my/reload--nested-states'); the
+leader's first, its keys named as pressed."
+  (let ((seen (make-hash-table :test #'eq))
+        found)
+    (cl-labels
+        ((walk (map root keys)
+           (unless (gethash map seen)
+             (puthash map t seen)
+             (map-keymap-internal
+              (lambda (event binding)
+                (let ((command (+my/reload--binding-command binding)))
+                  (cond ((memq command symbols)
+                         (push (list map event binding
+                                     (+my/reload--key-name root (vconcat keys (list event))))
+                               found))
+                        ((keymapp command)
+                         (let ((sub (if (symbolp command) (indirect-function command) command)))
+                           (when (eq (car-safe sub) 'keymap) ; not an autoloaded one
+                             (walk sub root (vconcat keys (list event)))))))))
+              map)))
+         (root (symbol)
+           (when (and (default-boundp symbol) (not (keywordp symbol)))
+             (let ((map (default-value symbol)))
+               (when (eq (car-safe map) 'keymap)
+                 (walk map symbol []))))))
+      (root 'doom-leader-map)
+      (mapatoms #'root))
+    (nreverse found)))
+
+(defun +my/reload--restart-command (symbol description)
+  "A command for SYMBOL's keys till Emacs restarts with it (a module's
+command, or a package's): saying so, named by DESCRIPTION (its key's, or
+nil); SYMBOL run once it's a command. An uninterned symbol of SYMBOL's
+name, as which-key and describe-key show it, not offered by M-x."
+  (let ((command (make-symbol (symbol-name symbol)))
+        (text (format "%s needs a restart of Emacs%s: run %s"
+                      (or description symbol)
+                      (if description (format " (%s isn't defined until then)" symbol) ", not defined until then")
+                      (abbreviate-file-name (expand-file-name "scripts/restart.sh" +my/reload--dir)))))
+    (fset command
+          (lambda ()
+            (:documentation
+             (format "%s.\n\nIn place of `%s' on this key, by the config's reload (scripts/config-reload.sh):\nrun once it's a command." text symbol))
+            (interactive)
+            (if (commandp symbol)
+                (progn
+                  (setq this-command symbol)
+                  (call-interactively symbol))
+              (user-error "%s" text))))
+    command))
+
+(defun +my/reload--restart-keys (symbols before)
+  "The keys bound since BEFORE (`+my/reload--keys-to' SYMBOLS, before the
+files loaded) to one of SYMBOLS still not defined, nor by a file of this
+config (`+my/reload--defined-here'): a module's command, until a restart.
+Each made to say so (`+my/reload--restart-command') rather than fail on a
+command that isn't (commandp). One bound so before (as Emacs started, or
+by a reload before) left as it is: a restart doesn't change it. Their
+names, the symbol's with each."
+  (when-let* ((symbols (seq-remove #'fboundp symbols))
+              (keys (let ((was (make-hash-table :test #'eq)))
+                      (pcase-dolist (`(,map ,event ,binding . ,_) before)
+                        (push (cons event (+my/reload--binding-command binding)) (gethash map was)))
+                      (seq-remove (lambda (key)
+                                    (pcase-let ((`(,map ,event ,binding . ,_) key))
+                                      (member (cons event (+my/reload--binding-command binding))
+                                              (gethash map was))))
+                                  (+my/reload--keys-to symbols)))))
+    (let ((here (+my/reload--defined-here
+                 (delete-dups (mapcar (lambda (key) (+my/reload--binding-command (nth 2 key))) keys))))
+          said)
+      (pcase-dolist (`(,map ,event ,binding ,name) keys)
+        (let ((symbol (+my/reload--binding-command binding))
+              (description (pcase binding
+                             (`(,(and text (pred stringp)) . ,_) text)
+                             (`(menu-item ,(and text (pred stringp)) . ,_) text))))
+          (unless (memq symbol here)
+            (condition-case nil
+                (progn
+                  (define-key map (vector event)
+                              (cl-subst (+my/reload--restart-command symbol description) symbol binding))
+                  (push (format "%s (%s)" name symbol) said))
+              (error nil)))))
+      (nreverse said))))
+
 ;; ====== LOADING ======
 
 (defmacro +my/reload--guard (name &rest body)
@@ -582,6 +736,13 @@ fail, restart). The number of files that failed."
                                     +my/reload--changed))
          (+my/reload--lines nil)
          (+my/reload--failed 0)
+         ;; The functions the files name that aren't defined, and the keys
+         ;; bound to them before they load (KEYS WAITING FOR A RESTART):
+         ;; (SYMBOLS . KEYS); nil if none, or not told (not looked at after).
+         (waiting (ignore-errors
+                    (when-let* ((symbols (+my/reload--undefined-functions
+                                          (seq-filter #'file-exists-p +my/reload--changed))))
+                      (cons symbols (+my/reload--keys-to symbols)))))
          (order (+my/reload--order +my/reload--dir))
          (rank (lambda (file) (or (seq-position order file) (length order))))
          (inhibit-message t))
@@ -605,6 +766,13 @@ fail, restart). The number of files that failed."
                        (string-join nested ", ")))
     (+my/reload--popup-rules)
     (+my/reload--pending-keys)
+    (when waiting
+      (condition-case err
+          (when-let* ((keys (+my/reload--restart-keys (car waiting) (cdr waiting))))
+            (+my/reload--say 'restart "keys bound to a command not defined until a restart (a module's, a package's), saying so until then: %s"
+                             (string-join keys ", ")))
+        (error (+my/reload--say 'warn "keys bound to a command not defined: not looked at: %s"
+                                (error-message-string err)))))
     (when report
       (with-temp-file report
         (pcase-dolist (`(,kind ,text) (reverse +my/reload--lines))

@@ -307,6 +307,90 @@ evil's state maps it binds into themselves taken out, said."
       (should (eq (lookup-key (evil-get-auxiliary-keymap +test-rl-walk-map 'normal) "j") #'ignore))
       (should (+test-rl--said run 'warn "bound into themselves .*\\+test-rl-walk-map (normal-state)")))))
 
+;; ====== KEYS WAITING FOR A RESTART ======
+
+(defconst +test-rl--keys-before "(defvar +test-rl-keys-map (make-sparse-keymap))
+(define-key +test-rl-keys-map \"e\" #'+test-rl-startup-command)
+(with-eval-after-load '+test-rl-never (load! \"k/lazy\"))"
+  "A file binding a key to a command not defined as Emacs starts (a
+restart doesn't change it), its part defining another loaded on first use.")
+
+(defconst +test-rl--keys (concat +test-rl--keys-before "
+(map! :leader :desc \"Module\" \"o z\" #'+test-rl-module-command)
+(define-key +test-rl-keys-map \"a\" #'+test-rl-module-command)
+(evil-define-key* 'normal +test-rl-keys-map \"c\" #'+test-rl-module-command)
+(define-key +test-rl-keys-map \"d\" #'+test-rl-lazy-command)
+(define-key +test-rl-keys-map \"b\" #'ignore)
+(define-key +test-rl-keys-map [follow-link] 'mouse-face)")
+  "The same file, its keys to a module's command added (a stand-in, not
+defined, as a module init.el just turned on: Doom loads modules as Emacs
+starts), and to its part's.")
+
+(defun +test-rl--pressed (keys)
+  "What pressing KEYS' command says: its user-error's text, or nil."
+  (condition-case err
+      (progn (call-interactively keys) nil)
+    (user-error (cadr err))))
+
+(ert-deftest reload/a-key-to-a-command-not-defined-yet ()
+  "A key the reload binds to a command not defined until a restart (a
+module's): it says so, naming scripts/restart.sh, not commandp's error;
+the leader's (its description kept), another map's, an evil state's; said
+under what waits for a restart. Once the command is defined, the key runs
+it, and loading the file again (as a restart does) binds the command
+itself. Left as they are: a key bound so before the reload (as Emacs
+started: a restart doesn't change it), one to a command of the config's
+own (its part loaded on first use), to a defined command, to a quoted
+symbol (follow-link's mouse-face: no command)."
+  (let ((dir (+test-rl--config `(("config.el" . "(load! \"config/k\")")
+                                 ("config/k.el" . ,+test-rl--keys-before)
+                                 ("config/k/lazy.el" . "(defun +test-rl-lazy-command () (interactive))")))))
+    (unwind-protect
+        (let* ((run (let ((noninteractive nil)) ; map! binds keys, as +test-load
+                      (+test-rl--reload dir `(("config/k.el" . ,+test-rl--keys)))))
+               (leader (lookup-key doom-leader-map (kbd "o z")))
+               (key (lookup-key +test-rl-keys-map "a"))
+               (state (lookup-key (evil-get-auxiliary-keymap +test-rl-keys-map 'normal) "c")))
+          (should (eql (car run) 0))
+          ;; In the command's place: one of its name, saying it waits.
+          (dolist (command (list leader key state))
+            (should (commandp command))
+            (should-not (eq command '+test-rl-module-command))
+            (should (equal (symbol-name command) "+test-rl-module-command")))
+          (should (equal (cdr (assq ?z (lookup-key doom-leader-map "o"))) (cons "Module" leader)))
+          (should (string-match-p "\\`Module needs a restart of Emacs (\\+test-rl-module-command isn't defined until then): run .*/scripts/restart\\.sh\\'"
+                                  (+test-rl--pressed leader)))
+          (should (string-match-p "\\`\\+test-rl-module-command needs a restart of Emacs, not defined until then: run .*/scripts/restart\\.sh\\'"
+                                  (+test-rl--pressed key)))
+          (should (string-match-p "needs a restart" (documentation key)))
+          ;; Left as they are.
+          (should (eq (lookup-key +test-rl-keys-map "e") '+test-rl-startup-command))
+          (should (eq (lookup-key +test-rl-keys-map "d") '+test-rl-lazy-command))
+          (should (eq (lookup-key +test-rl-keys-map "b") #'ignore))
+          (should (eq (lookup-key +test-rl-keys-map [follow-link]) 'mouse-face))
+          ;; Said, each key once, under what waits for a restart.
+          (let ((line (seq-find (lambda (line) (equal (car line) "restart")) (cdr run))))
+            (should (string-match "\\`keys bound to a command not defined until a restart .*, saying so until then: \\(.*\\)\\'" (cadr line)))
+            (should (equal (sort (split-string (match-string 1 (cadr line)) ", ") #'string<)
+                           '("<normal-state> c in +test-rl-keys-map (+test-rl-module-command)"
+                             "SPC o z (+test-rl-module-command)"
+                             "a in +test-rl-keys-map (+test-rl-module-command)"))))
+          ;; The command defined (a package loaded): run.
+          (defvar +test-rl-ran)
+          (setq +test-rl-ran nil)
+          (defalias '+test-rl-module-command (lambda () (interactive) (setq +test-rl-ran 'ran)))
+          (should-not (+test-rl--pressed key))
+          (should (eq +test-rl-ran 'ran))
+          ;; Loaded again with it defined, as after a restart: the command itself.
+          (let ((again (let ((noninteractive nil))
+                         (+test-rl--reload dir `(("config/k.el" . ,(concat +test-rl--keys "\n")))))))
+            (should (eql (car again) 0))
+            (should (eq (lookup-key doom-leader-map (kbd "o z")) '+test-rl-module-command))
+            (should (eq (lookup-key +test-rl-keys-map "a") '+test-rl-module-command))
+            (should-not (+test-rl--said again 'restart "keys bound"))))
+      (fmakunbound '+test-rl-module-command)
+      (define-key doom-leader-map (kbd "o z") nil t))))
+
 ;; ====== THIS CONFIG'S FILES, LOADED TWICE ======
 
 (defconst +test-rl--files
