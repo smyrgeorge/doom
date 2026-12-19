@@ -126,7 +126,8 @@ config loads them from there.
 - **Into your Emacs:** `lib-push.sh` then runs `scripts/lib-reload.sh`, which loads the change into your running Emacs,
   without a restart.
 - **In the crew:** its [maintainer](agent-workspace.md#this-projects-maintainer) takes the libraries' issues by
-  itself, the only agent that changes `~/dev`.
+  itself and works in its own worktree of each library. It never changes `~/dev`: `lib-push.sh` moves a library's
+  `main` there to what it pushed.
 - **How:** the agent reads the skill on its own (this config's `AGENTS.md` points to it), or start it in a session
   with `/doom-agent-libraries` and the change ([the / menu](#in-a-sessions--menu)).
 
@@ -154,6 +155,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   `melpazoid` run at once (`--from test`: both; `--from melpazoid`: it alone), each said as it ends; the run fails if
   either does, each failure shown. Its logs are in `$TMPDIR/lib-check/NAME/`.
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
+- Run by an agent with its own worktree of the library (the maintainer's, on its issue's branch), `lib-check.sh` and
+  `lib-push.sh` work there, not in `~/dev`. `lib-check.sh` links the working copy's `.deps/` into the worktree, and
+  checks against the agent's worktree of Agent UI when it's on the same branch (the issue changes Agent UI too).
 - One check runs at a time, whoever starts it (you, an agent, the crew's maintainer): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
   a check that died is taken over.
@@ -161,11 +165,13 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   recorded. Once every check passed on the same commit (a `--from` run's skipped ones in a run before), it says
   `for lib-push.sh: every check passed on COMMIT`. Uncommitted changes, a change while it checks, and `--no-update`'s
   deps aren't recorded. A check failing takes back what passed on its commit.
-- `lib-push.sh` pushes the library's `main` only when it's checked out, nothing uncommitted, and every check passed on
-  its commit. For Agent workflow and Agent workspace, Agent UI's commits must be on its GitHub first. If GitHub's
-  `main` moved, it rebases on it and stops: check the new commit, then push. Otherwise it pushes that commit, lists
-  the commits, then runs `lib-reload.sh` (`--sync` passed on). Refusing, it says why and pushes nothing. Its exit
-  status: 0 pushed and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to load it into.
+- `lib-push.sh` pushes the library's `main`, or an agent's worktree's branch, only when nothing there is uncommitted
+  and every check passed on its commit. The working copy must be on `main` with nothing uncommitted, and its `main`
+  can't have a commit the pushed one hasn't. For Agent workflow and Agent workspace, the commits of the Agent UI they
+  were checked against must be on its GitHub first. If GitHub's `main` moved, it rebases on it and stops: check the
+  new commit, then push. Otherwise it pushes that commit, lists the commits, moves the working copy's `main` to it,
+  then runs `lib-reload.sh` (`--sync` passed on). Refusing, it says why and pushes nothing. Its exit status: 0 pushed
+  and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to load it into.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
   your Emacs has loaded of the library (what it loads on first use too: agent-ui's types) and empties its caches.
 - A variable whose default changed in the library (a table's new entry, a new default) gets its new one, as a restart
@@ -178,6 +184,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | Setting | Default | What |
 |---|---|---|
 | `AGENT_LIBS` | `~/dev` | Where the working copies are |
+| `AGENT_REPOSITORIES` | `.agent-shell/repositories` in the main checkout | Where a crew's agents have their worktrees of the libraries |
 | `EMACSCLIENT` | `emacsclient` | How `lib-reload.sh` reaches your Emacs |
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time |

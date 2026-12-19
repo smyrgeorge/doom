@@ -94,19 +94,25 @@ The crew's issues are the project's [Beads](issues.md) issues.
 ## This project's maintainer
 
 This config's crew has a role of its own for the agent libraries (Agent UI, Agent workflow, Agent workspace, in
-`~/dev`): the maintainer, `.agent-workspace/roles/maintainer.md`. One agent of it at most, the only one that changes
-`~/dev` ([agent-libraries](ai-agents.md#agent-libraries)).
+`~/dev`): the maintainer, `.agent-workspace/roles/maintainer.md`. One agent of it at most for now
+([agent-libraries](ai-agents.md#agent-libraries)).
 
 - It loops on their issues: an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace` (not an epic). It
   takes it, makes the change with its tests and commits it, runs the checks on that commit, pushes it to the library's
   `main` and loads it into your Emacs with `scripts/lib-push.sh`, closes the issue and tells you. A bug you let an
   agent file with a library's label is its next work.
-- Besides reading and editing, it may read and edit `~/dev/agent-ui`, `~/dev/agent-workflow` and
-  `~/dev/agent-workspace`, run `make -C` there, and `scripts/lib-check.sh`, `scripts/lib-push.sh` and
-  `scripts/lib-reload.sh`.
-- Git in those folders is allowed one subcommand at a time (`git -C ~/dev/agent-ui commit`): a `*` before the
-  subcommand would allow git's `-c`, which runs anything without asking. Each command runs alone, never chained.
-  Everything else it runs is checked first, as any agent's.
+- It works in its own worktree of each library: its role lists the three as its
+  [repositories](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#other-repositories), each
+  selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
+  `.agent-shell/repositories/maintainer-NAME/agent-ui`. It goes once the issue is closed, its branch in `main`.
+- `~/dev` stays yours, what your Emacs loads: it never edits there (its role denies it). `lib-push.sh` rebases its
+  branch on GitHub's `main`, pushes it, and moves the library's `main` in `~/dev` to it. It refuses while `~/dev/NAME`
+  has uncommitted changes, or a commit of its own on `main`.
+- Besides reading and editing, it may edit its worktrees of the libraries, run `make -C` there, and
+  `scripts/lib-check.sh`, `scripts/lib-push.sh` and `scripts/lib-reload.sh`.
+- Git in its worktrees is allowed one subcommand at a time (`git -C WORKTREE commit`), a rebase only on `origin/main`:
+  a `*` before the subcommand would allow git's `-c`, which runs anything without asking. Each command runs alone,
+  never chained. Everything else it runs is checked first, as any agent's.
 - It never runs `git push`: its role denies it in every form. `lib-push.sh` pushes, and only the commit
   `lib-check.sh` passed on. When it refuses, the maintainer fixes what it says or asks you. Editing
   `~/.cache/agent-libraries/`, where `lib-check.sh` records what it passed on, is denied too. It never pushes this
