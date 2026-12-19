@@ -424,9 +424,8 @@ meanwhile, looked at again."
 (defun +my/telegram-crew-listing--post (listing handle run chat thread text footer buttons)
   "HANDLE's message posted in its LISTING topic THREAD of CHAT, TEXT and
 FOOTER's line with BUTTONS (a markup, nil for none), no notification;
-kept. Its item gone
-meanwhile, or the topic another: deleted. The topic refused (deleted in
-Telegram): forgotten, made again at once."
+kept. Its item gone meanwhile, or the topic another: deleted. The topic
+refused (deleted in Telegram): forgotten, made again at once."
   (+my/telegram-bot--enqueue
    "sendMessage"
    (append (list :chat_id chat :message_thread_id thread
@@ -449,9 +448,9 @@ Telegram): forgotten, made again at once."
 
 (defun +my/telegram-crew-listing--edit (listing handle run chat id text footer buttons)
   "HANDLE's message ID in CHAT edited to TEXT and FOOTER's line, BUTTONS
-its buttons (a markup, nil for none); kept. Not found (deleted in Telegram):
-forgotten, posted again at once; another error: tried again with the next
-change."
+its buttons (a markup, nil for none); kept. Not found (deleted in
+Telegram): forgotten, posted again at once; another error: tried again
+with the next change."
   (+my/telegram-bot--enqueue
    "editMessageText"
    (append (list :chat_id chat :message_id id
