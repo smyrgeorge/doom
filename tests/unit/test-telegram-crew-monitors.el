@@ -7,17 +7,19 @@
 ;; it, never pinned. Its text for each status and outcome. At Emacs: saying
 ;; so, not edited. Away: a firing or a pause edits its message, stamped;
 ;; nothing changed no edit; batched. Back: each edited once, saying you're
-;; at Emacs; away again, brought up to date. A monitor added: its message;
+;; at Emacs; away again, brought up to date. Its stamp: no change since
+;; its text last changed (its day if not today), kept as you come and go
+;; and its crew closes and is back. A monitor added: its message;
 ;; removed, deleted. Emacs restarted: the same messages edited, those of
-;; monitors gone deleted. The crew closed: said, the topic closed; back,
-;; reopened. Written there: #name to that agent. Its buttons, what each
-;; did in the press's popup, nothing posted in the topic: Pause and Resume
-;; (its message edited at once, at Emacs too), Run now (Run or Cancel first
-;; on its message; not on, why), Firings (in its message: pending and
-;; logged, the newest first, at most 10; hidden by a second press, or its
-;; first update minutes later); each in the room from Telegram; after Emacs
-;; restarted too; a monitor gone, its crew closed or its group unlinked,
-;; said.
+;; monitors gone deleted. The crew closed (an edit on its way too): said,
+;; the topic closed; back, reopened. Written there: #name to that agent.
+;; Its buttons, what each did in the press's popup, nothing posted in the
+;; topic: Pause and Resume (its message edited at once, at Emacs too), Run
+;; now (Run or Cancel first on its message; not on, why), Firings (in its
+;; message: pending and logged, the newest first, at most 10; hidden by a
+;; second press, or its first update minutes later); each in the room from
+;; Telegram; after Emacs restarted too; a monitor gone, its crew closed or
+;; its group unlinked, said.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -263,8 +265,21 @@ first."
   "How a message ends while you're at Emacs (a regexp).")
 
 (defconst +test-crew-monitors--stamp
-  "\n\n<i>updated [0-9][0-9]:[0-9][0-9]</i>\\'"
+  "\n\n<i>no change since [0-9][0-9]:[0-9][0-9]</i>\\'"
   "How a message ends while you're away (a regexp).")
+
+(defun +test-crew-monitors--since (time &optional format)
+  "How a message ends while you're away, its text last changed at TIME (a
+`float-time'), said as FORMAT (`format-time-string''s, %H:%M): a regexp."
+  (concat "\n\n<i>no change since " (regexp-quote (format-time-string (or format "%H:%M") time)) "</i>\\'"))
+
+(defun +test-crew-monitors--changed (name &optional time)
+  "When monitor NAME's message's text last changed, as kept. TIME: now
+that, as if its text was last sent then."
+  (when time
+    (+my/telegram-crew-listing-put 'monitors "/proj/" name
+                                   (plist-put (copy-sequence (+test-crew-monitors--kept name)) :changed time)))
+  (plist-get (+test-crew-monitors--kept name) :changed))
 
 ;; ====== ITS TEXT ======
 
@@ -429,6 +444,58 @@ too; told again unchanged, no edit."
                      (+test-crew-monitors--buttons "unstick" t))))
     (should (= (length (+test-crew-monitors--edits "standup")) 1))
     (should (= (length (+test-crew-monitors--posts)) 2))))
+
+(ert-deftest telegram-crew-monitors/no-change-since-its-text-last-changed ()
+  "Away: a message ends with when its text last changed. Unchanged, that
+time kept as you're back at Emacs and away again (those edits for its
+footer alone); a firing, the time of that change."
+  (+test-crew-monitors
+    (let ((posted (+test-crew-monitors--at 0 5)))
+      (+test-crew-monitors--changed "unstick" posted)
+      (+my/presence-set 'away)
+      (should (string-match-p (+test-crew-monitors--since posted)
+                              (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))
+      (+my/presence-set 'here)
+      (should (string-match-p +test-crew-monitors--here (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
+      (+my/presence-set 'away)
+      (should (string-match-p (+test-crew-monitors--since posted)
+                              (plist-get (+test-crew-monitors--edited "unstick" 3) :text)))
+      (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
+                           "unstick's edit kept")
+      (should (= (+test-crew-monitors--changed "unstick") posted))
+      (let ((fired (float-time)))
+        (+test-crew-monitors--set "unstick" :last (list :time (+test-crew-monitors--at 8 52) :agent "linus" :try 1
+                                                        :outcome 'moved))
+        (let ((edit (+test-crew-monitors--edited "unstick" 4)))
+          (+test-telegram-wait (lambda () (> (+test-crew-monitors--changed "unstick") posted)) "unstick's change kept")
+          (should (<= fired (+test-crew-monitors--changed "unstick") (float-time)))
+          (should (string-match-p (concat "\nLast: 08:52 → linus[^\n]+"
+                                          (+test-crew-monitors--since (+test-crew-monitors--changed "unstick")))
+                                  (plist-get edit :text))))))))
+
+(ert-deftest telegram-crew-monitors/no-change-since-another-day-its-crew-closed-and-back ()
+  "Away: its text last changed another day, its day said too. Its crew
+closed and back: that time kept."
+  (+test-crew-monitors
+    (let ((before (- (float-time) (* 2 24 60 60)))
+          (system-time-locale "C"))
+      (+test-crew-monitors--changed "unstick" before)
+      (+my/presence-set 'away)
+      (should (string-match-p (+test-crew-monitors--since before "%-d %b %H:%M")
+                              (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))
+      (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
+                           "unstick's edit kept")
+      (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
+      (should (string-match-p "its crew is closed in Emacs</i>\\'"
+                              (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
+      (should (= (+test-crew-monitors--changed "unstick") before))
+      (dolist (status +test-crew-monitors)
+        (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
+      (should (string-match-p (+test-crew-monitors--since before "%-d %b %H:%M")
+                              (plist-get (+test-crew-monitors--edited "unstick" 3) :text)))
+      (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
+                           "unstick's edit kept")
+      (should (= (+test-crew-monitors--changed "unstick") before)))))
 
 (ert-deftest telegram-crew-monitors/batched ()
   "Away: several changes within an interval, one edit showing the latest."
@@ -607,6 +674,27 @@ as before."
       (should-not (plist-get (+my/telegram-group-monitors "/proj/") :closed))
       (should (equal (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup")) ids))
       (should (= (length (+test-crew-monitors--posts)) 2)))))
+
+(ert-deftest telegram-crew-monitors/crew-closed-as-an-edit-is-on-its-way ()
+  "Away, the crew closing as an edit of a message is on its way: its
+answer doesn't undo the message kept as closed; back, edited back."
+  (+test-crew-monitors
+    (let* ((closing t)
+           (+test-telegram-bot-replies
+            (list (cons "editMessageText"
+                        (lambda (params)
+                          (when (and closing (equal (plist-get params :message_id) (+test-crew-monitors--id "unstick")))
+                            (setq closing nil)
+                            (run-hook-with-args 'agent-workspace-closing-functions "/proj/"))
+                          (+test-telegram-bot--answer "editMessageText" params))))))
+      (+my/presence-set 'away)
+      (should (string-match-p "its crew is closed in Emacs</i>\\'"
+                              (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
+      (+test-telegram-settle 0.2)
+      (should (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) 'closed))
+      (dolist (status +test-crew-monitors)
+        (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
+      (should (string-match-p +test-crew-monitors--stamp (plist-get (+test-crew-monitors--edited "unstick" 3) :text))))))
 
 ;; ====== LOADED INTO A RUNNING EMACS ======
 
