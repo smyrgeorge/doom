@@ -265,9 +265,11 @@ least.")
 ;; with when it was; nothing changed no edit, none while the bot's queue is
 ;; long. Back at Emacs, as the Agents topic: each edited once to say so;
 ;; away again, brought up to date. Its buttons: Pause (Resume, paused), Run
-;; now (Run or Cancel asked first), Firings (its recent firings, a new
-;; message); each action in the crew's room, from Telegram, its message
-;; edited at once (at Emacs too). Trusting one stays in the app.
+;; now (Run or Cancel asked first, on its message), Firings (its recent
+;; firings under its status, until pressed again); what each did shown in
+;; a popup on your phone, nothing posted there but these messages; each
+;; action in the crew's room, from Telegram, its message edited at once
+;; (at Emacs too). Trusting one stays in the app.
 (defvar +my/telegram-crew-monitors t
   "Non-nil: a linked crew with monitors has a Monitors topic, a message per
 monitor.")
