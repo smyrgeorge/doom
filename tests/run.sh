@@ -253,24 +253,29 @@ e2e_once() {
   # clock (SECONDS: more than its seconds, at most one more), not in rounds:
   # a round's sleep 0.1 is a fork and an exec too, 0.35 s under a full
   # run's load, a cap of 4 s took 15 (doom-8obd).
+  #
+  # Bash's notice of a job a signal ended (run.sh: line N: PID Killed: 9,
+  # its command line) not shown, its result says it. It comes as a command
+  # returns once the job ended, the loops' sleep: their stderr /dev/null,
+  # as the wait's. Shown, it came anywhere among the results, splitting one.
   waited=$SECONDS hidden=0
-  while kill -0 "$pid" 2>/dev/null; do
+  while kill -0 "$pid"; do
     if [ -s "$tmp/hidden" ]; then
       read -r seconds <"$tmp/hidden"
       case $seconds in ''|*[!0-9]*) ;; *) hidden=$seconds ;; esac
     fi
     [ $((SECONDS - waited)) -le $((E2E_TIMEOUT + hidden)) ] || break
     sleep 0.1
-  done
+  done 2>/dev/null
   if kill -0 "$pid" 2>/dev/null; then
     # Its backtrace first, where it's stuck (tests/helper.el's A FILE
     # STUCK): SIGUSR2, and it writes it to its log and exits. Killed if
     # it hasn't within 5 s (by the clock, as its cap).
     kill -USR2 "$pid" 2>/dev/null
     waited=$SECONDS
-    while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - waited)) -le 5 ]; do
+    while kill -0 "$pid" && [ $((SECONDS - waited)) -le 5 ]; do
       sleep 0.1
-    done
+    done 2>/dev/null
     kill "$pid" 2>/dev/null
     if [ "$hidden" -gt 0 ]; then
       echo "TIMED OUT after ${E2E_TIMEOUT}s, besides ${hidden}s its page was hidden" >>"$log"
@@ -279,8 +284,6 @@ e2e_once() {
     fi
     status=124
   else
-    # Bash's notice of a job a signal ended (Killed: 9, its command line)
-    # not shown: its result says it.
     wait "$pid" 2>/dev/null
     status=$?
   fi

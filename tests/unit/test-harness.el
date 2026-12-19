@@ -928,6 +928,10 @@ it)."
                    (+test-harness--run-sh files (list (concat "EMACS_GUI=" emacs) (concat "CRASH_REPORTS=" reports)
                                                       "JOBS=3"))))
         (should (= status 1))
+        ;; No notice of bash's of a job a signal ended (run.sh: line 238:
+        ;; 24653 Killed: 9, its command line): printed as the loop's sleep
+        ;; returned, anywhere among the results, it split one under load.
+        (should-not (string-match-p "run\\.sh: line [0-9]+: " output))
         (let ((report (concat (regexp-quote reports) "Emacs-[0-9]+\\.ips")))
           ;; Crashed in the display link, then passed.
           (should (string-match-p (concat "e2e +test-display-link +1 tests · 1\\.0 s\n"
