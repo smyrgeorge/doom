@@ -99,10 +99,10 @@ one's gone); each crew open, its group, its agents; your presence."
 bot starts."
   (+test-telegram-commands
     (let ((help (+test-telegram-commands--say "/help")))
-      (dolist (command '("/status" "/away" "/quiet" "/here" "/help"))
+      (dolist (command '("/status" "/pulse" "/away" "/quiet" "/here" "/help"))
         (should (string-search command help))))
     (should (equal (+test-telegram-commands--say "/launch") "Emacs doesn't know that command."))
     (let ((registered (car (+test-telegram-bot-calls-of "setMyCommands"))))
       (should registered)
       (should (equal (mapcar (lambda (c) (plist-get c :command)) (plist-get registered :commands))
-                     '("status" "away" "quiet" "here" "help"))))))
+                     '("status" "pulse" "away" "quiet" "here" "help"))))))

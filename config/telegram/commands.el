@@ -5,7 +5,8 @@
 ;; /status: what waits for you first (each sent again below, with its
 ;; buttons), then your crews' agents (a linked crew's board, a message of
 ;; its own: config/telegram/crew-board.el), and your presence; in a linked
-;; group, its crew's board. /away [note], /quiet [until 08:00 or 2h],
+;; group, its crew's board. /pulse: each linked crew's pulse
+;; (config/telegram/crew-pulse.el). /away [note], /quiet [until 08:00 or 2h],
 ;; /here: your presence
 ;; (config/presence.el). /help. Registered with Telegram (setMyCommands) so
 ;; its menu shows them. Taken before anything else sees your message.
@@ -18,6 +19,7 @@
 
 (defconst +my/telegram-commands
   '(("status" . "What waits for you, and what your crews' agents are doing")
+    ("pulse" . "Each linked crew's pulse: what it closed, what it costs, where work waits")
     ("away" . "You're away (a note: when you're back)")
     ("quiet" . "Nothing reaches you until a time: /quiet 08:00, /quiet 2h")
     ("here" . "You're back at Emacs: nothing comes here")
