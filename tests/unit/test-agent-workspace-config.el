@@ -5,7 +5,8 @@
 ;; leader, in an agent's session, evil's states over the package's own); what
 ;; a session is told (this config's, not the package's system prompt), its
 ;; permissions answered by its role's rules; this config's own roles (the
-;; lead the package's starter; the maintainer pushing with lib-push.sh, git
+;; lead the package's starter, extended to act on the unstick monitor's
+;; reports; the maintainer pushing with lib-push.sh, git
 ;; push denied it); a terminal for git init, Beads'
 ;; issue view and its types' look; what this config asks without loading it
 ;; (a frame the app's, a tab's avatar);
@@ -68,9 +69,9 @@ it, its own table."
   (should (eq agent-workspace-issue-types +my/beads--types-look)))
 
 (ert-deftest agent-workspace-config/this-config-s-roles ()
-  "This config's own roles (.agent-workspace/roles): the maintainer and the
-builder, replacing the starter's; the lead the package's starter lead, not
-a copy of it to follow (doom-djc.69); none of them left out, no problem."
+  "This config's own roles (.agent-workspace/roles): the maintainer, the
+builder and the lead (doom-7nkl.7), the last two replacing the starter's;
+none of them left out, no problem."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (remhash +test-root agent-workspace--roles-cache)
@@ -81,10 +82,74 @@ a copy of it to follow (doom-djc.69); none of them left out, no problem."
           (should (eq (plist-get (alist-get "builder" roles nil nil #'equal) :replaces) 'starter))
           (let ((lead (alist-get "lead" roles nil nil #'equal)))
             (should lead)
-            (should (eq (plist-get lead :origin) 'starter))
+            (should (eq (plist-get lead :origin) 'project))
+            (should (eq (plist-get lead :replaces) 'starter))
             (should (plist-get lead :leads)))
           (should-not (agent-workspace-roles-left-out +test-root))
           (should-not (agent-workspace-role-problems +test-root)))
+      (remhash +test-root agent-workspace--roles-cache))))
+
+(ert-deftest agent-workspace-config/the-lead-is-the-starter-s-extended ()
+  "This config's lead is the package's starter lead, extended (doom-7nkl.7):
+its every line of instructions, tool and denied tool still there, so a
+change of the starter's fails here until it's brought in by hand."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (let ((lead (alist-get "lead" (agent-workspace-roles +test-root) nil nil #'equal))
+              (starter (car (agent-workspace-role-read
+                             (expand-file-name "lead.md" agent-workspace-starter-roles-directory)))))
+          (should starter)
+          (dolist (line (split-string (plist-get starter :instructions) "\n" t))
+            (ert-info (line) (should (string-search line (plist-get lead :instructions)))))
+          (dolist (key '(:tools :deny))
+            (dolist (tool (plist-get starter key))
+              (ert-info ((format "%s %s" key tool)) (should (member tool (plist-get lead key))))))
+          (dolist (key '(:leads :max :icon :colour))
+            (should (equal (plist-get lead key) (plist-get starter key)))))
+      (remhash +test-root agent-workspace--roles-cache))))
+
+(ert-deftest agent-workspace-config/the-lead-acts-on-the-unstick-monitor ()
+  "The lead's standing permission (doom-7nkl.7): only the unstick monitor's
+reports; the agent checked (its process seen), nudged, steered into its
+turn, its hung command killed, without asking; the user told; reset,
+sleep and issues left for their word. It still edits nothing."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (let* ((lead (alist-get "lead" (agent-workspace-roles +test-root) nil nil #'equal))
+               (instructions (plist-get lead :instructions))
+               (fill (lambda (rules)
+                       (mapcar (lambda (rule) (string-replace "{command}" "/bin/agent-workspace" rule)) rules)))
+               (rules (list :tools (funcall fill (plist-get lead :tools)) :deny (funcall fill (plist-get lead :deny))))
+               (verdict (lambda (command)
+                          (+my/agent-shell-permission-by-rules
+                           rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
+          (dolist (rule '("The unstick monitor's reports: the one thing you act on without the user's word"
+                          "the monitor unstick (it names itself)"
+                          "not one another agent sends or passes on"
+                          "nor any other monitor's"
+                          "{command} send --to NAME --steer"
+                          "running more than 3 times its usual time"
+                          "with no output meanwhile"
+                          "Kill that command's process only"
+                          "never the agent's session"
+                          "send the agent that its command was stopped, and why"
+                          "tell the user what you found and what you did"
+                          "in Telegram"
+                          "reset an agent, put it to sleep or wake it, give or take an issue"
+                          "Those wait for the user's word"))
+            (ert-info (rule) (should (string-search rule instructions))))
+          (dolist (command '("/bin/agent-workspace status"
+                             "/bin/agent-workspace send --to linus --steer \"Your tests/run.sh looks hung: stop it.\""
+                             "ps -A -o pid,ppid,etime,time,command" "pgrep -fl tests/run.sh" "pgrep -P 4242"
+                             "lsof -a -d cwd -p 4242" "kill 4242" "kill 4243 4242"
+                             "ls -l /tmp/claude/tasks/x.output"))
+            (ert-info (command) (should (eq (funcall verdict command) 'allow))))
+          (dolist (tool '("Edit" "Write" "NotebookEdit"))
+            (should (member tool (plist-get lead :deny)))))
       (remhash +test-root agent-workspace--roles-cache))))
 
 (ert-deftest agent-workspace-config/the-maintainer-pushes-with-lib-push ()
