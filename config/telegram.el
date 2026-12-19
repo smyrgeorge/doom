@@ -171,7 +171,7 @@ more wait their turn.")
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
 group's id and title, its agents' topics, its Agents and Monitors topics'
-messages, its Activity, Requests and Issues topics.")
+messages, its Activity, Requests, Issues and Pulse topics.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el;
 ;; on demand, once you open it: below), "ada · builder", the colour nearest
@@ -192,7 +192,7 @@ messages, its Activity, Requests and Issues topics.")
 ;; crew-threads.el)
 ;; Per agent: each agent a topic of its own, always, as above. On demand:
 ;; the group holds General, a topic per lead (agent-workspace's roles that
-;; lead: always their own), Agents, Monitors, Requests, Issues and
+;; lead: always their own), Agents, Monitors, Requests, Issues, Pulse and
 ;; Activity, and nothing else until you press 💬 Chat on an agent's card
 ;; in Agents (or /chat NAME): its thread made, named and coloured as a
 ;; topic is, and what you write there, its answers, its questions and its
@@ -370,6 +370,32 @@ progress and next up.")
 (defvar +my/telegram-crew-issues-interval 30
   "Seconds between two edits of a message in the Issues topic, at least.")
 
+;; THE PULSE TOPIC (config/telegram/crew-pulse.el)
+;; A linked crew has a topic named Pulse in its group, its icon 📈: the
+;; crew's pulse as its app's pulse shows it (agent-workspace's: its bar,
+;; its pane), laid out for a phone in three messages, never pinned, no
+;; notification. Now: the issues closed today and over 7 days, the busiest
+;; day, claimed → closed and filed → closed; the agents working, napping
+;; and with a hand raised; the worst bottleneck; each agent stalled; the
+;; hands waiting on you. Flow by role: a line per role. Cost: today's
+;; tokens and cost, by role, the issues that cost the most over 7 days, the
+;; cost and the issues closed a day over 14 days as bars, the work sent
+;; back. Its figures the pulse's own, those it has only for its pane (the
+;; crew's log's, bd's histories) got in the background, its pane never
+;; opened too. Edited as the crew changes, as the Issues topic's messages
+;; are: while you're away (or quiet), at most once in this many seconds,
+;; nothing changed no edit, none while the bot's queue is long; back at
+;; Emacs, each saying it's not updated since. /pulse anywhere in the group
+;; sends it now, new messages (in your chat with the bot, each linked
+;; crew's). Made as the group is linked, closed with the crew, reopened
+;; when it's back; the same messages after Emacs restarts (kept with the
+;; link).
+(defvar +my/telegram-crew-pulse t
+  "Non-nil: a linked crew's group has a Pulse topic, the crew's pulse.")
+
+(defvar +my/telegram-crew-pulse-interval 30
+  "Seconds between two edits of a message in the Pulse topic, at least.")
+
 ;; AN AGENT AT WORK (config/telegram/crew-live.el)
 ;; A turn that answers you there (above) gets a live message in its
 ;; agent's topic as it starts, no notification: a reply to your message
@@ -401,10 +427,11 @@ minute, well within Telegram's 20 a minute in a group.")
 ;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
 ;; chat's menu: /status (what waits for you, sent again with its buttons;
 ;; what your crews' agents are doing, a linked crew's board; your
-;; presence), /away [note], /quiet [08:00 or 2h], /here, /help. A linked
-;; group's menu (its own: Telegram has none per topic): /status, /sleep,
-;; /wake, /loop, /reset, /stop, /show (an issue in full); the groups not
-;; linked: /link (/link and /unlink still work typed).
+;; presence), /pulse (each linked crew's pulse), /away [note], /quiet
+;; [08:00 or 2h], /here, /help. A linked group's menu (its own: Telegram
+;; has none per topic): /status, /sleep, /wake, /loop, /reset, /stop, /show
+;; (an issue in full), /pulse (the crew's pulse); the groups not linked:
+;; /link (/link and /unlink still work typed).
 
 ;; FOR YOUR AGENTS (config/telegram/agent.el)
 ;; cmd/telegram, from a crew agent's shell, its crew linked to a group:
@@ -455,6 +482,7 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/crew-room")
 (load! "telegram/crew-requests")
 (load! "telegram/crew-issues")
+(load! "telegram/crew-pulse")
 (load! "telegram/crew-commands")
 (load! "telegram/crew-threads")
 (load! "telegram/commands")

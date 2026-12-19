@@ -402,6 +402,7 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-issues--data)
 (defvar +my/telegram-crew-issues--started)
 (defvar +my/telegram-crew-issues--asking)
+(defvar +my/telegram-crew-pulse)
 
 (defun +test-telegram-bot-paired ()
   "The bot set up (its token in the stand-in keyring) and paired with you,
@@ -472,6 +473,8 @@ not polling, no pairing (its file gone), no message sent."
     (clrhash +my/telegram-crew-issues--data)
     (clrhash +my/telegram-crew-issues--started)
     (setq +my/telegram-crew-issues--asking nil))
+  (when (fboundp '+my/telegram-crew-pulse--forgotten-h)
+    (+my/telegram-crew-pulse--forgotten-h))
   (when (boundp '+my/telegram-groups--links)
     (setq +my/telegram-groups--links nil
           +my/telegram-groups--read nil)
@@ -769,6 +772,8 @@ functions stood in for would be its own again once it loaded."
             (+my/telegram-crew-requests nil)
             ;; No Issues topic either: a test of it turns it on.
             (+my/telegram-crew-issues nil)
+            ;; No Pulse topic either: a test of it turns it on.
+            (+my/telegram-crew-pulse nil)
             ;; No qrencode run: a test wanting the pairing's QR code gives
             ;; its stand-in.
             (+my/telegram-bot-qrencode-program "+test-no-qrencode")
