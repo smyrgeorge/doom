@@ -372,8 +372,13 @@ on your phone. Each message is the agent's [card](#an-agents-card) under its nam
 [↺ Reset] [⏹ Stop]
 ```
 
-The buttons work as on a card. A raised hand links to the agent's topic. The messages aren't pinned, and come without a
-notification. An agent that joins the crew gets a message; one that leaves has its message deleted.
+The buttons work as on a card, but the topic holds only the agents' messages: what a button did shows as a short popup
+on your phone ("ken is asleep now."), and so does an error. A question asked first (**Reset** or **Sleep** while the
+agent works) goes to the agent's own topic, with its buttons, and the popup says so ("Asked in ada's topic."). The
+crew's room still says what was done, as yours from Telegram.
+
+A raised hand links to the agent's topic. The messages aren't pinned, and come without a notification. An agent that
+joins the crew gets a message; one that leaves has its message deleted.
 
 While you're [away](presence.md) (or quiet), each message is edited in place as its agent changes: its state, its
 issue, where it is, its loop. Telegram never notifies for an edit. When you're back at Emacs, each message is edited
