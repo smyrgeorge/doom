@@ -38,7 +38,9 @@
 ;; GONE IN TELEGRAM: a message deleted there (its edit not found), posted
 ;; again; the topic deleted (a message to it refused), made again with its
 ;; messages. Telegram refusing to make it (the bot no longer an admin, the
-;; group's topics off): said once in Emacs; nothing goes to General.
+;; group's topics off): said once in Emacs, nothing goes to General, not
+;; asked again until the group is linked again, an agent's topic is made
+;; there, or the bot starts.
 ;;
 ;; WRITING THERE: a reply to an agent's message goes to that agent; #name,
 ;; #role or #all, as in General (config/telegram/crew-talk.el).
@@ -154,13 +156,15 @@ REGEXP."
 ;; THE TOPIC
 (defun +my/telegram-crew-agents--topic (project then)
   "PROJECT's Agents topic, to THEN as (CHAT THREAD): made first if it has
-none, reopened if closed. THREAD nil: Telegram refused, or the crew isn't
-linked."
+none, reopened if closed. THREAD nil: Telegram refused (once refused,
+not asked again until the group is linked again, an agent's topic is
+made there or the bot starts), or the crew isn't linked."
   (let* ((chat (+my/telegram-group project))
          (kept (and chat (+my/telegram-crew-agents--kept project)))
          (thread (plist-get kept :thread)))
     (cond ((not chat) (funcall then nil nil))
           ((and thread (not (plist-get kept :closed))) (funcall then chat thread))
+          ((and (not thread) (member chat +my/telegram-crew-agents--refused)) (funcall then chat nil))
           ((gethash project +my/telegram-crew-agents--waiting)
            (push then (gethash project +my/telegram-crew-agents--waiting)))
           (t (puthash project (list then) +my/telegram-crew-agents--waiting)
@@ -178,7 +182,9 @@ waiting told."
 
 (defun +my/telegram-crew-agents--make (project chat)
   "PROJECT's Agents topic made in group CHAT, kept (its messages before,
-gone with the topic before, forgotten); refused, said once in Emacs."
+gone with the topic before, forgotten). Refused by Telegram: said once in
+Emacs, not asked again meanwhile (see `+my/telegram-crew-agents--topic');
+no answer: asked again with the next message."
   (+my/telegram-bot--enqueue
    "createForumTopic" (list :chat_id chat :name +my/telegram-crew-agents--title)
    (lambda (answer)
@@ -187,24 +193,26 @@ gone with the topic before, forgotten); refused, said once in Emacs."
        (cond (ours
               (setq +my/telegram-crew-agents--refused (delete chat +my/telegram-crew-agents--refused))
               (+my/telegram-group-set-agents project (list :thread thread)))
-             (thread)
-             ((not (member chat +my/telegram-crew-agents--refused))
-              (push chat +my/telegram-crew-agents--refused)
-              (message "Telegram: no Agents topic in %s's group (%s)" (+my/telegram-crew-name project)
-                       (or (plist-get answer :description) "no answer"))))
+             ((or thread (null answer) (member chat +my/telegram-crew-agents--refused)))
+             (t (push chat +my/telegram-crew-agents--refused)
+                (message "Telegram: no Agents topic in %s's group (%s): make the bot an admin with Manage Topics"
+                         (+my/telegram-crew-name project) (or (plist-get answer :description) "refused"))))
        (+my/telegram-crew-agents--ready project chat (and ours thread))))))
 
 (defun +my/telegram-crew-agents--reopen (project chat thread)
   "PROJECT's closed Agents topic THREAD in CHAT reopened; gone (deleted in
-Telegram), a new one made."
+Telegram), a new one made; not reopened otherwise (no answer), used as it
+is (the bot, an admin, still writes there)."
   (+my/telegram-bot--enqueue
    "reopenForumTopic" (list :chat_id chat :message_thread_id thread)
    (lambda (answer)
-     (if (or (plist-get answer :ok) (+my/telegram-crew-agents--error answer "topic_not_modified"))
-         (progn (+my/telegram-crew-agents--keep project :closed nil)
-                (+my/telegram-crew-agents--ready project chat thread))
-       (+my/telegram-group-set-agents project nil)
-       (+my/telegram-crew-agents--make project chat)))))
+     (cond ((or (plist-get answer :ok) (+my/telegram-crew-agents--error answer "topic_not_modified"))
+            (+my/telegram-crew-agents--keep project :closed nil)
+            (+my/telegram-crew-agents--ready project chat thread))
+           ((+my/telegram-bot--thread-refused-p answer)
+            (+my/telegram-group-set-agents project nil)
+            (+my/telegram-crew-agents--make project chat))
+           (t (+my/telegram-crew-agents--ready project chat thread))))))
 
 (defun +my/telegram-crew-agents--close (project)
   "PROJECT's Agents topic closed (its messages kept), if it's open: once
@@ -440,9 +448,10 @@ each message brought up to date at once (back: saying you're at Emacs)."
     (dolist (agent (+my/telegram-crew-agents--agents))
       (+my/telegram-crew-agents--update agent t))))
 
-(defun +my/telegram-crew-agents--linked-h (project _chat)
-  "PROJECT's crew just linked to a group: its Agents topic, a message for
-each of its agents."
+(defun +my/telegram-crew-agents--linked-h (project chat)
+  "PROJECT's crew just linked to group CHAT: its Agents topic (asked
+again if refused before), a message for each of its agents."
+  (setq +my/telegram-crew-agents--refused (delete chat +my/telegram-crew-agents--refused))
   (when (+my/telegram-crew-agents--on-p)
     (dolist (agent (agent-workspace-agents project))
       (+my/telegram-crew-agents--update agent t))))
@@ -454,9 +463,20 @@ each of its agents."
     (when (equal (agent-workspace-agent-project agent) project)
       (+my/telegram-crew-agents--forget-run agent))))
 
+(defun +my/telegram-crew-agents--topic-made-h (agent chat _thread)
+  "AGENT's topic made in group CHAT (`+my/telegram-crew-topic-made-
+functions'): the bot may make topics there now; its Agents topic, if
+refused before, asked again."
+  (when (member chat +my/telegram-crew-agents--refused)
+    (setq +my/telegram-crew-agents--refused (delete chat +my/telegram-crew-agents--refused))
+    (when (+my/telegram-crew-agents--on-p)
+      (dolist (each (agent-workspace-agents (agent-workspace-agent-project agent)))
+        (+my/telegram-crew-agents--update each t)))))
+
 (defun +my/telegram-crew-agents--started-h ()
   "The bot started: each linked crew's messages brought up to date (Emacs
-started again: the same ones)."
+started again: the same ones; an Agents topic refused, asked again)."
+  (setq +my/telegram-crew-agents--refused nil)
   (when (+my/telegram-crew-agents--on-p)
     (dolist (agent (+my/telegram-crew-agents--agents))
       (+my/telegram-crew-agents--update agent t))))
@@ -466,5 +486,6 @@ started again: the same ones)."
 (add-hook '+my/presence-change-functions #'+my/telegram-crew-agents--presence-h)
 (add-hook '+my/telegram-group-linked-functions #'+my/telegram-crew-agents--linked-h)
 (add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-crew-agents--unlinked-h)
+(add-hook '+my/telegram-crew-topic-made-functions #'+my/telegram-crew-agents--topic-made-h)
 (add-hook '+my/telegram-bot-started-functions #'+my/telegram-crew-agents--started-h)
 (add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-crew-agents--forget)

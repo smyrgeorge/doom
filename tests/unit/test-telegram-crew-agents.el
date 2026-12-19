@@ -367,6 +367,74 @@ again, each agent's message posted there."
                  2))
       (should (= (length (+test-crew-agents--posts)) 2)))))
 
+(ert-deftest telegram-crew-agents/refused-said-once-not-asked-again ()
+  "Telegram refusing to make the Agents topic: said once in Emacs, nothing
+in General, not asked again with each change. An agent's topic made there
+\(the bot may now): asked again, made, each agent's message posted."
+  (+test-telegram-crew
+    (let ((+my/presence-change-functions nil)
+          (+my/telegram-crew-agents t)
+          (+my/telegram-crew-agents-interval 0.1)
+          (said nil)
+          (agents-made (lambda () (seq-count (lambda (params) (equal (plist-get params :name) "Agents"))
+                                             (+test-telegram-bot-calls-of "createForumTopic")))))
+      (+my/presence-set 'away)
+      (push (cons "createForumTopic"
+                  (lambda (params)
+                    (if (equal (plist-get params :name) "Agents")
+                        (list :ok nil :error_code 400 :description "Bad Request: not enough rights to create a topic")
+                      (+test-telegram-bot--answer "createForumTopic" params))))
+            +test-telegram-bot-replies)
+      (cl-letf (((symbol-function 'message) (lambda (format-string &rest args)
+                                              (push (apply #'format format-string args) said))))
+        (unwind-protect
+            (progn
+              (+test-telegram-crew-link)
+              (+test-telegram-wait (lambda () (= (funcall agents-made) 1)) "asked once")
+              (+test-telegram-settle 0.3)
+              (+test-crew-agents--set "ada" :state 'working)
+              (+test-telegram-settle 0.3)
+              (+test-crew-agents--set "ada" :state 'desk)
+              (+test-telegram-settle 0.3)
+              (should (= (funcall agents-made) 1))
+              (should (= (seq-count (lambda (text) (string-prefix-p "Telegram: no Agents topic" text)) said) 1))
+              (should-not (+my/telegram-group-agents "/proj/"))
+              (should (seq-every-p (lambda (params) (string-prefix-p "Linked to" (plist-get params :text)))
+                                   (seq-remove (lambda (params) (plist-get params :message_thread_id))
+                                               (+test-telegram-bot-sent-to +test-crew-agents--group))))
+              (setq +test-telegram-bot-replies nil)
+              (let ((eve (list :name "eve" :role "tester" :colour "green" :project "/proj/" :state 'waking)))
+                (setq +test-telegram-crew-agents (append +test-telegram-crew-agents (list eve)))
+                (run-hook-with-args 'agent-workspace-change-functions eve 'created))
+              (+test-crew-agents--posted "ada" "ken" "eve")
+              (should (= (funcall agents-made) 2))
+              (should (= (length (+test-crew-agents--posts)) 3)))
+          (+my/presence-set 'here))))))
+
+(ert-deftest telegram-crew-agents/reopened-without-an-answer-the-same-topic ()
+  "The crew back, its Agents topic's reopening unanswered (the network
+down): the same topic and messages, none made again."
+  (+test-crew-agents
+    (let ((agents +test-telegram-crew-agents)
+          (thread (+test-crew-agents--thread))
+          (ids (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken"))))
+      (setq +test-telegram-crew-agents nil)
+      (dolist (agent agents)
+        (run-hook-with-args 'agent-workspace-change-functions agent 'closed))
+      (+test-crew-agents--edited "ken" 1)
+      (setq +test-telegram-crew-agents agents)
+      (push '("reopenForumTopic" . network-error) +test-telegram-bot-replies)
+      (dolist (agent agents)
+        (run-hook-with-args 'agent-workspace-change-functions agent 'created))
+      (+test-crew-agents--edited "ada" 2)
+      (+test-crew-agents--edited "ken" 2)
+      (should (equal (+test-crew-agents--thread) thread))
+      (should (equal (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken")) ids))
+      (should (= (seq-count (lambda (params) (equal (plist-get params :name) "Agents"))
+                            (+test-telegram-bot-calls-of "createForumTopic"))
+                 1))
+      (should (= (length (+test-crew-agents--posts)) 2)))))
+
 ;; ====== ITS BUTTONS, AND WRITING THERE ======
 
 (ert-deftest telegram-crew-agents/its-buttons-as-a-card-s ()
