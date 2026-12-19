@@ -7,9 +7,10 @@
 ;; A crew's monitors are agent-workspace's (agent-workspace-monitors.el:
 ;; files in .agent-workspace/monitors/, `agent-workspace-monitors' their
 ;; statuses, `agent-workspace-monitor-functions' each change). In a linked
-;; group (config/telegram/groups.el), a topic named Monitors, made with
-;; the first monitor's message: none while the crew has no monitor. In it,
-;; a message per monitor, in the crew's order, with its buttons:
+;; group (config/telegram/groups.el), a topic named Monitors, its icon 👀,
+;; made with the first monitor's message: none while the crew has no
+;; monitor. In it, a message per monitor, in the crew's order, with its
+;; buttons:
 ;;
 ;;   ⏲ unstick · on
 ;;   When: an agent stalled 20m · Do: message it (3 tries)
@@ -234,6 +235,7 @@ bytes: a monitor's name of 50 or so)."
 (+my/telegram-crew-listing-define
  'monitors
  :title "Monitors"
+ :icon "5357121491508928442"            ; 👀
  :prop :monitors
  :on (lambda () (and +my/telegram-crew-monitors (fboundp 'agent-workspace-monitors)))
  :interval (lambda () +my/telegram-crew-monitors-interval)

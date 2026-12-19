@@ -115,8 +115,8 @@ bot's."
 
 (defun +my/telegram-group-listing (project prop)
   "A listing topic of PROJECT's crew's group, kept with its link under
-PROP (config/telegram/crew-listing.el): (:thread ID :closed BOOL
-:messages ((KEY :id ID :text TEXT :footer KIND)...)), or nil."
+PROP (config/telegram/crew-listing.el): (:thread ID :closed BOOL :icon
+ICON :messages ((KEY :id ID :text TEXT :footer KIND)...)), or nil."
   (plist-get (cdr (assoc project (+my/telegram-groups--read))) prop))
 
 (defun +my/telegram-group-set-listing (project prop listing)
