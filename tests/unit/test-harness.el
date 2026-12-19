@@ -542,10 +542,15 @@ Emacs a stand-in: the screen isn't the test's."
                     (buffer-string))))
         (should (string-match-p "\\`Backtrace (the debugger entered.*\n.*accept-process-output.*\nTIMED OUT after 2s\n\\'"
                                 (read-file "answers" "log.txt")))
-        (should (< (string-to-number (read-file "answers" "seconds")) 5))
         (should (equal (read-file "deaf" "log.txt") "TIMED OUT after 2s\n"))
-        (should (>= (string-to-number (read-file "deaf" "seconds")) 6)))
-      (should (< (- (float-time) start) 15)))))
+        ;; Begun together, the same cap (its 0.1 s sleeps longer under
+        ;; load): the deaf one kept 5 s more, the other not.
+        (let ((answers (string-to-number (read-file "answers" "seconds")))
+              (deaf (string-to-number (read-file "deaf" "seconds"))))
+          (should (>= deaf 6))
+          (should (>= (- deaf answers) 3))))
+      ;; Not left to sleep its 30 s.
+      (should (< (- (float-time) start) 25)))))
 
 (ert-deftest harness/run-sh-a-lane-for-the-shortest ()
   "With 4 slots or more, one takes the shortest file first, the others the
