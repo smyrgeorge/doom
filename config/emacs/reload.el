@@ -58,6 +58,7 @@
 (require 'subr-x)
 
 (defvar doom-user-dir)
+(defvar doom-leader-key)
 (defvar +popup--display-buffer-alist)
 
 ;; ====== THE STATE OF A RELOAD ======
@@ -736,9 +737,12 @@ fail, restart). The number of files that failed."
          (+my/reload--lines nil)
          (+my/reload--failed 0)
          ;; The functions the files name that aren't defined, and the keys
-         ;; bound to them before they load (KEYS WAITING FOR A RESTART).
-         (undefined (+my/reload--undefined-functions (seq-filter #'file-exists-p +my/reload--changed)))
-         (bound (and undefined (+my/reload--keys-to undefined)))
+         ;; bound to them before they load (KEYS WAITING FOR A RESTART):
+         ;; (SYMBOLS . KEYS); nil if none, or not told (not looked at after).
+         (waiting (ignore-errors
+                    (when-let* ((symbols (+my/reload--undefined-functions
+                                          (seq-filter #'file-exists-p +my/reload--changed))))
+                      (cons symbols (+my/reload--keys-to symbols)))))
          (order (+my/reload--order +my/reload--dir))
          (rank (lambda (file) (or (seq-position order file) (length order))))
          (inhibit-message t))
@@ -762,9 +766,13 @@ fail, restart). The number of files that failed."
                        (string-join nested ", ")))
     (+my/reload--popup-rules)
     (+my/reload--pending-keys)
-    (when-let* ((keys (+my/reload--restart-keys undefined bound)))
-      (+my/reload--say 'restart "keys bound to a command not defined until a restart (a module's, a package's), saying so until then: %s"
-                       (string-join keys ", ")))
+    (when waiting
+      (condition-case err
+          (when-let* ((keys (+my/reload--restart-keys (car waiting) (cdr waiting))))
+            (+my/reload--say 'restart "keys bound to a command not defined until a restart (a module's, a package's), saying so until then: %s"
+                             (string-join keys ", ")))
+        (error (+my/reload--say 'warn "keys bound to a command not defined: not looked at: %s"
+                                (error-message-string err)))))
     (when report
       (with-temp-file report
         (pcase-dolist (`(,kind ,text) (reverse +my/reload--lines))
