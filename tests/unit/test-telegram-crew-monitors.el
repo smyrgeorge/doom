@@ -336,6 +336,27 @@ none posted; one whose monitor was removed meanwhile, deleted."
       (should-not (+test-crew-monitors--kept "hands"))
       (should (= (length (+test-crew-monitors--posts)) 3)))))
 
+(ert-deftest telegram-crew-monitors/removed-while-emacs-wasn-t-running ()
+  "A monitor removed while Emacs wasn't running (nothing in memory, the
+bot started before its crew opened): its message deleted as its crew
+opens; the others kept."
+  (+test-crew-monitors
+    (setq +test-crew-monitors (append +test-crew-monitors (list (+test-crew-monitors--status "hands"))))
+    (+test-crew-monitors--set "hands")
+    (+test-crew-monitors--posted "hands")
+    (let ((hands (+test-crew-monitors--id "hands"))
+          (ids (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup"))))
+      (+my/telegram-crew-listing-forget 'monitors)
+      (setq +my/telegram-groups--read nil +my/telegram-groups--links nil)
+      (setq +test-crew-monitors (butlast +test-crew-monitors))
+      (run-hook-with-args 'agent-workspace-change-functions (+test-telegram-crew-agent "ada") 'created)
+      (+test-telegram-wait (lambda () (seq-some (lambda (params) (equal (plist-get params :message_id) hands))
+                                                (+test-telegram-bot-calls-of "deleteMessage")))
+                           "hands' message deleted")
+      (should-not (+test-crew-monitors--kept "hands"))
+      (should (equal (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup")) ids))
+      (should (= (length (+test-telegram-bot-calls-of "deleteMessage")) 1)))))
+
 (ert-deftest telegram-crew-monitors/crew-closed-then-back ()
   "The crew closing: each message says so; the topic closed after them.
 Back (its monitors read again): the topic reopened, the same messages

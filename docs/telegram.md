@@ -413,7 +413,7 @@ edited as its monitor changes and ends with the time it was last updated. Back a
 since 14:32: you're at Emacs", until you're away again. A message is edited at most once every 30 seconds
 (`+my/telegram-crew-monitors-interval`), only when it changed. The topic closes with the crew and opens again when
 the crew is back, with the same messages, after Emacs restarts too. A monitor removed while Emacs wasn't running has
-its message deleted when the bot starts.
+its message deleted when its crew opens.
 
 In the Monitors topic, `#ada`, `#builder` or `#all` work as in General.
 

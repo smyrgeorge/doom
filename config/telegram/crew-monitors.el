@@ -26,13 +26,14 @@
 ;; its file changed) edits its message while you're away; a monitor added
 ;; gets one, at the end, at Emacs too; one removed has its message
 ;; deleted. Messages of monitors removed while Emacs wasn't running:
-;; deleted as the bot starts.
+;; deleted as their crew opens (or the bot starts).
 ;;
 ;; THE CREW CLOSED (`agent-workspace-closing-functions'): each message says
 ;; so, the topic closed; back, its monitors read again bring theirs up to
 ;; date, the topic reopened.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core")
 (declare-function agent-workspace-monitors "agent-workspace-monitors")
 
 (defconst +my/telegram-crew-monitors--looks
@@ -164,6 +165,13 @@ else brought up to date (posted, if it has none)."
           (+my/telegram-crew-listing-remove 'monitors handle)
         (+my/telegram-crew-listing-update 'monitors handle)))))
 
+(defun +my/telegram-crew-monitors--crew-h (agent what)
+  "AGENT made, or its crew back (WHAT `created',
+`agent-workspace-change-functions'): the messages of its crew's monitors
+removed meanwhile (Emacs not running) deleted."
+  (when (and (eq what 'created) (+my/telegram-crew-listing-on-p 'monitors))
+    (+my/telegram-crew-listing-prune 'monitors (agent-workspace-agent-project agent))))
+
 (defun +my/telegram-crew-monitors--closing-h (project)
   "PROJECT's crew closing (`agent-workspace-closing-functions'): each
 monitor's message saying so, the topic closed. An error only said: the
@@ -174,6 +182,7 @@ crew closes all the same."
         (+my/telegram-crew-listing-closed 'monitors (cons project (car message)))))))
 
 (add-hook 'agent-workspace-monitor-functions #'+my/telegram-crew-monitors--changed-h)
+(add-hook 'agent-workspace-change-functions #'+my/telegram-crew-monitors--crew-h)
 (add-hook 'agent-workspace-closing-functions #'+my/telegram-crew-monitors--closing-h)
 
 ;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh):

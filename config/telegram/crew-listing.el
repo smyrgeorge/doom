@@ -30,7 +30,9 @@
 ;; LOADED INTO A RUNNING EMACS (scripts/config-reload.sh), its bot started:
 ;; each linked crew's messages brought up to date at once, in the crew's
 ;; order, as when the bot starts (the same ones, edited if changed). A
-;; listing with :prune: the messages of items gone meanwhile deleted.
+;; listing with :prune: the messages of items gone meanwhile deleted
+;; (`+my/telegram-crew-listing-prune', which its file calls as a crew
+;; opens too).
 ;;
 ;; THE CREW CLOSED: each message edited to end with "not updated since
 ;; HH:MM: its crew is closed in Emacs", its buttons gone; the topic closed.
@@ -45,6 +47,7 @@
 ;; there, or the bot starts.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core")
 (declare-function +my/presence "presence")
 
 (defvar +my/telegram-crew-listings nil
@@ -74,7 +77,7 @@ crew; :body, a function of a handle and the group's chat: its message's
 text (Telegram's HTML), nil if it's gone; :keyboard, nil or a function of
 a handle: its message's buttons; :stamp, non-nil: \"updated HH:MM\" under
 each message meanwhile; :prune, non-nil: brought up to date at once, the
-messages of items gone deleted. Defined again (its file loaded again):
+messages of items gone deleted (see `+my/telegram-crew-listing-prune'). Defined again (its file loaded again):
 its calls kept."
   (let* ((was (alist-get name +my/telegram-crew-listings))
          (listing (append props
@@ -487,6 +490,17 @@ Emacs, or none: no longer."
     (+my/telegram-crew-listing-forget (car each))))
 
 ;; ALL AT ONCE
+(defun +my/telegram-crew-listing-prune (listing project)
+  "The messages in PROJECT's LISTING topic of items no longer in its crew
+\(gone while Emacs wasn't running) deleted, forgotten: its crew open in
+Emacs and linked."
+  (when (and (+my/telegram-group project) (member project (agent-workspace-crews)))
+    (let ((keys (mapcar (lambda (handle) (+my/telegram-crew-listing--call listing :key handle))
+                        (+my/telegram-crew-listing--call listing :handles project))))
+      (dolist (message (plist-get (+my/telegram-crew-listing-kept listing project) :messages))
+        (unless (member (car message) keys)
+          (+my/telegram-crew-listing--delete listing project (car message)))))))
+
 (defun +my/telegram-crew-listing-catch-up (listing)
   "Each linked crew's messages in its LISTING topic brought up to date at
 once, in its crew's order: posted where there's none, the same ones
@@ -494,12 +508,7 @@ edited otherwise. With :prune, those of items gone deleted."
   (when (+my/telegram-crew-listing-on-p listing)
     (when (+my/telegram-crew-listing--get listing :prune)
       (dolist (project (agent-workspace-crews))
-        (when (+my/telegram-group project)
-          (let ((keys (mapcar (lambda (handle) (+my/telegram-crew-listing--call listing :key handle))
-                              (+my/telegram-crew-listing--call listing :handles project))))
-            (dolist (message (plist-get (+my/telegram-crew-listing-kept listing project) :messages))
-              (unless (member (car message) keys)
-                (+my/telegram-crew-listing--delete listing project (car message))))))))
+        (+my/telegram-crew-listing-prune listing project)))
     (dolist (handle (+my/telegram-crew-listing--handles listing))
       (+my/telegram-crew-listing-update listing handle t))))
 
