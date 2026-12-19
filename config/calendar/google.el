@@ -22,6 +22,8 @@
 ;;   middle of a sync).
 
 (defvar oauth2-auto-plstore)
+(defvar url-request-method)             ; url.el's, maybe not loaded yet:
+(defvar url-request-data)               ; bound dynamically, as it reads them
 (defvar url-request-extra-headers)
 (declare-function aio-listen "aio")
 (declare-function oauth2-auto-force-reauth "oauth2-auto")
@@ -104,9 +106,18 @@ org-gcal's from `+my/calendar-sign-in' only, else an error saying to run it."
   "Each account's tokens this session, by address (lower case):
 oauth2-auto's plist (:access-token, :refresh-token, :expiration).")
 
+(declare-function +my/calendar--account-for "sync")
+
 (defun +my/calendar--key (address)
   "ADDRESS as tokens are kept by: trimmed, lower case."
   (downcase (string-trim address)))
+
+(defun +my/calendar--saved (key)
+  "The tokens saved for the account KEY (`+my/calendar--key'): this
+session's, else the refresh token in the keyring, else nil."
+  (or (gethash key +my/calendar--tokens)
+      (when-let* ((refresh (+my/keyring-get :host +my/calendar--keyring-host :user key)))
+        (puthash key (list :refresh-token refresh) +my/calendar--tokens))))
 
 (defun +my/calendar--read-a (fn username provider)
   "oauth2-auto's saved tokens for USERNAME at PROVIDER (FN's); org-gcal's:
@@ -114,10 +125,7 @@ this session's, else the refresh token in the keyring (oauth2-auto gets an
 access token with it), else nil."
   (if (not (eq provider +my/calendar--provider))
       (funcall fn username provider)
-    (let ((key (+my/calendar--key username)))
-      (or (gethash key +my/calendar--tokens)
-          (when-let* ((refresh (+my/keyring-get :host +my/calendar--keyring-host :user key)))
-            (puthash key (list :refresh-token refresh) +my/calendar--tokens))))))
+    (+my/calendar--saved (+my/calendar--key username))))
 
 (defun +my/calendar--write-a (fn username provider plist)
   "Save oauth2-auto's tokens PLIST for USERNAME at PROVIDER (FN); org-gcal's:
@@ -131,6 +139,16 @@ its refresh token in the keyring when it's a new one, the rest in memory."
       (puthash key plist +my/calendar--tokens)
       plist)))
 
+(defun +my/calendar--calendar-token-a (args)
+  "ARGS of org-gcal's token functions, a calendar's id first: its
+account's address instead (an account's own calendar's id is its address;
+another's, its account's, as its file says)."
+  (cons (+my/calendar--account-for (car args)) (cdr args)))
+
+(with-eval-after-load 'org-gcal
+  (advice-add 'org-gcal--get-access-token :filter-args #'+my/calendar--calendar-token-a)
+  (advice-add 'org-gcal--refresh-token :filter-args #'+my/calendar--calendar-token-a))
+
 (with-eval-after-load 'oauth2-auto
   (require 'json)                       ; oauth2-auto reads Google's answers with it
   (advice-add 'oauth2-auto--provider-info :around #'+my/calendar--provider-info-a)
@@ -138,6 +156,105 @@ its refresh token in the keyring when it's a new one, the rest in memory."
   (advice-add 'oauth2-auto-authenticate :around #'+my/calendar--authenticate-a)
   (advice-add 'oauth2-auto--plstore-read :around #'+my/calendar--read-a)
   (advice-add 'oauth2-auto--plstore-write :around #'+my/calendar--write-a))
+
+;; ====== ASKING GOOGLE, IN THE BACKGROUND ======
+
+(defun +my/calendar--request (method url token data callback)
+  "Send METHOD to URL in the background, with the access TOKEN (nil: none)
+and DATA (a form's body, or nil). CALLBACK gets the answer's status code
+\(nil: Google not reached), its JSON (alists, lists) and url.el's status
+\(its :error)."
+  (let ((url-request-method method)
+        (url-request-data data)
+        (url-request-extra-headers
+         (append (and token `(("Authorization" . ,(concat "Bearer " token))))
+                 (and data '(("Content-Type" . "application/x-www-form-urlencoded"))))))
+    (condition-case err
+        (url-retrieve url
+                      (lambda (status)
+                        (let ((buffer (current-buffer)))
+                          (pcase-let ((`(,code . ,json) (unwind-protect (+my/calendar--response)
+                                                          (kill-buffer buffer))))
+                            (funcall callback code json status))))
+                      nil t t)
+      (error (funcall callback nil nil (list :error err))))))
+
+(defun +my/calendar--unreached (status)
+  "Why Google wasn't reached, from url.el's STATUS."
+  (let ((err (plist-get status :error)))
+    (format "Google not reached (%s)"
+            (cond ((null err) "no answer")
+                  ((and (consp err) (stringp (car (last err)))) (car (last err)))
+                  (t (format "%s" err))))))
+
+;; ====== AN ACCOUNT'S TOKEN, IN THE BACKGROUND ======
+;; org-gcal asks oauth2-auto for a calendar's token as it sends each request
+;; and waits for it; oauth2-auto refreshing it (each hour) waits for Google
+;; too (`url-retrieve-synchronously'), Emacs held meanwhile. So the calendar
+;; gets each account's token first, in the background: org-gcal then finds
+;; it fresh.
+
+(defconst +my/calendar--token-margin 300
+  "Seconds before its expiry a token is refreshed: what a sync, or a push,
+may take.")
+
+(defun +my/calendar-signed-in-p (address)
+  "Non-nil if ADDRESS's account was signed in to Google Calendar (its token
+in the keyring, or this session's)."
+  (and (+my/calendar--saved (+my/calendar--key address)) t))
+
+(defun +my/calendar--fresh-token (address callback)
+  "Call CALLBACK with ADDRESS's access token, fresh for a few minutes more:
+this session's, else one asked of Google with the account's refresh token,
+in the background. CALLBACK gets (TOKEN), or (nil WHY): WHY says what's
+wrong (not signed in, its sign-in expired or revoked, Google not reached),
+without a token or your client's secret."
+  (let* ((key (+my/calendar--key address))
+         (plist (+my/calendar--saved key))
+         (expiration (plist-get plist :expiration)))
+    (cond ((null plist)
+           (funcall callback nil "not signed in: M-x +my/calendar-sign-in"))
+          ((and expiration (plist-get plist :access-token)
+                (> expiration (+ (float-time) +my/calendar--token-margin)))
+           (funcall callback (plist-get plist :access-token)))
+          (t (+my/calendar--refresh key plist callback)))))
+
+(defun +my/calendar--refresh (key plist callback)
+  "Ask Google for a new access token for the account KEY with its refresh
+token (PLIST's), in the background: kept as oauth2-auto keeps it, then
+CALLBACK as `+my/calendar--fresh-token' calls it."
+  (if-let* ((client (condition-case err (+my/calendar--client)
+                      (user-error (funcall callback nil (error-message-string err)) nil))))
+      (+my/calendar--request
+       "POST" (or (alist-get 'token_uri client) "https://oauth2.googleapis.com/token") nil
+       (url-build-query-string `(("client_id" ,(alist-get 'client_id client))
+                                 ("client_secret" ,(alist-get 'client_secret client))
+                                 ("refresh_token" ,(plist-get plist :refresh-token))
+                                 ("grant_type" "refresh_token")))
+       (lambda (code json status)
+         (let ((access (and (eql code 200) (consp json) (alist-get 'access_token json))))
+           (if (not (stringp access))
+               (funcall callback nil (+my/calendar--refresh-error code json status))
+             (+my/calendar--write-a
+              #'ignore key +my/calendar--provider
+              (list :access-token access
+                    :refresh-token (or (alist-get 'refresh_token json) (plist-get plist :refresh-token))
+                    :expiration (+ (truncate (float-time))
+                                   (let ((seconds (alist-get 'expires_in json)))
+                                     (if (numberp seconds) seconds 3600)))))
+             (funcall callback access)))))))
+
+(defun +my/calendar--refresh-error (code json status)
+  "Why Google gave no token (its answer's CODE, JSON; url.el's STATUS)."
+  (let ((err (and (consp json) (alist-get 'error json))))
+    (cond ((null code) (+my/calendar--unreached status))
+          ((equal err "invalid_grant")
+           "its sign-in expired, or was revoked: M-x +my/calendar-sign-in")
+          ((stringp err)
+           (format "Google refused its sign-in (%s%s)" err
+                   (let ((said (alist-get 'error_description json)))
+                     (if (stringp said) (concat ": " said) ""))))
+          (t (format "Google refused its sign-in (%s)" code)))))
 
 ;; ====== SIGNING IN ======
 
@@ -197,14 +314,9 @@ Google's answer (your client's secret, a code, a token): Google's error only."
 (defun +my/calendar--check (address token)
   "Ask Google Calendar for ADDRESS's first calendar with its access TOKEN,
 then say whether it answered (signed in) or why not."
-  (let ((url-request-extra-headers `(("Authorization" . ,(concat "Bearer " token)))))
-    (url-retrieve +my/calendar--check-url
-                  (lambda (status)
-                    (let ((buffer (current-buffer)))
-                      (unwind-protect
-                          (message "%s" (+my/calendar--check-text address status))
-                        (kill-buffer buffer))))
-                  nil t t)))
+  (+my/calendar--request "GET" +my/calendar--check-url token nil
+                         (lambda (code json status)
+                           (message "%s" (+my/calendar--check-text address code json status)))))
 
 (defun +my/calendar--response ()
   "The HTTP response in this buffer: (CODE . JSON), CODE its status (nil if
@@ -216,26 +328,49 @@ there's none), JSON its body (alists and lists) or nil."
           (and (re-search-forward "\r?\n\r?\n" nil t)
                (ignore-errors (json-parse-buffer :object-type 'alist :array-type 'list))))))
 
-(defun +my/calendar--check-text (address status)
-  "What checking ADDRESS's sign-in found, from Google Calendar's answer in
-this buffer (`url-retrieve''s STATUS)."
-  (pcase-let* ((`(,code . ,json) (+my/calendar--response))
-               (err (and (consp json) (alist-get 'error json)))
-               (reasons (and (consp err)
-                             (seq-keep (lambda (item) (and (consp item) (alist-get 'reason item)))
-                                       (append (alist-get 'errors err) (alist-get 'details err))))))
-    (cond ((eql code 200) (format "Calendar: %s signed in" address))
-          ((seq-intersection reasons '("SERVICE_DISABLED" "accessNotConfigured"))
-           (format (concat "Calendar: %s signed in, but the Google Calendar API is off in your"
-                           " Google Cloud project: turn it on (docs/calendar.md)")
-                   address))
+(defun +my/calendar--refusal (code json)
+  "Why Google Calendar refused a request, from its answer (CODE, JSON):
+`api-off' (the Google Calendar API off in your Google Cloud project),
+`permission' (the calendar's permission not given), else its code and
+message (a string)."
+  (let* ((err (and (consp json) (alist-get 'error json)))
+         (reasons (and (consp err)
+                       (seq-keep (lambda (item) (and (consp item) (alist-get 'reason item)))
+                                 (append (alist-get 'errors err) (alist-get 'details err))))))
+    (cond ((seq-intersection reasons '("SERVICE_DISABLED" "accessNotConfigured")) 'api-off)
           ((seq-intersection reasons '("ACCESS_TOKEN_SCOPE_INSUFFICIENT" "insufficientPermissions"))
-           (format (concat "Calendar: %s signed in without Google Calendar's permission: allow it"
-                           " (its scope on your consent screen, docs/calendar.md), then"
-                           " M-x +my/calendar-sign-in again")
-                   address))
-          (code (format "Calendar: %s signed in, but Google Calendar refused it (%s%s)" address code
-                        (let ((said (and (consp err) (alist-get 'message err))))
-                          (if (stringp said) (concat ": " said) ""))))
-          (t (format "Calendar: %s signed in; Google Calendar not reached, to check it (%s)" address
-                     (or (plist-get status :error) "no answer"))))))
+           'permission)
+          (t (format "%s%s" code (let ((said (and (consp err) (alist-get 'message err))))
+                                   (if (stringp said) (concat ": " said) "")))))))
+
+(defun +my/calendar--refused-text (code json status)
+  "Why a request to Google Calendar failed: its answer (CODE, JSON), or
+url.el's STATUS (Google not reached)."
+  (if (null code)
+      (+my/calendar--unreached status)
+    (pcase (+my/calendar--refusal code json)
+      ('api-off (concat "the Google Calendar API is off in your Google Cloud project: turn it on"
+                        " (docs/calendar.md)"))
+      ('permission (concat "Google Calendar's permission not given: allow it (its scope on your"
+                           " consent screen, docs/calendar.md), then M-x +my/calendar-sign-in again"))
+      (text (format "Google Calendar refused it (%s)" text)))))
+
+(defun +my/calendar--check-text (address code json status)
+  "What checking ADDRESS's sign-in found, from Google Calendar's answer
+\(CODE, JSON) or url.el's STATUS."
+  (cond ((eql code 200) (format "Calendar: %s signed in" address))
+        ((null code)
+         (format "Calendar: %s signed in; Google Calendar not reached, to check it (%s)" address
+                 (or (plist-get status :error) "no answer")))
+        (t (pcase (+my/calendar--refusal code json)
+             ('api-off
+              (format (concat "Calendar: %s signed in, but the Google Calendar API is off in your"
+                              " Google Cloud project: turn it on (docs/calendar.md)")
+                      address))
+             ('permission
+              (format (concat "Calendar: %s signed in without Google Calendar's permission: allow it"
+                              " (its scope on your consent screen, docs/calendar.md), then"
+                              " M-x +my/calendar-sign-in again")
+                      address))
+             (text (format "Calendar: %s signed in, but Google Calendar refused it (%s)"
+                           address text))))))
