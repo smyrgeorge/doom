@@ -7,10 +7,10 @@
 ;; LINKED: `+my/telegram-groups-file' keeps the links, with the bot's id (a
 ;; new bot has none: its own to make): each crew's project, its group's
 ;; chat id and title (renamed in Telegram, or /link sent there again: as it
-;; is now), its agents' topics (crew-topics.el), its Agents, Monitors and
-;; Issues topics and their messages (crew-agents.el, crew-monitors.el,
-;; crew-issues.el). A group
-;; per crew, a crew per group. In one tap, M-x +my/telegram-crew-link
+;; is now), its agents' topics (crew-topics.el; on demand, their threads:
+;; crew-threads.el), its Agents, Monitors and Issues topics and their
+;; messages (crew-agents.el, crew-monitors.el, crew-issues.el). A group per
+;; crew, a crew per group. In one tap, M-x +my/telegram-crew-link
 ;; (config/telegram/crew-link.el): /link is for a group set up by hand. The bot hears you in a linked group
 ;; (`+my/telegram-bot-group-functions'), you alone.
 ;;
@@ -23,9 +23,9 @@
 ;; `+my/telegram-group-unlinked-functions' are told.
 ;;
 ;; THE MENUS: a linked group has its own (the crew's commands: /status,
-;; /sleep, /wake, /loop, /reset, /stop, /show), set as it's linked and as
-;; the bot starts, deleted as it's unlinked; the groups not linked, /link
-;; alone.
+;; /sleep, /wake, /loop, /reset, /stop, /show, /chat, /close), set as it's
+;; linked and as the bot starts, deleted as it's unlinked; the groups not
+;; linked, /link alone.
 ;;
 ;; THE BOT ADDED OR REMOVED: added by you to a group not linked, it says
 ;; how to link it; made an admin, to /link; removed from a linked group (or
@@ -62,7 +62,9 @@ linked to group CHAT (its id).")
     ("loop" . "The agent's loop: /loop on, /loop off, /loop (whether it's on)")
     ("reset" . "Start the agent fresh: in its topic, or /reset NAME")
     ("stop" . "Stop the agent's turn, its context kept: in its topic, or /stop NAME")
-    ("show" . "An issue in full: /show ID (the Issues topic shows the ids)"))
+    ("show" . "An issue in full: /show ID (the Issues topic shows the ids)")
+    ("chat" . "On demand: open the agent's thread, /chat NAME")
+    ("close" . "On demand: close the agent's thread, in it"))
   "The bot's commands in a linked group, its own menu (/link and /unlink
 still work typed).")
 

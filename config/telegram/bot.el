@@ -941,6 +941,34 @@ handles, the oldest first."
   "The topic HANDLE's message went to (its id), or nil: its chat itself."
   (plist-get (gethash handle +my/telegram-bot--handles) :thread))
 
+(defun +my/telegram-bot-topic-waiting (chat thread)
+  "The messages sent to topic THREAD of group CHAT that still wait for you
+\(their buttons not pressed, or a reply's text answering them; not
+answered, what they ask still waiting: their :still): their handles."
+  (let (waiting)
+    (maphash (lambda (handle entry)
+               (when (and (eql (plist-get entry :thread) thread) (equal (plist-get entry :chat) chat)
+                          (or (plist-get entry :values) (plist-get entry :takes-text))
+                          (not (plist-get entry :answered))
+                          (or (not (plist-get entry :still))
+                              (ignore-errors (funcall (plist-get entry :still)))))
+                 (push handle waiting)))
+             +my/telegram-bot--handles)
+    (sort waiting #'<)))
+
+(defun +my/telegram-bot-move (handle thread &optional label)
+  "HANDLE's message sent again in topic THREAD of its chat (nil: its
+General), LABEL on top there if it had none, with its buttons: its topic
+deleted, its message with it. The same handle: a press on it, or a reply
+to it, as on the first."
+  (when-let* ((entry (gethash handle +my/telegram-bot--handles)))
+    (unless (plist-get entry :label)
+      (plist-put entry :label label))
+    (plist-put entry :reply-to nil)
+    (+my/telegram-bot--deliver handle thread (or (plist-get entry :text) "") nil nil
+                               (and (plist-get entry :buttons)
+                                    (+my/telegram-bot--keyboard handle (plist-get entry :buttons))))))
+
 (defun +my/telegram-bot-handle-text (handle)
   "The text HANDLE's message was sent (or last edited) with (its label
 not in it: kept by edits)."

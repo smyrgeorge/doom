@@ -820,12 +820,18 @@ kept posted there in full, once."
       (+my/presence-set 'away)
       (+my/telegram-crew-listing-catch-up 'agents)
       (+test-crew-agents--shows "ada" "\n\n💬 Merged it\\.\\'")
-      ;; Yours from Telegram: where you wrote (its topic, as before).
+      ;; Yours from Telegram: where you wrote (General, labelled: its
+      ;; thread isn't open).
       (+test-telegram-bot-message "#ada how far?" :chat +test-telegram-group)
       (+test-telegram-bot-handled)
       (+test-telegram-session-fire ada-session 'agent-message-chunk :text-chunk "Halfway.")
       (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "end_turn")
-      (+test-telegram-wait (lambda () (member "Halfway." (+test-crew-agents--said thread))) "its answer in its topic")
+      (+test-telegram-wait (lambda () (seq-find (lambda (params) (and (not (plist-get params :message_thread_id))
+                                                                     (string-search "ada (builder)" (plist-get params :text))
+                                                                     (string-search "Halfway." (plist-get params :text))))
+                                                (+test-telegram-bot-sent-to +test-crew-agents--group)))
+                           "its answer in General")
+      (should-not (member "Halfway." (+test-crew-agents--said thread)))
       (+test-telegram-settle 0.2)
       (should (string-suffix-p "\n\n💬 Merged it." (plist-get (car (last (+test-crew-agents--edits "ada"))) :text)))
       ;; 💬 Chat: its thread reopened.

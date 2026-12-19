@@ -20,7 +20,10 @@
 ;; the crew's room as yours from Telegram. A button pressed in the Agents
 ;; topic (config/telegram/crew-agents.el): said in the press's popup, on
 ;; your phone, a question asked first going to the agent's topic (the
-;; popup saying so): nothing posted there but the agents' messages.
+;; popup saying so; on demand, its thread closed, General): nothing posted
+;; there but the agents' messages. Chat and Close chat (an agent's thread,
+;; on demand: config/telegram/crew-threads.el, /chat and /close too): said
+;; in the popup wherever they're pressed.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
@@ -35,6 +38,8 @@
 (declare-function agent-workspace-interrupt "agent-workspace-core")
 (declare-function agent-workspace-loop-set "agent-workspace-loops")
 (declare-function agent-workspace-room-post "agent-workspace-room")
+(declare-function +my/telegram-crew-chat "crew-threads")
+(declare-function +my/telegram-crew-close "crew-threads")
 (defvar +my/telegram-bot--reply-chat)
 (defvar +my/telegram-bot--reply-thread)
 
@@ -62,11 +67,17 @@ off).")
   "QUESTION about AGENT asked where you asked, YES and Cancel its buttons:
 YES pressed, THEN called (no argument), what it returns said under it;
 Cancel, NO. A press answered with a popup (in the Agents topic): asked in
-AGENT's topic instead, the popup saying so."
+AGENT's topic instead (on demand, its thread closed: its group's
+General), the popup saying so."
   (if (+my/telegram-bot-popup-p)
-      (progn (+my/telegram-crew-topic
-              agent (lambda (chat thread) (+my/telegram-crew-commands--question chat thread question yes no then)))
-             (+my/telegram-crew-commands--say "Asked in %s's topic" (agent-workspace-agent-name agent)))
+      (let ((open (+my/telegram-crew-thread-open-p agent)))
+        (+my/telegram--crew-where
+         agent (lambda (where)
+                 (+my/telegram-crew-commands--question (plist-get where :chat) (plist-get where :thread)
+                                                       question yes no then)))
+        (if open
+            (+my/telegram-crew-commands--say "Asked in %s's topic" (agent-workspace-agent-name agent))
+          (+my/telegram-crew-commands--say "Asked in General")))
     (+my/telegram-crew-commands--question +my/telegram-bot--reply-chat +my/telegram-bot--reply-thread
                                           question yes no then)))
 
@@ -182,8 +193,11 @@ rest; asked first while it works, waits or asks you."
 
 (defun +my/telegram-crew-act (agent action)
   "ACTION (a card's button's: sleep, wake, loop-on, loop-off, reset,
-stop) done to AGENT."
+stop; chat, close: its thread, config/telegram/crew-threads.el) done to
+AGENT."
   (pcase action
+    ("chat" (+my/telegram-crew-chat agent))
+    ("close" (+my/telegram-crew-close agent))
     ("sleep" (+my/telegram-crew-sleep agent))
     ("wake" (+my/telegram-crew-wake agent))
     ("loop-on" (+my/telegram-crew-loop agent t))
@@ -285,7 +299,10 @@ known any more). Non-nil if it was a card's (the popup's text, if any)."
       (cond ((not project)
              (+my/telegram-bot-popup
               (lambda () (+my/telegram-crew-commands--say "This group isn't linked to a crew any more"))))
-            ((+my/telegram-crew-listing-topic-p chat +my/telegram-bot--reply-thread 'agents)
+            ;; Chat and Close chat: said in the popup too (the thread
+            ;; going, or the topic to go to).
+            ((or (member action '("chat" "close"))
+                 (+my/telegram-crew-listing-topic-p chat +my/telegram-bot--reply-thread 'agents))
              (+my/telegram-bot-popup (lambda () (+my/telegram-crew-commands--press action name project))))
             (t (+my/telegram-crew-commands--press action name project) t)))))
 

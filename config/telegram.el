@@ -173,10 +173,11 @@ more wait their turn.")
 group's id and title, its agents' topics, its Agents and Monitors topics'
 messages, its Activity, Requests and Issues topics.")
 
-;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
-;; "ada · builder", the colour nearest its own: made as the group is linked
-;; and as an agent joins, renamed with it, closed when it leaves or the crew
-;; closes, reopened when it's back; the same topics after Emacs restarts.
+;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el;
+;; on demand, once you open it: below), "ada · builder", the colour nearest
+;; its own: made as the group is linked and as an agent joins, renamed with
+;; it, closed when it leaves or the crew closes, reopened when it's back;
+;; the same topics after Emacs restarts.
 ;; What you write in an agent's topic goes to it (config/telegram/crew-
 ;; talk.el), as the crew's room sends yours (queued while it works; the room
 ;; says it's from Telegram), whatever your presence: linking the group was
@@ -186,6 +187,32 @@ messages, its Activity, Requests and Issues topics.")
 ;; topic (or with its name: /sleep ada): /status its card, /sleep, /wake,
 ;; /loop on|off, /reset (fresh, as the crew's r does), /stop (its turn, its
 ;; context kept); Sleep and Reset asked first while it works.
+
+;; AN AGENT'S THREAD, PER AGENT OR ON DEMAND (config/telegram/crew-topics.el,
+;; crew-threads.el)
+;; Per agent: each agent a topic of its own, always, as above. On demand:
+;; the group holds General, a topic per lead (agent-workspace's roles that
+;; lead: always their own), Agents, Monitors, Requests, Issues and
+;; Activity, and nothing else until you press 💬 Chat on an agent's card
+;; in Agents (or /chat NAME): its thread made, named and coloured as a
+;; topic is, and what you write there, its answers, its questions and its
+;; live message go there until you close it: Close chat (there, or on its
+;; card), or /close there. The topic is deleted (a closed one stays in
+;; Telegram's list), the agent back to its card (its answers) and Requests
+;; (its questions: one waiting in the thread asked again there); its
+;; history stays in Emacs. Meanwhile, a turn you start in General (#name)
+;; answers you there, and its cmd/telegram messages go there, labelled.
+;; Each crew says its own in its crew.json: "settings": {"telegram":
+;; {"threads": "on-demand"}} (or "per-agent"); this for the crews that
+;; don't. Switched in a linked crew (crew.json edited, then gR): on demand,
+;; each agent's topic deleted but a lead's and those where something waits
+;; for you (a raised hand, a question, a turn of yours from Telegram), its
+;; thread until you close it; per agent, each agent's topic made. Said in
+;; General.
+(defvar +my/telegram-crew-threads 'per-agent
+  "How a linked crew's agents get a topic in its group, for the crews whose
+crew.json doesn't say: `per-agent', each its own, always; `on-demand',
+none until you press Chat on its card (a lead's always).")
 
 ;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
 ;; Each turn of an agent answers you in its topic, whoever started it: what
@@ -422,5 +449,6 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/crew-requests")
 (load! "telegram/crew-issues")
 (load! "telegram/crew-commands")
+(load! "telegram/crew-threads")
 (load! "telegram/commands")
 (load! "telegram/agent")

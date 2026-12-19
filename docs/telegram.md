@@ -181,9 +181,9 @@ lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
-back: the same topics, after Emacs restarts too. The group has five more topics: [Agents](#the-agents-topic),
-[Monitors](#the-monitors-topic), [Activity](#the-activity-topic), [Requests](#the-requests-topic) and
-[Issues](#the-issues-topic).
+back: the same topics, after Emacs restarts too. A big crew can open them [on demand](#an-agents-thread-on-demand)
+instead. The group has five more topics: [Agents](#the-agents-topic), [Monitors](#the-monitors-topic),
+[Activity](#the-activity-topic), [Requests](#the-requests-topic) and [Issues](#the-issues-topic).
 
 | Where | What goes there |
 |---|---|
@@ -283,10 +283,75 @@ without one, the bot asks you to.
 | `/reset` | Start it fresh, its conversation gone. Its worktree, branch and issue stay. While it works, asked first |
 | `/stop` | Stop its turn: its context is kept |
 | `/show ID` | Anywhere in the group: issue `ID` in full, a reply to it (see [the Issues topic](#the-issues-topic)) |
+| `/chat NAME` | [On demand](#an-agents-thread-on-demand): open the agent's thread |
+| `/close` | On demand, in an agent's thread: close it (`/close NAME` elsewhere) |
 
 Telegram gives a group one command menu, shared by General and every topic. A linked group's menu lists `/status`,
-`/sleep`, `/wake`, `/loop`, `/reset`, `/stop` and `/show`. A group not linked lists `/link`. `/link` and `/unlink`
-still work when typed.
+`/sleep`, `/wake`, `/loop`, `/reset`, `/stop`, `/show`, `/chat` and `/close`. A group not linked lists `/link`. `/link`
+and `/unlink` still work when typed.
+
+### An agent's thread, on demand
+
+A crew's agents get their topics one of two ways:
+
+| Mode | What |
+|---|---|
+| Per agent (the default) | Each agent has a topic of its own, always, as above |
+| On demand | An agent has no topic until you open its thread. Its leads keep their own topics |
+
+On demand, the group shows General, a topic per lead, Agents, Monitors, Activity, Requests and Issues, and nothing else
+until you open an agent's thread: press **💬 Chat** on its message in the [Agents topic](#the-agents-topic) (or on its
+[card](#an-agents-card)), or send `/chat ada`. Its thread is made, named and coloured as a topic is, and says what it's
+for, with a **✕ Close chat** button. From then on, what you write there goes to the agent, and its answers, its
+questions and its [live message](#an-agent-at-work) come there. Its message in Agents links the thread, and its
+**💬 Chat** button becomes **✕ Close chat**:
+
+```text
+🔵 ada · builder
+🪑 at the desk · 3m
+📋 shop-7 Fix the parser's last token
+loop off
+💬 its chat is open
+
+[✕ Close chat]
+[💤 Sleep] [🔁 Loop on]
+[↺ Reset]
+```
+
+Until then, its answers go on its message in Agents and its questions to [Requests](#the-requests-topic). A turn you
+start in General (`#ada`) answers you there, its live message too, the agent's name on top. A question asked first
+from its message's buttons (**Sleep** while it works) comes to General.
+
+**✕ Close chat** (in the thread, or on its message in Agents), or `/close` in the thread, closes it: its topic is
+deleted, with its messages (a closed topic would stay in Telegram's list). The agent is back to its message in Agents
+and to Requests. A raised hand still waiting in the thread is asked again in Requests; anything else waiting there (a
+question it sent you with `cmd/telegram`) comes again in General, its name on top. Its conversation stays in Emacs, in
+its session. An open thread closes with the crew and opens again when it's back; an agent that leaves the crew has its
+thread deleted.
+
+Each crew says its mode in its `crew.json`
+([the saved crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-saved-crew)), under
+`settings`:
+
+```json
+{
+  "settings": {
+    "telegram": { "threads": "on-demand" }
+  }
+}
+```
+
+`"per-agent"` for the default. Edit it by hand, then press `gR` in the crew's workspace to read it again. A crew whose
+`crew.json` doesn't say takes `+my/telegram-crew-threads`:
+
+| Setting | Default | What |
+|---|---|---|
+| `+my/telegram-crew-threads` | `per-agent` | The mode of the crews whose `crew.json` doesn't say: `per-agent` or `on-demand` |
+
+Switched on demand in a linked crew, each agent's topic is deleted but a lead's, and but one where something waits for
+you (a raised hand, a question, a turn you started from Telegram): that one stays as its thread, until you close it.
+Switched back per agent, each agent gets its topic again. General says which. A crew switched while it was closed is
+laid out as it opens.
 
 ### The crew's board
 
@@ -410,8 +475,9 @@ at a glance on your phone. Each message is the agent's [card](#an-agents-card) u
 
 The buttons work as on a card, but the topic holds only the agents' messages: what a button did shows as a short popup
 on your phone ("ken is asleep now."), and so does an error. A question asked first (**Reset** or **Sleep** while the
-agent works) goes to the agent's own topic, with its buttons, and the popup says so ("Asked in ada's topic."). The
-crew's room still says what was done, as yours from Telegram.
+agent works) goes to the agent's own topic, with its buttons, and the popup says so ("Asked in ada's topic."); on
+demand, its thread closed, to General. The crew's room still says what was done, as yours from Telegram. On demand,
+an agent's message has **💬 Chat** or **✕ Close chat** on top (see [on demand](#an-agents-thread-on-demand)).
 
 A raised hand links to the agent's topic. The messages aren't pinned, and come without a notification. An agent that
 joins the crew gets a message; one that leaves has its message deleted.
@@ -425,7 +491,8 @@ A message is edited at most once every 30 seconds (`+my/telegram-crew-agents-int
 at all while the bot has messages waiting to go (`+my/telegram-crew-backlog`). While nothing happens, it's looked at
 every 5 minutes, for how long the agent has been in its state.
 
-An agent without a topic of its own has nowhere else to answer you, so its message here ends with its last answer,
+An agent without a topic of its own (on demand, its thread closed) has nowhere else to answer you, so its message
+here ends with its last answer,
 in short as in a topic: its first paragraph, cut at a sentence's end, and whether it was cancelled or stopped on an
 error. The message is edited as soon as the turn ends, without a notification:
 
@@ -567,8 +634,8 @@ In the Activity topic, `#ada`, `#builder` or `#all` work as in General.
 ### The Requests topic
 
 A linked crew's group has a topic named **Requests**, its icon ❓. What an agent asks of you (a permission, a question,
-a decision: its raised hand) comes there when the agent has no topic to ask in: Telegram refused to make one. An agent
-with its topic asks there, as above.
+a decision: its raised hand) comes there when the agent has no topic to ask in: [on demand](#an-agents-thread-on-demand),
+its thread closed, or Telegram refused to make one. An agent with its topic asks there, as above.
 
 Each request says who asks, in the agent's colour, and its issue, then what it asks, with its options as buttons:
 

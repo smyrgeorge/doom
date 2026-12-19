@@ -466,6 +466,8 @@ not polling, no pairing (its file gone), no message sent."
     (clrhash +my/telegram-crew-agents--answers))
   (when (boundp '+my/telegram-crew-requests--waiting)
     (clrhash +my/telegram-crew-requests--waiting))
+  (when (boundp '+my/telegram-crew-threads--laid-out)
+    (clrhash +my/telegram-crew-threads--laid-out))
   (when (boundp '+my/telegram-crew-issues--data)
     (clrhash +my/telegram-crew-issues--data)
     (clrhash +my/telegram-crew-issues--started)

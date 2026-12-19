@@ -80,10 +80,12 @@ Telegram that went to AGENT (sent, or queued while it works).")
 
 ;; A NEW TOPIC
 (defun +my/telegram-crew-talk--intro-h (agent chat thread)
-  "AGENT's topic THREAD just made in CHAT: what it's for, its first line."
-  (+my/telegram-bot-send (format "Write here to talk to %s (%s)." (agent-workspace-agent-name agent)
-                                 (agent-workspace-agent-role agent))
-                         :chat chat :thread thread))
+  "AGENT's topic THREAD just made in CHAT: what it's for, its first line.
+A thread opened on demand: its own (config/telegram/crew-threads.el)."
+  (when (+my/telegram-crew-own-topic-p agent)
+    (+my/telegram-bot-send (format "Write here to talk to %s (%s)." (agent-workspace-agent-name agent)
+                                   (agent-workspace-agent-role agent))
+                           :chat chat :thread thread)))
 
 (add-hook '+my/telegram-crew-topic-made-functions #'+my/telegram-crew-talk--intro-h)
 
