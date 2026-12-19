@@ -176,6 +176,28 @@ only when you say so, as the starter's does.
 The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
 starter's. When the starter lead changes, that test fails until its change is brought into this file by hand.
 
+## This project's monitors
+
+A [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) is a file in
+`.agent-workspace/monitors/` that acts on the crew by itself, when something happens to an agent or on a schedule. This
+project has one:
+
+| Monitor | When | What it does |
+|---|---|---|
+| `unstick` | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
+
+A monitor's file comes from the repository and makes the crew act, so it runs only once you trust it. Until then the
+room says it isn't run.
+
+| Command | What it does |
+|---|---|
+| `M-x agent-workspace-trust-monitor` | Pick a monitor not trusted yet: `y` lets it run (until its file changes), `v` shows its file first |
+| `M-x agent-workspace-monitor-pause` | Pause a monitor; it stays paused after a restart |
+| `M-x agent-workspace-monitor-resume` | Resume a paused monitor |
+
+The crew's app shows the monitors in a bar on the stage, after the pulse's
+([The monitors](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md#the-monitors)).
+
 ## On its worktree's files
 
 - A file of an agent's worktree has the agent's avatar at the start of its tab, `▌A` ([Tabs per window](editor.md#tabs-per-window)).
@@ -219,6 +241,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/roles/maintainer.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
 | `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports |
+| `.agent-workspace/monitors/unstick.el` | [This project's monitors](#this-projects-monitors): a stalled agent reported to the lead |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |
