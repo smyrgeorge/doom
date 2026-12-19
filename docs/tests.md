@@ -40,6 +40,14 @@ run:
   in its log and under its result, then `TIMED OUT after 180s`. One stuck in a Lisp loop may have its test reported as
   `QUIT` instead, with the test's backtrace, and its next tests run. A file that doesn't answer within 5 seconds is
   killed.
+- An end-to-end file whose Emacs crashes fails, showing its exit status. On macOS, its result also shows what crashed,
+  from macOS's crash report (in `~/Library/Logs/DiagnosticReports`, which can take up to 30 seconds to appear): the
+  thread, its top frames, and the report's path.
+- One crash runs the file once more: a crash in WebKit's display link (the `CVDisplayLink` thread, in CoreVideo's
+  `CVHWTime::reset()`). It comes from a race in macOS, not this config, and full runs make it likelier. A line under the
+  file's result says so (`run again: WebKit's display link crashed Emacs (CoreVideo), see REPORT`). The second run's
+  result is the file's, and the first run's log is kept beside the second's, as `log.1.txt`. Any other crash fails the
+  file at once.
 - `TEST_LOGS` works in `tests/linux/run.sh` too: the folder is mounted in its container.
 - On macOS, the unit tests' folders (their Emacs's init folder, what their tests write) are on a RAM disk made for the
   run. It takes memory only as it's written, and is hidden from the Finder. It's gone once the unit tests end, however
