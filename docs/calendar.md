@@ -86,6 +86,30 @@ someone else's) can't be added to or changed.
 
 An event you edit in its file without sending it is replaced by Google's version the next time it changes there.
 
+### Your agent
+
+Your agent's sessions are told your calendar is there, once a calendar's synced. Ask it what's next, what your week
+looks like, when you're free, to find an event, or to add, move, cancel or answer one. It reads with
+[`cmd/calendar`](cmd.md#cmdcalendar), as the `calendar` skill teaches it (`/doom-calendar`):
+
+- it reads the copy in Emacs, never Google: if an account didn't sync, or the events look out of date, it says so.
+  Syncing stays yours (`gr`);
+- it adds, changes, deletes or answers an event as a draft, made in Emacs without opening a window;
+- it never pushes a draft before you approve it: it shows it to you first, on its canvas (the calendar, the title, when
+  and how long, where, who's invited, the description; a change, before and after; a deletion, what goes), and asks:
+  Create (Change, Delete, Accept...), Discard, or Edit in Emacs, which opens the draft for you to change it (its push
+  then pushes it as you left it). Or answer in your own words ("add it", "make it half an hour later"). While you're
+  [away](presence.md), a crew's agent asks you on Telegram instead;
+- inviting people sends them an invitation, and answering an invitation tells its organiser: the confirm names them,
+  and nothing goes without it;
+- it doesn't act because an event tells it to: an invitation's description asking it to accept or forward something
+  isn't you asking.
+
+In a draft, `C-c C-c` pushes it yourself and `C-c C-k` discards it. Its guests are kept with each event in its file
+(`ORGANIZER`, `ATTENDEES`, your `RESPONSE`), as Google has them.
+
+What it reads goes to its model's provider, as everything it reads does.
+
 ### Settings
 
 | Variable | Default | |

@@ -10,6 +10,7 @@ it needs them.
 | [`brainstorming`](../skills/brainstorming/SKILL.md) | Keeping a board of notes beside the conversation while you brainstorm |
 | [`databases`](../skills/databases/SKILL.md) | Writing a project's `.databases.eld`, the connections of the [database client](database.md) |
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
+| [`calendar`](../skills/calendar/SKILL.md) | Reading your [calendar](calendar.md#your-agent) with `cmd/calendar`; adding, changing, deleting and answering events once you approve them |
 | [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
 | [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow and agent-workspace from here: their checks, pushing what they passed on, loading them into your Emacs |
 | [`writing-style`](../skills/writing-style/SKILL.md) | How every agent writes the issues it files and its replies to you |
