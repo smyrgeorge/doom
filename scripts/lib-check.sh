@@ -9,6 +9,10 @@
 #   scripts/lib-check.sh agent-ui --from test        from that check on
 #   scripts/lib-check.sh agent-ui --no-wait          fail if another check runs
 #
+# What it checks: the commit of a crew's agent's own worktree of the library,
+# when the agent running it has one (scripts/lib-where.sh: the maintainer's,
+# on its issue's branch); else the working copy's.
+#
 # In order, stopping at the first that fails, its log's last lines shown,
 # but for melpazoid, which needs nothing of the tests: it runs beside them,
 # started with them (--from test: both; --from melpazoid: it alone), each
@@ -19,7 +23,10 @@
 #              as CI tests against them (--no-update: left as they are); a
 #              link to a checkout elsewhere, not a clone in a .deps/ (Agent
 #              UI's working copy, straight's repository of a package), left
-#              as it is
+#              as it is. An agent's worktree's .deps/ (git ignores it: a new
+#              worktree has none) first gets what it lacks of the working
+#              copy's linked, not cloned again, and agent-ui linked to the
+#              checkout it's checked against
 #   compile    make compile: the package and its tests, a warning an error
 #   alone      each file of the package compiled alone, as melpazoid does: a
 #              function of another file called without its declare-function
@@ -30,7 +37,9 @@
 #              layout are information)
 #
 # agent-workflow and agent-workspace are checked against Agent UI's working
-# copy (AGENT_UI: agent-ui beside them), as this config uses them with it.
+# copy (AGENT_UI: agent-ui beside them), as this config uses them with it;
+# from an agent's worktree, against its own worktree of agent-ui when that's
+# on the same branch (its issue changes agent-ui too).
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
 # the crew's maintainer): the libraries' tests time their agents, and a
@@ -46,19 +55,23 @@
 # (default ~/.cache/agent-libraries/checked), a file a check holding the
 # commit. Once every check passed on the same commit (a --from run's skipped
 # ones in a run before it), the commit goes in its passed file too. Not
-# recorded: a working copy with changes, or one changed while checked;
+# recorded: a checkout with changes, or one changed while checked;
 # --no-update's deps (not CI's dependencies). A check failing takes back what
 # passed on its commit.
 #
-# AGENT_LIBS (default ~/dev) has the working copies; EMACS (default emacs)
-# compiles and tests; LOG_DIR (default $TMPDIR/lib-check/NAME) gets a log a
-# check. Exit status: 0 every check passed, 1 one didn't, 2 a wrong use.
+# AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
+# AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
+# EMACS (default emacs) compiles and tests; LOG_DIR (default
+# $TMPDIR/lib-check/NAME) gets a log a check. Exit status: 0 every check
+# passed, 1 one didn't, 2 a wrong use.
 
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
+# shellcheck source=scripts/lib-where.sh
+. "$ROOT/scripts/lib-where.sh"
 
 LIBS="agent-ui agent-workflow agent-workspace"
 STEPS="deps compile alone lint test melpazoid"
@@ -88,19 +101,25 @@ case " $STEPS " in
   *) ui_error "lib-check.sh: --from $from: one of ${STEPS// /, }"; exit 2 ;;
 esac
 
-LIBS_DIR=${AGENT_LIBS:-$HOME/dev}
-LIBS_DIR=${LIBS_DIR%/}
-DIR=$LIBS_DIR/$name
-[ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no working copy of $name in $LIBS_DIR (a Makefile)"; exit 2; }
+lib_where "$name" lib-check.sh
+DIR=$LIB_DIR
+if [ "$LIB_WORKTREE" = 1 ]; then
+  [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no Makefile in your worktree of $name, $DIR"; exit 2; }
+else
+  [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no working copy of $name in $LIBS_DIR (a Makefile)"; exit 2; }
+fi
 TMP=${TMPDIR:-/tmp}
 LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name}
 mkdir -p "$LOG_DIR"
 EMACS=${EMACS:-emacs}
 
-# make's variables: Agent UI's working copy for those built on it.
+# make's variables: Agent UI's checkout for those built on it (its working
+# copy, or the agent's worktree of it).
 MAKE_ARGS=("EMACS=$EMACS")
-if [ "$name" != agent-ui ] && [ -f "$LIBS_DIR/agent-ui/agent-ui.el" ]; then
-  MAKE_ARGS+=("AGENT_UI=$LIBS_DIR/agent-ui")
+AGENT_UI_DIR=''
+if [ "$name" != agent-ui ] && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
+  AGENT_UI_DIR=$LIB_AGENT_UI
+  MAKE_ARGS+=("AGENT_UI=$AGENT_UI_DIR")
 fi
 
 # ====== ONE AT A TIME ======
@@ -152,10 +171,41 @@ take_lock() {
 }
 
 # ====== THE CHECKS ======
-# Each runs in the working copy, its output in its log. Their commands are
+# Each runs in the checkout, its output in its log. Their commands are
 # checked one by one (|| return): set -e is off inside the if running them.
 
+# An agent's worktree's .deps/: what it lacks of the working copy's linked
+# (their checkouts, links resolved: a clone in a .deps/ is brought to its
+# latest below, as the working copy's check does), not cloned again; its
+# agent-ui a link to the checkout it's checked against (one there left as
+# it is, unless a link).
+link_deps() {
+  local dep base real
+  mkdir -p .deps || return 1
+  for dep in "$LIB_COPY"/.deps/*; do
+    [ -e "$dep" ] || continue
+    base=${dep##*/}
+    [ "$base" != agent-ui ] || continue
+    if [ -e ".deps/$base" ] || [ -L ".deps/$base" ]; then
+      continue
+    fi
+    real=$(cd "$dep" && pwd -P) || return 1
+    ln -s "$real" ".deps/$base" || return 1
+    echo ".deps/$base: linked to $real"
+  done
+  [ -n "$AGENT_UI_DIR" ] || return 0
+  if [ -e .deps/agent-ui ] && [ ! -L .deps/agent-ui ]; then
+    echo ".deps/agent-ui: a checkout of its own, left as it is (checked against $AGENT_UI_DIR)"
+  elif [ "$(readlink .deps/agent-ui 2>/dev/null)" != "$AGENT_UI_DIR" ]; then
+    ln -sfn "$AGENT_UI_DIR" .deps/agent-ui || return 1
+    echo ".deps/agent-ui: linked to $AGENT_UI_DIR"
+  fi
+}
+
 check_deps() {
+  if [ "$LIB_WORKTREE" = 1 ]; then
+    link_deps || return 1
+  fi
   make deps "${MAKE_ARGS[@]}" || return 1
   [ "$update" = 1 ] || { echo "(--no-update: .deps/ as it is)"; return 0; }
   local dep
@@ -164,8 +214,9 @@ check_deps() {
     dep=${dep%/}
     [ -e "$dep/.git" ] || continue
     # A link to a checkout that isn't a clone in a .deps/ (agent-ui's
-    # working copy, ~/dev/agent-ui; straight's repository of a package
-    # Doom pins): someone's own, left as it is. Fetched shallow and reset,
+    # working copy, ~/dev/agent-ui, or an agent's worktree of it;
+    # straight's repository of a package Doom pins): someone's own, left
+    # as it is. Fetched shallow and reset,
     # its history was cut there (git log said grafted), its work not
     # committed or pushed lost, a package moved off its pin.
     if [ -L "$dep" ]; then
@@ -232,8 +283,9 @@ check_melpazoid() {
 STAMPS=${LIB_CHECK_STAMPS:-$HOME/.cache/agent-libraries/checked}
 STAMPS=${STAMPS%/}/$name
 
-# The commit the working copy is at, nothing uncommitted (untracked files
-# git ignores aside); nothing if not so, or not a repository of its own.
+# The commit the checkout (the working copy, or the agent's worktree) is at,
+# nothing uncommitted (untracked files git ignores aside); nothing if not
+# so, or not a repository of its own.
 clean_commit() {
   local top
   top=$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null) || return 0
@@ -245,12 +297,12 @@ clean_commit() {
 # A stamp's commit: nothing if there's none.
 stamp() { head -n 1 "$1" 2>/dev/null || true; }
 
-# CHECK passed: recorded on the commit checked, the working copy still at
-# it, nothing uncommitted.
+# CHECK passed: recorded on the commit checked, the checkout still at it,
+# nothing uncommitted.
 record() {
   [ -n "$commit" ] || return 0
   if [ "$(clean_commit)" != "$commit" ]; then
-    unrecorded="the working copy changed while $1 checked it"
+    unrecorded="$checkout changed while $1 checked it"
     commit=''
     return 0
   fi
@@ -294,7 +346,7 @@ passed() {
 # of the tests', and each takes minutes.
 TOGETHER="test melpazoid"
 
-# CHECK run in the working copy, its output in its log: its exit status.
+# CHECK run in the checkout, its output in its log: its exit status.
 run_logged() { (cd "$DIR" && "check_$1") >"$LOG_DIR/$1.log" 2>&1 </dev/null; }
 
 # CHECK ended, with STATUS after SECONDS: said, recorded or taken back. Failed:
@@ -374,6 +426,11 @@ run_together() {
   [ -z "$named" ] || failed "${named# and }"
 }
 
+if [ "$LIB_WORKTREE" = 1 ]; then
+  checkout='your worktree'
+else
+  checkout='the working copy'
+fi
 take_lock
 ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
 commit=$(clean_commit)
