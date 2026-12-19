@@ -549,6 +549,28 @@ outcome is known: whether the agent moved within the monitor's cooldown, or what
 pinned, and come without a notification. A monitor added to `.agent-workspace/monitors/` gets a message; one removed
 has its message deleted.
 
+A temporary monitor (one an agent or a script made with `agent-workspace monitor add`, which ends by itself) shows ⏳
+on its first line, with how it ends and who made it ("the shell" when no agent did):
+
+```text
+⏲ wait-barbara · on · ⏳ once, until 18:30 · made by ada
+When: barbara at rest · Do: message ada
+```
+
+When it ends (it fired once, its time is up, or someone removed it), its message says why at once, even while you're at
+Emacs, and loses its buttons. It stays for half an hour (`+my/telegram-crew-monitors-ended-shown`, in seconds) so you
+can see it ended, then it's deleted, even if Emacs restarted meanwhile:
+
+```text
+⌛ wait-barbara · ended: it fired once · made by ada
+When: barbara at rest · Do: message ada
+Last: 18:02 → ada: sent ada: barbara is at rest. ✓
+
+this message is deleted at 18:32
+```
+
+A temporary monitor made again with the same name before then takes that message back.
+
 | Button | What |
 |---|---|
 | **Pause** / **Resume** | Pause the monitor, or resume it (whichever applies), as `p` does in the app |

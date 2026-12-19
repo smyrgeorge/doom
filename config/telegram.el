@@ -308,12 +308,15 @@ least.")
 ;; edited as its monitor changes, at most once in this many seconds, ending
 ;; with when it was; nothing changed no edit, none while the bot's queue is
 ;; long. Back at Emacs, as the Agents topic: each edited once to say so;
-;; away again, brought up to date. Its buttons: Pause (Resume, paused), Run
-;; now (Run or Cancel asked first, on its message), Firings (its recent
-;; firings under its status, until pressed again); what each did shown in
-;; a popup on your phone, nothing posted there but these messages; each
-;; action in the crew's room, from Telegram, its message edited at once
-;; (at Emacs too). Trusting one stays in the app.
+;; away again, brought up to date. A temporary monitor (agent-workspace
+;; monitor add) marked ⏳, with how it ends and who made it; ended, its
+;; message edited to say why, deleted half an hour later. Its buttons:
+;; Pause (Resume, paused), Run now (Run or Cancel asked first, on its
+;; message), Firings (its recent firings under its status, until pressed
+;; again); what each did shown in a popup on your phone, nothing posted
+;; there but these messages; each action in the crew's room, from
+;; Telegram, its message edited at once (at Emacs too). Trusting one stays
+;; in the app.
 (defvar +my/telegram-crew-monitors t
   "Non-nil: a linked crew with monitors has a Monitors topic, a message per
 monitor.")
@@ -321,6 +324,10 @@ monitor.")
 (defvar +my/telegram-crew-monitors-interval 30
   "Seconds between two edits of a monitor's message in the Monitors topic,
 at least.")
+
+(defvar +my/telegram-crew-monitors-ended-shown (* 30 60)
+  "Seconds a temporary monitor's message stays in the Monitors topic once
+it ended, saying why, before it's deleted.")
 
 ;; THE REQUESTS TOPIC (config/telegram/crew-requests.el)
 ;; A linked crew's group has a topic named Requests, its icon ❓: what an
