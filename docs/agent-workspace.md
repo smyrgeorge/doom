@@ -94,8 +94,8 @@ The crew's issues are the project's [Beads](issues.md) issues.
 ## This project's maintainer
 
 This config's crew has a role of its own for the agent libraries (Agent UI, Agent workflow, Agent workspace, in
-`~/dev`): the maintainer, `.agent-workspace/roles/maintainer.md`. One agent of it at most for now
-([agent-libraries](ai-agents.md#agent-libraries)).
+`~/dev`): the maintainer, `.agent-workspace/roles/maintainer.md` ([agent-libraries](ai-agents.md#agent-libraries)).
+Up to 4 of it at once, each on an issue of its own, in worktrees of its own.
 
 - It loops on their issues: an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace` (not an epic). It
   takes it, makes the change with its tests and commits it, runs the checks on that commit, pushes it to the library's
@@ -105,6 +105,10 @@ This config's crew has a role of its own for the agent libraries (Agent UI, Agen
   [repositories](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#other-repositories), each
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
   `.agent-shell/repositories/maintainer-NAME/agent-ui`. It goes once the issue is closed, its branch in `main`.
+- Several at once, on the same library too: one `lib-check.sh` runs at a time, the others waiting. The second to push
+  finds GitHub's `main` moved: `lib-push.sh` rebases its branch on it and refuses, and that maintainer checks the new
+  commit, then pushes. `lib-check.sh` records one passed commit a library: another maintainer's later check of the
+  same library takes its place, and the first checks its commit again before pushing it.
 - `~/dev` stays yours, what your Emacs loads: it never edits there (its role denies it). `lib-push.sh` rebases its
   branch on GitHub's `main`, pushes it, and moves the library's `main` in `~/dev` to it. It refuses while `~/dev/NAME`
   has uncommitted changes, or a commit of its own on `main`.
@@ -120,11 +124,11 @@ This config's crew has a role of its own for the agent libraries (Agent UI, Agen
 - Its changes to this config (a library's users here: `.agent-workflow/`, `config/agent-*.el`, docs) it commits on its
   branch and never merges: before closing its issue it files a `build` issue for their merge, related to its own, and
   the [builder](#this-projects-builder) merges them. That issue is labelled `build` alone, not a child of its issue (a
-  child takes its labels, and the maintainer would take it back), P1 when the fix only holds once merged; its close
+  child takes its labels, and a maintainer would take it back), P1 when the fix only holds once merged; its close
   reason names it.
 - It reads the skill and runs the scripts from your main checkout, so its own branch needn't have them.
 - The crew's lead is the package's starter lead: it changes nothing itself, and a change you give it goes to the role
-  that makes it. Library work goes to the maintainer: on your word the lead gives it an issue, or files one with the
+  that makes it. Library work goes to a maintainer: on your word the lead gives it an issue, or files one with the
   library's label.
 - A change to a role's tools reaches its agent's session as it starts again (`r`).
 
