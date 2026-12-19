@@ -1,8 +1,8 @@
 ;;; $DOOMDIR/config/calendar/view.el -*- lexical-binding: t; -*-
-;; The calendar's view: Org's agenda files that exist, their TODO keywords
-;; known; Google Calendar's calendars, each in its colour, there and in Org's
-;; agenda; evil in its buffers, the grid fitted to its window (see
-;; config/calendar.el). Loaded from config/calendar.el.
+;; The calendar's view: a tab in the window you're in; Org's agenda files
+;; that exist, their TODO keywords known; Google Calendar's calendars, each in
+;; its colour, there and in Org's agenda; evil in its buffers, the grid fitted
+;; to its window (see config/calendar.el). Loaded from config/calendar.el.
 
 (defvar calfw-component)
 (defvar calfw-calendar-buffer-name)
@@ -59,6 +59,41 @@ asked about. A command: Doom calls it so."
                (mapconcat #'abbreviate-file-name missing ", ")
                (if (cdr missing) "them" "it")))
     (+my/calendar-sync 'quiet)))
+
+;; A TAB IN THE WINDOW YOU'RE IN
+;; Doom's =calendar (SPC o k) switched to a workspace of its own, *calendar*,
+;; the calendar alone there. It opens in the selected window instead, a tab
+;; there (what you were on another, behind it), as Beads' issues do (SPC o
+;; i); shown in a window already: that window. Shown first, then drawn:
+;; calfw draws its grid to the size of the window showing it; open already,
+;; drawn again to fit the window it's shown in now. Drawing it failing, its
+;; empty buffer closed, the window back to what it showed. Innermost of
+;; =calendar's advice: one around it (tiling's, the calendar one of its
+;; applications) decides first.
+(defvar +calendar-open-function)
+
+(defun +my/calendar-open-a ()
+  "Doom's =calendar: the calendar in the selected window, a tab there; shown
+in a window already, that window (see above)."
+  (require 'calfw)
+  (let* ((buffer (get-buffer-create calfw-calendar-buffer-name))
+         (open (with-current-buffer buffer (derived-mode-p 'calfw-calendar-mode))))
+    (cond
+     ((and open (get-buffer-window buffer))
+      (select-window (get-buffer-window buffer)))
+     (open
+      (pop-to-buffer-same-window buffer)
+      (+my/calendar-fit (selected-window)))
+     (t
+      (pop-to-buffer-same-window buffer)
+      (let ((drawn nil))
+        (unwind-protect
+            (progn (call-interactively +calendar-open-function)
+                   (setq drawn t))
+          (unless drawn
+            (kill-buffer buffer))))))))
+
+(advice-add '=calendar :override #'+my/calendar-open-a '((depth . 100)))
 
 ;; EACH CALENDAR'S COLOUR
 ;; The theme's (`+my/calendar-colours'), as it is when they're drawn: a

@@ -7,7 +7,7 @@ and delete them from Emacs ([org-gcal](https://github.com/kidd/org-gcal.el)).
 
 | Key | Action |
 |---|---|
-| `SPC o k` | The calendar, in a pane of its own, today selected. Without `calendar` in `+my/tiling-apps`: in Doom's `*calendar*` workspace |
+| `SPC o k` | The calendar, as a tab in the window you're in, today selected. With `calendar` in `+my/tiling-apps`: in a pane of its own |
 | `h` / `l` | The day before / after |
 | `j` / `k` | The week after / before |
 | `<` / `>` | The month before / after |
@@ -19,7 +19,7 @@ and delete them from Emacs ([org-gcal](https://github.com/kidd/org-gcal.el)).
 | `e` | The event at point changed |
 | `x` | The event at point deleted (asked first) |
 | `gr` | Synced with Google Calendar, drawn again |
-| `q` | Close it, its pane too |
+| `q` | Close it, its tab too |
 
 ## Google Calendar
 

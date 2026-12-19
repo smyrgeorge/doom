@@ -9,13 +9,14 @@
 ;; THE CALENDAR (SPC o k)
 ;; Doom's =calendar: a month of Org's agenda (`org-agenda-files': its
 ;; scheduled items, deadlines, timestamps) and of Google Calendar's events,
-;; each calendar in its colour, today selected. In a pane of its own, where
-;; tiling puts it (config/tiling/apps.el), the calendar being one of
-;; tiling's applications (chosen in config.el); left out of them, in Doom's
-;; *calendar* workspace. In it Doom's keys: h / j / k / l a day / a week,
+;; each calendar in its colour, today selected. A tab in the window you're
+;; in, as Beads' issues are (SPC o i), not Doom's *calendar* workspace; shown
+;; in a window already: that window (config/calendar/view.el). One of
+;; tiling's applications (chosen in config.el): in a pane of its own instead
+;; (config/tiling/apps.el). In it Doom's keys: h / j / k / l a day / a week,
 ;; < / > a month, t today, D / W / T / M a day / week / two weeks / month,
-;; RET a day's items; q closes it. Its own: gr synced, drawn again; c / e /
-;; x an event (below).
+;; RET a day's items; q closes it, its tab. Its own: gr synced, drawn again;
+;; c / e / x an event (below).
 
 ;; ORG'S AGENDA FILES (config/calendar/view.el)
 ;; Those that don't exist (`org-directory' not made yet) left out, said, not
