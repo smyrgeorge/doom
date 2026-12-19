@@ -40,7 +40,11 @@
 ;; in), notmuch changing tags or its config, mail sent from Emacs. Reading it
 ;; isn't; an agent writes a draft (`+my/email-draft'), shows it to you and
 ;; sends it with `+my/email-agent-send' once you approve it, in the
-;; conversation: none of these.
+;; conversation: none of these. Acting on your calendar (config/calendar.el)
+;; too: org-gcal's commands, the calendar's own (adding, changing, deleting,
+;; pushing an event, syncing) and its inner functions (Google's token, its
+;; API) from emacsclient. Reading it isn't (cmd/calendar); an agent's draft
+;; pushed with cmd/calendar push once you approve it: none of these.
 (defconst +my/agent-shell-ask-rules
   '("Bash(security find-internet-password:*)" "Bash(security find-generic-password:*)"
     "Bash(security dump-keychain:*)" "Bash(secret-tool lookup:*)" "Bash(secret-tool search:*)"
@@ -48,7 +52,11 @@
     "Bash(emacsclient *keyring*)" "Bash(emacsclient *password*)"
     "Bash(gmi:*)" "Bash(notmuch tag:*)" "Bash(notmuch insert:*)" "Bash(notmuch config set:*)"
     "Bash(emacsclient *message-send*)" "Bash(emacsclient *email-send*)"
-    "Bash(emacsclient *mua-send*)" "Bash(emacsclient *sendmail*)")
+    "Bash(emacsclient *mua-send*)" "Bash(emacsclient *sendmail*)"
+    "Bash(emacsclient *org-gcal*)" "Bash(emacsclient *calendar-new-event*)"
+    "Bash(emacsclient *calendar-change-event*)" "Bash(emacsclient *calendar-delete-event*)"
+    "Bash(emacsclient *calendar-push-event*)" "Bash(emacsclient *calendar-sync*)"
+    "Bash(emacsclient *calendar--*)")
   "Commands always asked (see ALWAYS ASKED above), in Claude Code's syntax.")
 
 (defvar-local +my/agent-shell-permission-rules nil
