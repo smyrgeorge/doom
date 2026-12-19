@@ -2,7 +2,9 @@
 ;; A listing topic in a crew's group: the Agents topic (crew-agents.el), the
 ;; Monitors topic (crew-monitors.el), each defined with
 ;; `+my/telegram-crew-listing-define'. Loaded from config/telegram.el,
-;; before them.
+;; before them. The Activity topic (crew-room.el) is one without items: the
+;; topic alone (made, kept, given its icon, closed and reopened), its lines
+;; sent by crew-room.el.
 ;;
 ;; In a linked group (config/telegram/groups.el), a topic of its own (its
 ;; title, its :icon if it has one): made with its first message, closed when
@@ -77,7 +79,7 @@ package there, its variable on); :interval, a function: the seconds
 between two edits of a message, at least; :tick, the seconds between two
 looks at each message while you're away, nil for none; :test, its
 handles' (`eq' by default); :handles, a function of a project: its
-items' handles, in order; :key, a function of a handle: its item's name
+items' handles, in order (none: the topic alone, the rest not needed); :key, a function of a handle: its item's name
 in the topic, a string; :project, a function of a handle: its project;
 :member-p, a function of a handle: non-nil if its item is still in its
 crew; :body, a function of a handle and the group's chat: its message's

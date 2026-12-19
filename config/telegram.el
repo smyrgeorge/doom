@@ -171,7 +171,7 @@ more wait their turn.")
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
 group's id and title, its agents' topics, its Agents and Monitors topics'
-messages.")
+messages, its Activity topic.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
@@ -213,13 +213,26 @@ from Telegram) goes as its first paragraph, a More button for the rest.")
   "Characters of a forwarded answer's first paragraph beyond which it's
 cut, at its last sentence's end before them.")
 
-;; What the crew's room says of it (config/telegram/crew-room.el) goes to
-;; the group's General meanwhile: agents joining, leaving, stuck, what they
-;; did to issues, their messages to each other; the first at once, more
-;; within this many seconds together.
+;; THE ACTIVITY TOPIC (config/telegram/crew-room.el)
+;; A linked crew's group has a topic named Activity, its icon 📰: the crew's
+;; feed, to scroll on your phone, General kept for talking to the crew.
+;; Meanwhile (you away) what the crew's room says of it goes there, a line
+;; each, no notification: agents joining, leaving or stuck, what they did
+;; to issues, their messages to each other, its monitors telling you
+;; something; the agent's colour and name, what happened, the issue's id
+;; and title. Nothing there asks you anything. The first at once, more
+;; within this many seconds together, all of them later while the bot's
+;; queue is long (`+my/telegram-crew-backlog'). Made as the group is
+;; linked, closed with the crew, reopened when it's back; the same topic
+;; after Emacs restarts (kept with the link). There, #name to that agent,
+;; as in General.
+(defvar +my/telegram-crew-activity t
+  "Non-nil: a linked crew's group has an Activity topic, the crew's feed;
+nil, the feed goes to its General.")
+
 (defvar +my/telegram-crew-room-batch 60
-  "Seconds after the room's news goes to a crew's General during which more
-waits, then goes together.")
+  "Seconds after a line of the crew's feed goes to its Activity topic
+during which more waits, then goes together.")
 
 ;; THE CREW'S BOARD (config/telegram/crew-board.el, crew-cards.el)
 ;; /status in a linked crew's General: its board, a new message, saying
@@ -353,13 +366,13 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/crew-topics")
 (load! "telegram/crew-talk")
 (load! "telegram/voice")
-(load! "telegram/crew-room")
 (load! "telegram/crew-board")
 (load! "telegram/crew-cards")
 (load! "telegram/crew-live")
 (load! "telegram/crew-listing")
 (load! "telegram/crew-agents")
 (load! "telegram/crew-monitors")
+(load! "telegram/crew-room")
 (load! "telegram/crew-commands")
 (load! "telegram/commands")
 (load! "telegram/agent")
