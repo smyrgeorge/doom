@@ -11,10 +11,11 @@
 ;; role; its state and for how long; its issue; where it is in its turn
 ;; (the minimap's, a file and line: `agent-workspace-activity-where'); its
 ;; changed files; its loop on or off. A raised hand: ✋, what it asks, a
-;; link to its topic. Stuck: ⛔ and why. Under them, the ready issues for
-;; the crew's roles. Telegram's HTML: plain lines and emoji. Each issue
-;; with its full title; too long for a message, the titles cut; too long
-;; still, each agent's name and state only.
+;; link to its topic (its request, in the Requests topic: crew-requests.el).
+;; Stuck: ⛔ and why. Under them, the ready issues for the crew's roles.
+;; Telegram's HTML: plain lines and emoji. Each issue with its full title;
+;; too long for a message, the titles cut; too long still, each agent's
+;; name and state only.
 ;;
 ;; Its lines' helpers (an agent's state and for how long, where it is,
 ;; HTML escaped, cut) are the card's and the live message's too
@@ -99,16 +100,29 @@ when it was seen to change to it (first seen: now)."
         (and (eq (car seen) state) (cdr seen))
         (cdr (puthash agent (cons state (float-time)) +my/telegram-crew-board--since)))))
 
-(defun +my/telegram-crew-board--topic-link (chat thread)
-  "A link to topic THREAD of group CHAT (a supergroup's id, -100...), or
-nil."
+(defun +my/telegram-crew-board--topic-link (chat thread &optional message)
+  "A link to topic THREAD of group CHAT (a supergroup's id, -100...), to
+its MESSAGE (an id) if given; or nil."
   (let ((id (format "%s" chat)))
     (when (and thread (string-prefix-p "-100" id))
-      (format "https://t.me/c/%s/%s" (substring id 4) thread))))
+      (format "https://t.me/c/%s/%s%s" (substring id 4) thread (if message (format "/%s" message) "")))))
+
+(defun +my/telegram-crew-board--hand-link (agent chat)
+  "Where AGENT's raised hand is in its group CHAT, a link: (WORDS . URL),
+its request in the Requests topic (config/telegram/crew-requests.el),
+else its topic; nil for neither."
+  (if-let* ((request (+my/telegram--hand-request agent))
+            (url (+my/telegram-crew-board--topic-link chat (car request) (cdr request))))
+      (cons "its request" url)
+    (when-let* ((url (+my/telegram-crew-board--topic-link
+                      chat (plist-get (cdr (assoc (agent-workspace-agent-name agent)
+                                                  (+my/telegram-group-topics (agent-workspace-agent-project agent))))
+                                      :thread))))
+      (cons "its topic" url))))
 
 (defun +my/telegram-crew-board--state-line (agent chat)
   "AGENT's state, for how long, and what it asks or why it's stuck (in
-CHAT, its group: a raised hand's topic linked)."
+CHAT, its group: a raised hand's topic, or its request, linked)."
   (let* ((state (agent-workspace-agent-state agent))
          (look (alist-get state +my/telegram-crew-board--states))
          (said (ignore-errors (agent-workspace-state-text agent)))
@@ -122,15 +136,11 @@ CHAT, its group: a raised hand's topic linked)."
                   ;; issue on a line of its own (not "working on ISSUE").
                   (_ nil)))
          (time (+my/telegram-crew-board--duration (- (float-time) (+my/telegram-crew-board--since agent))))
-         (link (and (eq state 'hand)
-                    (+my/telegram-crew-board--topic-link
-                     chat (plist-get (cdr (assoc (agent-workspace-agent-name agent)
-                                                 (+my/telegram-group-topics (agent-workspace-agent-project agent))))
-                                     :thread)))))
+         (link (and (eq state 'hand) (+my/telegram-crew-board--hand-link agent chat))))
     (concat (or (car look) "•") " "
             (+my/telegram-crew-board--escape (or words (cadr look) (symbol-name state)))
             " · " time
-            (if link (format " · <a href=\"%s\">its topic</a>" link) ""))))
+            (if link (format " · <a href=\"%s\">%s</a>" (cdr link) (car link)) ""))))
 
 (defun +my/telegram-crew-board-heading (agent)
   "AGENT's top line on its crew's board (and its message in the Agents

@@ -935,6 +935,10 @@ handles, the oldest first."
              +my/telegram-bot--handles)
     (mapcar #'cdr (sort waiting (lambda (a b) (< (car a) (car b)))))))
 
+(defun +my/telegram-bot-handle-thread (handle)
+  "The topic HANDLE's message went to (its id), or nil: its chat itself."
+  (plist-get (gethash handle +my/telegram-bot--handles) :thread))
+
 (defun +my/telegram-bot-handle-text (handle)
   "The text HANDLE's message was sent (or last edited) with (its label
 not in it: kept by edits)."

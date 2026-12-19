@@ -5,19 +5,26 @@
 ;; An agent of a crew linked to a group (config/telegram/groups.el) raising
 ;; its hand (`agent-workspace-state-change-functions': hand), while you're
 ;; away or in a turn you started from Telegram (linking the group was the
-;; consent): "ada (builder) wants to run npm install" in its topic (its
-;; group's General, labelled, when Telegram refused it a topic), its
-;; options as buttons (`agent-workspace-hand-options'); a press answers it
-;; as its app would (`agent-workspace-hand-answer', with the hand's key:
-;; changed meanwhile, nothing answered). One whose only option is "Go to
-;; it": in Emacs. Answered in Emacs first: said there. A crew not linked:
-;; nothing reaches Telegram.
+;; consent): "ada (builder) wants to run npm install" in its topic (else
+;; the Requests topic: NO THREAD OPEN below), its options as buttons
+;; (`agent-workspace-hand-options'); a press answers it as its app would
+;; (`agent-workspace-hand-answer', with the hand's key: changed meanwhile,
+;; nothing answered). One whose only option is "Go to it": in Emacs.
+;; Answered in Emacs first: said there. A crew not linked: nothing reaches
+;; Telegram.
 ;;
 ;; A QUESTION IN ITS SESSION (agent-shell's form: Claude Code's
 ;; AskUserQuestion's): its options as buttons, the same way; one taking
 ;; your own words (its "Other", or a text field) says so: what you write in
 ;; its topic, or a reply to it, is its answer (config/telegram/crew-talk.el,
 ;; `agent-workspace-hand-answer-text'), its message settled "answered".
+;;
+;; NO THREAD OPEN (`+my/telegram-crew-thread-open-p'), or Telegram refused
+;; it a topic: its hand is a request in its crew's Requests topic (config/
+;; telegram/crew-requests.el), headed by the agent and its issue, a reply
+;; to it answering it in your words; answered, it says what was chosen and
+;; by whom (you from Telegram, in Emacs, or the agent gone on without it).
+;; That topic off or refused too: its group's General, labelled.
 
 (declare-function agent-workspace-agent-name "agent-workspace-core")
 (declare-function agent-workspace-agent-role "agent-workspace-core")
@@ -50,6 +57,20 @@ General, labelled, when Telegram refused it a topic)."
   (+my/telegram-crew-topic agent (lambda (chat thread)
                                    (funcall then (append (list :chat chat :thread thread)
                                                          (unless thread (list :label (+my/telegram--agent-name agent))))))))
+
+(defun +my/telegram--crew-asks-where (agent then)
+  "Where AGENT's raised hand goes, its crew linked, to THEN as
+`+my/telegram-bot-send' arguments: its topic, its thread open
+\(`+my/telegram-crew-thread-open-p'); else, or Telegram refused it a
+topic, its crew's Requests topic (:request t among them,
+`+my/telegram-crew-requests-where'), or that refused too, its group's
+General, labelled."
+  (if (+my/telegram-crew-thread-open-p agent)
+      (+my/telegram-crew-topic agent (lambda (chat thread)
+                                       (if thread
+                                           (funcall then (list :chat chat :thread thread))
+                                         (+my/telegram-crew-requests-where agent then))))
+    (+my/telegram-crew-requests-where agent then)))
 
 ;; A RAISED HAND
 (defun +my/telegram--hand-question-p (agent)
@@ -84,46 +105,91 @@ question asked as a permission (Qwen Code's). An agent workspace before
        (or (and (fboundp '+my/presence) (eq (+my/presence) 'away))
            (+my/telegram-crew-from-telegram-p agent))))
 
+(defun +my/telegram--hand-hint (labels words topic)
+  "How to answer a raised hand, under it: LABELS its options' (buttons),
+WORDS non-nil if your own words answer it, TOPIC non-nil in its agent's
+topic (what you write there answers it; elsewhere, a reply to it)."
+  (cond ((not words) (if labels "" "\n\nAnswer it in Emacs."))
+        (topic (if labels "\n\nOr write your own answer here." "\n\nWrite your answer here."))
+        (labels "\n\nOr reply to this with your own answer.")
+        (t "\n\nReply to this with your answer.")))
+
 (defun +my/telegram--crew-state-h (agent old new)
   "AGENT's state changed (`agent-workspace-state-change-functions'): its hand
-raised, to Telegram with its options; lowered (answered in Emacs), said."
+raised, to Telegram with its options (its topic, else the Requests
+topic); lowered (answered in Emacs, or the agent gone on), said."
   (cond
    ((and (eq new 'hand) (not (eq old 'hand)) (+my/telegram--crew-answering-p agent))
     (let* ((labels (seq-remove (lambda (label) (equal label "Go to it"))
                                (mapcar #'car (agent-workspace-hand-options agent))))
            (key (agent-workspace--ask-key (agent-workspace-agent-ask agent)))
            (words (+my/telegram--hand-takes-text-p agent))
-           (text (format "%s %s" (+my/telegram--agent-name agent) (agent-workspace-state-text agent))))
+           (asked (agent-workspace-state-text agent))
+           (buttons (and labels (list (mapcar (lambda (label) (cons label label)) labels))))
+           ;; Its key: a reply to it answers this hand alone.
+           (about (list :agent agent :hand key))
+           (still (lambda () (and (eq (agent-workspace-agent-state agent) 'hand)
+                                  (equal (agent-workspace--ask-key (agent-workspace-agent-ask agent)) key))))
+           (callback (lambda (label _about) (+my/telegram--hand-press agent label))))
       ;; Kept at once (its handle once sent): lowered meanwhile, not sent.
       (puthash agent (list :key key) +my/telegram--hands)
-      (+my/telegram--crew-where
+      (+my/telegram--crew-asks-where
        agent
        (lambda (where)
          (when-let* ((entry (gethash agent +my/telegram--hands))
                      ((equal (plist-get entry :key) key)))
-           (plist-put entry :handle
-                      (apply #'+my/telegram-bot-send
-                             (concat text
-                                     (cond ((not words) (if labels "" "\n\nAnswer it in Emacs."))
-                                           ;; In its topic, what you write there;
-                                           ;; in General, a reply to it.
-                                           ((plist-get where :thread)
-                                            (if labels "\n\nOr write your own answer here." "\n\nWrite your answer here."))
-                                           (labels "\n\nOr reply to this with your own answer.")
-                                           (t "\n\nReply to this with your answer.")))
-                             :buttons (and labels (list (mapcar (lambda (label) (cons label label)) labels)))
-                             ;; Its key: a reply to it answers this hand alone.
-                             :about (list :agent agent :hand key)
-                             :still (lambda () (and (eq (agent-workspace-agent-state agent) 'hand)
-                                                    (equal (agent-workspace--ask-key (agent-workspace-agent-ask agent))
-                                                           key)))
-                             :callback (lambda (label _about) (+my/telegram--hand-press agent label))
-                             where)))))))
+           (let ((request (plist-get where :request)))
+             (plist-put entry :request request)
+             (plist-put entry :handle
+                        (if request
+                            (+my/telegram-crew-request-send
+                             'hand agent asked where :hint (+my/telegram--hand-hint labels words nil)
+                             :buttons buttons :about about :still still :callback callback)
+                          (apply #'+my/telegram-bot-send
+                                 (concat (format "%s %s" (+my/telegram--agent-name agent) asked)
+                                         (+my/telegram--hand-hint labels words (plist-get where :thread)))
+                                 :buttons buttons :about about :still still :callback callback
+                                 where)))))))))
    ((and (eq old 'hand) (not (eq new 'hand)))
     (when-let* ((entry (gethash agent +my/telegram--hands)))
       (remhash agent +my/telegram--hands)
-      (when (plist-get entry :handle)
-        (+my/telegram-bot-answered (plist-get entry :handle) "answered in Emacs"))))))
+      (if (eq new 'working)
+          (+my/telegram--hand-settle entry 'emacs)
+        (+my/telegram--hand-settle
+         entry 'on (format "%s is %s now" (agent-workspace-agent-name agent)
+                           (or (nth 2 (assq new +my/telegram-crew-board--states)) new))))))))
+
+(defun +my/telegram--hand-settle (entry how &optional what)
+  "ENTRY's hand (`+my/telegram--hands''s) no longer waits: its message (once
+sent) says so, its buttons gone. HOW: `you', you chose WHAT from
+Telegram; `emacs', answered in Emacs; `on', its agent went on without it
+\(WHAT: where it is now); `not', not answered (WHAT: why). In its agent's
+topic, as it always did (\"answered in Emacs\" for `on' too); in the
+Requests topic, by whom too."
+  (when-let* ((handle (plist-get entry :handle)))
+    (if (plist-get entry :request)
+        (+my/telegram-crew-request-settle handle
+                                          (pcase how
+                                            ('you (format "✓ %s · you, from Telegram" what))
+                                            ('emacs "✓ answered in Emacs")
+                                            ('on (format "— no longer asked: %s" what))
+                                            (_ (format "— not answered: %s" what)))
+                                          (and (eq how 'you) 'telegram))
+      (pcase how
+        ('you (+my/telegram-bot-settled handle what))
+        ('not (+my/telegram-bot-answered handle (format "not answered: %s" what)))
+        (_ (+my/telegram-bot-answered handle "answered in Emacs"))))))
+
+(defun +my/telegram--hand-request (agent)
+  "AGENT's raised hand, if it's a request in its crew's Requests topic
+there now: (THREAD . MESSAGE), the topic's and its message's ids; else
+nil."
+  (when-let* ((entry (gethash agent +my/telegram--hands))
+              ((plist-get entry :request))
+              (handle (plist-get entry :handle))
+              (message (+my/telegram-bot-message-id handle))
+              (thread (+my/telegram-bot-handle-thread handle)))
+    (cons thread message)))
 
 (defun +my/telegram--hand-press (agent label)
   "LABEL pressed for AGENT's hand: answered, if it's still that hand."
@@ -132,10 +198,9 @@ raised, to Telegram with its options; lowered (answered in Emacs), said."
     (remhash agent +my/telegram--hands)
     (condition-case err
         (progn (agent-workspace-hand-answer agent label (plist-get entry :key))
-               (+my/telegram-bot-settled (plist-get entry :handle) label))
+               (+my/telegram--hand-settle entry 'you label))
       (user-error
-       (+my/telegram-bot-answered (plist-get entry :handle)
-                                  (format "not answered: %s" (error-message-string err)))))))
+       (+my/telegram--hand-settle entry 'not (error-message-string err))))))
 
 (defun +my/telegram--hand-answer-text (agent text &optional key)
   "Answer AGENT's question in its session with TEXT, your own words
@@ -152,9 +217,9 @@ answered, its message as it was."
       (user-error
        (when entry (puthash agent entry +my/telegram--hands))
        (signal (car err) (cdr err))))
-    (when-let* ((handle (plist-get entry :handle)))
-      (+my/telegram-bot-settled
-       handle (format "answered: %s%s" (truncate-string-to-width (car lines) 60 nil nil "…")
-                      (if (cdr lines) " …" ""))))))
+    (when entry
+      (+my/telegram--hand-settle
+       entry 'you (format "answered: %s%s" (truncate-string-to-width (car lines) 60 nil nil "…")
+                          (if (cdr lines) " …" ""))))))
 
 (add-hook 'agent-workspace-state-change-functions #'+my/telegram--crew-state-h)
