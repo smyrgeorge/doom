@@ -188,15 +188,29 @@ group's id and title, its agents' topics.")
 
 ;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
 ;; Each turn of an agent answers you in its topic, whoever started it: what
-;; it said after its last tool call, in full; its raised hands come there
-;; too, with their buttons (config/telegram/crews.el), and what it sends
-;; with cmd/telegram. A turn you started from Telegram answers you there
-;; whatever your presence, a reply to your message. While the bot's queue
-;; holds more than this many messages, an agent's answers wait and go
-;; together, and its live message isn't edited (see AN AGENT AT WORK).
+;; it said after its last tool call; its raised hands come there too, with
+;; their buttons (config/telegram/crews.el), and what it sends with
+;; cmd/telegram. A turn you started from Telegram answers you there
+;; whatever your presence, a reply to your message, in full. While the
+;; bot's queue holds more than this many messages, an agent's answers wait
+;; and go together, and its live message isn't edited (see AN AGENT AT
+;; WORK).
 (defvar +my/telegram-crew-backlog 3
   "Messages waiting in the bot's queue beyond which a crew agent's answers
 wait, then go together.")
+
+;; A turn you didn't start from Telegram (an issue's report, a loop's turn)
+;; answers you in short: its first paragraph (up to its first blank line),
+;; cut at a sentence's end when longer than this many characters, a More
+;; button under it sending the rest, a reply to it. One that short goes as
+;; it is. Emacs keeps the whole answer. nil: each in full.
+(defvar +my/telegram-crew-forward-brief t
+  "Non-nil: an answer forwarded while you're away (its turn not yours
+from Telegram) goes as its first paragraph, a More button for the rest.")
+
+(defvar +my/telegram-crew-forward-brief-max 600
+  "Characters of a forwarded answer's first paragraph beyond which it's
+cut, at its last sentence's end before them.")
 
 ;; What the crew's room says of it (config/telegram/crew-room.el) goes to
 ;; the group's General meanwhile: agents joining, leaving, stuck, what they
