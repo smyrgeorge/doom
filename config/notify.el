@@ -49,7 +49,9 @@
 ;; - agent-workspace-done: an agent finished its turn (the issue it works on);
 ;; - agent-workspace-stuck: an error stopped an agent;
 ;; - agent-workspace-napping: a looping agent found nothing left to take: it naps;
-;; - agent-workspace-message: an agent's message, in its own words.
+;; - agent-workspace-message: an agent's message, in its own words;
+;; - agent-workspace-monitor: a crew's monitor tells you something (after its
+;;   last try, or its (:tell-user)), a click opening its crew.
 ;; And agent workflows' (config/notify/agent-workflow.el):
 ;; - agent-workflow-needs-you: a run waits for you (an approval, the loop
 ;;   guard, retries used up, its budget...), a click opening its pane.

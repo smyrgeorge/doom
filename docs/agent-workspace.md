@@ -173,12 +173,14 @@ Scripts, CI or a timer can send the crew an event, delivered when its agent is f
 
 While you're in another app, a [notification](notifications.md) names the agent. It comes when the agent raises its
 hand ("ada (builder) wants to run npm install"), finishes a turn, gets stuck, naps (its loop found nothing left), or
-sends a message of its own. A click opens its crew with that agent selected. The same agent's notification of one kind
+sends a message of its own. A click opens its crew with that agent selected. A crew's
+[monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) telling you something (after its
+last try) comes as one too, or, while you're away, in the crew's Telegram group. The same agent's notification of one kind
 doesn't come again within 10 seconds, and agent-shell's own notifications leave a crew's sessions to these.
 
 | Key | Action |
 |---|---|
-| `SPC t N` | Turn each kind on or off: `agent-workspace-hand`, `agent-workspace-done`, `agent-workspace-stuck`, `agent-workspace-napping`, `agent-workspace-message` |
+| `SPC t N` | Turn each kind on or off: `agent-workspace-hand`, `agent-workspace-done`, `agent-workspace-stuck`, `agent-workspace-napping`, `agent-workspace-message`, `agent-workspace-monitor` |
 
 ## cmd/agent-workspace
 

@@ -10,6 +10,11 @@
 ;; answers (in full in their topics), their raised hands (there too) or the
 ;; room's offers. The first at once; more within `+my/telegram-crew-room-
 ;; batch' seconds together, a line each.
+;;
+;; A monitor of the crew telling you (agent-workspace's `agent-workspace-
+;; monitor-tell-functions': after its last try, or its (:tell-user)) goes
+;; there too while you're away, at once, instead of a notification
+;; (config/notify/agent-workspace.el).
 
 (defconst +my/telegram-crew-room-kinds
   '(joined home restarted renamed left stuck issue note event event-done)
@@ -72,6 +77,17 @@ if it's one that goes (see above)."
         (+my/telegram-crew-room--window project)))))
 
 (add-hook 'agent-workspace-room-post-functions #'+my/telegram-crew-room--post-h)
+
+(defun +my/telegram-crew-room--monitor-tell (project text _monitor)
+  "A monitor of PROJECT's crew tells you TEXT (`agent-workspace-monitor-
+tell-functions'): to its group's General while you're away, then non-nil
+\(told: no notification). Not away, or not linked: nil."
+  (when (+my/telegram-crew-room--live-p project)
+    (+my/telegram-crew-room--send project text)
+    t))
+
+;; Before the notification's (config/notify/agent-workspace.el).
+(add-hook 'agent-workspace-monitor-tell-functions #'+my/telegram-crew-room--monitor-tell -50)
 
 (defun +my/telegram-crew-room--flush (project)
   "PROJECT's window's end: what waited goes, one message, a line each, and

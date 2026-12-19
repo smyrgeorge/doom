@@ -5,7 +5,8 @@
 ;; An agent of a crew raises its hand, finishes its turn, is stuck, naps (it
 ;; loops and found nothing left), or sends you a message of its own; each
 ;; named by the agent ("ada (builder)"), a click opening its crew's app with
-;; it selected, its pane open. agent-shell's own kinds leave a crew's
+;; it selected, its pane open. A crew's monitor tells you something (after its
+;; last try, or its (:tell-user)), a click opening its crew. agent-shell's own kinds leave a crew's
 ;; sessions to these (no notification twice).
 ;; Once per change of state, and not again for the same agent and kind
 ;; within `+my/notify-crew-quiet' seconds. Its hooks set before its parts
@@ -18,6 +19,7 @@
 (+my/notify-define 'agent-workspace-stuck "Agent crew" "An agent of a crew is stuck: an error stopped it")
 (+my/notify-define 'agent-workspace-message "Agent crew" "An agent of a crew's message, in its own words")
 (+my/notify-define 'agent-workspace-napping "Agent crew" "A looping agent of a crew found nothing left to take: it naps")
+(+my/notify-define 'agent-workspace-monitor "Agent crew" "A monitor of a crew tells you: after its last try, or as it says")
 
 (defvar +my/notify-crew-quiet 10
   "Seconds after a notification of an agent before another of the same kind
@@ -89,6 +91,19 @@ issue it works on."
    :on-event (lambda (event) (+my/notify-crew--turn-done agent event))))
 
 (add-hook 'agent-workspace-session-functions #'+my/notify-crew--watch)
+
+;; ITS MONITORS TELLING YOU (Telegram's first while you're away:
+;; config/telegram/crew-room.el)
+(defun +my/notify-crew--monitor-tell (project text _monitor)
+  "A monitor of PROJECT's crew tells you TEXT: a notification, a click
+opening the crew. Non-nil if shown (else the echo area says it). In
+`agent-workspace-monitor-tell-functions'."
+  (+my/notify 'agent-workspace-monitor text
+              :action (lambda ()
+                        (let ((default-directory project))
+                          (agent-workspace-open)))))
+
+(add-hook 'agent-workspace-monitor-tell-functions #'+my/notify-crew--monitor-tell)
 
 ;; AGENT-SHELL'S KINDS LEAVE THEM TO THESE
 (defun +my/notify-crew--own-p (buffer)
