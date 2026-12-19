@@ -5,15 +5,15 @@
 ;; after crew-listing.el, crew-cards.el (its text and buttons) and
 ;; crew-topics.el.
 ;;
-;; In a linked group (config/telegram/groups.el), a topic named Agents: made
-;; as the group is linked and as an agent joins (none yet). In it, a message
-;; per agent of the crew, in the crew's order: its colour, name and role,
-;; then its card's text (crew-cards.el: its state and for how long, a
-;; raised hand's link to its topic, its issue, branch, file and line,
-;; changed files, loop, events waiting), and its card's buttons (Sleep or
-;; Wake, Loop on or off, Reset, Stop while it works), which crew-
-;; commands.el does as on any card. An agent joining: its message, at the
-;; end; renamed or a new role: edited, at Emacs too; leaving the crew:
+;; In a linked group (config/telegram/groups.el), a topic named Agents, its
+;; icon 🤖: made as the group is linked and as an agent joins (none yet). In
+;; it, a message per agent of the crew, in the crew's order: its colour,
+;; name and role, then its card's text (crew-cards.el: its state and for how
+;; long, a raised hand's link to its topic, its issue, branch, file and
+;; line, changed files, loop, events waiting), and its card's buttons (Sleep
+;; or Wake, Loop on or off, Reset, Stop while it works), which
+;; crew-commands.el does as on any card. An agent joining: its message, at
+;; the end; renamed or a new role: edited, at Emacs too; leaving the crew:
 ;; deleted. While you're away, every `+my/telegram-crew-agents--tick'
 ;; seconds too (for how long).
 ;;
@@ -53,6 +53,7 @@ card's text (in group CHAT: a raised hand links its topic)."
 (+my/telegram-crew-listing-define
  'agents
  :title "Agents"
+ :icon "5309832892262654231"            ; 🤖
  :prop :agents
  :on (lambda () +my/telegram-crew-agents)
  :interval (lambda () +my/telegram-crew-agents-interval)

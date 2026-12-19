@@ -1,19 +1,20 @@
 ;;; tests/unit/test-telegram-crew-agents.el -*- lexical-binding: t; -*-
 ;; config/telegram/crew-agents.el, on the stand-in Telegram and crew
-;; (tests/helper-telegram.el), its group linked: an Agents topic, a
-;; message per agent (its heading, its card's text and buttons), posted
-;; without a notification, never pinned. At Emacs: saying so, not edited.
-;; Away: an agent's change edits its message, nothing changed no edit,
-;; batched (at most one an interval, none while the bot's queue is long).
-;; Back: each edited once, saying you're at Emacs; away again, brought up
-;; to date. An agent joining: its message; leaving, deleted; renamed,
-;; edited. The buttons: as a card's; /status unchanged. Emacs restarted:
-;; the same messages edited. Loaded into a running Emacs, its bot started:
-;; a message per agent at once, the same ones if there. The crew closed:
-;; said, its buttons gone, the topic closed; back, reopened. Deleted in
-;; Telegram: posted again; the topic gone, made again. Written there: a
-;; reply to an agent's message, #name, to that agent. Off, or a crew not
-;; linked: nothing.
+;; (tests/helper-telegram.el), its group linked: an Agents topic, its icon 🤖
+;; (one made before given it as it's loaded, at Emacs too; refused, asked
+;; again as the bot starts), a message per agent (its heading, its card's
+;; text and buttons), posted without a notification, never pinned. At Emacs:
+;; saying so, not edited. Away: an agent's change edits its message, nothing
+;; changed no edit, batched (at most one an interval, none while the bot's
+;; queue is long). Back: each edited once, saying you're at Emacs; away
+;; again, brought up to date. An agent joining: its message; leaving,
+;; deleted; renamed, edited. The buttons: as a card's; /status unchanged.
+;; Emacs restarted: the same messages edited. Loaded into a running Emacs,
+;; its bot started: a message per agent at once, the same ones if there. The
+;; crew closed: said, its buttons gone, the topic closed; back, reopened.
+;; Deleted in Telegram: posted again; the topic gone, made again. Written
+;; there: a reply to an agent's message, #name, to that agent. Off, or a
+;; crew not linked: nothing.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -146,6 +147,103 @@ pinned. An agent changing meanwhile: no edit."
       (+test-telegram-settle 0.2)
       (should-not (+test-telegram-bot-calls-of "createForumTopic"))
       (should-not (+test-telegram-bot-calls-of "sendMessage")))))
+
+;; ====== ITS ICON ======
+
+(defconst +test-crew-agents--icon "5309832892262654231"
+  "The Agents topic's icon, 🤖: its custom emoji's id.")
+
+(defun +test-crew-agents--made ()
+  "The Agents topics made (createForumTopic): their params, oldest first."
+  (seq-filter (lambda (params) (equal (plist-get params :name) "Agents"))
+              (+test-telegram-bot-calls-of "createForumTopic")))
+
+(defun +test-crew-agents--icons ()
+  "The icons the Agents topic was given (editForumTopic on its thread):
+their params, oldest first."
+  (seq-filter (lambda (params) (and (equal (plist-get params :chat_id) +test-crew-agents--group)
+                                    (equal (plist-get params :message_thread_id) (+test-crew-agents--thread))))
+              (+test-telegram-bot-calls-of "editForumTopic")))
+
+(defun +test-crew-agents--made-before ()
+  "The Agents topic kept as one made before it had an icon: its thread and
+messages alone."
+  (let ((kept (+my/telegram-group-agents "/proj/")))
+    (+my/telegram-group-set-listing "/proj/" :agents
+                                    (list :thread (plist-get kept :thread) :messages (plist-get kept :messages))))
+  (should-not (plist-get (+my/telegram-group-agents "/proj/") :icon)))
+
+(ert-deftest telegram-crew-agents/its-topic-made-with-its-icon ()
+  "The Agents topic made with its icon, 🤖, kept with the link; not given
+it again, away nor as the bot starts. The agents' own topics made with
+their colours, no icon."
+  (+test-crew-agents
+    (should (equal (mapcar (lambda (params) (plist-get params :icon_custom_emoji_id)) (+test-crew-agents--made))
+                   (list +test-crew-agents--icon)))
+    (should (equal (plist-get (+my/telegram-group-agents "/proj/") :icon) +test-crew-agents--icon))
+    (let ((own (seq-remove (lambda (params) (member (plist-get params :name) '("Agents" "Monitors")))
+                           (+test-telegram-bot-calls-of "createForumTopic"))))
+      (should (equal (mapcar (lambda (params) (plist-get params :name)) own) '("ada · builder" "ken · reviewer")))
+      (should (seq-every-p (lambda (params) (and (plist-get params :icon_color)
+                                                 (not (plist-member params :icon_custom_emoji_id))))
+                           own)))
+    (+my/presence-set 'away)
+    (+test-crew-agents--edited "ada" 1)
+    (run-hook-with-args '+my/telegram-bot-started-functions)
+    (+test-telegram-settle 0.4)
+    (should-not (+test-telegram-bot-calls-of "editForumTopic"))))
+
+(ert-deftest telegram-crew-agents/a-topic-made-before-given-its-icon ()
+  "An Agents topic made before it had an icon, loaded into a running Emacs
+\(you at Emacs): given 🤖 alone (its name as it is), the same topic and
+messages, none edited, kept. Loaded again, the bot started, away: not
+given it again."
+  (+test-crew-agents
+    (let ((thread (+test-crew-agents--thread))
+          (ids (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken"))))
+      (+test-crew-agents--made-before)
+      (+test-crew-agents--load)
+      (+test-telegram-wait (lambda () (plist-get (+my/telegram-group-agents "/proj/") :icon)) "its icon kept")
+      (should (equal (+test-crew-agents--icons)
+                     (list (list :chat_id +test-crew-agents--group :message_thread_id thread
+                                 :icon_custom_emoji_id +test-crew-agents--icon))))
+      (should (equal (plist-get (+my/telegram-group-agents "/proj/") :icon) +test-crew-agents--icon))
+      (+test-telegram-settle 0.4)
+      (should-not (+test-telegram-bot-calls-of "editMessageText"))
+      (+test-crew-agents--load)
+      (run-hook-with-args '+my/telegram-bot-started-functions)
+      (+my/presence-set 'away)
+      (+test-crew-agents--edited "ada" 1)
+      (+test-crew-agents--edited "ken" 1)
+      (should (= (length (+test-crew-agents--icons)) 1))
+      (should (equal (+test-crew-agents--thread) thread))
+      (should (equal (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken")) ids))
+      (should (= (length (+test-crew-agents--made)) 1))
+      (should (= (length (+test-crew-agents--posts)) 2)))))
+
+(ert-deftest telegram-crew-agents/its-icon-refused-asked-again-as-the-bot-starts ()
+  "A topic made before it had an icon, Telegram refusing it: asked once,
+not with each message; unanswered (the network down), asked again with
+the next one. The bot started: asked again, given, kept."
+  (+test-crew-agents
+    (+test-crew-agents--made-before)
+    (push (cons "editForumTopic" '(:ok nil :error_code 400 :description "Bad Request: not enough rights to manage topics"))
+          +test-telegram-bot-replies)
+    (+my/presence-set 'away)
+    (+test-crew-agents--edited "ada" 1)
+    (+test-crew-agents--set "ada" :state 'working)
+    (+test-crew-agents--edited "ada" 2)
+    (should (= (length (+test-crew-agents--icons)) 1))
+    (should-not (plist-get (+my/telegram-group-agents "/proj/") :icon))
+    (push '("editForumTopic" . network-error) +test-telegram-bot-replies)
+    (run-hook-with-args '+my/telegram-bot-started-functions)
+    (+test-telegram-wait (lambda () (>= (length (+test-crew-agents--icons)) 2)) "asked again as the bot starts")
+    (+test-telegram-settle 0.2)
+    (+test-crew-agents--set "ada" :state 'desk)
+    (+test-telegram-wait (lambda () (plist-get (+my/telegram-group-agents "/proj/") :icon)) "given once answered")
+    (+test-telegram-settle 0.2)
+    (should (= (length (+test-crew-agents--icons)) 3))
+    (should (equal (plist-get (+my/telegram-group-agents "/proj/") :icon) +test-crew-agents--icon))))
 
 ;; ====== WHILE YOU'RE AWAY ======
 
@@ -421,7 +519,7 @@ a message per agent."
 
 (ert-deftest telegram-crew-agents/the-topic-deleted-made-again ()
   "The Agents topic deleted in Telegram (a message to it refused): made
-again, each agent's message posted there."
+again with its icon, each agent's message posted there."
   (+test-crew-agents
     (let ((thread (+test-crew-agents--thread)))
       ;; Its messages gone with it, a message to it refused.
@@ -437,9 +535,9 @@ again, each agent's message posted there."
       (+test-telegram-wait (lambda () (and (not (equal (+test-crew-agents--thread) thread))
                                            (+test-crew-agents--id "ada") (+test-crew-agents--id "ken")))
                            "a new topic, its messages")
-      (should (= (seq-count (lambda (params) (equal (plist-get params :name) "Agents"))
-                            (+test-telegram-bot-calls-of "createForumTopic"))
-                 2))
+      (should (equal (mapcar (lambda (params) (plist-get params :icon_custom_emoji_id)) (+test-crew-agents--made))
+                     (list +test-crew-agents--icon +test-crew-agents--icon)))
+      (should (equal (plist-get (+my/telegram-group-agents "/proj/") :icon) +test-crew-agents--icon))
       (should (= (length (+test-crew-agents--posts)) 2)))))
 
 (ert-deftest telegram-crew-agents/refused-said-once-not-asked-again ()
