@@ -25,20 +25,24 @@
 ;; AN AGENT TO YOU: while you're away, each turn of a linked crew's agent,
 ;; whoever started it (you, a loop, an issue handed on, another agent),
 ;; answers you in its topic: what it said after its last tool call, in
-;; full (long ones in several messages); stopped (cancelled, an error),
-;; said. A turn you started from Telegram answers you there whatever your
-;; presence, its raised hands too (config/telegram/crews.el), its answer a
-;; reply to your message (when you wrote in its topic), so your phone
-;; notifies. One that ends with its agent waiting on its background work
-;; (agent-workspace's waiting: "I'll pick it up when it finishes"): the
-;; turn it starts by itself when that work ends is yours from Telegram too,
-;; its answer a reply to the same message, and so on, until a turn ends at
-;; rest or a prompt not from Telegram (yours from Emacs) starts one. While
-;; the turn runs, a live message there says what it's doing, deleted as its
-;; answer comes (config/telegram/crew-live.el).
+;; short (`+my/telegram-crew-forward-brief'): its first paragraph, cut at
+;; a sentence's end if long, a More button under it sending the rest as a
+;; reply to it (in several messages if long), then gone; stopped
+;; (cancelled, an error), said under it. A turn you started from Telegram
+;; answers you there whatever your presence, in full, its raised hands too
+;; (config/telegram/crews.el), its answer a reply to your message (when
+;; you wrote in its topic), so your phone notifies. One that ends with its
+;; agent waiting on its background work (agent-workspace's waiting: "I'll
+;; pick it up when it finishes"): the turn it starts by itself when that
+;; work ends is yours from Telegram too, its answer a reply to the same
+;; message, and so on, until a turn ends at rest or a prompt not from
+;; Telegram (yours from Emacs) starts one. While the turn runs, a live
+;; message there says what it's doing, deleted as its answer comes
+;; (config/telegram/crew-live.el).
 ;; While the bot's queue is long (`+my/telegram-crew-backlog'), an agent's
-;; answers wait and go together (those to one message of yours). A reply
-;; to one goes to its agent.
+;; answers wait and go together (those to one message of yours), each in
+;; short on its own, their rests behind one More. A reply to one goes to
+;; its agent.
 ;;
 ;; Commands for an agent (/sleep, /reset...): config/telegram/
 ;; crew-commands.el.
@@ -344,13 +348,21 @@ its live message says the tool."
     ("refusal" "Stopped: it refused.")
     (_ (format "Stopped (%s)." reason))))
 
-(defun +my/telegram-crew-talk--ended (buffer text)
-  "BUFFER's turn ended, TEXT what it says: to you in its agent's topic, if
-you're away or it was yours from Telegram (a reply to your message); its
-live message deleted; the turn forgotten, but whether it was yours from
+(defun +my/telegram-crew-talk--ended (buffer said &optional note)
+  "BUFFER's turn ended, SAID what it says (nil: nothing), NOTE why it
+stopped (nil: it ended well): to you in its agent's topic, if you're away
+or it was yours from Telegram (a reply to your message). Not yours from
+Telegram: SAID in short, a More button for the rest
+\(`+my/telegram-crew-forward-brief'), NOTE under it all the same. Its live
+message deleted; the turn forgotten, but whether it was yours from
 Telegram (`+my/telegram-crew--carried')."
-  (let ((answers (+my/telegram-crew-talk-answers-p buffer))
-        (prompt (buffer-local-value '+my/telegram-crew--prompt buffer)))
+  (let* ((answers (+my/telegram-crew-talk-answers-p buffer))
+         (prompt (buffer-local-value '+my/telegram-crew--prompt buffer))
+         (cut (cond ((not answers) nil)
+                    ((and said +my/telegram-crew-forward-brief
+                          (not (buffer-local-value '+my/telegram-crew--from-telegram buffer)))
+                     (+my/telegram-crew-talk--brief said))
+                    (t (list said)))))
     (with-current-buffer buffer
       (setq +my/telegram-crew--carried (and +my/telegram-crew--from-telegram (list :prompt prompt :waiting nil))
             +my/telegram-crew--turn nil
@@ -359,28 +371,27 @@ Telegram (`+my/telegram-crew--carried')."
     ;; Deleted before its answer is sent: both queued, in that order.
     (+my/telegram-crew-live-end buffer)
     (when answers
-      (+my/telegram-crew-talk--post (+my/telegram-crew--agent-of buffer) text prompt))))
+      (+my/telegram-crew-talk--post (+my/telegram-crew--agent-of buffer)
+                                    (cons (string-join (delq nil (list (car cut) note)) "\n\n") (cdr cut))
+                                    prompt))))
 
 (defun +my/telegram-crew-talk--done (buffer event)
-  "BUFFER's session's turn ended (EVENT): its last part, or why it stopped."
+  "BUFFER's session's turn ended (EVENT): its last part, and why it
+stopped."
   (with-current-buffer buffer
     (let ((said (seq-find (lambda (part) (not (string-empty-p part)))
                           (mapcar #'string-trim +my/telegram-crew--turn)))
           (stopped (+my/telegram-crew-talk--stopped (map-nested-elt event '(:data :stop-reason)))))
-      (+my/telegram-crew-talk--ended
-       buffer (cond ((and said stopped) (format "%s\n\n%s" said stopped))
-                    (said)
-                    (stopped)
-                    (t "Done (it said nothing)."))))))
+      (+my/telegram-crew-talk--ended buffer (or said (unless stopped "Done (it said nothing).")) stopped))))
 
 (defun +my/telegram-crew-talk--failed (buffer event)
   "BUFFER's session stopped on an error (EVENT), in a turn: said."
   (when (buffer-local-value '+my/telegram-crew--turn buffer)
     (let ((message (map-nested-elt event '(:data :message))))
       (+my/telegram-crew-talk--ended
-       buffer (if (and (stringp message) (not (string-empty-p (string-trim message))))
-                  (format "Stopped on an error: %s" (car (split-string (string-trim message) "\n")))
-                "Stopped on an error.")))))
+       buffer nil (if (and (stringp message) (not (string-empty-p (string-trim message))))
+                      (format "Stopped on an error: %s" (car (split-string (string-trim message) "\n")))
+                    "Stopped on an error.")))))
 
 (defun +my/telegram-crew-talk--watch-h ()
   "A new session: its turns watched, for a crew agent's answers."
@@ -407,21 +418,93 @@ live message says so."
 
 (add-hook 'agent-shell-mode-hook #'+my/telegram-crew-talk--watch-h)
 
+;; AN ANSWER IN SHORT
+(defun +my/telegram-crew-talk--fence-p (line)
+  "Non-nil if LINE opens or closes a Markdown code block (```)."
+  (string-match-p "\\` \\{0,3\\}```" line))
+
+(defun +my/telegram-crew-talk--paragraph-end (text)
+  "Where TEXT's first paragraph ends: its first blank line outside a code
+block, after a line that isn't a heading (a heading alone goes with the
+paragraph under it); nil if there's none."
+  (let ((pos 0) fenced body end)
+    (while (and (not end) (< pos (length text)))
+      (let* ((eol (or (string-search "\n" text pos) (length text)))
+             (line (substring text pos eol)))
+        (cond ((+my/telegram-crew-talk--fence-p line) (setq fenced (not fenced) body t))
+              (fenced)
+              ((string-match-p "\\`[ \t]*\\'" line) (when body (setq end pos)))
+              ((not (+my/telegram-bot--heading line)) (setq body t)))
+        (setq pos (1+ eol))))
+    end))
+
+(defun +my/telegram-crew-talk--sentence-cut (text max)
+  "Where to cut TEXT (a paragraph longer than MAX characters): after its
+last sentence's end within MAX (a numbered item's 1. isn't one), else
+its last line's end, else its last space, else at MAX: (POS . MID), MID
+non-nil if POS is mid-sentence. In a code block: before it, else after
+it (a block isn't cut)."
+  (let ((start 0) cut)
+    (while (and (string-match "[.!?…][]\"')’”*_]*\\([ \t\n]\\|\\'\\)" text start)
+                (<= (match-beginning 1) max))
+      (let ((bol (1+ (or (cl-position ?\n text :end (match-beginning 0) :from-end t) -1))))
+        (unless (string-match-p "\\`[ \t]*[0-9]+\\'" (substring text bol (match-beginning 0)))
+          (setq cut (match-beginning 1))))
+      (setq start (match-end 0)))
+    (let* ((mid (not cut))
+           (cut (or cut
+                    (let ((eol (cl-position ?\n text :end (1+ max) :from-end t)))
+                      (and eol (> eol 0) eol))
+                    (let ((space (cl-position ?\s text :end (1+ max) :from-end t)))
+                      (and space (> space 0) space))
+                    max))
+           (pos 0) open)
+      ;; The code block CUT is in, if any: OPEN its first line's start.
+      (while (< pos cut)
+        (let ((eol (or (string-search "\n" text pos) (length text))))
+          (when (+my/telegram-crew-talk--fence-p (substring text pos eol))
+            (setq open (if open nil pos)))
+          (setq pos (1+ eol))))
+      (cond ((not open) (cons cut (and mid (not (eql (aref text cut) ?\n)))))
+            ((string-match-p "[^ \t\n]" (substring text 0 open)) (cons open nil))
+            (t (let ((close (and (string-match "\n \\{0,3\\}```[^\n]*" text (1+ open)) (match-end 0))))
+                 (cons (or close (length text)) nil)))))))
+
+(defun +my/telegram-crew-talk--brief (text)
+  "TEXT (an agent's answer) in short: (BRIEF . REST). BRIEF its first
+paragraph (`+my/telegram-crew-talk--paragraph-end'), cut at a sentence's
+end if longer than `+my/telegram-crew-forward-brief-max' characters (…
+if mid-sentence); REST what follows, nil if nothing does: BRIEF TEXT."
+  (let* ((text (string-trim text))
+         (end (or (+my/telegram-crew-talk--paragraph-end text) (length text)))
+         (cut (if (> end +my/telegram-crew-forward-brief-max)
+                  (+my/telegram-crew-talk--sentence-cut (substring text 0 end) +my/telegram-crew-forward-brief-max)
+                (list end)))
+         (rest (string-trim (substring text (car cut)))))
+    (if (string-empty-p rest)
+        (list text)
+      (cons (concat (string-trim-right (substring text 0 (car cut))) (and (cdr cut) " …")) rest))))
+
 ;; THE OUTBOX
-(defun +my/telegram-crew-talk--post (agent text &optional prompt)
-  "AGENT's answer TEXT to go to its topic, a reply to your message PROMPT
+(defun +my/telegram-crew-talk--post (agent answer &optional prompt)
+  "AGENT's ANSWER to go to its topic, (TEXT . REST), REST nil or what a
+More button under TEXT sends; a reply to your message PROMPT
 \(`+my/telegram-crew--asked''s) if any: at once, or with its others to
 the same while the bot's queue is long."
   (if-let* ((entry (seq-find (lambda (entry) (and (eq (car entry) agent) (eq (cadr entry) prompt)))
                              +my/telegram-crew-talk--outbox)))
-      (setcdr (cdr entry) (append (cddr entry) (list text)))
-    (setq +my/telegram-crew-talk--outbox (append +my/telegram-crew-talk--outbox (list (list agent prompt text)))))
+      (setcdr (cdr entry) (append (cddr entry) (list answer)))
+    (setq +my/telegram-crew-talk--outbox (append +my/telegram-crew-talk--outbox (list (list agent prompt answer)))))
   (unless +my/telegram-crew-talk--outbox-timer
     (setq +my/telegram-crew-talk--outbox-timer (run-at-time 0 nil #'+my/telegram-crew-talk--flush))))
 
+(defconst +my/telegram-crew-talk--between "\n\n· · ·\n\n"
+  "Between an agent's answers going together.")
+
 (defun +my/telegram-crew-talk--flush ()
-  "The outbox sent, each agent's answers together; while the bot's queue
-is longer than `+my/telegram-crew-backlog', a second later."
+  "The outbox sent, each agent's answers together (their rests together,
+behind one More button); while the bot's queue is longer than
+`+my/telegram-crew-backlog', a second later."
   (setq +my/telegram-crew-talk--outbox-timer nil)
   (cond
    ((null +my/telegram-crew-talk--outbox))
@@ -430,12 +513,29 @@ is longer than `+my/telegram-crew-backlog', a second later."
    (t
     (let ((outbox +my/telegram-crew-talk--outbox))
       (setq +my/telegram-crew-talk--outbox nil)
-      (pcase-dolist (`(,agent ,prompt . ,texts) outbox)
-        (let ((text (string-join texts "\n\n· · ·\n\n")))
+      (pcase-dolist (`(,agent ,prompt . ,answers) outbox)
+        (let ((text (mapconcat #'car answers +my/telegram-crew-talk--between))
+              (rest (delq nil (mapcar #'cdr answers))))
           (+my/telegram--crew-where
            agent (lambda (where)
-                   (apply #'+my/telegram-bot-send text
-                          :about (list :agent agent)
-                          :reply-to (+my/telegram-crew-talk--reply-to prompt (plist-get where :chat)
-                                                                      (plist-get where :thread))
-                          where)))))))))
+                   (+my/telegram-crew-talk--send-answer
+                    agent text (and rest (string-join rest +my/telegram-crew-talk--between))
+                    (+my/telegram-crew-talk--reply-to prompt (plist-get where :chat) (plist-get where :thread))
+                    where)))))))))
+
+(defun +my/telegram-crew-talk--send-answer (agent text rest reply-to where)
+  "AGENT's answer TEXT sent WHERE (`+my/telegram--crew-where''s), a reply
+to REPLY-TO (a message's id) if any. REST: a More button under it, which
+sends REST as a reply to it, then goes. Never waiting on you (/status)."
+  (let ((about (list :agent agent)))
+    (if (not rest)
+        (apply #'+my/telegram-bot-send text :about about :reply-to reply-to where)
+      (let (handle)
+        (setq handle
+              (apply #'+my/telegram-bot-send text :about about :reply-to reply-to
+                     :buttons '(("More")) :still #'ignore
+                     :callback (lambda (_value _about)
+                                 (let ((id (+my/telegram-bot-message-id handle)))
+                                   (+my/telegram-bot-drop-buttons handle)
+                                   (apply #'+my/telegram-bot-send rest :about about :reply-to id where)))
+                     where))))))

@@ -8,7 +8,12 @@
 ;; no one knows: the bot's own answer. An agent asking in its session:
 ;; your words in its topic, or a reply to its hand, its answer, not a
 ;; prompt; one they can't answer, or a hand since changed: said, nothing
-;; sent; a question on its canvas: a prompt still.
+;; sent; a question on its canvas: a prompt still. An agent's answers: away,
+;; each turn's in its topic, yours from Telegram whatever your presence; a
+;; turn not yours from Telegram in short, its first paragraph and a More
+;; button sending the rest (cut at a sentence's end, a code block whole);
+;; yours from Telegram, and the turns it carries on with, in full; the
+;; option off, all in full; a backlog together, each cut on its own.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -324,6 +329,155 @@ answers it."
       (should-not (member "First." (+test-crew-talk--said)))
       (setq +my/telegram-bot--queue nil)
       (+test-crew-talk--wait-said (+test-telegram-crew-thread "ada") "First.\n\n· · ·\n\nSecond."))))
+
+;; ====== AN ANSWER IN SHORT ======
+
+(defun +test-crew-talk--message (thread text)
+  "The params of the bot's message TEXT in THREAD of the crew's group,
+waited for."
+  (+test-telegram-wait (lambda () (seq-find (lambda (params) (equal (plist-get params :text) text))
+                                            (+test-telegram-bot-sent-to +test-crew-talk--group thread)))
+                       text))
+
+(defun +test-crew-talk--buttons (params)
+  "The buttons on the bot's message PARAMS: Telegram's, a row after the
+other."
+  (apply #'append (plist-get (plist-get params :reply_markup) :inline_keyboard)))
+
+(defun +test-crew-talk--more (params)
+  "Press the More button on the bot's message PARAMS."
+  (let ((button (seq-find (lambda (button) (equal (plist-get button :text) "More")) (+test-crew-talk--buttons params))))
+    (should button)
+    (+test-telegram-bot-press (plist-get button :callback_data) (plist-get params :message_id) :chat +test-telegram-group)))
+
+(defun +test-crew-talk--state (name state)
+  "Agent NAME in STATE, as agent-workspace has it: the change told."
+  (let* ((agent (+test-telegram-crew-agent name))
+         (old (plist-get agent :state)))
+    (plist-put agent :state state)
+    (run-hook-with-args 'agent-workspace-state-change-functions agent old state)))
+
+(ert-deftest telegram-crew-talk/away-a-turn-not-yours-in-short ()
+  "Away, a turn not started from Telegram: its first paragraph, a More
+button under it (not waiting on you, for /status). More: the rest, a
+reply to it in its topic, the button gone; pressed again, nothing more."
+  (+test-telegram-crew-sessions
+    (let ((thread (+test-telegram-crew-thread "ada")))
+      (+test-crew-talk--turn ada-session "Let me look."
+                             "Fixed the parser test: the lexer dropped its last token.\n\nWhat changed:\n- lexer.rs\n- its tests\n\nAll 412 tests pass.")
+      (let* ((brief (+test-crew-talk--message thread "Fixed the parser test: the lexer dropped its last token."))
+             (id (plist-get brief :message_id)))
+        (should (equal (mapcar (lambda (button) (plist-get button :text)) (+test-crew-talk--buttons brief)) '("More")))
+        (should-not (+my/telegram-bot-waiting))
+        (+test-crew-talk--more brief)
+        (let ((rest (+test-crew-talk--message thread "What changed:\n- lexer.rs\n- its tests\n\nAll 412 tests pass.")))
+          (should (equal (plist-get (plist-get rest :reply_parameters) :message_id) id))
+          (should-not (plist-get rest :reply_markup)))
+        (+test-telegram-wait (lambda () (seq-find (lambda (params) (equal (plist-get params :message_id) id))
+                                                  (+test-telegram-bot-calls-of "editMessageReplyMarkup")))
+                             "its button gone")
+        (should-not (plist-get (car (last (+test-telegram-bot-calls-of "editMessageReplyMarkup"))) :reply_markup))
+        (+test-crew-talk--more brief)
+        (+test-telegram-bot-handled)
+        (+test-telegram-settle 0.1)
+        (should (= (length (+test-crew-talk--said thread)) 3))))))
+
+(ert-deftest telegram-crew-talk/a-short-answer-as-it-is ()
+  "Away: an answer of one paragraph goes as it is, no button."
+  (+test-telegram-crew-sessions
+    (+test-crew-talk--turn ada-session "All done: the parser test passes.\n\n")
+    (let ((sent (+test-crew-talk--message (+test-telegram-crew-thread "ada") "All done: the parser test passes.")))
+      (should-not (plist-get sent :reply_markup)))))
+
+(ert-deftest telegram-crew-talk/a-long-first-paragraph-cut-at-a-sentence-end ()
+  "Away: a first paragraph over 600 characters, cut after its last
+sentence within them; More: the rest of it, then what follows."
+  (+test-telegram-crew-sessions
+    (let* ((sentences (mapcar (lambda (i) (format "Step %02d of the fix went well." i)) (number-sequence 1 30)))
+           (thread (+test-telegram-crew-thread "ada")))
+      (should (= +my/telegram-crew-forward-brief-max 600))
+      (+test-crew-talk--turn ada-session (concat (string-join sentences " ") "\n\nThe end."))
+      (let ((brief (+test-crew-talk--message thread (string-join (seq-take sentences 20) " "))))
+        (should (<= (length (plist-get brief :text)) 600))
+        (+test-crew-talk--more brief)
+        (+test-crew-talk--message thread (concat (string-join (nthcdr 20 sentences) " ") "\n\nThe end."))))))
+
+(ert-deftest telegram-crew-talk/stopped-said-under-the-short-answer ()
+  "Away, a turn cancelled: its first paragraph, then that it was
+cancelled; More: the rest."
+  (+test-telegram-crew-sessions
+    (let ((thread (+test-telegram-crew-thread "ada")))
+      (+test-telegram-session-fire ada-session 'input-submitted :prompt "go")
+      (+test-telegram-session-fire ada-session 'agent-message-chunk :text-chunk "Half the suite ran.\n\n200 passed so far.")
+      (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "cancelled")
+      (+test-crew-talk--more (+test-crew-talk--message thread "Half the suite ran.\n\nCancelled."))
+      (+test-crew-talk--message thread "200 passed so far."))))
+
+(ert-deftest telegram-crew-talk/yours-from-telegram-in-full ()
+  "Away: a turn you started from Telegram answers in full, no button; so
+does the turn it carries on with, after its background work."
+  (+test-telegram-crew-sessions
+    (let ((thread (+test-telegram-crew-thread "ada")))
+      (+test-crew-talk--write "run the whole suite" :thread thread)
+      (+test-crew-talk--state "ada" 'working)
+      (+test-telegram-session-fire ada-session 'agent-message-chunk
+                                   :text-chunk "It runs in the background.\n\nI'll pick it up when it finishes.")
+      (+test-crew-talk--state "ada" 'done)
+      (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "end_turn")
+      (+test-crew-talk--state "ada" 'waiting)
+      (should-not (plist-get (+test-crew-talk--message thread "It runs in the background.\n\nI'll pick it up when it finishes.")
+                             :reply_markup))
+      (+test-crew-talk--state "ada" 'working)
+      (+test-telegram-session-fire ada-session 'agent-message-chunk :text-chunk "The suite passed.\n\nAll 412 tests.")
+      (should (+my/telegram-crew-from-telegram-p (+test-telegram-crew-agent "ada")))
+      (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "end_turn")
+      (should-not (plist-get (+test-crew-talk--message thread "The suite passed.\n\nAll 412 tests.") :reply_markup)))))
+
+(ert-deftest telegram-crew-talk/in-short-turned-off ()
+  "`+my/telegram-crew-forward-brief' nil: away, every answer in full."
+  (+test-telegram-crew-sessions
+    (let ((+my/telegram-crew-forward-brief nil))
+      (+test-crew-talk--turn ada-session "Fixed it.\n\nThe lexer, and its tests.")
+      (should-not (plist-get (+test-crew-talk--message (+test-telegram-crew-thread "ada") "Fixed it.\n\nThe lexer, and its tests.")
+                             :reply_markup)))))
+
+(ert-deftest telegram-crew-talk/a-backlog-in-short ()
+  "The bot's queue long: each answer cut on its own, together in one
+message; More: their rests together."
+  (+test-telegram-crew-sessions
+    (let ((+my/telegram-crew-backlog 0)
+          (thread (+test-telegram-crew-thread "ada")))
+      (setq +my/telegram-bot--queue (list (list "getMe" nil #'ignore)))
+      (+test-crew-talk--turn ada-session "First.\n\nIts details.")
+      (+test-crew-talk--turn ada-session "Short.")
+      (+test-crew-talk--turn ada-session "Third.\n\nAnd its.")
+      (+test-telegram-settle 0.2)
+      (setq +my/telegram-bot--queue nil)
+      (+test-crew-talk--more (+test-crew-talk--message thread "First.\n\n· · ·\n\nShort.\n\n· · ·\n\nThird."))
+      (+test-crew-talk--message thread "Its details.\n\n· · ·\n\nAnd its."))))
+
+(ert-deftest telegram-crew-talk/where-an-answer-is-cut ()
+  "Its first paragraph: up to a blank line outside a code block, a heading
+alone with the paragraph under it. A long one: after a sentence's end, not
+a numbered item's; else a line's end, else a space (…); not in a code
+block: before it, else after it."
+  (should (equal (+my/telegram-crew-talk--brief "Done.") '("Done.")))
+  (should (equal (+my/telegram-crew-talk--brief "  Done.\n\n  \n") '("Done.")))
+  (should (equal (+my/telegram-crew-talk--brief "## Report\n\nAll passed.\n\nDetails.")
+                 '("## Report\n\nAll passed." . "Details.")))
+  (should (equal (+my/telegram-crew-talk--brief "Run:\n```sh\na\n\nb\n```\n\nThen more.")
+                 '("Run:\n```sh\na\n\nb\n```" . "Then more.")))
+  (let ((+my/telegram-crew-forward-brief-max 20))
+    (should (equal (+my/telegram-crew-talk--brief "One. Two three four five six.")
+                   '("One." . "Two three four five six.")))
+    (should (equal (+my/telegram-crew-talk--brief "aaaa bbbb cccc dddd eeee ffff")
+                   '("aaaa bbbb cccc dddd …" . "eeee ffff")))
+    (should (equal (+my/telegram-crew-talk--brief "Run this now:\n```\nmake all\nmake test\n```\n\nRest.")
+                   '("Run this now:" . "```\nmake all\nmake test\n```\n\nRest.")))
+    (should (equal (+my/telegram-crew-talk--brief "```\nline one\nline two\n```\nafter it all\n\nRest.")
+                   '("```\nline one\nline two\n```" . "after it all\n\nRest.")))
+    (should (equal (+my/telegram-crew-talk--brief "Done it all\n1. lexer\n2. tests\n\nMore.")
+                   '("Done it all\n1. lexer" . "2. tests\n\nMore.")))))
 
 (ert-deftest telegram-crew-talk/cmd-telegram-from-an-agent-in-its-topic ()
   "cmd/telegram from ada's session: in ada's topic, a reply to it to ada;

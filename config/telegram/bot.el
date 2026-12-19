@@ -836,6 +836,22 @@ gone). Not sent yet (no id from Telegram): changed once it is."
                      (and keyboard (list :reply_markup (car keyboard))))
              #'ignore)))))))
 
+(defun +my/telegram-bot-drop-buttons (handle)
+  "HANDLE's message's buttons gone, its text as it is (a press on one
+then calls nothing)."
+  (when-let* ((entry (gethash handle +my/telegram-bot--handles))
+              (id (plist-get entry :message-id)))
+    (plist-put entry :values nil)
+    (plist-put entry :buttons nil)
+    (plist-put entry :callback nil)
+    (+my/telegram-bot--enqueue "editMessageReplyMarkup" (list :chat_id (plist-get entry :chat) :message_id id)
+                               #'ignore)))
+
+(defun +my/telegram-bot-message-id (handle)
+  "The Telegram id of HANDLE's message (a part's, if cut in pieces: the
+last answered), once sent; else nil."
+  (plist-get (gethash handle +my/telegram-bot--handles) :message-id))
+
 (defun +my/telegram-bot-resend (handle)
   "Send HANDLE's message again, at the bottom of the chat, with its buttons
 \(its earlier one's gone, \"asked again below\"): the same handle, a press
