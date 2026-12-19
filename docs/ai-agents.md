@@ -192,6 +192,8 @@ the answer first, "you", active voice and present tense, British spelling, code 
 - **Every agent:** this config's `AGENTS.md` sends every agent to it, so you don't start it yourself.
 - **Issues:** the area first in the title, then the change or the problem; the problem or the goal in the
   description's first sentence; acceptance criteria an agent can check.
+- **Replies read in [Telegram](telegram.md#a-crew-in-a-group):** to a message that starts with `[Telegram]`, the answer
+  first, about five short lines, no tables, diagrams or canvas.
 - **Not for:** commit messages, docs and code comments, which keep this repository's own style.
 
 ## agent-ui
