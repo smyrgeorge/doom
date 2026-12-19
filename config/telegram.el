@@ -235,7 +235,9 @@ waits, then goes together.")
 ;; THE AGENTS TOPIC (config/telegram/crew-agents.el)
 ;; A linked crew's group has a topic named Agents, its icon 🤖: a message per
 ;; agent of the crew, never pinned, no notification: its colour, name and
-;; role, its card's text and buttons (see THE CREW'S BOARD). An agent
+;; role, its card's text and buttons (see THE CREW'S BOARD), what a button
+;; did shown in a popup on your phone, a question asked first going to the
+;; agent's topic: nothing posted there but these messages. An agent
 ;; joining gets one, one leaving has its message deleted. While you're away
 ;; (or quiet: an edit never notifies), each is edited as its agent changes,
 ;; at most once in this many seconds, nothing changed no edit, none while
@@ -263,9 +265,11 @@ least.")
 ;; with when it was; nothing changed no edit, none while the bot's queue is
 ;; long. Back at Emacs, as the Agents topic: each edited once to say so;
 ;; away again, brought up to date. Its buttons: Pause (Resume, paused), Run
-;; now (Run or Cancel asked first), Firings (its recent firings, a new
-;; message); each action in the crew's room, from Telegram, its message
-;; edited at once (at Emacs too). Trusting one stays in the app.
+;; now (Run or Cancel asked first, on its message), Firings (its recent
+;; firings under its status, until pressed again); what each did shown in
+;; a popup on your phone, nothing posted there but these messages; each
+;; action in the crew's room, from Telegram, its message edited at once
+;; (at Emacs too). Trusting one stays in the app.
 (defvar +my/telegram-crew-monitors t
   "Non-nil: a linked crew with monitors has a Monitors topic, a message per
 monitor.")

@@ -86,7 +86,17 @@ pressed whose data isn't a sent message's handle (KEY:INDEX): buttons
 that work whenever pressed, after Emacs restarts too (an agent's card's,
 config/telegram/crew-cards.el; a monitor's message's, crew-monitors.el).
 The first returning non-nil took it; what the bot says meanwhile goes
-where the message is.")
+where the message is. A string returned: the press's popup, on your
+phone (`+my/telegram-bot-popup').")
+
+(defvar +my/telegram-bot--popup nil
+  "Non-nil while a button's press is answered with a popup
+\(`+my/telegram-bot-popup'): a cons whose cdr is what the bot says
+meanwhile, the latest first, kept for it rather than sent.")
+
+(defconst +my/telegram-bot--popup-max 200
+  "The characters a press's popup shows at most (Telegram's
+answerCallbackQuery's text).")
 
 (defvar +my/telegram-bot-group-functions nil
   "Functions called with a group's chat id: non-nil if it's linked, a chat
@@ -420,10 +430,35 @@ buffer killed."
     (when (buffer-live-p buffer)
       (kill-buffer buffer))))
 
+(defun +my/telegram-bot-popup (function)
+  "FUNCTION called (no argument) for a button pressed, in a function of
+`+my/telegram-bot-button-functions': what the bot says meanwhile
+\(`+my/telegram-bot-say') shown as the press's popup on your phone, not
+sent as a message. What that function returns: the popup's text, or t
+when nothing was said."
+  (let ((+my/telegram-bot--popup (list 'popup)))
+    (funcall function)
+    (if (cdr +my/telegram-bot--popup)
+        (string-join (reverse (cdr +my/telegram-bot--popup)) " ")
+      t)))
+
+(defun +my/telegram-bot-popup-p ()
+  "Non-nil while what the bot says goes to a press's popup
+\(`+my/telegram-bot-popup')."
+  (and +my/telegram-bot--popup t))
+
+(defun +my/telegram-bot--popup-text (text)
+  "TEXT as a press's popup shows it: cut to `+my/telegram-bot--popup-max'
+characters, an ellipsis ending it if cut."
+  (if (> (length text) +my/telegram-bot--popup-max)
+      (concat (substring text 0 (1- +my/telegram-bot--popup-max)) "…")
+    text))
+
 (defun +my/telegram-bot--press-own (query)
   "QUERY's button, its data not a handle's (KEY:INDEX): taken by
 `+my/telegram-bot-button-functions', what the bot says meanwhile going
-where its message is; non-nil if one did."
+where its message is; what the one that took it returned (a string: its
+popup), nil if none did."
   (let* ((data (or (plist-get query :data) ""))
          (message (plist-get query :message))
          (chat (plist-get (plist-get message :chat) :id)))
@@ -438,16 +473,20 @@ where its message is; non-nil if one did."
 at once (its spinner stopped); its message's callback called with the
 button's value and what the message is about, what the bot says
 meanwhile going where the message is. Its data not a handle's: to
-`+my/telegram-bot-button-functions'. A message from before Emacs started:
+`+my/telegram-bot-button-functions', acknowledged with the popup the one
+that took it returned, if any. A message from before Emacs started:
 said, its buttons gone. Anyone else's press: nothing."
   (when (+my/telegram-bot--you-p (plist-get query :from))
     (pcase-let* ((`(,key ,index) (mapcar #'string-to-number (split-string (or (plist-get query :data) "") ":")))
                  (entry (gethash key +my/telegram-bot--handles))
                  (message-id (plist-get (plist-get query :message) :message_id))
-                 (chat (plist-get (plist-get (plist-get query :message) :chat) :id)))
+                 (chat (plist-get (plist-get (plist-get query :message) :chat) :id))
+                 (took (+my/telegram-bot--press-own query)))
       (cond
-       ((+my/telegram-bot--press-own query)
-        (+my/telegram-bot-call "answerCallbackQuery" (list :callback_query_id (plist-get query :id))))
+       (took
+        (+my/telegram-bot-call "answerCallbackQuery"
+                               (append (list :callback_query_id (plist-get query :id))
+                                       (and (stringp took) (list :text (+my/telegram-bot--popup-text took))))))
        ((not (and entry (equal (plist-get entry :message-id) message-id)
                   (equal (plist-get entry :chat) chat)))
         (+my/telegram-bot-call "answerCallbackQuery"
@@ -816,8 +855,11 @@ answered, its :still saying so): its handle, or nil."
 
 (defun +my/telegram-bot-say (text)
   "Send TEXT to you, about nothing: where you wrote, while the bot answers
-you, else in your chat with it."
-  (+my/telegram-bot-send text :chat +my/telegram-bot--reply-chat))
+you, else in your chat with it. While a press is answered with a popup
+\(`+my/telegram-bot-popup'): in that popup, nothing sent."
+  (if +my/telegram-bot--popup
+      (progn (push text (cdr +my/telegram-bot--popup)) nil)
+    (+my/telegram-bot-send text :chat +my/telegram-bot--reply-chat)))
 
 (cl-defun +my/telegram-bot-edit (handle text &key buttons)
   "Change the message of HANDLE to TEXT, with BUTTONS (none: its buttons

@@ -4,7 +4,7 @@
 ;; (its token checked and kept, the pairing's code), only you heard, long
 ;; polling (again at once, after a while when Telegram is out of reach,
 ;; stopped on a refused token), sending (HTML, long text cut, a file,
-;; buttons and their presses, a reply traced to what it's about, an edit,
+;; buttons and their presses (a popup), a reply traced to what it's about, an edit,
 ;; answered elsewhere), the rate, forgetting it. curl: its configuration
 ;; on its stdin, the token on no command line.
 
@@ -379,6 +379,38 @@ Emacs started: said, its buttons gone."
         (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "editMessageReplyMarkup")) "buttons gone")
         (should (string-search "before Emacs started"
                                (plist-get (car (last (+test-telegram-bot-calls-of "answerCallbackQuery"))) :text)))))))
+
+(ert-deftest telegram-bot/a-button-s-popup ()
+  "A button of `+my/telegram-bot-button-functions' answered with a popup
+\(`+my/telegram-bot-popup'): what the bot says meanwhile shown there, cut
+to 200 characters, nothing sent; nothing said, no text. Without one: no
+popup, what it says sent where it was pressed."
+  (+test-telegram-with
+    (+test-telegram-bot-paired)
+    (let ((+my/telegram-bot-button-functions
+           (list (lambda (data _chat _id)
+                   (pcase data
+                     ("pop:two" (+my/telegram-bot-popup (lambda () (+my/telegram-bot-say "Done.") (+my/telegram-bot-say "Also this."))))
+                     ("pop:long" (+my/telegram-bot-popup (lambda () (+my/telegram-bot-say (make-string 250 ?x)))))
+                     ("pop:none" (+my/telegram-bot-popup #'ignore))
+                     ("say" (+my/telegram-bot-say "Said.") t)))))
+          (popup (lambda (data)
+                   (+test-telegram-bot-press data 12345)
+                   (let* ((id (format "cb%d" +test-telegram-bot--update-id))
+                          (answer (lambda () (seq-find (lambda (params) (equal (plist-get params :callback_query_id) id))
+                                                       (+test-telegram-bot-calls-of "answerCallbackQuery")))))
+                     (+test-telegram-wait answer "the press answered")
+                     (funcall answer)))))
+      (should (equal (funcall popup "pop:two") (list :callback_query_id (format "cb%d" +test-telegram-bot--update-id)
+                                                     :text "Done. Also this.")))
+      (let ((text (plist-get (funcall popup "pop:long") :text)))
+        (should (= (length text) 200))
+        (should (string-suffix-p "x…" text)))
+      (should-not (plist-member (funcall popup "pop:none") :text))
+      (+test-telegram-settle 0.1)
+      (should-not (+test-telegram-bot-calls-of "sendMessage"))
+      (should-not (plist-member (funcall popup "say") :text))
+      (+test-telegram-wait (lambda () (member "Said." (+test-telegram-bot--sent-texts))) "said where pressed"))))
 
 (ert-deftest telegram-bot/edited-and-answered-elsewhere ()
   "An edit: the message's text changed, its buttons gone; answered in

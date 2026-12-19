@@ -8,13 +8,14 @@
 ;; changed no edit, batched (at most one an interval, none while the bot's
 ;; queue is long). Back: each edited once, saying you're at Emacs; away
 ;; again, brought up to date. An agent joining: its message; leaving,
-;; deleted; renamed, edited. The buttons: as a card's; /status unchanged.
-;; Emacs restarted: the same messages edited. Loaded into a running Emacs,
-;; its bot started: a message per agent at once, the same ones if there. The
-;; crew closed: said, its buttons gone, the topic closed; back, reopened.
-;; Deleted in Telegram: posted again; the topic gone, made again. Written
-;; there: a reply to an agent's message, #name, to that agent. Off, or a
-;; crew not linked: nothing.
+;; deleted; renamed, edited. The buttons: as a card's, said in the press's
+;; popup (errors too), a question asked first in the agent's topic; /status
+;; unchanged. Emacs restarted: the same messages edited. Loaded into a
+;; running Emacs, its bot started: a message per agent at once, the same
+;; ones if there. The crew closed: said, its buttons gone, the topic closed;
+;; back, reopened. Deleted in Telegram: posted again; the topic gone, made
+;; again. Written there: a reply to an agent's message, #name, to that
+;; agent. Off, or a crew not linked: nothing.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -610,21 +611,108 @@ down): the same topic and messages, none made again."
 
 ;; ====== ITS BUTTONS, AND WRITING THERE ======
 
-(ert-deftest telegram-crew-agents/its-buttons-as-a-card-s ()
-  "A button on an agent's message does what a card's does (said in the
-Agents topic). /status in its topic: its card, as before."
+(defun +test-crew-agents--press (name action)
+  "Press ACTION's button on agent NAME's message in the Agents topic: the
+popup the press was answered with (nil: none)."
+  (+test-telegram-bot-press (format "card:%s:%s" action name) (+test-crew-agents--id name) :chat +test-telegram-group)
+  (let* ((id (format "cb%d" +test-telegram-bot--update-id))
+         (answer (lambda () (seq-find (lambda (params) (equal (plist-get params :callback_query_id) id))
+                                      (+test-telegram-bot-calls-of "answerCallbackQuery")))))
+    (+test-telegram-wait answer "the press answered")
+    (plist-get (funcall answer) :text)))
+
+(defun +test-crew-agents--in-topic (name)
+  "The messages sent to agent NAME's topic: their params, oldest first."
+  (+test-telegram-bot-sent-to +test-crew-agents--group (+test-telegram-crew-thread name)))
+
+(defun +test-crew-agents--asked (name regexp)
+  "Wait until a message matching REGEXP is sent to agent NAME's topic: its
+params, and its buttons' row as (LABEL . DATA)."
+  (let ((find (lambda () (seq-find (lambda (params) (string-match-p regexp (plist-get params :text)))
+                                   (+test-crew-agents--in-topic name)))))
+    (+test-telegram-wait find (format "asked in %s's topic" name))
+    (let ((params (funcall find)))
+      (list params (car (+test-crew-agents--buttons params))))))
+
+(ert-deftest telegram-crew-agents/its-buttons-as-a-card-s-in-a-popup ()
+  "A button on an agent's message does what a card's does, the room told;
+what it did shows in the press's popup, nothing posted in the Agents
+topic nor the agent's. /status in its topic: its card, as before."
   (+test-crew-agents
-    (+test-telegram-bot-press "card:sleep:ken" (+test-crew-agents--id "ken") :chat +test-telegram-group)
-    (+test-telegram-bot-handled)
-    (should (member '(sleep "ken") +test-telegram-crew-done))
-    (+test-telegram-wait (lambda () (member "ken is asleep now."
-                                            (mapcar (lambda (params) (plist-get params :text)) (+test-crew-agents--posts))))
-                         "said in the Agents topic")
+    (let ((ada (length (+test-crew-agents--in-topic "ada")))
+          (ken (length (+test-crew-agents--in-topic "ken"))))
+      (should (equal (+test-crew-agents--press "ken" "sleep") "ken is asleep now."))
+      (should (member '(sleep "ken") +test-telegram-crew-done))
+      (should (member '(room :kind you :to "ken" :text "put to sleep  (from Telegram)") +test-telegram-crew-done))
+      (should (equal (+test-crew-agents--press "ken" "wake") "ken is waking up."))
+      (should (equal (+test-crew-agents--press "ada" "loop-on")
+                     "ada loops now: once free, it takes the next ready issue of its role."))
+      (should (equal (+test-crew-agents--press "ada" "stop") "ada isn't working: nothing to stop."))
+      (+test-crew-agents--set "ada" :state 'working)
+      (should (equal (+test-crew-agents--press "ada" "stop") "Stopped ada's turn: its context is kept."))
+      (should (member '(interrupt "ada") +test-telegram-crew-done))
+      (+test-telegram-settle 0.2)
+      (should (= (length (+test-crew-agents--posts)) 2))
+      (should (= (length (+test-crew-agents--in-topic "ada")) ada))
+      (should (= (length (+test-crew-agents--in-topic "ken")) ken)))
     (+test-telegram-bot-message "/status" :chat +test-telegram-group :thread (+test-telegram-crew-thread "ada"))
     (+test-telegram-wait (lambda () (seq-some (lambda (params) (string-match-p "\n\n<i>updated [0-9:]+</i>\\'" (plist-get params :text)))
-                                              (+test-telegram-bot-sent-to +test-crew-agents--group
-                                                                          (+test-telegram-crew-thread "ada"))))
+                                              (+test-crew-agents--in-topic "ada")))
                          "ada's card in its topic")))
+
+(ert-deftest telegram-crew-agents/its-question-asked-in-the-agent-s-topic ()
+  "Reset on ada working, Sleep on ken asking you: asked first in the
+agent's own topic with its buttons, the popup saying so, nothing done
+yet nor posted in the Agents topic; Reset there: started again, said
+under it; Cancel: nothing."
+  (+test-crew-agents
+    (+test-crew-agents--set "ada" :state 'working)
+    (should (equal (+test-crew-agents--press "ada" "reset") "Asked in ada's topic."))
+    (should-not (member '(restart "ada") +test-telegram-crew-done))
+    (pcase-let ((`(,question ,buttons) (+test-crew-agents--asked "ada" "\\`ada is working: reset it anyway\\? ")))
+      (should (equal (mapcar #'car buttons) '("Reset" "Cancel")))
+      (+test-telegram-bot-press (cdar buttons) (plist-get question :message_id) :chat +test-telegram-group)
+      (+test-telegram-wait (lambda () (member '(restart "ada") +test-telegram-crew-done)) "reset")
+      (+test-telegram-wait (lambda () (seq-some (lambda (params)
+                                                  (and (equal (plist-get params :message_id) (plist-get question :message_id))
+                                                       (string-suffix-p "✓ ada started again, fresh (its turn cut)"
+                                                                        (plist-get params :text))))
+                                                (+test-telegram-bot-calls-of "editMessageText")))
+                           "said under it"))
+    (+test-crew-agents--set "ken" :state 'hand)
+    (should (equal (+test-crew-agents--press "ken" "sleep") "Asked in ken's topic."))
+    (pcase-let ((`(,question ,buttons) (+test-crew-agents--asked "ken" "\\`ken is asking you something: put it to sleep anyway\\? ")))
+      (should (equal (mapcar #'car buttons) '("Sleep" "Cancel")))
+      (+test-telegram-bot-press (cdadr buttons) (plist-get question :message_id) :chat +test-telegram-group)
+      (+test-telegram-wait (lambda () (seq-some (lambda (params)
+                                                  (and (equal (plist-get params :message_id) (plist-get question :message_id))
+                                                       (string-suffix-p "✓ Not put to sleep" (plist-get params :text))))
+                                                (+test-telegram-bot-calls-of "editMessageText")))
+                           "cancelled"))
+    (should-not (member '(sleep "ken") +test-telegram-crew-done))
+    (should (= (length (+test-crew-agents--posts)) 2))))
+
+(ert-deftest telegram-crew-agents/its-buttons-errors-in-a-popup ()
+  "A button on an agent's message for an agent gone, its crew closed, or in
+a group no longer linked: said in the popup, nothing done nor posted."
+  (+test-crew-agents
+    (let ((ken (+test-crew-agents--id "ken"))
+          (sent (length (+test-telegram-bot-sent-to +test-crew-agents--group))))
+      (setq +test-telegram-crew-agents (list (+test-telegram-crew-agent "ada")))
+      (should (equal (+test-crew-agents--press "ken" "reset") "ken is no longer in crew · proj."))
+      (cl-letf (((symbol-function 'agent-workspace-crews) #'ignore))
+        (should (equal (+test-crew-agents--press "ada" "wake")
+                       "crew · proj isn't open in Emacs: open it (SPC o w in its project) first.")))
+      (let ((thread (+test-crew-agents--thread)))
+        (+my/telegram-groups--unlink "/proj/")
+        (+test-telegram-bot-press "card:sleep:ken" ken :chat +test-telegram-group :thread thread))
+      (+test-telegram-wait (lambda () (member "This group isn't linked to a crew any more."
+                                              (mapcar (lambda (params) (plist-get params :text))
+                                                      (+test-telegram-bot-calls-of "answerCallbackQuery"))))
+                           "the unlinked group's popup")
+      (+test-telegram-settle 0.2)
+      (should (= (length (+test-telegram-bot-sent-to +test-crew-agents--group)) sent)))
+    (should-not (seq-some (lambda (done) (memq (car done) '(sleep wake restart))) +test-telegram-crew-done))))
 
 (ert-deftest telegram-crew-agents/written-there-to-an-agent ()
   "In the Agents topic: a reply to an agent's message, to that agent; #name

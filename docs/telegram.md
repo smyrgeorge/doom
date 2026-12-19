@@ -372,8 +372,13 @@ at a glance on your phone. Each message is the agent's [card](#an-agents-card) u
 [↺ Reset] [⏹ Stop]
 ```
 
-The buttons work as on a card. A raised hand links to the agent's topic. The messages aren't pinned, and come without a
-notification. An agent that joins the crew gets a message; one that leaves has its message deleted.
+The buttons work as on a card, but the topic holds only the agents' messages: what a button did shows as a short popup
+on your phone ("ken is asleep now."), and so does an error. A question asked first (**Reset** or **Sleep** while the
+agent works) goes to the agent's own topic, with its buttons, and the popup says so ("Asked in ada's topic."). The
+crew's room still says what was done, as yours from Telegram.
+
+A raised hand links to the agent's topic. The messages aren't pinned, and come without a notification. An agent that
+joins the crew gets a message; one that leaves has its message deleted.
 
 While you're [away](presence.md) (or quiet), each message is edited in place as its agent changes: its state, its
 issue, where it is, its loop. Telegram never notifies for an edit. When you're back at Emacs, each message is edited
@@ -421,22 +426,39 @@ has its message deleted.
 |---|---|
 | **Pause** / **Resume** | Pause the monitor, or resume it (whichever applies), as `p` does in the app |
 | **Run now** | Fire it once now, as `x` does in the app, after asking **Run** / **Cancel** |
-| **Firings** | Its recent firings, as a new message |
+| **Firings** / **Hide firings** | Show its recent firings in its message, or hide them |
 
-Pausing and resuming show on the monitor's message at once, even while you're at Emacs, and the monitor stays paused
-after Emacs restarts. **Run now** asks first, on the message itself: **Run** fires it, **Cancel** puts the buttons
-back. A monitor that's paused, not trusted yet or refused says why instead. Once it ran, what it did comes as a new
-message. Its outcome shows in **Firings** once it's known, and on the monitor's message while you're away:
+The topic holds only the monitors' messages: what a button did shows as a short popup on your phone ("Monitor unstick
+paused."), and so does an error. Pausing and resuming show on the monitor's message at once, even while you're at
+Emacs, and the monitor stays paused after Emacs restarts. **Run now** asks first, on the message itself: its buttons
+become **Run** and **Cancel**, and come back once you press one. A monitor that's paused, not trusted yet or refused
+says why instead. Once it ran, the popup says what it did:
 
 ```text
-⚡ Ran unstick now:
-09:12 → linus, try 1 of 3 (by you): sent linus: You've shown no progress… · ⏳ waiting for linus to move
+⚡ Ran unstick now: 09:12 → linus, try 1 of 3: sent linus: You've shown no progress… · ⏳ waiting for linus to move
 ```
 
-**Firings** sends the monitor's last 10 firings, the newest first: when, to whom, what it did and its outcome, or that
-it's still waiting for it. Each action is said in the crew's room, as yours from Telegram. The buttons work after
-Emacs restarts too. A monitor removed meanwhile, or a crew closed in Emacs, says so. Trusting a monitor stays in
-Emacs, where you can read its file first.
+Its outcome shows in **Firings** once it's known, and on the monitor's message while you're away. **Firings** adds the
+monitor's last 10 firings to its message, under its status, the newest first: when, to whom, what it did and its
+outcome, or that it's still waiting for it. They stay until you press **Hide firings**, or until the message's first
+update ten minutes later:
+
+```text
+⏲ unstick · on
+When: an agent stalled 20m · Do: message it (3 tries)
+Last: 09:12 → linus, try 1 of 3: linus moved ✓
+
+🕘 Its last 2 firings, the newest first:
+09:12 → linus, try 1 of 3 (by you): sent linus: You've shown no progress… · linus moved ✓
+08:52 → ada, try 1 of 3: sent ada: You've shown no progress… · ada moved ✓
+
+[⏸ Pause] [⚡ Run now]
+[🕘 Hide firings]
+```
+
+Each action is said in the crew's room, as yours from Telegram. The buttons work after Emacs restarts too. A monitor
+removed meanwhile, or a crew closed in Emacs, says so. Trusting a monitor stays in Emacs, where you can read its file
+first.
 
 The messages follow the same rules as the [Agents topic](#the-agents-topic). While you're away (or quiet), each is
 edited as its monitor changes and ends with the time it was last updated. Back at Emacs, each ends with "not updated
