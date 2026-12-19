@@ -91,7 +91,8 @@ refused (its group's General then). Its crew not linked: nothing."
   "AGENT's topic THREAD in CHAT ready (nil: refused): open as AGENT's (not
 refused, its group not linked again meanwhile),
 `+my/telegram-crew-topic-opened-functions' first (what they send before
-what was waiting); then those waiting told."
+what was waiting; one failing, said, the rest go on); then those waiting
+told."
   (let* ((project (agent-workspace-agent-project agent))
          (key (cons project (agent-workspace-agent-name agent)))
          (waiting (reverse (gethash key +my/telegram-crew-topics--waiting)))
@@ -99,7 +100,8 @@ what was waiting); then those waiting told."
     (remhash key +my/telegram-crew-topics--waiting)
     (when (and thread (equal (+my/telegram-group project) chat)
                (eql (plist-get topic :thread) thread) (not (plist-get topic :closed)))
-      (run-hook-with-args '+my/telegram-crew-topic-opened-functions agent chat thread))
+      (with-demoted-errors "Telegram: an agent's topic opened: %S"
+        (run-hook-with-args '+my/telegram-crew-topic-opened-functions agent chat thread)))
     (dolist (then waiting)
       (funcall then chat thread))))
 
