@@ -263,12 +263,12 @@ others)."
 (defun +my/telegram-crew-commands--press (action name project)
   "ACTION (a card's button's) done to PROJECT's agent NAME; its crew not
 open, or it gone: said."
-  (let ((agent (and (+my/telegram-crew-commands--open-p project) (agent-workspace-agent name project))))
-    (cond ((not (+my/telegram-crew-commands--open-p project))
-           (+my/telegram-crew-commands--say "%s isn't open in Emacs: open it (SPC o w in its project) first"
-                                            (+my/telegram-crew-name project)))
-          ((not agent) (+my/telegram-crew-commands--say "%s is no longer in %s" name (+my/telegram-crew-name project)))
-          (t (+my/telegram-crew-act agent action)))))
+  (if (not (+my/telegram-crew-commands--open-p project))
+      (+my/telegram-crew-commands--say "%s isn't open in Emacs: open it (SPC o w in its project) first"
+                                       (+my/telegram-crew-name project))
+    (if-let* ((agent (agent-workspace-agent name project)))
+        (+my/telegram-crew-act agent action)
+      (+my/telegram-crew-commands--say "%s is no longer in %s" name (+my/telegram-crew-name project)))))
 
 (defun +my/telegram-crew-commands--button-h (data chat _message)
   "A card's button pressed (DATA card:ACTION:NAME, in group CHAT;
