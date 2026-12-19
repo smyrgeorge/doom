@@ -1,10 +1,6 @@
 ;;; $DOOMDIR/config/presence/auto.el -*- lexical-binding: t; -*-
-;; Away by itself, back by itself (config/presence.el, AWAY BY ITSELF).
-;; Loaded from config/presence.el.
-
-(defvar +my/presence-ioreg-program "/usr/sbin/ioreg"
-  "macOS's registry tool, for the screen being locked (the tests use a
-stand-in).")
+;; Away by itself, back by itself (config/presence.el, AWAY BY ITSELF); the
+;; screen's lock asked as lock.el says. Loaded from config/presence.el.
 
 (defvar +my/presence--idle-timer nil "The idle timer for away by itself.")
 (defvar +my/presence--lock-timer nil "The timer checking the screen's lock.")
@@ -26,20 +22,6 @@ window)."
   (when (and (eq (+my/presence) 'here)
              (not (+my/presence-emacs-in-front-p)))
     (+my/presence-set 'away :by 'idle)))
-
-(defun +my/presence--locked-p (output)
-  "Non-nil if OUTPUT (the check's) says the screen is locked: macOS's
-ioreg (\"IOConsoleLocked\" = Yes), Linux's loginctl (yes)."
-  (and (string-match-p "\"IOConsoleLocked\" = Yes\\|\\`yes\\'" (string-trim output)) t))
-
-(defun +my/presence--lock-command ()
-  "The command saying whether the screen is locked, or nil."
-  (if (+my/macos-p)
-      (and (file-executable-p +my/presence-ioreg-program)
-           (list +my/presence-ioreg-program "-n" "Root" "-d1" "-k" "IOConsoleLocked"))
-    (and (executable-find "loginctl")
-         (list "loginctl" "show-session" (or (getenv "XDG_SESSION_ID") "self")
-               "-p" "LockedHint" "--value"))))
 
 (defun +my/presence--check-lock ()
   "While here and Emacs isn't in front: is the screen locked? Asked of a
