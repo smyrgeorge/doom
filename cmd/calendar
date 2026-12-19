@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# cmd/calendar: the user's Google Calendar for a coding agent, through Emacs
+# (config/calendar.el, FOR YOUR AGENTS; docs/cmd.md).
+#
+#   cmd/calendar calendars                 the calendars synced (JSON)
+#   cmd/calendar day [DATE]                a day's events (JSON); today
+#   cmd/calendar week [DATE]               a week's events
+#   cmd/calendar range FROM TO             the events between two dates or times
+#   cmd/calendar search TEXT [--from DATE] [--to DATE]
+#                                          events with TEXT (title, place,
+#                                          description, guests)
+#   cmd/calendar event ID                  one event, its description too
+#   cmd/calendar free FROM TO [--min MINUTES] [--hours 9:00-18:00]
+#                                          the free slots between two times
+#   cmd/calendar new --title TITLE --start WHEN [--end WHEN | --duration 1:30
+#                    | --days N] [--calendar NAME] [--where PLACE]
+#                    [--description TEXT | --description-file FILE]
+#                    [--invite ADDRESS]... [--show]
+#   cmd/calendar change ID [--title ...] [--start ...] [--end ... | --duration
+#                    ... | --days N] [--where ...] [--description ...]
+#                    [--invite ADDRESS]... [--uninvite ADDRESS]... [--show]
+#   cmd/calendar delete ID [--show]
+#   cmd/calendar answer ID accepted|declined|tentative [--show]
+#                                          a draft (JSON: its name, the event,
+#                                          its confirm), not pushed; --show:
+#                                          its confirm on your Agent UI ask
+#                                          canvas
+#   cmd/calendar push DRAFT                the draft pushed to Google, once the
+#                                          user approved it: what was done
+#   cmd/calendar discard DRAFT             the draft closed, not pushed
+#   cmd/calendar open DRAFT                the draft shown in Emacs, to change
+#
+# --calendar NAME (reading: any number of them): a calendar's name or id.
+# DATE, WHEN: as Org reads them: 2026-12-20, fri, +1, tomorrow, dec 24; a
+# time after it (14:30, 2pm), or an ISO time (2026-12-20T14:30:00+02:00).
+#
+# Reading is from Emacs's copy of the calendars (org-gcal's), never Google:
+# its JSON says when it was synced. Nothing reaches Google but a draft
+# pushed: the user approves it first.
+#
+# Exit status: 0 done (JSON on stdout; push, discard, open: what was done),
+# 1 not done (why on stderr), 2 a wrong use, 3 no Emacs to talk to (it runs
+# as a server: M-x server-start). EMACSCLIENT (default: emacsclient) is the
+# client, EMACS_SOCKET_NAME its server; CMD_CALENDAR_WAIT (default 30; push:
+# 120) the seconds it waits for a reply.
+set -u
+usage() { sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; }
+fail() { printf '%s\n' "$2" >&2; exit "$1"; }
+
+[ $# -eq 0 ] && { usage >&2; exit 2; }
+case "$1" in -h|--help|help) usage; exit 0 ;; esac
+case "$1" in
+  calendars|day|week|range|search|event|free|new|change|delete|answer|push|discard|open) ;;
+  *) fail 2 "cmd/calendar: no command $1 (calendars, day, week, range, search, event, free, new, change, delete, answer, push, discard, open)" ;;
+esac
+
+dir=$(mktemp -d "${TMPDIR:-/tmp}/cmd-calendar.XXXXXXXXXX") || fail 3 "no temp folder"
+trap 'rm -rf "$dir"' EXIT
+# Its arguments as they are, each ending in a NUL: Emacs reads them.
+printf '%s\0' "$@" >"$dir/args"
+printf '%s\n%s\n' "$PWD" "${AGENT_UI_SESSION:-}" >"$dir/request"
+
+# The folder as a Lisp string: nothing else is quoted into Lisp.
+lisp_dir=${dir//\\/\\\\}
+lisp_dir=${lisp_dir//\"/\\\"}
+out=$("${EMACSCLIENT:-emacsclient}" --timeout=30 --eval \
+        "(if (fboundp '+my/calendar-agent-request) (+my/calendar-agent-request \"$lisp_dir\") 'not-loaded)" 2>&1)
+status=$?
+case "$out" in
+  *not-loaded*) fail 3 "Emacs runs, but without this config's calendar (config/calendar.el)" ;;
+esac
+[ $status -ne 0 ] && fail 3 "no Emacs server answered (M-x server-start): ${out//$'\n'/ }"
+
+# Its answer: status, written last (push: once Google answered).
+wait=${CMD_CALENDAR_WAIT:-30}
+[ "$1" = push ] && wait=${CMD_CALENDAR_WAIT:-120}
+waited=0 limit=$(( wait * 10 ))
+while [ ! -f "$dir/status" ]; do
+  [ $waited -ge $limit ] && fail 1 "Emacs didn't answer in $wait s"
+  sleep 0.1
+  waited=$((waited + 1))
+done
+[ -s "$dir/out" ] && cat "$dir/out"
+[ -s "$dir/err" ] && cat "$dir/err" >&2 && printf '\n' >&2
+if [ -s "$dir/show.json" ]; then
+  "$(dirname "$0")/agent-ui" show <"$dir/show.json" >/dev/null 2>&1 ||
+    printf '(not shown on the canvas: no Agent UI session here)\n' >&2
+fi
+exit "$(cat "$dir/status")"
