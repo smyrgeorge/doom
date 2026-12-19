@@ -198,8 +198,8 @@ instead. The group has six more topics: [Agents](#the-agents-topic), [Monitors](
 | Pulse | How the crew is doing as a whole: what it closed, what it costs, where work waits, who has stalled |
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
-the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
-`#all`. A reply to an agent's message goes to that agent, wherever it is.
+the agent works. The Activity panel shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free
+one) or `#all`. A reply to an agent's message goes to that agent, wherever it is.
 
 The agent gets your message starting with `[Telegram]`, so it knows you read its answer on a phone, and keeps it short:
 the answer first, about five lines, no tables, diagrams or canvas. Your answers to its questions go as you wrote them,
@@ -714,7 +714,7 @@ group, its icon 📝: what's being done and what comes next, to see on your phon
 • shop-9 Review the lexer
 🟣 ken · 1h 5m
 
-[📄 shop-7] [📄 shop-9]
+[shop-7] [shop-9]
 ```
 
 ```text
@@ -728,7 +728,7 @@ group, its icon 📝: what's being done and what comes next, to see on your phon
 
 ✅ 5 closed today · ⛔ 3 blocked
 
-[📄 shop-12] [📄 shop-15] [📄 shop-11]
+[shop-12] [shop-15] [shop-11]
 ...
 ```
 
@@ -738,10 +738,12 @@ highest priority first, each with the role its labels go to; the first 10, then 
 issues were closed today and how many are blocked. The ids are as the crew's issue list shows them, without the
 project's prefix.
 
-Each issue listed has a button, 📄 and its id: pressed, the issue comes in full as a reply to that message: its title,
-type, priority, status and who has it, its labels, its epic, its description, design, acceptance criteria and notes.
-`/show shop-12`, anywhere in the group, does the same as a reply to your command, with the crew closed in Emacs too.
-Both work after Emacs restarts. An id with no issue says so.
+Each issue listed has a button, its id as the message shows it: pressed, the issue comes in full as a reply to that
+message: its title, type, priority, status and who has it, its labels, its epic, its description, design, acceptance
+criteria and notes. The buttons go in the issues' order, as many in a row as a phone shows uncut: three when each id
+is 7 characters at most (`shop-12`), two when 14 (`shop-12.10`), else one. `/show shop-12`, anywhere in the group,
+does the same as a reply to your command, with the crew closed in Emacs too. Both work after Emacs restarts. An id
+with no issue says so.
 
 The messages follow the issues as the crew's app fetches them (as it opens, after an agent's `bd` command, at the end
 of each turn, as `.beads` changes). As in the [Agents topic](#the-agents-topic), they're edited only while you're

@@ -4,10 +4,11 @@
 ;; (`agent-workspace-issues-fetched-functions'), bd stood in for, its group
 ;; linked: an Issues topic only with Beads, its icon 📝, two messages
 ;; posted without a notification once its issues are fetched, In progress
-;; then Next up, each with a Show button per issue. Their text: each issue
-;; in progress, who holds it and for how long (bd asked once per issue);
-;; the ready ones in order, their roles, the first 10 and how many more;
-;; closed today, blocked. At Emacs: saying so, not edited. Away: a fetch
+;; then Next up, each with a Show button per issue (its id alone, as many
+;; a row as a phone shows uncut). Their text: each issue in progress, who
+;; holds it and for how long (bd asked once per issue); the ready ones in
+;; order, their roles, the first 10 and how many more; closed today,
+;; blocked. At Emacs: saying so, not edited. Away: a fetch
 ;; that changes them edits them, nothing changed no edit; back, each
 ;; edited once saying so. The crew closed: said, the topic closed; back,
 ;; reopened. Loaded into a running Emacs: posted from what its app last
@@ -237,6 +238,46 @@ acceptance criteria, notes, why it was closed (those it has)."
                     (close_reason . "Merged it.")))
                  "**doom-h8** Done\ntask · P2 · closed\n\n**Closed**\nMerged it.")))
 
+;; ====== ITS BUTTONS ======
+
+(defconst +test-crew-issues--phone '((3 . 7) (2 . 14) (1 . 30))
+  "What a phone shows of a button uncut, by how many share its row:
+\((COUNT . COLUMNS)...). A third of its width cut \"📄 raf2.9.2\".")
+
+(defun +test-crew-issues--buttons (ids &optional prefix)
+  "The Show buttons of an In progress message listing IDS, the project's
+issue prefix doom- (PREFIX t) or not known (nil): their rows of
+\(LABEL . DATA), each label checked to fit a phone uncut."
+  (let (rows)
+    (+test-crew-issues--crew
+      (puthash "/proj/" (+test-crew-issues--data
+                         :doing (mapcar (lambda (id) (list :id id :title id :status 'in_progress)) ids)
+                         :prefix (if (eq prefix t) "doom-" prefix))
+               +my/telegram-crew-issues--data)
+      (setq rows (+test-crew-issues--labels (+my/telegram-crew-issues--keyboard (cons "/proj/" 'doing)))))
+    (dolist (row rows)
+      (dolist (button row)
+        (should (<= (string-width (car button)) (alist-get (length row) +test-crew-issues--phone)))))
+    rows))
+
+(ert-deftest telegram-crew-issues/show-buttons-fit-a-phone ()
+  "Show's buttons: each issue's id as its message shows it, nothing more;
+its data the whole id. As many a row as a phone shows uncut: three
+when each fits 7 columns, two when 14, else one; in the issues' order."
+  (should (equal (+test-crew-issues--buttons '("doom-pbk.237" "doom-raf2.12" "doom-yg4p" "doom-pbk.240") t)
+                 '((("pbk.237" . "iss:show:doom-pbk.237") ("raf2.12" . "iss:show:doom-raf2.12")
+                    ("yg4p" . "iss:show:doom-yg4p"))
+                   (("pbk.240" . "iss:show:doom-pbk.240")))))
+  (should (equal (+test-crew-issues--buttons '("doom-pbk.237" "doom-raf2.9.2" "doom-pbk.238") t)
+                 '((("pbk.237" . "iss:show:doom-pbk.237") ("raf2.9.2" . "iss:show:doom-raf2.9.2"))
+                   (("pbk.238" . "iss:show:doom-pbk.238")))))
+  ;; Its prefix not known: whole ids.
+  (should (equal (+test-crew-issues--buttons '("doom-raf2.9.2" "doom-pbk.237") nil)
+                 '((("doom-raf2.9.2" . "iss:show:doom-raf2.9.2") ("doom-pbk.237" . "iss:show:doom-pbk.237")))))
+  (should (equal (+test-crew-issues--buttons '("doom-pbk.237" "doom-a-rather-long-name.12") t)
+                 '((("pbk.237" . "iss:show:doom-pbk.237"))
+                   (("a-rather-long-name.12" . "iss:show:doom-a-rather-long-name.12"))))))
+
 ;; ====== THE TOPIC ======
 
 (ert-deftest telegram-crew-issues/linked-a-topic-two-messages ()
@@ -267,9 +308,9 @@ progress started, once."
         (should (plist-get params :disable_notification))
         (should (equal (plist-get params :parse_mode) "HTML")))
       (should (equal (+test-crew-issues--labels (plist-get (car posts) :reply_markup))
-                     '((("📄 a1" . "iss:show:doom-a1") ("📄 b2" . "iss:show:doom-b2")))))
+                     '((("a1" . "iss:show:doom-a1") ("b2" . "iss:show:doom-b2")))))
       (should (equal (+test-crew-issues--labels (plist-get (cadr posts) :reply_markup))
-                     '((("📄 c3" . "iss:show:doom-c3") ("📄 d4" . "iss:show:doom-d4") ("📄 e5" . "iss:show:doom-e5"))))))
+                     '((("c3" . "iss:show:doom-c3") ("d4" . "iss:show:doom-d4") ("e5" . "iss:show:doom-e5"))))))
     (should-not (+test-telegram-bot-calls-of "pinChatMessage"))
     (should (= (length (+test-crew-issues--topic-made)) 1))
     (+test-telegram-settle 0.5)
@@ -316,7 +357,7 @@ once, saying so; a fetch after, no edit."
       (should (string-match-p "\\`⏭ <b>Next up</b> · 2\n\n1\\. <b>c3</b>[^\n]+\n2\\. <b>e5</b>"
                               (plist-get (+test-crew-issues--edited "next" 2) :text)))
       (should (equal (+test-crew-issues--labels (plist-get (car (last (+test-crew-issues--edits "doing"))) :reply_markup))
-                     '((("📄 a1" . "iss:show:doom-a1") ("📄 b2" . "iss:show:doom-b2") ("📄 d4" . "iss:show:doom-d4")))))
+                     '((("a1" . "iss:show:doom-a1") ("b2" . "iss:show:doom-b2") ("d4" . "iss:show:doom-d4")))))
       (should (= (+test-crew-issues--asked "list" "--status" "in_progress" "--json" "--limit" "0") 2))
       (let ((doing (length (+test-crew-issues--edits "doing")))
             (next (length (+test-crew-issues--edits "next"))))
@@ -371,7 +412,7 @@ their buttons back."
       (let ((back (+test-crew-issues--edited "doing" 2)))
         (should (string-match-p +test-crew-issues--here (plist-get back :text)))
         (should (equal (+test-crew-issues--labels (plist-get back :reply_markup))
-                       '((("📄 a1" . "iss:show:doom-a1") ("📄 b2" . "iss:show:doom-b2"))))))
+                       '((("a1" . "iss:show:doom-a1") ("b2" . "iss:show:doom-b2"))))))
       (+test-crew-issues--edited "next" 2)
       (should-not (plist-get (+my/telegram-group-listing "/proj/" :issues) :closed))
       (should (equal (list (+test-crew-issues--id "doing") (+test-crew-issues--id "next")) ids))
