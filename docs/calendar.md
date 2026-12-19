@@ -30,6 +30,11 @@ Under it, its legend: each calendar a square in its colour and its name, in even
 A name longer than 32 columns is shortened, whole in its tooltip (`+my/calendar-legend-width`). Click a calendar there,
 or press `RET` on it, to hide its events: its square turns empty and its name struck through. Again, to show them.
 
+An event's title wider than its day goes on to a second line when the day has lines to spare, its words kept whole
+where they fit. Each event gets its line first, in their order; the lines left over go to the titles that don't fit, in
+the same order. A title longer than two lines, or one on a day with no line to spare, is cut with `…`, and its tooltip
+has it whole; the day's count, `(6)`, still says how many events it has. The same in the week, two weeks and day views.
+
 ## Google Calendar
 
 ### Setting up
