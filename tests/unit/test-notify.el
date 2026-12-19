@@ -47,7 +47,8 @@ none off, what's shown recorded in `+test-notify--shown'."
   ;; database client's, Telegram's, so far.
   (should (equal (mapcar #'car +my/notify-kinds)
                  '(telegram-chat telegram-mention telegram-message
-                   database-query-done agent-workflow-message agent-workflow-needs-you agent-workspace-napping agent-workspace-message
+                   database-query-done agent-workflow-message agent-workflow-needs-you
+                   agent-workspace-monitor agent-workspace-napping agent-workspace-message
                    agent-workspace-stuck agent-workspace-done agent-workspace-hand
                    agent-ui-question agent-ui-bug agent-shell-question agent-shell-permission
                    agent-shell-turn-done agent-shell-message))))
@@ -575,8 +576,9 @@ forgotten; a click's selection recorded in `selected'."
 
 (ert-deftest notify/crew-kinds ()
   (dolist (kind '(agent-workspace-hand agent-workspace-done agent-workspace-stuck agent-workspace-message
-                  agent-workspace-napping))
+                  agent-workspace-napping agent-workspace-monitor))
     (should (assq kind +my/notify-kinds)))
+  (should (memq #'+my/notify-crew--monitor-tell agent-workspace-monitor-tell-functions))
   (should (memq #'+my/notify-crew--state-h agent-workspace-state-change-functions))
   (should (memq #'+my/notify-crew--nap-h agent-workspace-nap-functions))
   (should (memq #'+my/notify-crew--watch agent-workspace-session-functions))
@@ -637,6 +639,24 @@ no verb, not agent-workspace's starter builder."
         (clrhash +my/notify-crew--last)
         (run-hook-with-args 'agent-workspace-nap-functions ada)
         (should (= (length +test-notify--shown) 1))))))
+
+(ert-deftest notify/crew-a-monitor-tells-you ()
+  "A crew's monitor tells you (after its last try): its text, a click
+opening its crew; told (non-nil). Emacs in front, or its kind off: not
+shown, nil (the echo area says it)."
+  (let ((opened nil))
+    (cl-letf (((symbol-function 'agent-workspace-open) (lambda () (push default-directory opened))))
+      (+test-notify nil
+        (should (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor unstick: linus stalled 1h, after 3 tries" nil))
+        (should (equal (mapcar #'butlast +test-notify--shown)
+                       '(("Agent crew" "Monitor unstick: linus stalled 1h, after 3 tries"))))
+        (funcall (nth 2 (car +test-notify--shown)))
+        (should (equal opened '("/tmp/project/")))
+        (let ((+my/notify-off '(agent-workspace-monitor)))
+          (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor unstick: again" nil))))
+      (+test-notify t
+        (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor unstick: here" nil))
+        (should-not +test-notify--shown)))))
 
 (ert-deftest notify/crew-claude-s-kinds-leave-them ()
   "A crew's agent's session: Claude Code's kinds leave it (no notification

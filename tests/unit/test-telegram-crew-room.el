@@ -3,7 +3,8 @@
 ;; (tests/helper-telegram.el), its group linked: while you're away, the
 ;; room's news in General (its kinds; not yours, the agents' answers,
 ;; their hands or the room's offers), the first at once, more within the
-;; window together; here, or the crew not linked: nothing.
+;; window together; here, or the crew not linked: nothing. A monitor telling
+;; you: there at once while you're away, told (no notification).
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -60,6 +61,19 @@ and the topics' first lines left out."
     (+test-crew-room--post :kind 'offer :agent "ada" :text "proj-2 is ready")
     (+test-telegram-settle 0.1)
     (should-not (+test-crew-room--general))))
+
+(ert-deftest telegram-crew-room/a-monitor-tells-you-in-general ()
+  "A crew's monitor tells you while you're away: in General at once, told
+\(non-nil: no notification); here, nil, nothing sent."
+  (+test-crew-room
+    (should (+my/telegram-crew-room--monitor-tell "/proj/" "Monitor unstick: linus stalled 1h, after 3 tries" nil))
+    (+test-telegram-wait (lambda () (+test-crew-room--general)) "the monitor's")
+    (should (equal (+test-crew-room--general) '("Monitor unstick: linus stalled 1h, after 3 tries")))
+    (should (eq (car agent-workspace-monitor-tell-functions) #'+my/telegram-crew-room--monitor-tell))
+    (+my/presence-set 'here)
+    (should-not (+my/telegram-crew-room--monitor-tell "/proj/" "Monitor unstick: again" nil))
+    (+test-telegram-settle 0.1)
+    (should (= (length (+test-crew-room--general)) 1))))
 
 (ert-deftest telegram-crew-room/here-or-not-linked-nothing ()
   (+test-crew-room
