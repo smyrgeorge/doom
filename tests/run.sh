@@ -73,8 +73,10 @@ RUN=$(mktemp -d "${TMP_ROOT%/}/doom-tests.XXXXXXXXXX")
 echo $$ >"$RUN/run.pid"
 # The test Emacsen's server sockets, each file's in a folder of its own
 # here (`run_file'): in /tmp, as a socket's path has at most ~104
-# characters (the run's folder's took most of them).
+# characters (the run's folder's took most of them). Its run.pid: a later
+# run leaves it alone while it runs (`sockets_left').
 SOCKETS=$(mktemp -d /tmp/doom-t.XXXXXX)
+echo $$ >"$SOCKETS/run.pid"
 # Yours: the folders your Emacs's server puts its socket in (TMPDIR's
 # emacsUID; XDG_RUNTIME_DIR's emacs if you have one), checked after the run
 # (`sockets_check').
@@ -502,6 +504,21 @@ ram_disks_left() {
     done
 }
 
+# Sockets' folders of runs over that weren't removed (a run killed with
+# kill -9 runs no trap), removed as a run starts: one whose run.pid isn't a
+# run.sh running. Another run going on (another session's) keeps its own;
+# one just made, its run.pid not written yet, too.
+sockets_left() {
+  local dir pid
+  for dir in /tmp/doom-t.*; do
+    [ "$dir" = "$SOCKETS" ] || [ ! -r "$dir/run.pid" ] && continue
+    pid=''
+    read -r pid <"$dir/run.pid"
+    [ -n "$pid" ] && ps -o command= -p "$pid" 2>/dev/null | grep -q 'run\.sh' && continue
+    rm -rf "$dir"
+  done
+}
+
 # Your Emacs's server sockets as the run starts: each entry of your socket
 # folders (`USER_SOCKET_DIRS'), a line each, INODE PATH, in $RUN/sockets.
 sockets_list() {
@@ -584,6 +601,7 @@ if [ "$KIND" = e2e ] || [ "$KIND" = all ]; then
   done
 fi
 sockets_list
+sockets_left
 ram_disks_left
 [ ${#UNIT[@]} -gt 0 ] && ram_disk
 [ ${#UNIT[@]} -gt 0 ] && run_files unit "$JOBS" "${UNIT[@]}"

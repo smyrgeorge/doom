@@ -648,6 +648,27 @@ delete it if refused (doom-30bw)."
     (should (equal server-name "server"))
     (should-not (memq #'server-force-stop kill-emacs-hook))))
 
+(ert-deftest harness/run-sh-removes-sockets-folders-left ()
+  "A run's folder of test Emacsen's sockets (/tmp/doom-t.*) left behind,
+its run.pid no run.sh running (a run killed with kill -9 runs no trap):
+removed as the next run starts. A run going on keeps its own: this one's,
+XDG_RUNTIME_DIR's parent."
+  (let ((left (make-temp-file "/tmp/doom-t." t))
+        (ours (file-name-directory (directory-file-name (getenv "XDG_RUNTIME_DIR"))))
+        (gone (make-process :name "gone" :command '("true") :noquery t)))
+    (unwind-protect
+        (progn
+          (while (process-live-p gone) (accept-process-output gone 0.05))
+          (make-directory (expand-file-name "XYZ123/emacs" left) t)
+          (write-region (format "%d\n" (process-id gone)) nil (expand-file-name "run.pid" left))
+          (pcase-let ((`(,status ,_) (+test-harness--run-sh '(("test-a.el" . "(ert-deftest run/a () (should t))\n"))
+                                                            '("RAM_DISK=0"))))
+            (should (= status 0)))
+          (should-not (file-exists-p left))
+          (should (file-exists-p (expand-file-name "run.pid" ours))))
+      (when (file-exists-p left)
+        (delete-directory left t)))))
+
 (ert-deftest harness/run-sh-fails-if-your-emacs-s-socket-changed ()
   "tests/run.sh lists your Emacs's server sockets (TMPDIR's emacsUID)
 before its tests and checks them after: one deleted while a process still
