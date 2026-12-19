@@ -13,7 +13,8 @@
 ;; rules: #ada, #builder (the first free one), #all (those awake). A reply
 ;; to an agent's message anywhere in the group (its message in the Agents
 ;; topic too): to that agent. In the Requests topic (crew-requests.el), a
-;; reply to a request answers it; anything else there says so. Heard whatever your presence: linking the
+;; reply to a request answers it; anything else there says so; in the
+;; Issues topic (crew-issues.el), how to see an issue. Heard whatever your presence: linking the
 ;; group was your consent. Only text: anything else said so. `+my/telegram-crew-sent-functions' told of each
 ;; message that went.
 ;;
@@ -199,6 +200,8 @@ theirs."
                   (t (+my/telegram-crew-talk--to message project agents rest)))))
          ((+my/telegram-crew-listing-topic-p chat thread 'requests)
           (+my/telegram-bot-say "To answer a request, reply to it. To reach an agent, start with #name, #role or #all."))
+         ((+my/telegram-crew-listing-topic-p chat thread 'issues)
+          (+my/telegram-bot-say "To see an issue in full, press its button, or send /show ID. To reach an agent, start with #name, #role or #all."))
          (t (+my/telegram-bot-say "To reach an agent, write in its topic, or here start with #name, #role or #all.")))
         t))))
 
