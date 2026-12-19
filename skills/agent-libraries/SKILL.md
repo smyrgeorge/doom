@@ -209,14 +209,22 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 
 ## In a crew
 
-This project's crew has a maintainer (`.agent-workspace/roles/maintainer.md`): the agent that changes the libraries,
-each in its own worktree of it. One at most for now (`max: 1`).
+This project's crew has maintainers (`.agent-workspace/roles/maintainer.md`): the agents that change the libraries,
+each in worktrees of its own. Up to 4 (`max: 4`), each on an issue of its own.
 
-- **Its worktrees:** its role lists the three libraries as its `repositories`, each selected by its label. An issue
-  labelled `agent-ui` gets it a worktree of `~/dev/agent-ui`, on the issue's branch, from the library's `main`, in
-  `.agent-shell/repositories/maintainer-NAME/agent-ui`. The issue's first prompt names it. agent-workspace removes it
-  once the issue is closed and its branch is in the library's `main`, which `lib-push.sh` sees to.
-- **`~/dev` is the user's:** what their Emacs loads. The maintainer never edits there (its role denies it); only
+- **A maintainer's worktrees:** its role lists the three libraries as its `repositories`, each selected by its
+  label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui`, on the issue's branch, from the
+  library's `main`, in `.agent-shell/repositories/maintainer-NAME/agent-ui`. The issue's first prompt names it.
+  agent-workspace removes it once the issue is closed and its branch is in the library's `main`, which `lib-push.sh`
+  sees to.
+- **Several at once:** on different libraries, or the same one.
+  - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it.
+  - Two on the same library: the one that pushes second finds GitHub's `main` moved. `lib-push.sh` rebases its branch
+    on it and refuses: that maintainer runs `lib-check.sh` again, then pushes. Its commits conflicting: it rebases
+    them itself.
+  - `lib-check.sh` records one passed commit a library: another maintainer's check of the same library after yours
+    takes its place, and `lib-push.sh` refuses yours until you check it again.
+- **`~/dev` is the user's:** what their Emacs loads. A maintainer never edits there (its role denies it); only
   `lib-push.sh` changes it, moving a library's `main` to what it pushed. Uncommitted changes there, or a commit of
   its own on `main`, make `lib-push.sh` refuse: the user's to sort out.
 - **It loops on the libraries' issues:** an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace`
@@ -238,7 +246,7 @@ each in its own worktree of it. One at most for now (`max: 1`).
   - Anything else it runs is checked before running, as anyone's: `emacsclient` included.
 - **It reads this skill from the main checkout** (`{main}` in its role), so its own branch needn't have it.
 - **The other agents, the lead included,** change nothing in `~/dev`. They file a library's bug in Beads with its
-  label, or the lead gives the maintainer an issue on the user's word.
+  label, or the lead gives a maintainer an issue on the user's word.
 - **A change to its tools** reaches its session as it starts again (`r` in the crew app).
 
 ## Shell traps

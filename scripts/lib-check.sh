@@ -42,7 +42,7 @@
 # on the same branch (its issue changes agent-ui too).
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
-# the crew's maintainer): the libraries' tests time their agents, and a
+# the crew's maintainers): the libraries' tests time their agents, and a
 # second run beside them makes them miss (melpazoid's Docker runs beside
 # them all the same: a test it makes miss is a bug to fix). A second waits,
 # saying which holds the lock, then runs (--no-wait: it fails at once

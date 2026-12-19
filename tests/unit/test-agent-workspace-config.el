@@ -130,7 +130,8 @@ chained after another); what lib-check.sh records not edited."
 its role lists the three as its repositories, each selected by its label;
 git, make and edits allowed in its worktrees, not in ~/dev, which only
 lib-push.sh changes (an edit there refused, git there not allowed by
-itself); a rebase only on GitHub's main, never with git's options."
+itself); a rebase only on GitHub's main, never with git's options. Up to 4
+maintainers at once (doom-jubm)."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (remhash +test-root agent-workspace--roles-cache)
@@ -156,7 +157,10 @@ itself); a rebase only on GitHub's main, never with git's options."
                          '(("agent-ui" "agent-ui" "~/dev/agent-ui")
                            ("agent-workflow" "agent-workflow" "~/dev/agent-workflow")
                            ("agent-workspace" "agent-workspace" "~/dev/agent-workspace"))))
-          (should (eql (plist-get role :max) 1))
+          ;; Up to 4 of it, as for the builders, each in worktrees of its own (doom-jubm).
+          (should (eql (plist-get role :max) 4))
+          (should (string-search "up to 4 maintainers" (plist-get role :instructions)))
+          (should-not (string-search "You're the maintainer" (plist-get role :instructions)))
           (dolist (name '("agent-ui" "agent-workflow" "agent-workspace"))
             (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
             (dolist (command (list (format "git -C ~/w/%s status" name) (format "git -C ~/w/%s add x.el" name)
