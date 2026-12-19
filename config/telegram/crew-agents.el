@@ -21,6 +21,16 @@
 ;;
 ;; WRITING THERE: a reply to an agent's message goes to that agent; #name,
 ;; #role or #all, as in General (config/telegram/crew-talk.el).
+;;
+;; AN AGENT WITHOUT A THREAD (`+my/telegram-crew-thread-open-p'): its turns not
+;; yours from Telegram have nowhere to answer you, so its message ends with
+;; its last answer (crew-talk.el), in short as an answer in short is
+;; (`+my/telegram-crew-talk--brief'): its first paragraph, cut at a
+;; sentence's end, why it stopped under it. Its message edited at once
+;; (while you're away: an edit never notifies). A turn yours from Telegram
+;; answers you where you wrote: not here. Its thread opened (made or
+;; reopened), that answer posted there in full, so nothing is lost, and no
+;; longer on its message. Kept in Emacs alone: gone when it restarts.
 
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
@@ -42,11 +52,26 @@ crew; else nil."
         (list :agent agent)
       (list :gone name))))
 
+(defvar +my/telegram-crew-agents--answers (make-hash-table :test #'eq)
+  "The last answer of each agent without a thread, on its message: AGENT →
+\(SAID . NOTE), what it said and why it stopped (each nil if none).")
+
+(defun +my/telegram-crew-agents--answer-text (agent)
+  "AGENT's last answer on its message, if it has one (Telegram's HTML):
+in short, why it stopped under it; else nil."
+  (when-let* ((answer (gethash agent +my/telegram-crew-agents--answers)))
+    (concat "💬 " (+my/telegram-bot-html
+                  (string-join (delq nil (list (and (car answer) (car (+my/telegram-crew-talk--brief (car answer))))
+                                               (cdr answer)))
+                               "\n\n")))))
+
 (defun +my/telegram-crew-agents--text (agent chat)
   "AGENT's message (Telegram's HTML): its colour, name and role, its
-card's text (in group CHAT: a raised hand links its topic)."
+card's text (in group CHAT: a raised hand links its topic), its last
+answer if it has no thread."
   (concat (+my/telegram-crew-board-heading agent) "\n"
-          (+my/telegram-crew-cards--body agent chat)))
+          (+my/telegram-crew-cards--body agent chat)
+          (if-let* ((answer (+my/telegram-crew-agents--answer-text agent))) (concat "\n\n" answer) "")))
 
 (defun +my/telegram-crew-agents--member-p (agent)
   "Non-nil if AGENT is still in its crew (not gone, its crew open)."
@@ -78,7 +103,8 @@ said; anything else, its message looked at again."
       ('created (+my/telegram-crew-listing-topic 'agents (agent-workspace-agent-project agent) #'ignore)
                 (+my/telegram-crew-listing-update 'agents agent t))
       ((or 'role 'colour) (+my/telegram-crew-listing-update 'agents agent t t))
-      ('forgotten (+my/telegram-crew-listing-remove 'agents agent))
+      ('forgotten (remhash agent +my/telegram-crew-agents--answers)
+                  (+my/telegram-crew-listing-remove 'agents agent))
       ('closed (+my/telegram-crew-listing-closed 'agents agent))
       ((or 'panels 'canvas 'settings 'favourite 'usage))
       (_ (+my/telegram-crew-listing-update 'agents agent)))))
@@ -94,6 +120,26 @@ message follows it, edited (its buttons name it)."
 
 (add-hook 'agent-workspace-change-functions #'+my/telegram-crew-agents--change-h)
 (add-hook 'agent-workspace-renamed-functions #'+my/telegram-crew-agents--renamed-h)
+
+;; AN AGENT WITHOUT A THREAD
+(defun +my/telegram-crew-agents-answer (agent said note)
+  "AGENT, without a thread, ended a turn not yours from Telegram: SAID
+what it said, NOTE why it stopped (each nil if none), kept as its last
+answer; its message brought up to date at once."
+  (puthash agent (cons said note) +my/telegram-crew-agents--answers)
+  (+my/telegram-crew-listing-update 'agents agent t))
+
+(defun +my/telegram-crew-agents--opened-h (agent chat thread)
+  "AGENT's topic THREAD in group CHAT open
+\(`+my/telegram-crew-topic-opened-functions'): its last answer, if its
+message has one, posted there in full, and no longer on its message."
+  (when-let* ((answer (gethash agent +my/telegram-crew-agents--answers)))
+    (remhash agent +my/telegram-crew-agents--answers)
+    (+my/telegram-bot-send (string-join (delq nil (list (car answer) (cdr answer))) "\n\n")
+                           :chat chat :thread thread :about (list :agent agent))
+    (+my/telegram-crew-listing-update 'agents agent t)))
+
+(add-hook '+my/telegram-crew-topic-opened-functions #'+my/telegram-crew-agents--opened-h)
 
 ;; Loaded into an Emacs that ran this file before crew-listing.el took its
 ;; calls over (scripts/config-reload.sh, which takes its hooks off): its

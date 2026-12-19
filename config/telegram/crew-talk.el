@@ -42,7 +42,10 @@
 ;; message, and so on, until a turn ends at rest or a prompt not from
 ;; Telegram (yours from Emacs) starts one. While the turn runs, a live
 ;; message there says what it's doing, deleted as its answer comes
-;; (config/telegram/crew-live.el).
+;; (config/telegram/crew-live.el). An agent without a thread of its own
+;; (`+my/telegram-crew-thread-open-p'): a turn not yours from Telegram has no
+;; live message, its answer kept on its message in the Agents topic
+;; instead, whatever your presence (config/telegram/crew-agents.el).
 ;; While the bot's queue is long (`+my/telegram-crew-backlog'), an agent's
 ;; answers wait and go together (those to one message of yours), each in
 ;; short on its own, their rests behind one More. A reply to one goes to
@@ -63,6 +66,7 @@
 (declare-function agent-workspace-agent-buffer "agent-workspace-core")
 (declare-function +my/telegram-crew-listing-topic-p "crew-listing")
 (declare-function +my/telegram-crew-agents-about "crew-agents")
+(declare-function +my/telegram-crew-agents-answer "crew-agents")
 (declare-function agent-shell-subscribe-to "agent-shell")
 
 (defvar +my/telegram-crew-sent-functions nil
@@ -277,11 +281,13 @@ longer expected."
 
 (defun +my/telegram-crew-talk-answers-p (buffer)
   "Non-nil if BUFFER's turn answers you in Telegram: a crew agent's, its
-crew linked, the bot paired; yours from Telegram, or you away."
-  (and (+my/telegram-crew--agent-of buffer)
-       (+my/telegram-bot-paired-p)
-       (or (buffer-local-value '+my/telegram-crew--from-telegram buffer)
-           (and (fboundp '+my/presence) (eq (+my/presence) 'away)))))
+crew linked, the bot paired; yours from Telegram, or you away and its
+agent with a thread of its own (`+my/telegram-crew-thread-open-p')."
+  (when-let* ((agent (+my/telegram-crew--agent-of buffer)))
+    (and (+my/telegram-bot-paired-p)
+         (or (buffer-local-value '+my/telegram-crew--from-telegram buffer)
+             (and (fboundp '+my/presence) (eq (+my/presence) 'away)
+                  (+my/telegram-crew-thread-open-p agent))))))
 
 (defun +my/telegram-crew-talk--reply-to (prompt chat thread)
   "The id of your message PROMPT (`+my/telegram-crew--asked''s) if it's in
@@ -371,10 +377,15 @@ its live message says the tool."
 stopped (nil: it ended well): to you in its agent's topic, if you're away
 or it was yours from Telegram (a reply to your message). Not yours from
 Telegram: SAID in short, a More button for the rest
-\(`+my/telegram-crew-forward-brief'), NOTE under it all the same. Its live
-message deleted; the turn forgotten, but whether it was yours from
-Telegram (`+my/telegram-crew--carried')."
-  (let* ((answers (+my/telegram-crew-talk-answers-p buffer))
+\(`+my/telegram-crew-forward-brief'), NOTE under it all the same; its
+agent without a thread of its own, on its message in the Agents topic
+instead, whatever your presence. Its live message deleted; the turn
+forgotten, but whether it was yours from Telegram
+\(`+my/telegram-crew--carried')."
+  (let* ((agent (+my/telegram-crew--agent-of buffer))
+         (card (and agent (not (buffer-local-value '+my/telegram-crew--from-telegram buffer))
+                    (not (+my/telegram-crew-thread-open-p agent))))
+         (answers (+my/telegram-crew-talk-answers-p buffer))
          (prompt (buffer-local-value '+my/telegram-crew--prompt buffer))
          (cut (cond ((not answers) nil)
                     ((and said +my/telegram-crew-forward-brief
@@ -388,9 +399,10 @@ Telegram (`+my/telegram-crew--carried')."
             +my/telegram-crew--prompt nil))
     ;; Deleted before its answer is sent: both queued, in that order.
     (+my/telegram-crew-live-end buffer)
+    (when card
+      (+my/telegram-crew-agents-answer agent said note))
     (when answers
-      (+my/telegram-crew-talk--post (+my/telegram-crew--agent-of buffer)
-                                    (cons (string-join (delq nil (list (car cut) note)) "\n\n") (cdr cut))
+      (+my/telegram-crew-talk--post agent (cons (string-join (delq nil (list (car cut) note)) "\n\n") (cdr cut))
                                     prompt))))
 
 (defun +my/telegram-crew-talk--done (buffer event)

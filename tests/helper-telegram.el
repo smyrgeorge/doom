@@ -395,6 +395,7 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-agents)
 (defvar +my/telegram-crew-monitors)
 (defvar +my/telegram-crew-activity)
+(defvar +my/telegram-crew-agents--answers)
 (defvar +my/telegram-crew-requests)
 (defvar +my/telegram-crew-requests--waiting)
 
@@ -457,6 +458,8 @@ not polling, no pairing (its file gone), no message sent."
     (+my/telegram-crew-listing--forget-all))
   (when (boundp '+my/telegram--hands)
     (clrhash +my/telegram--hands))
+  (when (boundp '+my/telegram-crew-agents--answers)
+    (clrhash +my/telegram-crew-agents--answers))
   (when (boundp '+my/telegram-crew-requests--waiting)
     (clrhash +my/telegram-crew-requests--waiting))
   (when (boundp '+my/telegram-groups--links)

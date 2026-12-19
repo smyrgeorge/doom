@@ -15,7 +15,12 @@
 ;; ones if there. The crew closed: said, its buttons gone, the topic closed;
 ;; back, reopened. Deleted in Telegram: posted again; the topic gone, made
 ;; again. Written there: a reply to an agent's message, #name, to that
-;; agent. Off, or a crew not linked: nothing.
+;; agent. Off, or a crew not linked: nothing. An agent without a thread: a
+;; turn's answer on its message, in short (why it stopped under it),
+;; nothing in its topic, no live message, whatever your presence; one with
+;; a thread, in its topic; a turn yours from Telegram, where you wrote, its
+;; message as it was; its thread made or reopened, the answer there in
+;; full, its message without it.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -731,3 +736,107 @@ to that agent; anything else, how."
                                               (+test-crew-agents--posts)))
                          "how, said")
     (should (= (seq-count (lambda (done) (eq (car done) 'send)) +test-telegram-crew-done) 2))))
+
+;; ====== AN AGENT WITHOUT A THREAD ======
+
+(defmacro +test-crew-agents--threadless (names &rest body)
+  "BODY with the stand-in crew's sessions (`+test-telegram-crew-sessions':
+`ada-session', `ken-session', you away), the Agents topic on, each
+agent's message posted there; the agents of NAMES without a thread of
+their own."
+  (declare (indent 1))
+  `(+test-telegram-crew-sessions
+     (cl-letf (((symbol-function '+my/telegram-crew-thread-open-p)
+                (lambda (agent) (not (member (plist-get agent :name) ,names)))))
+       (let ((+my/telegram-crew-agents t))
+         (+my/telegram-crew-listing-catch-up 'agents)
+         (+test-crew-agents--posted "ada" "ken")
+         ,@body))))
+
+(defun +test-crew-agents--turn (session text &optional stop)
+  "A turn of SESSION's, not from Telegram: TEXT said, then its end (STOP
+its stop reason, default end_turn)."
+  (+test-telegram-session-fire session 'input-submitted :prompt "next issue")
+  (+test-telegram-session-fire session 'agent-message-chunk :text-chunk text)
+  (+test-telegram-session-fire session 'turn-complete :stop-reason (or stop "end_turn")))
+
+(defun +test-crew-agents--said (thread)
+  "What the bot said in THREAD of the crew's group, oldest first."
+  (mapcar (lambda (params) (plist-get params :text)) (+test-telegram-bot-sent-to +test-crew-agents--group thread)))
+
+(defun +test-crew-agents--shows (name regexp)
+  "Wait until agent NAME's message was last edited to match REGEXP."
+  (+test-telegram-wait (lambda () (when-let* ((last (car (last (+test-crew-agents--edits name)))))
+                                    (string-match-p regexp (plist-get last :text))))
+                       (format "%s's message showing %s" name regexp)))
+
+(ert-deftest telegram-crew-agents/without-a-thread-its-answer-on-its-message ()
+  "Away, ada without a thread: a turn's answer on its message, in short,
+at its end, at once; nothing in its topic (no live message, no answer).
+ken, with one: in its topic, its message without an answer. Cancelled:
+said under it. Its thread made (💬 Chat): the answer there in full,
+after its first line; its message without it."
+  (+test-crew-agents--threadless '("ada")
+    (let* ((ada (+test-telegram-crew-agent "ada"))
+           (thread (+test-telegram-crew-thread "ada"))
+           (before (+test-crew-agents--said thread)))
+      (+test-crew-agents--turn ada-session "Fixed the parser test: the lexer dropped its last token.\n\nWhat changed:\n- lexer.rs")
+      (+test-crew-agents--shows "ada" "\nloop off\n\n💬 Fixed the parser test: the lexer dropped its last token\\.\\'")
+      (+test-crew-agents--turn ken-session "Reviewed it.")
+      (+test-telegram-wait (lambda () (member "Reviewed it." (+test-crew-agents--said (+test-telegram-crew-thread "ken"))))
+                           "ken's answer in its topic")
+      (+test-telegram-settle 0.2)
+      (should (equal (+test-crew-agents--said thread) before))
+      (should-not (seq-some (lambda (params) (string-search "💬" (plist-get params :text))) (+test-crew-agents--edits "ken")))
+      (+test-crew-agents--turn ada-session "Half the suite ran.\n\n200 passed so far." "cancelled")
+      (+test-crew-agents--shows "ada" "\n\n💬 Half the suite ran\\.\n\nCancelled\\.\\'")
+      (should (equal (+test-crew-agents--said thread) before))
+      ;; 💬 Chat: its thread made.
+      (+my/telegram-crew-topics--put "/proj/" "ada" nil)
+      (+my/telegram-crew-topic ada #'ignore)
+      (+test-telegram-wait (lambda () (let ((new (+test-telegram-crew-thread "ada")))
+                                        (and new (member "Half the suite ran.\n\n200 passed so far.\n\nCancelled."
+                                                         (+test-crew-agents--said new)))))
+                           "the answer in full in its new thread")
+      (should (equal (+test-crew-agents--said (+test-telegram-crew-thread "ada"))
+                     '("Write here to talk to ada (builder)." "Half the suite ran.\n\n200 passed so far.\n\nCancelled.")))
+      (+test-crew-agents--shows "ada" "\nloop off\\'"))))
+
+(ert-deftest telegram-crew-agents/without-a-thread-whatever-your-presence ()
+  "ada without a thread, you at Emacs: a turn's answer kept, its message
+not edited; away, it shows. A turn you started from Telegram: answers
+where you wrote, its message as it was. Its thread reopened: the answer
+kept posted there in full, once."
+  (+test-crew-agents--threadless '("ada")
+    (let ((ada (+test-telegram-crew-agent "ada"))
+          (thread (+test-telegram-crew-thread "ada")))
+      (+my/presence-set 'here)
+      (+my/telegram-crew-listing-catch-up 'agents)
+      (+test-crew-agents--shows "ada" "\nloop off\n\n<i>not updated since [0-9:]+: you're at Emacs</i>\\'")
+      (let ((edits (length (+test-crew-agents--edits "ada"))))
+        (+test-crew-agents--turn ada-session "Merged it.\n\nThe suite passed.")
+        (+test-telegram-settle 0.2)
+        (should (= (length (+test-crew-agents--edits "ada")) edits)))
+      (+my/presence-set 'away)
+      (+my/telegram-crew-listing-catch-up 'agents)
+      (+test-crew-agents--shows "ada" "\n\n💬 Merged it\\.\\'")
+      ;; Yours from Telegram: where you wrote (its topic, as before).
+      (+test-telegram-bot-message "#ada how far?" :chat +test-telegram-group)
+      (+test-telegram-bot-handled)
+      (+test-telegram-session-fire ada-session 'agent-message-chunk :text-chunk "Halfway.")
+      (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "end_turn")
+      (+test-telegram-wait (lambda () (member "Halfway." (+test-crew-agents--said thread))) "its answer in its topic")
+      (+test-telegram-settle 0.2)
+      (should (string-suffix-p "\n\n💬 Merged it." (plist-get (car (last (+test-crew-agents--edits "ada"))) :text)))
+      ;; 💬 Chat: its thread reopened.
+      (+my/telegram-crew-topics--close "/proj/" "ada")
+      (+my/telegram-crew-topic ada #'ignore)
+      (+test-telegram-wait (lambda () (member "Merged it.\n\nThe suite passed." (+test-crew-agents--said thread)))
+                           "the answer in full in its thread")
+      (+test-crew-agents--shows "ada" "\nloop off\\'")
+      (+my/telegram-crew-topic ada #'ignore)
+      (+my/telegram-crew-topics--close "/proj/" "ada")
+      (+my/telegram-crew-topic ada #'ignore)
+      (+test-telegram-settle 0.2)
+      (should (= (seq-count (lambda (text) (equal text "Merged it.\n\nThe suite passed.")) (+test-crew-agents--said thread))
+                 1)))))
