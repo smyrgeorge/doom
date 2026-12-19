@@ -746,7 +746,7 @@ agent's message posted there; the agents of NAMES without a thread of
 their own."
   (declare (indent 1))
   `(+test-telegram-crew-sessions
-     (cl-letf (((symbol-function '+my/telegram-crew-thread-p)
+     (cl-letf (((symbol-function '+my/telegram-crew-thread-open-p)
                 (lambda (agent) (not (member (plist-get agent :name) ,names)))))
        (let ((+my/telegram-crew-agents t))
          (+my/telegram-crew-listing-catch-up 'agents)

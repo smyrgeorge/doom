@@ -171,7 +171,7 @@ more wait their turn.")
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
 group's id and title, its agents' topics, its Agents and Monitors topics'
-messages, its Activity topic.")
+messages, its Activity and Requests topics.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
@@ -295,6 +295,23 @@ monitor.")
   "Seconds between two edits of a monitor's message in the Monitors topic,
 at least.")
 
+;; THE REQUESTS TOPIC (config/telegram/crew-requests.el)
+;; A linked crew's group has a topic named Requests, its icon ❓: what an
+;; agent asks of you (a raised hand: a permission, a question, a decision)
+;; when it has no thread open to ask in (Telegram refused it a topic), as a
+;; request: its colour, name and role, its issue, what it asks, its options
+;; as buttons; a reply to it, in your own words, answers it. Answered (there,
+;; in Emacs, or the agent gone on without it), its message says what was
+;; chosen and by whom, its buttons gone: what still waits shows at a glance.
+;; An agent whose thread is open asks there, as before. Made as the group
+;; is linked, closed with the crew (what still waits saying so), reopened
+;; when it's back; the same topic after Emacs restarts (kept with the
+;; link). There, #name to that agent, as in General. nil: no Requests
+;; topic, those requests in General.
+(defvar +my/telegram-crew-requests t
+  "Non-nil: a linked crew's group has a Requests topic, what an agent
+without a thread asks of you.")
+
 ;; AN AGENT AT WORK (config/telegram/crew-live.el)
 ;; A turn that answers you there (above) gets a live message in its
 ;; agent's topic as it starts, no notification: a reply to your message
@@ -377,6 +394,7 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/crew-agents")
 (load! "telegram/crew-monitors")
 (load! "telegram/crew-room")
+(load! "telegram/crew-requests")
 (load! "telegram/crew-commands")
 (load! "telegram/commands")
 (load! "telegram/agent")

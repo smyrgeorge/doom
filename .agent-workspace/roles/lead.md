@@ -1,6 +1,6 @@
 ---
 # The package's starter lead (agent-workspace's starters/roles/lead.md, as of
-# its commit 94c2313), extended: a standing permission to act on the unstick
+# its commit 92e406d), extended: a standing permission to act on the unstick
 # monitor's reports, its tools (ps, pgrep, lsof, kill) and its last bullet
 # (doom-7nkl.7). A project's role replaces a starter's whole: the starter's
 # later changes are brought in here by hand.

@@ -22,7 +22,7 @@
 ;; WRITING THERE: a reply to an agent's message goes to that agent; #name,
 ;; #role or #all, as in General (config/telegram/crew-talk.el).
 ;;
-;; AN AGENT WITHOUT A THREAD (`+my/telegram-crew-thread-p'): its turns not
+;; AN AGENT WITHOUT A THREAD (`+my/telegram-crew-thread-open-p'): its turns not
 ;; yours from Telegram have nowhere to answer you, so its message ends with
 ;; its last answer (crew-talk.el), in short as an answer in short is
 ;; (`+my/telegram-crew-talk--brief'): its first paragraph, cut at a

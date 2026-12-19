@@ -16,8 +16,9 @@
 ;;
 ;; `+my/telegram-crew-topic' gives an agent's (made or reopened first);
 ;; `+my/telegram-crew-topic-agent' the agent a topic is;
-;; `+my/telegram-crew-thread-p' whether an agent has one to talk in (one
-;; without: its answers on its message in the Agents topic, crew-agents.el).
+;; `+my/telegram-crew-thread-open-p' whether an agent has its thread open
+;; (else what it asks goes to the Requests topic: crew-requests.el; its
+;; answers, on its message in the Agents topic: crew-agents.el).
 
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
@@ -62,12 +63,6 @@ group CHAT is open to talk in: made (after
     (+my/telegram-group-set-topics project (if topic (cons (cons name topic) topics) topics))))
 
 ;; AN AGENT'S TOPIC
-(defun +my/telegram-crew-thread-p (_agent)
-  "Non-nil if AGENT has a thread of its own in its crew's group, where it
-talks with you (what you write it, its answers, its questions): each agent
-has its topic, made or reopened as it's needed."
-  t)
-
 (defun +my/telegram-crew-topic (agent then)
   "AGENT's topic in its crew's group, to THEN as (CHAT THREAD): its own,
 made first if it has none, reopened if closed; THREAD nil when Telegram
@@ -169,6 +164,14 @@ open."
                                  (list :chat_id chat :message_thread_id (plist-get topic :thread)
                                        :name (+my/telegram-crew-topics--title agent))
                                  #'ignore))))
+
+(defun +my/telegram-crew-thread-open-p (_agent)
+  "Non-nil if AGENT has a thread open in its crew's group: what it asks
+you goes there, else to the crew's Requests topic (config/telegram/crew-
+requests.el); its answers go there, else on its message in the Agents
+topic (config/telegram/crew-agents.el). Each agent has a topic of its
+own, made or reopened as it's needed (`+my/telegram-crew-topic'): always."
+  t)
 
 (defun +my/telegram-crew-topic-agent (chat thread)
   "The agent whose topic THREAD is in group CHAT: its crew's agent, or its

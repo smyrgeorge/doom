@@ -12,7 +12,8 @@
 ;; and Monitors topics, config/telegram/crew-listing.el), the room's own
 ;; rules: #ada, #builder (the first free one), #all (those awake). A reply
 ;; to an agent's message anywhere in the group (its message in the Agents
-;; topic too): to that agent. Heard whatever your presence: linking the
+;; topic too): to that agent. In the Requests topic (crew-requests.el), a
+;; reply to a request answers it; anything else there says so. Heard whatever your presence: linking the
 ;; group was your consent. Only text: anything else said so. `+my/telegram-crew-sent-functions' told of each
 ;; message that went.
 ;;
@@ -42,7 +43,7 @@
 ;; Telegram (yours from Emacs) starts one. While the turn runs, a live
 ;; message there says what it's doing, deleted as its answer comes
 ;; (config/telegram/crew-live.el). An agent without a thread of its own
-;; (`+my/telegram-crew-thread-p'): a turn not yours from Telegram has no
+;; (`+my/telegram-crew-thread-open-p'): a turn not yours from Telegram has no
 ;; live message, its answer kept on its message in the Agents topic
 ;; instead, whatever your presence (config/telegram/crew-agents.el).
 ;; While the bot's queue is long (`+my/telegram-crew-backlog'), an agent's
@@ -196,6 +197,8 @@ theirs."
             (cond ((not agents) (+my/telegram-bot-say (format "%s." rest)))
                   ((string-empty-p (string-trim rest)) (+my/telegram-bot-say "Say what, after the name."))
                   (t (+my/telegram-crew-talk--to message project agents rest)))))
+         ((+my/telegram-crew-listing-topic-p chat thread 'requests)
+          (+my/telegram-bot-say "To answer a request, reply to it. To reach an agent, start with #name, #role or #all."))
          (t (+my/telegram-bot-say "To reach an agent, write in its topic, or here start with #name, #role or #all.")))
         t))))
 
@@ -279,12 +282,12 @@ longer expected."
 (defun +my/telegram-crew-talk-answers-p (buffer)
   "Non-nil if BUFFER's turn answers you in Telegram: a crew agent's, its
 crew linked, the bot paired; yours from Telegram, or you away and its
-agent with a thread of its own (`+my/telegram-crew-thread-p')."
+agent with a thread of its own (`+my/telegram-crew-thread-open-p')."
   (when-let* ((agent (+my/telegram-crew--agent-of buffer)))
     (and (+my/telegram-bot-paired-p)
          (or (buffer-local-value '+my/telegram-crew--from-telegram buffer)
              (and (fboundp '+my/presence) (eq (+my/presence) 'away)
-                  (+my/telegram-crew-thread-p agent))))))
+                  (+my/telegram-crew-thread-open-p agent))))))
 
 (defun +my/telegram-crew-talk--reply-to (prompt chat thread)
   "The id of your message PROMPT (`+my/telegram-crew--asked''s) if it's in
@@ -381,7 +384,7 @@ forgotten, but whether it was yours from Telegram
 \(`+my/telegram-crew--carried')."
   (let* ((agent (+my/telegram-crew--agent-of buffer))
          (card (and agent (not (buffer-local-value '+my/telegram-crew--from-telegram buffer))
-                    (not (+my/telegram-crew-thread-p agent))))
+                    (not (+my/telegram-crew-thread-open-p agent))))
          (answers (+my/telegram-crew-talk-answers-p buffer))
          (prompt (buffer-local-value '+my/telegram-crew--prompt buffer))
          (cut (cond ((not answers) nil)

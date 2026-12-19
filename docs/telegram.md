@@ -181,8 +181,8 @@ lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
-back: the same topics, after Emacs restarts too. The group has three more topics: [Agents](#the-agents-topic),
-[Monitors](#the-monitors-topic) and [Activity](#the-activity-topic).
+back: the same topics, after Emacs restarts too. The group has four more topics: [Agents](#the-agents-topic),
+[Monitors](#the-monitors-topic), [Activity](#the-activity-topic) and [Requests](#the-requests-topic).
 
 | Where | What goes there |
 |---|---|
@@ -191,6 +191,7 @@ back: the same topics, after Emacs restarts too. The group has three more topics
 | Agents | A message per agent: the whole crew at a glance, and the last answer of one without a topic |
 | Monitors | A message per monitor, if the crew has any |
 | Activity | The crew's feed while you're away: what its agents did, a line each |
+| Requests | What an agent without a topic asks you, a request each, answered there |
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
 the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
@@ -283,9 +284,9 @@ Ready (1)
 
 Each agent, in its colour: its state and for how long (working, waiting on its background work, napping, done, at the
 desk, asleep, gone home), its issue, the file and line it's in, its changed files, its loop on or off. A raised hand
-shows ✋, what it asks and a link to its topic; a stuck agent ⛔ and why. Under the agents, the issues ready for the
-crew's roles. Each issue shows its full title. A board too long for one message cuts the titles; still too long, it
-shows each agent's name and state only.
+shows ✋, what it asks and a link to its topic (to its request, when it's in [Requests](#the-requests-topic)); a stuck
+agent ⛔ and why. Under the agents, the issues ready for the crew's roles. Each issue shows its full title. A board too
+long for one message cuts the titles; still too long, it shows each agent's name and state only.
 
 It isn't pinned or updated after: send `/status` again for the latest. In your chat with the bot, `/status` sends
 each linked crew's board.
@@ -521,7 +522,8 @@ Agents joining, going home, started again, renamed, leaving or stuck; what they 
 closed); their messages to each other; and what a crew's
 [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) tells you (after its last try),
 instead of a notification. Each line has the agent's colour and name, what happened, and the issue's id and title when
-there is one. Nothing there asks you anything: an agent's answers and raised hands come in its own topic.
+there is one. Nothing there asks you anything: an agent's answers and raised hands come in its own topic (its raised
+hands in [Requests](#the-requests-topic) when it has none).
 
 The lines come without a notification. The first goes at once. Those of the next minute
 (`+my/telegram-crew-room-batch`) come together, in one message, and so do all of them while the bot has many messages
@@ -534,6 +536,47 @@ can't make it (not an admin with **Manage Topics**), the lines go to General.
 In the Activity topic, `#ada`, `#builder` or `#all` work as in General.
 
 `(setq +my/telegram-crew-activity nil)` in `config.el`: no Activity topic, the feed in General.
+
+### The Requests topic
+
+A linked crew's group has a topic named **Requests**, its icon ❓. What an agent asks of you (a permission, a question,
+a decision: its raised hand) comes there when the agent has no topic to ask in: Telegram refused to make one. An agent
+with its topic asks there, as above.
+
+Each request says who asks, in the agent's colour, and its issue, then what it asks, with its options as buttons:
+
+```text
+🔵 ada · builder
+📋 shop-7 Fix the parser's last token
+
+✋ asks: Restore or rebuild?
+
+Or reply to this with your own answer.
+
+[Restore] [Rebuild]
+```
+
+A button answers it. A question that takes your own words is answered by a reply to its request, in your words. What
+you write there without replying gets told how; `#ada`, `#builder` or `#all` work as in General.
+
+Once a request is answered, its message says what was chosen and by whom, its buttons gone, so what still waits shows
+at a glance:
+
+| How | Its message ends |
+|---|---|
+| A button, from Telegram | ✓ Rebuild · you, from Telegram |
+| Your words, a reply | ✓ answered: rebase it first · you, from Telegram |
+| In Emacs | ✓ answered in Emacs |
+| The agent went on without it | — no longer asked: ada is at the desk now |
+| A button pressed after its hand changed | — not answered: ada no longer asks that |
+| The crew closed in Emacs | — no longer asked: its crew closed in Emacs |
+
+The topic is made as the group is linked, closes with the crew (what still waits saying so) and opens again when it's
+back: the same topic, after Emacs restarts too. Deleted in Telegram, it's made again with the next request, which goes
+to General meanwhile.
+
+`(setq +my/telegram-crew-requests nil)` in `config.el`: no Requests topic. An agent without a topic then asks in
+General, its name on top.
 
 ## The bot's commands
 
