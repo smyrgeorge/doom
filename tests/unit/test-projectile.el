@@ -2,10 +2,11 @@
 ;; config/projectile.el: no search path of its own (config.el's); the project's
 ;; files listed without a cache; a project (SPC p p) opens on its README; each workspace
 ;; remembers its project (the dashboard is in the current workspace's one, SPC
-;; SPC lists it) and keeps the buffers shown in it. Projects are temp folders (with a .git);
-;; workspaces are persp-mode structs, `get-current-persp' mocked, but real
-;; persp-mode for the buffers kept and SPC p p; Doom's dashboard functions and
-;; its SPC p p come from its source.
+;; SPC lists it) and keeps the buffers shown in it; one deleted goes back to the
+;; other's main window. Projects are temp folders (with a .git); workspaces are
+;; persp-mode structs, `get-current-persp' mocked, but real persp-mode for the
+;; buffers kept, SPC p p and deleting one; Doom's dashboard functions, its SPC p
+;; p and its workspace deleting come from its source.
 
 ;; ====== LOADING ======
 
@@ -801,6 +802,143 @@ away and back (it went to ~)."
       (persp-frame-switch name)
       (should (equal (+my/workspace-project) p))
       (should (equal (+test-projectile--dashboard-dir) p)))))
+
+;; ====== WORKSPACES: DELETING ONE ======
+;; Doom's `+workspace/kill' (SPC TAB d; SPC m q deletes mail's *notmuch*
+;; workspace with it), real persp-mode.
+
+(defun +test-projectile--side (buffer)
+  "BUFFER in a side window on the left, as the crew under the sidebar: its
+window."
+  (display-buffer-in-side-window buffer '((side . left) (slot . 1))))
+
+(defun +test-projectile--windows ()
+  "The selected frame's windows: (BUFFER-NAME...), a side window's followed
+by [side]."
+  (mapcar (lambda (window)
+            (concat (buffer-name (window-buffer window))
+                    (and (window-parameter window 'window-side) "[side]")))
+          (window-list nil 'nomini (frame-first-window))))
+
+(defun +test-projectile--delete-a-workspace ()
+  "Mail opened in its own workspace (Doom's `=notmuch'), then quit (its
+`+notmuch/quit'): the workspace deleted, back in the one before."
+  (+workspace-switch "*notmuch*" t)
+  (select-window (seq-find (lambda (window) (not (window-parameter window 'window-side)))
+                           (window-list nil 'nomini)))
+  (switch-to-buffer (+test-projectile--real "*notmuch-hello*"))
+  (kill-buffer "*notmuch-hello*")
+  (+workspace/kill "*notmuch*"))
+
+(ert-deftest projectile/deleting-a-workspace-back-to-its-side-window ()
+  "Back from a deleted workspace to one left with a side window selected
+(the crew under the sidebar): its windows and buffers as they were, no
+dashboard anywhere, its main window selected. Doom put its dashboard in the
+side window, the crew gone (doom-ta31)."
+  (+test-projectile-need-doom-workspaces)
+  (+test-projectile-real-workspaces
+    (let* ((doom-fallback-buffer-name "*doom*")
+           (file (find-file-noselect (+test-file "init.el" ";; x\n")))
+           (crew (+test-buffer " *crew · A*" "crew\n")))
+      (switch-to-buffer file)
+      (select-window (+test-projectile--side crew))
+      (should (equal (+test-projectile--windows) '(" *crew · A*[side]" "init.el")))
+      (+test-projectile--delete-a-workspace)
+      (should (equal (safe-persp-name (get-current-persp)) "A"))
+      (should (equal (+test-projectile--windows) '(" *crew · A*[side]" "init.el")))
+      (should (eq (window-buffer) file))
+      (should-not (get-buffer-window "*doom*")))))
+
+(ert-deftest projectile/deleting-a-workspace-back-to-the-main-window-used-last ()
+  "Two main windows, the second used last before the side window: back from
+a deleted workspace, that one's selected, though its windows came back new,
+none used yet. The other's noted as used last when it was."
+  (+test-projectile-need-doom-workspaces)
+  (should (memq #'+my/workspace-note-main-window-h persp-before-deactivate-functions))
+  (+test-projectile-real-workspaces
+    (let ((doom-fallback-buffer-name "*doom*")
+          (one (find-file-noselect (+test-file "one.el" ";; 1\n")))
+          (two (find-file-noselect (+test-file "two.el" ";; 2\n")))
+          (crew (+test-buffer " *crew · A*" "crew\n")))
+      (switch-to-buffer one)
+      (set-window-buffer (split-window-right) two)
+      (select-window (get-buffer-window two))
+      (select-window (+test-projectile--side crew))
+      (+test-projectile--delete-a-workspace)
+      (should (equal (+test-projectile--windows) '(" *crew · A*[side]" "one.el" "two.el")))
+      (should (eq (window-buffer) two))
+      ;; Now the first, from the side window again.
+      (select-window (get-buffer-window one))
+      (select-window (get-buffer-window crew))
+      (+test-projectile--delete-a-workspace)
+      (should (eq (window-buffer) one))
+      (should-not (get-buffer-window "*doom*")))))
+
+(ert-deftest projectile/deleting-a-workspace-left-not-by-doom ()
+  "A workspace left by persp-mode's own switch (a crew's workspace,
+agent-workspace's), its second main window used last, then a side window:
+back from the other deleted (SPC TAB d in the crew's), in that one."
+  (+test-projectile-need-doom-workspaces)
+  (+test-projectile-real-workspaces
+    (let ((doom-fallback-buffer-name "*doom*")
+          (one (find-file-noselect (+test-file "one.el" ";; 1\n")))
+          (two (find-file-noselect (+test-file "two.el" ";; 2\n")))
+          (crew (+test-buffer " *crew · A*" "crew\n")))
+      (switch-to-buffer one)
+      (set-window-buffer (split-window-right) two)
+      (select-window (get-buffer-window two))
+      (select-window (+test-projectile--side crew))
+      (persp-frame-switch "B")
+      (+workspace/kill "B")
+      (should (equal (safe-persp-name (get-current-persp)) "A"))
+      (should (equal (+test-projectile--windows) '(" *crew · A*[side]" "one.el" "two.el")))
+      (should (eq (window-buffer) two)))))
+
+(ert-deftest projectile/deleting-a-workspace-back-to-its-main-window ()
+  "Back from a deleted workspace to one left with its main window selected:
+as Doom has it, its windows as they were, that window selected."
+  (+test-projectile-need-doom-workspaces)
+  (+test-projectile-real-workspaces
+    (let* ((doom-fallback-buffer-name "*doom*")
+           (file (find-file-noselect (+test-file "init.el" ";; x\n")))
+           (other (find-file-noselect (+test-file "other.el" ";; y\n")))
+           (crew (+test-buffer " *crew · A*" "crew\n")))
+      (switch-to-buffer file)
+      (set-window-buffer (split-window-right) other)
+      (+test-projectile--side crew)
+      (+test-projectile--delete-a-workspace)
+      (should (equal (safe-persp-name (get-current-persp)) "A"))
+      (should (equal (+test-projectile--windows) '(" *crew · A*[side]" "init.el" "other.el")))
+      (should (eq (window-buffer) file))
+      (should-not (get-buffer-window "*doom*")))))
+
+(ert-deftest projectile/deleting-a-workspace-back-to-its-dashboard ()
+  "Back from a deleted workspace to one whose main window shows no real
+buffer, its side window selected: Doom's dashboard there, as Doom has it;
+the side window keeps its buffer."
+  (+test-projectile-need-doom-workspaces)
+  (+test-projectile-real-workspaces
+    (let ((doom-fallback-buffer-name "*doom*")
+          (crew (+test-buffer " *crew · A*" "crew\n")))
+      (switch-to-buffer (+test-buffer "*Help*" "help\n"))
+      (select-window (+test-projectile--side crew))
+      (+test-projectile--delete-a-workspace)
+      (should (equal (+test-projectile--windows) '(" *crew · A*[side]" "*doom*")))
+      (should (equal (buffer-name (window-buffer)) "*doom*")))))
+
+(ert-deftest projectile/deleting-another-workspace-moves-nothing ()
+  "Another workspace deleted (SPC u SPC TAB d), its side window selected:
+it stays selected."
+  (+test-projectile-need-doom-workspaces)
+  (+test-projectile-real-workspaces
+    (let ((doom-fallback-buffer-name "*doom*")
+          (crew (+test-buffer " *crew · A*" "crew\n")))
+      (switch-to-buffer (find-file-noselect (+test-file "init.el" ";; x\n")))
+      (let ((side (+test-projectile--side crew)))
+        (select-window side)
+        (+workspace/kill "B")
+        (should (eq (selected-window) side))
+        (should (equal (+test-projectile--windows) '(" *crew · A*[side]" "init.el")))))))
 
 ;; ====== WORKSPACES SAVED: THEIR WINDOW HISTORY ======
 
