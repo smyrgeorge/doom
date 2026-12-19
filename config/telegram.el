@@ -180,11 +180,11 @@ group's id and title, its agents' topics.")
 ;; talk.el), as the crew's room sends yours (queued while it works; the room
 ;; says it's from Telegram), whatever your presence: linking the group was
 ;; your consent. The agent gets it starting with [Telegram], so it writes
-;; its answer short, for a phone. In General, the room's #name, #role and #all. Commands
-;; for an agent (config/telegram/crew-commands.el), in its topic (or with
-;; its name: /sleep ada): /status its card, /sleep, /wake, /loop on|off,
-;; /reset (fresh, as the crew's r does), /stop (its turn, its context
-;; kept); Sleep and Reset asked first while it works.
+;; its answer short, for a phone. In General, the room's #name, #role and
+;; #all. Commands for an agent (config/telegram/crew-commands.el), in its
+;; topic (or with its name: /sleep ada): /status its card, /sleep, /wake,
+;; /loop on|off, /reset (fresh, as the crew's r does), /stop (its turn, its
+;; context kept); Sleep and Reset asked first while it works.
 
 ;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
 ;; Each turn of an agent answers you in its topic, whoever started it: what
