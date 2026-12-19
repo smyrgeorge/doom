@@ -358,11 +358,11 @@ without a thread asks of you.")
 ;; messages are: while you're away (or quiet), at most once in this many
 ;; seconds, nothing changed no edit, none while the bot's queue is long;
 ;; back at Emacs, each saying it's not updated since. Each issue a message
-;; lists has a Show button (📄 and its id): the issue in full (its
-;; description, design, acceptance criteria, notes), a reply to that
-;; message; /show ID anywhere in the group, the same. Made as the group is
-;; linked, closed with the crew, reopened when it's back; the same
-;; messages after Emacs restarts (kept with the link).
+;; lists has a Show button (its id, as many a row as a phone shows uncut):
+;; the issue in full (its description, design, acceptance criteria,
+;; notes), a reply to that message; /show ID anywhere in the group, the
+;; same. Made as the group is linked, closed with the crew, reopened when
+;; it's back; the same messages after Emacs restarts (kept with the link).
 (defvar +my/telegram-crew-issues t
   "Non-nil: a linked crew with Beads has an Issues topic, the work in
 progress and next up.")
