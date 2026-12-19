@@ -1,14 +1,16 @@
 ;;; tests/unit/test-telegram-crew-talk.el -*- lexical-binding: t; -*-
 ;; config/telegram/crew-talk.el, on the stand-in Telegram and crew
 ;; (tests/helper-telegram.el), its group linked: a new topic's first line;
-;; your text in an agent's topic to it (the room told, from Telegram; a 👀;
-;; queued while it works; asleep, said), whatever your presence; in General
+;; your text in an agent's topic to it, marked [Telegram] (the room told,
+;; from Telegram, unmarked; a 👀; queued while it works; asleep, said),
+;; whatever your presence; in General
 ;; #name, #role, #all, else how; a reply to an agent's message; an agent
 ;; gone, the crew not open, not text, a topic no agent's: said; a command
 ;; no one knows: the bot's own answer. An agent asking in its session:
 ;; your words in its topic, or a reply to its hand, its answer, not a
 ;; prompt; one they can't answer, or a hand since changed: said, nothing
-;; sent; a question on its canvas: a prompt still.
+;; sent; a question on its canvas: a prompt still. Your prompt, queued and
+;; sent with one typed in Emacs: its turn yours from Telegram still.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -47,16 +49,17 @@ then a moment."
     (should (member "Write here to talk to ken (reviewer)." (+test-crew-talk--said (+test-telegram-crew-thread "ken"))))))
 
 (ert-deftest telegram-crew-talk/in-its-topic-to-the-agent ()
-  "Your text in ada's topic: ada's prompt, submitted; the room says it's
-yours from Telegram; a 👀 on it; you at Emacs, all the same."
+  "Your text in ada's topic: ada's prompt, submitted, starting with
+[Telegram]; the room says it's yours from Telegram, unmarked, and so are
+those told it went; a 👀 on it; you at Emacs, all the same."
   (+test-crew-talk
     (let (sent-told)
       (add-hook '+my/telegram-crew-sent-functions (lambda (agent text) (push (list (plist-get agent :name) text) sent-told)))
       (unwind-protect
           (+test-crew-talk--write "fix the parser test" :thread (+test-telegram-crew-thread "ada"))
         (setq +my/telegram-crew-sent-functions nil))
-      (should (equal (+test-crew-talk--sent) '(("ada" "fix the parser test"))))
-      (should (member '(send "ada" "fix the parser test" :submit t) +test-telegram-crew-done))
+      (should (equal (+test-crew-talk--sent) '(("ada" "[Telegram] fix the parser test"))))
+      (should (member '(send "ada" "[Telegram] fix the parser test" :submit t) +test-telegram-crew-done))
       (should (member '(room :kind you :to "ada" :text "fix the parser test  (from Telegram)") +test-telegram-crew-done))
       (should (equal sent-told '(("ada" "fix the parser test")))))
     (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "setMessageReaction")) "a reaction")
@@ -78,13 +81,15 @@ yours from Telegram; a 👀 on it; you at Emacs, all the same."
     (should (= (length (+test-telegram-bot-calls-of "setMessageReaction")) 1))))
 
 (ert-deftest telegram-crew-talk/in-general-the-room-s-rules ()
-  "#name, #role, #all; without #, how; someone not there, said."
+  "#name, #role, #all, marked [Telegram]; without #, how; someone not
+there, said."
   (+test-crew-talk
     (+test-crew-talk--write "#ken have a look")
     (+test-crew-talk--write "#builder build it")
     (+test-crew-talk--write "#all stand up")
     (should (equal (+test-crew-talk--sent)
-                   '(("ken" "have a look") ("ada" "build it") ("ada" "stand up") ("ken" "stand up"))))
+                   '(("ken" "[Telegram] have a look") ("ada" "[Telegram] build it")
+                     ("ada" "[Telegram] stand up") ("ken" "[Telegram] stand up"))))
     (should (member '(room :kind you :to "all" :text "stand up  (from Telegram)") +test-telegram-crew-done))
     (+test-crew-talk--write "hello?")
     (+test-crew-talk--write "#nobody hi")
@@ -101,7 +106,7 @@ yours from Telegram; a 👀 on it; you at Emacs, all the same."
                                    (+test-telegram-bot-sent-to +test-crew-talk--group))
                          :message_id)))
       (+test-crew-talk--write "hi ada" :reply-to id))
-    (should (equal (+test-crew-talk--sent) '(("ada" "hi ada"))))))
+    (should (equal (+test-crew-talk--sent) '(("ada" "[Telegram] hi ada"))))))
 
 (ert-deftest telegram-crew-talk/said-when-it-can-t-go ()
   "An agent gone from the crew; not text; a topic that's no agent's; the
@@ -177,7 +182,7 @@ its turn yours from Telegram."
             (should (+my/telegram-crew-from-telegram-p (+test-telegram-crew-agent "ada")))
             ;; Answered: what you write next is a prompt again.
             (+test-crew-talk--write "and the docs" :thread thread)
-            (should (equal (+test-crew-talk--sent) '(("ada" "and the docs")))))
+            (should (equal (+test-crew-talk--sent) '(("ada" "[Telegram] and the docs")))))
         (+my/presence-set 'here)
         (kill-buffer session)))))
 
@@ -236,7 +241,7 @@ you write goes as one."
   (+test-crew-talk
     (+test-telegram-crew-raise "ada" "q-1" "asks: Which one?" :kind 'question :canvas 'ask :takes-text t)
     (+test-crew-talk--write "the second" :thread (+test-telegram-crew-thread "ada"))
-    (should (equal (+test-crew-talk--sent) '(("ada" "the second"))))
+    (should (equal (+test-crew-talk--sent) '(("ada" "[Telegram] the second"))))
     (should-not (+test-crew-talk--answered))))
 
 ;; ====== AN AGENT TO YOU ======
@@ -267,7 +272,7 @@ it said after its last tool call, in full; a reply to it goes to ada."
                             (+test-telegram-bot-sent-to +test-crew-talk--group))))
       (+test-crew-talk--write "thanks, now the docs" :reply-to (plist-get answer :message_id)
                               :thread (+test-telegram-crew-thread "ada")))
-    (should (equal (+test-crew-talk--sent) '(("ada" "thanks, now the docs"))))))
+    (should (equal (+test-crew-talk--sent) '(("ada" "[Telegram] thanks, now the docs"))))))
 
 (ert-deftest telegram-crew-talk/here-only-turns-you-started-from-telegram ()
   "Here: a turn not from Telegram, nothing; one you started from Telegram
@@ -288,6 +293,36 @@ answers you there, and its raised hand comes there too."
     (+test-crew-talk--turn ada-session "Not this one either.")
     (+test-telegram-settle 0.1)
     (should-not (member "Not this one either." (+test-crew-talk--said)))))
+
+(ert-deftest telegram-crew-talk/queued-then-sent-with-one-typed-in-emacs ()
+  "Here, ada working: your text from Telegram queued, marked; agent-shell
+sends it with a prompt typed in Emacs meanwhile, joined by a blank line:
+the turn is yours from Telegram, its answer a reply to your message. The
+same text typed in Emacs, unmarked: not yours from Telegram."
+  (+test-telegram-crew-sessions
+    (+my/presence-set 'here)
+    (let ((ada (+test-telegram-crew-agent "ada"))
+          (thread (+test-telegram-crew-thread "ada")))
+      (plist-put ada :state 'working)
+      (let ((yours (plist-get (plist-get (+test-telegram-bot-message "and the docs" :chat +test-telegram-group :thread thread)
+                                         :message)
+                              :message_id)))
+        (+test-telegram-settle 0.1)
+        (should (equal (+test-crew-talk--sent) '(("ada" "[Telegram] and the docs"))))
+        (+test-telegram-session-fire ada-session 'input-submitted :prompt "and the docs")
+        (should-not (+my/telegram-crew-from-telegram-p ada))
+        (should (buffer-local-value '+my/telegram-crew--asked ada-session))
+        (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "end_turn")
+        (+test-telegram-session-fire ada-session 'input-submitted
+                                     :prompt "and the tests\n\n[Telegram] and the docs")
+        (should (+my/telegram-crew-from-telegram-p ada))
+        (should-not (buffer-local-value '+my/telegram-crew--asked ada-session))
+        (+test-telegram-session-fire ada-session 'agent-message-chunk :text-chunk "Both done.")
+        (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "end_turn")
+        (+test-crew-talk--wait-said thread "Both done.")
+        (let ((answer (seq-find (lambda (params) (equal (plist-get params :text) "Both done."))
+                                (+test-telegram-bot-sent-to +test-crew-talk--group thread))))
+          (should (equal (plist-get (plist-get answer :reply_parameters) :message_id) yours)))))))
 
 (ert-deftest telegram-crew-talk/stopped-said ()
   (+test-telegram-crew-sessions

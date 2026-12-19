@@ -5,7 +5,8 @@
 ;; project or the temp folder, not another; nothing while quiet; at most a
 ;; few a minute), ask (while away: options, several, a text written in the
 ;; topic, no answer in time; while here: refused), presence; anyone but a
-;; linked crew's agent refused; what a crew's agent is told. The script
+;; linked crew's agent refused; what a crew's agent is told (how to answer
+;; a message from Telegram, marked [Telegram]: short). The script
 ;; itself through emacsclient to this test's Emacs: its output, its exit
 ;; status, a wrong use, no Emacs.
 
@@ -77,7 +78,7 @@ to ada."
         (+test-telegram-bot-message "thanks" :chat +test-telegram-group :reply-to (plist-get sent :message_id)
                                     :thread (+test-telegram-crew-thread "ada"))
         (+test-telegram-wait (lambda () (assq 'send +test-telegram-crew-done)) "to ada")
-        (should (equal (assq 'send +test-telegram-crew-done) '(send "ada" "thanks" :submit t)))))))
+        (should (equal (assq 'send +test-telegram-crew-done) '(send "ada" "[Telegram] thanks" :submit t)))))))
 
 (ert-deftest telegram-agent/only-a-linked-crew-s-agent ()
   "A script, another session, a crew not linked: send and ask refused;
@@ -211,6 +212,17 @@ refused, exit 1 with Telegram's reason."
     (let ((ada (+test-telegram-crew-agent "ada")))
       (should (string-search "cmd/telegram send TEXT" (+my/telegram-agent-context ada)))
       (should (memq #'+my/telegram-agent-context agent-workspace-context-functions))
+      ;; A message from Telegram, marked: its reply written for a phone, the
+      ;; rule itself said, and the writing style's section it names there.
+      (let ((context (+my/telegram-agent-context ada)))
+        (should (string-search "A message that starts with [Telegram] came from there" context))
+        (should (string-search "keep the whole reply to about five short lines" context))
+        (should (string-search "use no tables, diagrams or canvas" context))
+        (should (string-search "the writing style's section Replies read in Telegram" context)))
+      (with-temp-buffer
+        (insert-file-contents (expand-file-name "skills/writing-style/SKILL.md" +test-root))
+        (should (re-search-forward "^## Replies read in Telegram$" nil t))
+        (should (search-forward "(it starts with `[Telegram]`)" nil t)))
       (cl-letf (((symbol-function '+my/telegram-group) #'ignore))
         (should-not (+my/telegram-agent-context ada))))
     (cl-letf (((symbol-function '+my/telegram-bot-paired-p) #'ignore))
