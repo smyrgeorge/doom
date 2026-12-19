@@ -742,9 +742,9 @@ own; its file's header says what it does and that it runs once trusted."
                      "It runs once trusted: M-x agent-workspace-trust-monitor."))
       (ert-info (words) (should (string-search words header))))))
 
-(defun +test-awcfg--branches (&rest args)
-  "The current repository's local branches (ARGS more of git branch's), sorted."
-  (sort (split-string (apply #'+test-awcfg--git "branch" "--format=%(refname:short)" args) "\n" t) #'string<))
+(defun +test-awcfg--branches ()
+  "The current repository's local branches, sorted."
+  (sort (split-string (+test-awcfg--git "branch" "--format=%(refname:short)") "\n" t) #'string<))
 
 (defun +test-awcfg--monitors-done (project)
   "Once PROJECT's monitors' commands have ended (at most 10 seconds)."
