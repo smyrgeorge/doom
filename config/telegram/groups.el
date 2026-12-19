@@ -7,7 +7,8 @@
 ;; LINKED: `+my/telegram-groups-file' keeps the links, with the bot's id (a
 ;; new bot has none: its own to make): each crew's project, its group's
 ;; chat id and title (renamed in Telegram, or /link sent there again: as it
-;; is now). A group per crew, a crew per group. In one tap, M-x
+;; is now), its agents' topics (crew-topics.el), its Agents topic and its
+;; messages (crew-agents.el). A group per crew, a crew per group. In one tap, M-x
 ;; +my/telegram-crew-link (config/telegram/crew-link.el): /link is for a
 ;; group set up by hand. The bot hears you in a linked group
 ;; (`+my/telegram-bot-group-functions'), you alone.
@@ -112,9 +113,20 @@ bot's."
 `+my/telegram-group-topics'): kept, if it's linked."
   (+my/telegram-groups--set project :topics topics))
 
+(defun +my/telegram-group-agents (project)
+  "The Agents topic of PROJECT's crew's group, kept with its link
+\(config/telegram/crew-agents.el): (:thread ID :closed BOOL :messages
+\((NAME :id ID :text TEXT :footer KIND)...)), or nil."
+  (plist-get (cdr (assoc project (+my/telegram-groups--read))) :agents))
+
+(defun +my/telegram-group-set-agents (project agents)
+  "The Agents topic of PROJECT's crew's group now AGENTS (see
+`+my/telegram-group-agents'): kept, if it's linked."
+  (+my/telegram-groups--set project :agents agents))
+
 (defun +my/telegram-groups--set (project prop value)
-  "PROP of PROJECT's link (:title, :topics) now VALUE: kept, if it's
-linked."
+  "PROP of PROJECT's link (:title, :topics, :agents) now VALUE: kept, if
+it's linked."
   (when-let* ((link (assoc project (+my/telegram-groups--read))))
     (setcdr link (plist-put (cdr link) prop value))
     (+my/telegram-groups--save)))

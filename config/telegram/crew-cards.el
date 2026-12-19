@@ -35,8 +35,10 @@
     (concat (string-join (seq-take names most) ", ")
             (if (> (length names) most) (format " and %d more" (- (length names) most)) ""))))
 
-(defun +my/telegram-crew-cards--body (agent)
-  "AGENT's card above its last line (Telegram's HTML)."
+(defun +my/telegram-crew-cards--body (agent &optional chat)
+  "AGENT's card above its last line (Telegram's HTML). CHAT, its group:
+a raised hand links its topic (its message in the Agents topic,
+config/telegram/crew-agents.el); nil, not (a card is in its topic)."
   (let* ((escape #'+my/telegram-crew-board--escape)
          (state (agent-workspace-agent-state agent))
          (issue (agent-workspace-agent-issue agent))
@@ -51,8 +53,7 @@
     (string-join
      (delq nil
            (list
-            ;; Its group nil: a raised hand's topic not linked (it's here).
-            (+my/telegram-crew-board--state-line agent nil)
+            (+my/telegram-crew-board--state-line agent chat)
             (and issue (format "📋 %s%s" (funcall escape issue)
                                (if title (concat " " (funcall escape (+my/telegram-crew-board--cut title nil))) "")))
             (and branch (format "⑂ %s" (funcall escape branch)))
