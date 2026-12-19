@@ -170,6 +170,26 @@ nothing more to answer."
     (should (seq-some (lambda (rule) (+my/agent-shell-rule-matches-p rule direct))
                       +my/agent-shell-ask-rules))))
 
+(ert-deftest agent-shell-permissions/the-agent-pushes-events-you-approved ()
+  "The calendar's pushing from Emacs is always asked (org-gcal's commands,
+the calendar's own, its inner functions); not cmd/calendar, reading or
+pushing a draft once you approved it (config/calendar/drafts.el)."
+  (let ((matches (lambda (command)
+                   (let ((call (+test-asp--call "execute" :raw-input `((command . ,command)))))
+                     (seq-some (lambda (rule) (+my/agent-shell-rule-matches-p rule call))
+                               +my/agent-shell-ask-rules)))))
+    (dolist (command '("emacsclient --eval '(org-gcal-sync)'"
+                       "emacsclient --eval '(with-current-buffer \"x.org\" (org-gcal-post-at-point))'"
+                       "emacsclient --eval '(+my/calendar-new-event (car (+my/calendar-calendars)) nil)'"
+                       "emacsclient --eval '(+my/calendar-delete-event m t)'"
+                       "emacsclient --eval '(+my/calendar-sync)'"
+                       "emacsclient --eval '(+my/calendar--fresh-token \"me@x.com\" (function ignore))'"))
+      (ert-info (command) (should (funcall matches command))))
+    (dolist (command '("~/.config/doom/cmd/calendar day tomorrow"
+                       "cmd/calendar push '*calendar draft: Lunch*'"
+                       "emacsclient --eval '(+my/calendar-agent-push \"*calendar draft: Lunch*\")'"))
+      (ert-info (command) (should-not (funcall matches command))))))
+
 (ert-deftest agent-shell-permissions/what-a-request-acts-on-read-whole ()
   "Its paths from every key agents use (filepath, fileName), its diffs, its
 locations; its command from command_line too, an argv quoted, a shell's -c

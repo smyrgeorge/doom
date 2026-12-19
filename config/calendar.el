@@ -108,6 +108,25 @@ starts); nil: none.")
 (defvar +my/calendar-default-duration "1:00"
   "A new event's length, offered: hours:minutes.")
 
+;; FOR YOUR AGENTS (config/calendar/agent.el, reading.el, drafts.el;
+;; skills/calendar/)
+;; Sessions are told your calendar is there (how many calendars, not which),
+;; once one's synced: read with cmd/calendar (the calendar skill:
+;; /doom-calendar), which Emacs answers in JSON from the calendars' files (a
+;; day, a week, a range, a search, an event, the free slots between two
+;; times), never Google; syncing stays Emacs's. Each event's guests are kept
+;; there too (ORGANIZER, ATTENDEES, your RESPONSE: Google's, as org-gcal
+;; writes the event). An agent adds, changes, deletes or answers an event as
+;; a draft, made in Emacs without a window, shows it to you (its Agent UI
+;; canvas: a confirm saying its calendar, title, when and how long, where,
+;; who's invited, its description; a change before and after; who Google
+;; tells), and pushes it only once you approve it (`+my/calendar-agent-push';
+;; `+my/calendar-agent-discard' your cancel; Edit in Emacs opening it, C-c
+;; C-c there pushing it yourself). Inviting people and answering an
+;; invitation (Google telling them, sendUpdates=all) only so. Org-gcal's own
+;; commands and the calendar's are always asked
+;; (config/agent-shell/permissions.el).
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC o k: the calendar (Doom gives it no key; SPC o c is your agent).
@@ -132,3 +151,6 @@ starts); nil: none.")
 (load! "calendar/google")
 (load! "calendar/sync")
 (load! "calendar/events")
+(load! "calendar/reading")
+(load! "calendar/drafts")
+(load! "calendar/agent")

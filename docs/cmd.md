@@ -76,6 +76,43 @@ cmd/database exec --connection dev "update users set plan = 'pro' where id = 42"
   wrong use, 3 when no Emacs server answers.
 - A session in a project with connections is told their names and this command.
 
+## cmd/calendar
+
+`cmd/calendar` lets your agent read your [calendar](calendar.md#your-agent) and change it once you approve. It asks
+Emacs, which answers from its copy of your Google calendars, as JSON.
+
+```sh
+cmd/calendar day tomorrow                      # a day's events
+cmd/calendar week                              # this week's
+cmd/calendar range 2026-12-20 2026-12-31
+cmd/calendar search dentist                    # title, place, description, guests
+cmd/calendar event 'ID'                        # one event, its description too
+cmd/calendar free today +5 --hours 9:00-18:00  # the free slots
+cmd/calendar calendars
+cmd/calendar new --title 'Lunch' --start 'fri 13:00' --duration 1:30 --invite ann@example.com --show
+cmd/calendar change 'ID' --start 'mon 15:00' --show
+cmd/calendar delete 'ID' --show
+cmd/calendar answer 'ID' accepted --show
+cmd/calendar push 'DRAFT'                      # once you approved it
+cmd/calendar discard 'DRAFT'
+cmd/calendar open 'DRAFT'                      # the draft in Emacs, for you to change
+```
+
+| Option | What |
+|---|---|
+| `--calendar NAME` | A calendar's name or id: reading, only those; `new`, the calendar it goes to |
+| `--hours 9:00-18:00` | `free`: within each day's hours |
+| `--min N` | `free`: the shortest slot, in minutes (30) |
+| `--title`, `--start`, `--end`, `--duration`, `--days`, `--where`, `--description`, `--description-file` | A new or changed event |
+| `--invite ADDRESS`, `--uninvite ADDRESS` | Its guests: Google tells them |
+| `--show` | A draft's confirm on the agent's [Agent UI](agent-ui.md) canvas |
+
+- Dates as Org reads them (`2026-12-20`, `fri`, `+1`, `tomorrow`), a time after them (`14:30`, `2pm`).
+- `new`, `change`, `delete` and `answer` make a draft in Emacs: nothing reaches Google until `push`.
+- It never reads the calendars' files itself, nor calls Google but to push a draft. Every reply says when the
+  calendars were last synced.
+- Exit codes: 0 done, 1 not done (why on stderr), 2 a wrong use, 3 no Emacs.
+
 ## cmd/agent-ui
 
 `cmd/agent-ui` shows things in a coding agent's session, on its canvas: progress bars, checklists, tables. It's made for
