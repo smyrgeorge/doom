@@ -191,21 +191,23 @@ half Commit and Push, their keys on hover."
       (should (equal ran '(push commit-push commit))))))
 
 (defmacro +test-commit-message-slow-tree (&rest body)
-  "BODY with the tree's git slow, as on a loaded machine: each time a commit
-or a push draws it again, Emacs busy half a second, its timers not run."
+  "BODY with the tree's git slow, as on a loaded machine: each time it's drawn
+again, Emacs busy half a second, its timers not run. A commit's or a push's
+own redraw, and the one Magit's refresh asks for after it, on a timer: run
+with the timers due meanwhile, before anything is drawn."
   (declare (indent 0))
-  `(let ((refresh (symbol-function '+my/commit--refresh-tree)))
-     (cl-letf (((symbol-function '+my/commit--refresh-tree)
-                (lambda (root)
-                  (funcall refresh root)
+  `(let ((refresh (symbol-function '+my/commit-tree-refresh)))
+     (cl-letf (((symbol-function '+my/commit-tree-refresh)
+                (lambda (&rest args)
+                  (apply refresh args)
                   (let ((end (+ (float-time) 0.5)))
                     (while (< (float-time) end))))))
        ,@body)))
 
 (ert-deftest commit-message/the-bar-while-committing-and-once-done ()
-  "Committing…, the spinner turning; done, the commit's hash a moment (once
-the tree is drawn again, however slow: not taken by it), then what's staged
-again; failed, so a moment."
+  "Committing…, the spinner turning; done, the commit's hash a moment (from
+when the bar says it: the tree's redraws after the commit, however slow,
+don't take it), then what's staged again; failed, so a moment."
   (+test-commit-message
     (with-current-buffer (window-buffer (+test-commit-message-box))
       (insert "Change b")
@@ -236,6 +238,24 @@ again; failed, so a moment."
       (+test-commit-message-commit)
       (with-current-buffer (window-buffer (+test-commit-message-box))
         (should (equal (+test-commit-message-left) "✗ Commit failed"))))))
+
+(ert-deftest commit-message/the-moment-from-when-the-bar-says-it ()
+  "The bar's moment once a commit or a push ended starts when the bar says
+it; in a box no window shows (the panel closed meanwhile), at once: not
+kept for when the panel opens again."
+  (+test-commit-message
+    (with-current-buffer (window-buffer (+test-commit-message-box))
+      (let ((+my/commit-done-seconds 0.3))
+        (+my/commit--flash '("✓ Committed"))
+        (should-not (cdr +my/commit--flash))
+        (should (equal (+test-commit-message-left) "✓ Committed"))
+        (should (timerp (cdr +my/commit--flash)))
+        (should (+test-wait-for (lambda () (null +my/commit--flash)) 5))
+        (should-not (equal (+test-commit-message-left) "✓ Committed"))))
+    (with-temp-buffer
+      (+my/commit--flash '("✓ Committed"))
+      (should (timerp (cdr +my/commit--flash)))
+      (+my/commit--unflash))))
 
 (ert-deftest commit-message/c-in-the-tree-goes-there ()
   (+test-commit-message
@@ -324,8 +344,8 @@ the remote's folder."
     (string-trim (+test-commit-git "rev-parse" "main"))))
 
 (ert-deftest commit-message/commit-and-push ()
-  "Committed, then pushed: the bar says so a moment once the tree is drawn
-again, however slow (not taken by it)."
+  "Committed, then pushed: the bar says so a moment, from when it says it
+(the tree's redraws after the push, however slow, don't take it)."
   (+test-commit-message
     (+test-commit-message-slow-tree
       (let ((remote (+test-commit-message-remote))
