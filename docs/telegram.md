@@ -402,12 +402,35 @@ Last: 08:52 → linus, try 1 of 3: linus moved ✓
 Next: 09:10
 
 updated 08:53
+
+[⏸ Pause] [⚡ Run now] [🕘 Firings]
 ```
 
 A paused monitor shows ⏸. One that doesn't run says why: 🔒 not trusted yet, or ⛔ refused. A firing shows up once its
-outcome is known: whether the agent moved within the monitor's cooldown, or what its action did. The messages have no
-buttons: you pause a monitor in the app. They aren't pinned, and come without a notification. A monitor added to
-`.agent-workspace/monitors/` gets a message; one removed has its message deleted.
+outcome is known: whether the agent moved within the monitor's cooldown, or what its action did. The messages aren't
+pinned, and come without a notification. A monitor added to `.agent-workspace/monitors/` gets a message; one removed
+has its message deleted.
+
+| Button | What |
+|---|---|
+| **Pause** / **Resume** | Pause the monitor, or resume it (whichever applies), as `p` does in the app |
+| **Run now** | Fire it once now, as `x` does in the app, after asking **Run** / **Cancel** |
+| **Firings** | Its recent firings, as a new message |
+
+Pausing and resuming show on the monitor's message at once, even while you're at Emacs, and the monitor stays paused
+after Emacs restarts. **Run now** asks first, on the message itself: **Run** fires it, **Cancel** puts the buttons
+back. A monitor that's paused, not trusted yet or refused says why instead. Once it ran, what it did comes as a new
+message, and its outcome as the message is updated:
+
+```text
+⚡ Ran unstick now:
+09:12 → linus, try 1 of 3 (by you): sent linus: You've shown no progress… · ⏳ waiting for linus to move
+```
+
+**Firings** sends the monitor's last 10 firings, the newest first: when, to whom, what it did and its outcome, or that
+it's still waiting for it. Each action is said in the crew's room, as yours from Telegram. The buttons work after
+Emacs restarts too. A monitor removed meanwhile, or a crew closed in Emacs, says so. Trusting a monitor stays in
+Emacs, where you can read its file first.
 
 The messages follow the same rules as the [Agents topic](#the-agents-topic). While you're away (or quiet), each is
 edited as its monitor changes and ends with the time it was last updated. Back at Emacs, each ends with "not updated
