@@ -29,7 +29,9 @@
 ;; telegram/crew-requests.el), headed by the agent and its issue, a reply
 ;; to it answering it in your words; answered, it says what was chosen and
 ;; by whom (you from Telegram, in Emacs, or the agent gone on without it).
-;; That topic off or refused too: its group's General, labelled.
+;; That topic off or refused too: its group's General, labelled. Its thread
+;; closed while its hand waits there (config/telegram/crew-threads.el):
+;; asked again there (`+my/telegram--hand-move').
 
 (declare-function agent-workspace-agent-name "agent-workspace-core")
 (declare-function agent-workspace-agent-role "agent-workspace-core")
@@ -57,11 +59,18 @@
 
 (defun +my/telegram--crew-where (agent then)
   "Where AGENT's messages go, its crew linked, to THEN as
-`+my/telegram-bot-send' arguments: its topic in its crew's group (its
-General, labelled, when Telegram refused it a topic)."
-  (+my/telegram-crew-topic agent (lambda (chat thread)
-                                   (funcall then (append (list :chat chat :thread thread)
-                                                         (unless thread (list :label (+my/telegram--agent-name agent))))))))
+`+my/telegram-bot-send' arguments: its topic in its crew's group, its
+thread open (`+my/telegram-crew-thread-open-p'); else, or when Telegram
+refused it a topic, its group's General, labelled."
+  (let ((general (lambda (chat)
+                   (funcall then (list :chat chat :thread nil :label (+my/telegram--agent-name agent))))))
+    (cond ((not (+my/telegram--crew-linked-p agent)))
+          ((+my/telegram-crew-thread-open-p agent)
+           (+my/telegram-crew-topic agent (lambda (chat thread)
+                                            (if thread
+                                                (funcall then (list :chat chat :thread thread))
+                                              (funcall general chat)))))
+          (t (funcall general (+my/telegram-group (agent-workspace-agent-project agent)))))))
 
 (defun +my/telegram--crew-asks-where (agent then)
   "Where AGENT's raised hand goes, its crew linked, to THEN as
@@ -208,6 +217,22 @@ nil."
               (message (+my/telegram-bot-message-id handle))
               (thread (+my/telegram-bot-handle-thread handle)))
     (cons thread message)))
+
+(defun +my/telegram--hand-move (agent)
+  "AGENT's raised hand, sent to its thread now closed (config/telegram/
+crew-threads.el: its topic deleted, its messages with it): asked again
+where it goes now, its crew's Requests topic; its first messages no
+longer waiting. Non-nil if it was there."
+  (when-let* ((entry (gethash agent +my/telegram--hands))
+              ((plist-get entry :handle))
+              ((not (plist-get entry :request))))
+    (remhash agent +my/telegram--hands)
+    (dolist (handle (cons (plist-get entry :handle)
+                          (mapcar (lambda (question) (plist-get question :handle)) (plist-get entry :questions))))
+      (when handle
+        (+my/telegram-bot-mark-answered handle 'emacs)))
+    (+my/telegram--crew-state-h agent nil 'hand)
+    t))
 
 (defun +my/telegram--hand-press (agent label)
   "LABEL pressed for AGENT's hand: answered, if it's still that hand."

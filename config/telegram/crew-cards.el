@@ -11,8 +11,10 @@
 ;; a few by name; its loop on or off; its events waiting. Under it, when
 ;; it was made. Its buttons, for it alone (crew-commands.el does what they
 ;; say): Sleep or Wake, Loop on or Loop off, Reset, and Stop while it
-;; works. Their data name the agent (card:ACTION:NAME), not a message's
-;; handle: they work on any card sent, after Emacs restarts too.
+;; works; its crew on demand, above them, 💬 Chat (its thread closed) or
+;; Close chat (open: config/telegram/crew-threads.el). Their data name the
+;; agent (card:ACTION:NAME), not a message's handle: they work on any card
+;; sent, after Emacs restarts too.
 
 (declare-function agent-workspace-agent-name "agent-workspace-core")
 (declare-function agent-workspace-agent-state "agent-workspace-core")
@@ -64,12 +66,15 @@ config/telegram/crew-agents.el); nil, not (a card is in its topic)."
      "\n")))
 
 (defun +my/telegram-crew-cards--buttons (agent)
-  "AGENT's card's buttons: rows of (LABEL . ACTION)."
-  (let ((state (agent-workspace-agent-state agent)))
-    (list (list (if (memq state '(asleep home)) '("🌅 Wake" . "wake") '("💤 Sleep" . "sleep"))
-                (if (agent-workspace-agent-loop agent) '("⏸ Loop off" . "loop-off") '("🔁 Loop on" . "loop-on")))
-          (cons '("↺ Reset" . "reset")
-                (and (memq state '(working hand)) (list '("⏹ Stop" . "stop")))))))
+  "AGENT's card's buttons: rows of (LABEL . ACTION); on demand, its
+thread's first (config/telegram/crew-threads.el)."
+  (let ((state (agent-workspace-agent-state agent))
+        (thread (and (fboundp '+my/telegram-crew-threads-buttons) (+my/telegram-crew-threads-buttons agent))))
+    (append (and thread (list thread))
+            (list (list (if (memq state '(asleep home)) '("🌅 Wake" . "wake") '("💤 Sleep" . "sleep"))
+                        (if (agent-workspace-agent-loop agent) '("⏸ Loop off" . "loop-off") '("🔁 Loop on" . "loop-on")))
+                  (cons '("↺ Reset" . "reset")
+                        (and (memq state '(working hand)) (list '("⏹ Stop" . "stop"))))))))
 
 (defun +my/telegram-crew-cards--keyboard (agent &optional rows)
   "AGENT's card's buttons (or ROWS of (LABEL . ACTION): its live

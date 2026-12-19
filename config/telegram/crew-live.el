@@ -214,20 +214,23 @@ says so."
 
 (defun +my/telegram-crew-live--post (live)
   "LIVE posted in its agent's topic (made or reopened first; its General
-when refused), no notification: a reply to your message when its turn is
-yours from there. Its id come after its turn ended: deleted, or it says
-why. Not posted: again with the next change (its topic refused, told: a
-new one then)."
+when refused, or on demand while its thread is closed:
+`+my/telegram--crew-where'), no notification: a reply to your message
+when its turn is yours from there. Its id come after its turn ended:
+deleted, or it says why. Not posted: again with the next change (its
+topic refused, told: a new one then)."
   (let ((agent (plist-get live :agent)))
     (plist-put live :busy t)
-    (+my/telegram-crew-topic
+    (+my/telegram--crew-where
      agent
-     (lambda (chat thread)
+     (lambda (where)
        (if (not (+my/telegram-crew-live--current-p live))
            (plist-put live :busy nil)
-         (plist-put live :chat chat)
-         (plist-put live :thread thread)
-         (let* ((body (+my/telegram-crew-live--body live agent))
+         (plist-put live :chat (plist-get where :chat))
+         (plist-put live :thread (plist-get where :thread))
+         (let* ((chat (plist-get where :chat))
+                (thread (plist-get where :thread))
+                (body (+my/telegram-crew-live--body live agent))
                 (reply-to (+my/telegram-crew-talk-reply-to (plist-get live :buffer) chat thread)))
            (+my/telegram-crew-live--sending live body)
            (+my/telegram-bot--enqueue

@@ -276,7 +276,8 @@ it's linked and as the bot starts; unlinked, its own deleted."
       (should (equal (+test-telegram-groups--menu '(:type "all_group_chats")) '("link")))
       (should-not (+test-telegram-groups--menu own))
       (+test-telegram-groups--link)
-      (should (equal (+test-telegram-groups--menu own) '("status" "sleep" "wake" "loop" "reset" "stop" "show")))
+      (should (equal (+test-telegram-groups--menu own)
+                     '("status" "sleep" "wake" "loop" "reset" "stop" "show" "chat" "close")))
       ;; The bot starting again: set again, the links' too.
       (setq +test-telegram-bot-calls nil)
       (+my/telegram-bot-stop)

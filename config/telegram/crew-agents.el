@@ -10,8 +10,10 @@
 ;; it, a message per agent of the crew, in the crew's order: its colour,
 ;; name and role, then its card's text (crew-cards.el: its state and for how
 ;; long, a raised hand's link to its topic, its issue, branch, file and
-;; line, changed files, loop, events waiting), and its card's buttons (Sleep
-;; or Wake, Loop on or off, Reset, Stop while it works), which
+;; line, changed files, loop, events waiting; on demand, its thread open,
+;; linked: config/telegram/crew-threads.el), and its card's buttons (on
+;; demand, Chat or Close chat; Sleep or Wake, Loop on or off, Reset, Stop
+;; while it works), which
 ;; crew-commands.el does as on any card, saying what it did in the press's
 ;; popup (a question asked first: in the agent's own topic), never in a
 ;; message here. An agent joining: its message, at the end; renamed or a
@@ -67,10 +69,14 @@ in short, why it stopped under it; else nil."
 
 (defun +my/telegram-crew-agents--text (agent chat)
   "AGENT's message (Telegram's HTML): its colour, name and role, its
-card's text (in group CHAT: a raised hand links its topic), its last
-answer if it has no thread."
+card's text (in group CHAT: a raised hand links its topic), its thread
+opened on demand, linked; its last answer if it has no thread."
   (concat (+my/telegram-crew-board-heading agent) "\n"
           (+my/telegram-crew-cards--body agent chat)
+          (if-let* ((line (and (fboundp '+my/telegram-crew-threads-card-line)
+                               (+my/telegram-crew-threads-card-line agent chat))))
+              (concat "\n" line)
+            "")
           (if-let* ((answer (+my/telegram-crew-agents--answer-text agent))) (concat "\n\n" answer) "")))
 
 (defun +my/telegram-crew-agents--member-p (agent)
