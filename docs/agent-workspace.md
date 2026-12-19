@@ -139,10 +139,13 @@ of it at once.
 - It reviews its own change against its issue: bugs first, then what's missing, then what could be simpler.
 - It tries the merge outside your checkout, in a worktree of its own (`/tmp/merge-doom-NAME`, detached at `main`), and
   runs the whole suite there (`tests/run.sh all`). Conflicts or a failing test: it fixes them on its branch and tries
-  again. Nothing is merged until the whole suite passes.
+  again. Nothing is merged until the whole suite passes. It follows the suite by its run, its output read once it
+  ends, not by a watch of its log that never ends (`tail -f`).
 - All passing, it merges its branch into `main` in your checkout (`--no-ff`, a merge commit naming it), loads the merge
   into your Emacs ([`scripts/config-reload.sh`](config-reload.md)), closes the issue and tells you what it loaded and
   what waits for a restart. It never pushes, nor restarts Emacs: those stay yours.
+- Before its turn ends (an issue closed, a hand raised, a question asked), it stops every background command and
+  watcher it started: one left running keeps it waiting, not free, and its loop takes no next issue.
 - Besides the package builder's tools, it may run `tests/run.sh`, make and remove its merge worktree, merge there and
   into your checkout, bring its branch up to date with `main`, and run your checkout's `scripts/config-reload.sh`. Pushing, `git reset --hard` and `git branch -D` are
   denied.
