@@ -408,7 +408,8 @@ Next: 09:10
 
 updated 08:53
 
-[⏸ Pause] [⚡ Run now] [🕘 Firings]
+[⏸ Pause] [⚡ Run now]
+[🕘 Firings]
 ```
 
 A paused monitor shows ⏸. One that doesn't run says why: 🔒 not trusted yet, or ⛔ refused. A firing shows up once its

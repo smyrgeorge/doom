@@ -193,18 +193,26 @@ text."
                        regexp))
 
 (defun +test-crew-monitors--labels (markup)
-  "MARKUP's buttons, row after row: (LABEL . DATA) each."
-  (mapcar (lambda (button) (cons (plist-get button :text) (plist-get button :callback_data)))
-          (apply #'append (plist-get markup :inline_keyboard))))
+  "MARKUP's buttons, row after row: a list of (LABEL . DATA) each."
+  (mapcar (lambda (row)
+            (mapcar (lambda (button) (cons (plist-get button :text) (plist-get button :callback_data))) row))
+          (plist-get markup :inline_keyboard)))
 
 (defun +test-crew-monitors--buttons (name &optional paused)
   "Monitor NAME's message's buttons, as `+test-crew-monitors--labels' says
-them: PAUSED, Resume; else Pause."
-  (list (if paused
-            (cons "▶️ Resume" (format "mon:resume:%s" name))
-          (cons "⏸ Pause" (format "mon:pause:%s" name)))
-        (cons "⚡ Run now" (format "mon:fire:%s" name))
-        (cons "🕘 Firings" (format "mon:firings:%s" name))))
+them: PAUSED, Resume; else Pause; and Run now, in a row, then Firings
+(two in a row at most: their labels shown in full on a phone)."
+  (list (list (if paused
+                  (cons "▶️ Resume" (format "mon:resume:%s" name))
+                (cons "⏸ Pause" (format "mon:pause:%s" name)))
+              (cons "⚡ Run now" (format "mon:fire:%s" name)))
+        (list (cons "🕘 Firings" (format "mon:firings:%s" name)))))
+
+(defun +test-crew-monitors--asking (name)
+  "Monitor NAME's message's buttons while Run now asks, as `+test-crew-
+monitors--labels' says them: Run and Cancel, in one row."
+  (list (list (cons "⚡ Run" (format "mon:run:%s" name))
+              (cons "Cancel" (format "mon:cancel:%s" name)))))
 
 (defun +test-crew-monitors--markups (name count)
   "Wait until monitor NAME's message's buttons were set COUNT times alone
@@ -662,8 +670,7 @@ said in the room from Telegram, what it did said in the topic; its
 buttons back, its message edited at once, at Emacs too."
   (+test-crew-monitors
     (+test-crew-monitors--press "unstick" "fire")
-    (should (equal (+test-crew-monitors--markups "unstick" 1)
-                   '(("⚡ Run" . "mon:run:unstick") ("Cancel" . "mon:cancel:unstick"))))
+    (should (equal (+test-crew-monitors--markups "unstick" 1) (+test-crew-monitors--asking "unstick")))
     (should-not (+test-crew-monitors--done 'fire))
     (+test-crew-monitors--press "unstick" "cancel")
     (should (equal (+test-crew-monitors--markups "unstick" 2) (+test-crew-monitors--buttons "unstick")))

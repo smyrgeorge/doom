@@ -18,7 +18,8 @@
 ;;   Next: 09:10
 ;;
 ;;   updated 08:53
-;;   [⏸ Pause] [⚡ Run now] [🕘 Firings]
+;;   [⏸ Pause] [⚡ Run now]
+;;   [🕘 Firings]
 ;;
 ;; Its name and status (on, paused, not trusted or refused, and why), when
 ;; it fires and what it does, its last firing with its outcome (once
@@ -208,15 +209,16 @@ and what it does; its last firing; when it fires next."
 
 ;; ITS BUTTONS
 (defun +my/telegram-crew-monitors--buttons (handle)
-  "HANDLE's monitor's buttons: rows of (LABEL . ACTION). Asking (Run now
-pressed): Run and Cancel; else Pause (Resume, paused), Run now, Firings."
+  "HANDLE's monitor's buttons: rows of (LABEL . ACTION), two in a row at
+most (more, and a phone cuts their labels). Asking (Run now pressed):
+Run and Cancel; else Pause (Resume, paused) and Run now, then Firings."
   (if (member handle +my/telegram-crew-monitors--asking)
       '((("⚡ Run" . "run") ("Cancel" . "cancel")))
     (list (list (if (plist-get (+my/telegram-crew-monitors--status handle) :paused)
                     '("▶️ Resume" . "resume")
                   '("⏸ Pause" . "pause"))
-                '("⚡ Run now" . "fire")
-                '("🕘 Firings" . "firings")))))
+                '("⚡ Run now" . "fire"))
+          '(("🕘 Firings" . "firings")))))
 
 (defun +my/telegram-crew-monitors--keyboard (handle)
   "HANDLE's monitor's buttons as an inline keyboard, each one's data
