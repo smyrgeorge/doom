@@ -154,7 +154,8 @@ text high, whatever its face's size); none where images can't show."
 
 (defvar-local +my/commit--flash nil
   "(TEXTS . TIMER): what the bar's left says a moment once a commit or a
-push ended, TEXTS the longest first (`+my/commit-done-seconds').")
+push ended, TEXTS the longest first; TIMER ends it `+my/commit-done-seconds'
+after the bar first said it (nil until then, see `+my/commit--flash-shown').")
 
 (defvar +my/commit-message-bar-map
   (let ((map (make-sparse-keymap)))
@@ -246,7 +247,9 @@ REPO (the tree's changes), the conflicts or what's staged."
    ((+my/commit--busy-p)
     (list (concat (+my/commit--spinner) " "
                   (propertize (if +my/commit--running "Committing…" "Pushing…") 'face '+my/commit-busy))))
-   (+my/commit--flash (car +my/commit--flash))
+   (+my/commit--flash
+    (+my/commit--flash-shown)
+    (car +my/commit--flash))
    ((null repo) nil)
    ((when-let* ((conflicts (length (+my/commit-group-files repo 'conflicted)))
                 ((> conflicts 0)))
@@ -264,19 +267,27 @@ REPO (the tree's changes), the conflicts or what's staged."
                           (number-to-string (length staged))))))))))
 
 (defun +my/commit--flash (texts)
-  "The bar's left says TEXTS (the longest first) for `+my/commit-done-seconds'."
-  (when (timerp (cdr +my/commit--flash))
-    (cancel-timer (cdr +my/commit--flash)))
-  (let ((buffer (current-buffer)))
-    (setq +my/commit--flash
-          (cons texts
-                (run-at-time +my/commit-done-seconds nil
-                             (lambda ()
-                               (when (buffer-live-p buffer)
-                                 (with-current-buffer buffer
-                                   (setq +my/commit--flash nil)
-                                   (force-mode-line-update))))))))
+  "The bar's left says TEXTS (the longest first) a moment: for
+`+my/commit-done-seconds' once the bar said it (`+my/commit--flash-shown')."
+  (+my/commit--unflash)
+  (setq +my/commit--flash (list texts))
   (force-mode-line-update))
+
+(defun +my/commit--flash-shown ()
+  "The bar says its moment's texts: the moment starts, if it hadn't yet.
+Not as the commit or the push ended: Emacs busy after it (the tree's git
+on a loaded machine, the redraw Magit's refresh asks for, on a timer), the
+timers due run one after the other before anything is drawn, the moment's
+too: it would end unseen."
+  (unless (cdr +my/commit--flash)
+    (let ((buffer (current-buffer)))
+      (setcdr +my/commit--flash
+              (run-at-time +my/commit-done-seconds nil
+                           (lambda ()
+                             (when (buffer-live-p buffer)
+                               (with-current-buffer buffer
+                                 (setq +my/commit--flash nil)
+                                 (force-mode-line-update)))))))))
 
 (defun +my/commit--unflash ()
   "The bar's left back to what the commit takes."
@@ -487,8 +498,8 @@ turned); none left, the timer stops."
   "PROCESS, BUFFER's commit, ended: FILE (its message) deleted; done, the box
 emptied, the bar saying the commit's hash a moment (and pushed, if it was
 to be); failed, the message kept, the bar saying so, Magit's log shown.
-The tree drawn again either way, before the bar's moment starts (its git a
-while on a loaded machine, Emacs busy, nothing drawn: it took the moment)."
+The tree drawn again either way, then the bar's moment, which starts once
+the bar says it (`+my/commit--flash-shown': a slow redraw doesn't take it)."
   (ignore-errors (delete-file file))
   (when (buffer-live-p buffer)
     (let* ((root (buffer-local-value '+my/commit--message-root buffer))

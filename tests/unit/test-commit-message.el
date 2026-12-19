@@ -191,21 +191,23 @@ half Commit and Push, their keys on hover."
       (should (equal ran '(push commit-push commit))))))
 
 (defmacro +test-commit-message-slow-tree (&rest body)
-  "BODY with the tree's git slow, as on a loaded machine: each time a commit
-or a push draws it again, Emacs busy half a second, its timers not run."
+  "BODY with the tree's git slow, as on a loaded machine: each time it's drawn
+again, Emacs busy half a second, its timers not run. A commit's or a push's
+own redraw, and the one Magit's refresh asks for after it, on a timer: run
+with the timers due meanwhile, before anything is drawn."
   (declare (indent 0))
-  `(let ((refresh (symbol-function '+my/commit--refresh-tree)))
-     (cl-letf (((symbol-function '+my/commit--refresh-tree)
-                (lambda (root)
-                  (funcall refresh root)
+  `(let ((refresh (symbol-function '+my/commit-tree-refresh)))
+     (cl-letf (((symbol-function '+my/commit-tree-refresh)
+                (lambda (&rest args)
+                  (apply refresh args)
                   (let ((end (+ (float-time) 0.5)))
                     (while (< (float-time) end))))))
        ,@body)))
 
 (ert-deftest commit-message/the-bar-while-committing-and-once-done ()
-  "Committing…, the spinner turning; done, the commit's hash a moment (once
-the tree is drawn again, however slow: not taken by it), then what's staged
-again; failed, so a moment."
+  "Committing…, the spinner turning; done, the commit's hash a moment (from
+when the bar says it: the tree's redraws after the commit, however slow,
+don't take it), then what's staged again; failed, so a moment."
   (+test-commit-message
     (with-current-buffer (window-buffer (+test-commit-message-box))
       (insert "Change b")
@@ -324,8 +326,8 @@ the remote's folder."
     (string-trim (+test-commit-git "rev-parse" "main"))))
 
 (ert-deftest commit-message/commit-and-push ()
-  "Committed, then pushed: the bar says so a moment once the tree is drawn
-again, however slow (not taken by it)."
+  "Committed, then pushed: the bar says so a moment, from when it says it
+(the tree's redraws after the push, however slow, don't take it)."
   (+test-commit-message
     (+test-commit-message-slow-tree
       (let ((remote (+test-commit-message-remote))
