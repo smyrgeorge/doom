@@ -234,7 +234,10 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
 # its folders, its log, its slot), up to its cap: status its exit status,
 # 124 if it was stopped at its cap; pid its Emacs's (env and nice exec it).
 # Its folder's started is made as it starts: the crash reports written
-# since are its run's (`crash_note').
+# since are its run's (`crash_note'). -ApplePersistenceIgnoreState YES:
+# macOS's alert asking whether to reopen its windows, after an Emacs.app
+# crashed, not shown (it waited until answered, every later file timing
+# out), skipped by helper.el (its NO REOPEN-WINDOWS ALERT).
 e2e_once() {
   touch "$tmp/started"
   # Its log appended to: what it writes after the TIMED OUT below (its
@@ -243,7 +246,8 @@ e2e_once() {
   TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
     E2E_SLOT="$slot" E2E_SLOTS="$slots" E2E_HIDDEN="$tmp/hidden" \
     env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS_GUI" -Q \
-    --init-directory="$work/home" -l "$TESTS/helper.el" -l "$file" "${select[@]}" -f +test-e2e-run \
+    --init-directory="$work/home" -l "$TESTS/helper.el" -ApplePersistenceIgnoreState YES \
+    -l "$file" "${select[@]}" -f +test-e2e-run \
     </dev/null >>"$log" 2>&1 &
   pid=$!
   echo "$pid" >"$tmp/pid"

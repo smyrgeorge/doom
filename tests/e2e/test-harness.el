@@ -1,7 +1,7 @@
 ;;; tests/e2e/test-harness.el -*- lexical-binding: t; -*-
 ;; The end-to-end harness itself: a GUI Emacs, on screen, timers running while
 ;; a test waits, a wait's clock stopped while its page is hidden, a file stuck
-;; saying where, the browser stubbed.
+;; saying where, the browser stubbed, no reopen-windows alert after a crash.
 (ert-deftest e2e-harness/gui-frame ()
   (should (display-graphic-p))
   (should (frame-visible-p (selected-frame))))
@@ -35,6 +35,18 @@ something else woke it, run.sh's kill 5 s later; its backtrace came then."
                       (and (eq (timer--function timer) #'+test--e2e-wake)
                            (equal (timer--repeat-delay timer) 1)))
                     timer-list)))
+
+(ert-deftest e2e-harness/no-reopen-windows-alert ()
+  "This Emacs started with -ApplePersistenceIgnoreState YES (tests/helper.el's
+NO REOPEN-WINDOWS ALERT), so macOS didn't ask it whether to reopen its
+windows after an Emacs.app crashed: on macOS, Cocoa read it (its defaults
+say YES). Emacs skipped it and its value: the arguments after it ran,
+this file's tests among them."
+  (let ((at (member "-ApplePersistenceIgnoreState" command-line-args)))
+    (should (equal (cadr at) "YES"))
+    (should (member "+test-e2e-run" at)))
+  (when (eq window-system 'ns)
+    (should (equal (ns-get-resource nil "ApplePersistenceIgnoreState") "YES"))))
 
 (ert-deftest e2e-harness/the-browser-never-opens ()
   (setq +test-browsed nil)
