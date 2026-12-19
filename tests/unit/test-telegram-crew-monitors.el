@@ -450,7 +450,9 @@ too; told again unchanged, no edit."
 time kept as you're back at Emacs and away again (those edits for its
 footer alone); a firing, the time of that change."
   (+test-crew-monitors
-    (let ((posted (+test-crew-monitors--at 0 5)))
+    ;; Today's start: today's, and never after the firing below (00:05,
+    ;; it was, run before 00:05).
+    (let ((posted (+test-crew-monitors--at 0 0)))
       (+test-crew-monitors--changed "unstick" posted)
       (+my/presence-set 'away)
       (should (string-match-p (+test-crew-monitors--since posted)
