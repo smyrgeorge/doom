@@ -180,11 +180,12 @@ starter's. When the starter lead changes, that test fails until its change is br
 
 A [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) is a file in
 `.agent-workspace/monitors/` that acts on the crew by itself, when something happens to an agent or on a schedule. This
-project has one:
+project has two:
 
 | Monitor | When | What it does |
 |---|---|---|
 | `unstick` | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
+| `prune-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The room says which it deleted; with none, nothing more than its firing's own line ("every 2h: ran its function") |
 
 A monitor's file comes from the repository and makes the crew act, so it runs only once you trust it. Until then the
 room says it isn't run.
@@ -242,6 +243,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
 | `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports |
 | `.agent-workspace/monitors/unstick.el` | [This project's monitors](#this-projects-monitors): a stalled agent reported to the lead |
+| `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |

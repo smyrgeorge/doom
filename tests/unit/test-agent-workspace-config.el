@@ -8,7 +8,9 @@
 ;; lead the package's starter, extended to act on the unstick monitor's
 ;; reports; the maintainer pushing with lib-push.sh, git
 ;; push denied it); this config's unstick monitor, checked and on a
-;; stand-in stall, reporting it to the lead; a terminal for git init, Beads'
+;; stand-in stall, reporting it to the lead; its prune-branches monitor,
+;; checked and on a scratch repository, deleting the crew's merged branches
+;; only; a terminal for git init, Beads'
 ;; issue view and its types' look; what this config asks without loading it
 ;; (a frame the app's, a tab's avatar);
 ;; the app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
@@ -589,13 +591,69 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
 (defconst +test-awcfg--unstick (expand-file-name ".agent-workspace/monitors/unstick.el" +test-root)
   "This project's unstick monitor (doom-7nkl.8).")
 
+(defconst +test-awcfg--prune-branches
+  (expand-file-name ".agent-workspace/monitors/prune-branches.el" +test-root)
+  "This project's prune-branches monitor (doom-ea3f).")
+
+(ert-deftest agent-workspace-config/this-projects-monitors ()
+  "This project's monitors: unstick and prune-branches, neither refused, not
+run until it's trusted."
+  (let ((agent-ui-trust-file (+test-tmp-file "awcfg-monitors/no-trust.eld")))
+    (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :status)))
+                           (agent-workspace-monitors +test-root))
+                   '(("prune-branches" untrusted) ("unstick" untrusted))))))
+
+(defmacro +test-awcfg--monitor (name &rest body)
+  "BODY in a new project NAME (`project', its root, also BODY's folder) holding
+this project's monitor NAME, trusted by no one yet, its crew empty; the
+crews, their monitors and logs BODY's own; the room's entries in `said',
+what you're told in `told', newest first. Its monitors stopped after."
+  (declare (indent 1))
+  `(+test-with-reset
+     (let* ((project (+test-awcfg--project ,name))
+            (default-directory project)
+            (agent-ui-trust-file (let ((trust (+test-tmp-file (format "awcfg-monitors/%s-trust.eld" ,name))))
+                                   (when (file-exists-p trust) (delete-file trust))
+                                   trust))
+            (agent-workspace--crews (make-hash-table :test #'equal))
+            (agent-workspace--apps (make-hash-table :test #'equal))
+            (agent-workspace--monitors (make-hash-table :test #'equal))
+            (agent-workspace--monitors-paused (make-hash-table :test #'equal))
+            (agent-workspace--monitors-said (make-hash-table :test #'equal))
+            (agent-workspace--monitor-hands (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--stalls-progress (make-hash-table :test #'eq :weakness 'key))
+            (agent-workspace--logs (make-hash-table :test #'equal))
+            (said nil) (told nil)
+            (agent-workspace-room-post-functions (list (lambda (_project entry) (push entry said))))
+            (agent-workspace-monitor-tell-functions (list (lambda (_project text _monitor) (push text told) t)))
+            (agent-workspace-monitor-functions nil))
+       (let ((file (expand-file-name (format ".agent-workspace/monitors/%s.el" ,name) project)))
+         (make-directory (file-name-directory file) t)
+         (copy-file (expand-file-name (format ".agent-workspace/monitors/%s.el" ,name) +test-root) file))
+       (unwind-protect (progn ,@body)
+         (agent-workspace--monitors-stop project)))))
+
+(defun +test-awcfg--monitors-at (project time)
+  "PROJECT's monitors looking at TIME, a `float-time': the test says when
+they look, no timer of theirs left."
+  (agent-workspace--monitors-run project time)
+  (when-let* ((state (agent-workspace--monitors-state project)))
+    (dolist (key '(:timer :soon :reread))
+      (when (timerp (plist-get state key))
+        (cancel-timer (plist-get state key))
+        (plist-put state key nil)))))
+
+(defun +test-awcfg--monitor-trust (project name)
+  "PROJECT's monitor NAME trusted, as M-x agent-workspace-trust-monitor, y."
+  (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?y "run it"))))
+    (agent-workspace-trust-monitor project name)))
+
 (ert-deftest agent-workspace-config/the-unstick-monitor-checked ()
   "This project's unstick monitor (doom-7nkl.8), as the monitors' check reads
 it: nothing wrong, nothing that waits, no warning. A stall of 20 minutes
 reported to ada, its text naming the monitor first (the lead acts only on
 a message that does) and asking what the lead's role allows; 3 tries 15
-minutes apart, then the user told. Its project's monitors: it alone, not
-refused, not run until it's trusted."
+minutes apart, then the user told."
   (let ((monitor (agent-workspace--monitor-read +test-awcfg--unstick)))
     (should-not (plist-get monitor :problem))
     (should-not (plist-get monitor :warnings))
@@ -608,11 +666,7 @@ refused, not run until it's trusted."
         (ert-info (words) (should (string-search words text)))))
     (should (= (plist-get monitor :tries) 3))
     (should (= (plist-get monitor :cooldown) 15))
-    (should (equal (plist-get monitor :then) '(:tell-user))))
-  (let ((agent-ui-trust-file (+test-tmp-file "awcfg-monitors/no-trust.eld")))
-    (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :status)))
-                           (agent-workspace-monitors +test-root))
-                   '(("unstick" untrusted))))))
+    (should (equal (plist-get monitor :then) '(:tell-user)))))
 
 (ert-deftest agent-workspace-config/the-unstick-monitor-reports-to-the-lead ()
   "The unstick monitor on a stand-in stall (doom-7nkl.8): nothing until it's
@@ -621,43 +675,17 @@ issue with no progress for 25 minutes, reported to ada: its text, then who
 stalled, its issue, the stall and the try. Again each 15 minutes while it
 stays stalled, 3 times in all, never sent to linus itself; then the user
 told, once."
-  (+test-with-reset
-    (let* ((project (+test-awcfg--project "unstick"))
-           (default-directory project)
-           (file (expand-file-name ".agent-workspace/monitors/unstick.el" project))
-           (agent-ui-trust-file (let ((trust (+test-tmp-file "awcfg-monitors/trust.eld")))
-                                  (when (file-exists-p trust) (delete-file trust))
-                                  trust))
-           (agent-workspace--crews (make-hash-table :test #'equal))
-           (agent-workspace--apps (make-hash-table :test #'equal))
-           (agent-workspace--monitors (make-hash-table :test #'equal))
-           (agent-workspace--monitors-paused (make-hash-table :test #'equal))
-           (agent-workspace--monitors-said (make-hash-table :test #'equal))
-           (agent-workspace--monitor-hands (make-hash-table :test #'eq :weakness 'key))
-           (agent-workspace--stalls-progress (make-hash-table :test #'eq :weakness 'key))
-           (agent-workspace--logs (make-hash-table :test #'equal))
-           (t0 (float-time))
-           (sent nil) (said nil) (told nil)
-           (agent-workspace-room-post-functions (list (lambda (_project entry) (push entry said))))
-           (agent-workspace-monitor-tell-functions (list (lambda (_project text _monitor) (push text told) t)))
-           (agent-workspace-monitor-functions nil)
+  (+test-awcfg--monitor "unstick"
+    (let* ((t0 (float-time))
+           (sent nil)
            (linus (agent-workspace--make-agent :name "linus" :role "builder" :colour "blue" :state 'working
                                                :issue "doom-x" :issue-title "Fix the lexer" :project project))
            (ada (agent-workspace--make-agent :name "ada" :role "lead" :colour "magenta" :state 'desk
                                              :project project))
            (text (cadr (plist-get (agent-workspace--monitor-read +test-awcfg--unstick) :do))))
-      (make-directory (file-name-directory file) t)
-      (copy-file +test-awcfg--unstick file)
       (puthash project (list linus ada) agent-workspace--crews)
       (puthash linus (list :heard (- t0 (* 25 60)) :last "tests/run.sh all") agent-workspace--stalls-progress)
-      (cl-flet ((at (minutes)
-                  (agent-workspace--monitors-run project (+ t0 (* 60 minutes)))
-                  ;; The test says when they look: no timer of theirs left.
-                  (when-let* ((state (agent-workspace--monitors-state project)))
-                    (dolist (key '(:timer :soon :reread))
-                      (when (timerp (plist-get state key))
-                        (cancel-timer (plist-get state key))
-                        (plist-put state key nil)))))
+      (cl-flet ((at (minutes) (+test-awcfg--monitors-at project (+ t0 (* 60 minutes))))
                 (report (minutes try)
                   (cons "ada" (format "%s
 
@@ -669,31 +697,133 @@ Monitor unstick, about linus (builder):
                    (lambda (agent text &rest _)
                      (push (cons (agent-workspace-agent-name agent) text) sent)
                      'sent)))
-          (unwind-protect
-              (progn
-                (agent-workspace--monitors-start project)
-                ;; Not trusted: not run, said once.
-                (at 0)
-                (should-not sent)
-                (should (seq-find (lambda (entry) (equal (plist-get entry :text)
-                                                         "not run: not trusted yet (M-x agent-workspace-trust-monitor)"))
-                                  said))
-                (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?y "run it"))))
-                  (agent-workspace-trust-monitor project "unstick"))
-                (at 0)
-                (should (equal sent (list (report 25 1))))
-                (at 10)
-                (should (= (length sent) 1))
-                (at 15)
-                (should (equal sent (list (report 40 2) (report 25 1))))
-                (at 30)
-                (should (equal sent (list (report 55 3) (report 40 2) (report 25 1))))
-                (should-not told)
-                (at 45)
-                (should (= (length sent) 3))
-                (should (equal told '("Monitor unstick: linus stalled 1h 10m, after 3 tries")))
-                (at 60)
-                (should (= (length sent) 3))
-                (should (= (length told) 1))
-                (should (equal (mapcar #'car sent) '("ada" "ada" "ada"))))
-            (agent-workspace--monitors-stop project)))))))
+          (agent-workspace--monitors-start project)
+          ;; Not trusted: not run, said once.
+          (at 0)
+          (should-not sent)
+          (should (seq-find (lambda (entry) (equal (plist-get entry :text)
+                                                   "not run: not trusted yet (M-x agent-workspace-trust-monitor)"))
+                            said))
+          (+test-awcfg--monitor-trust project "unstick")
+          (at 0)
+          (should (equal sent (list (report 25 1))))
+          (at 10)
+          (should (= (length sent) 1))
+          (at 15)
+          (should (equal sent (list (report 40 2) (report 25 1))))
+          (at 30)
+          (should (equal sent (list (report 55 3) (report 40 2) (report 25 1))))
+          (should-not told)
+          (at 45)
+          (should (= (length sent) 3))
+          (should (equal told '("Monitor unstick: linus stalled 1h 10m, after 3 tries")))
+          (at 60)
+          (should (= (length sent) 3))
+          (should (= (length told) 1))
+          (should (equal (mapcar #'car sent) '("ada" "ada" "ada"))))))))
+
+(ert-deftest agent-workspace-config/the-prune-branches-monitor-checked ()
+  "This project's prune-branches monitor (doom-ea3f), as the monitors' check
+reads it: nothing wrong, nothing that waits (git runs with
+agent-workspace-monitor-run), no warning; every 2 hours, a function of its
+own; its file's header says what it does and that it runs once trusted."
+  (let ((monitor (agent-workspace--monitor-read +test-awcfg--prune-branches)))
+    (should-not (plist-get monitor :problem))
+    (should-not (plist-get monitor :warnings))
+    (should (equal (plist-get monitor :when) '(:every 120)))
+    (should (eq (car (plist-get monitor :do)) 'lambda))
+    (should (= (plist-get monitor :tries) 1))
+    (should-not (plist-get monitor :then)))
+  (let ((header (with-temp-buffer
+                  (insert-file-contents +test-awcfg--prune-branches)
+                  (buffer-substring (point-min) (progn (re-search-forward "^(agent-workspace-monitor") (point))))))
+    (dolist (words '("Every 2 hours" "merged into main" "git branch -d" "checked out" "agent/NAME"
+                     "nothing pushed or deleted on origin" "said in the room"
+                     "It runs once trusted: M-x agent-workspace-trust-monitor."))
+      (ert-info (words) (should (string-search words header))))))
+
+(defun +test-awcfg--branches (&rest args)
+  "The current repository's local branches (ARGS more of git branch's), sorted."
+  (sort (split-string (apply #'+test-awcfg--git "branch" "--format=%(refname:short)" args) "\n" t) #'string<))
+
+(defun +test-awcfg--monitors-done (project)
+  "Once PROJECT's monitors' commands have ended (at most 10 seconds)."
+  (let ((until (+ (float-time) 10)))
+    (while (and (plist-get (agent-workspace--monitors-state project) :processes)
+                (< (float-time) until))
+      (accept-process-output nil 0.05))
+    (should-not (plist-get (agent-workspace--monitors-state project) :processes))))
+
+(ert-deftest agent-workspace-config/the-prune-branches-monitor-deletes-merged-issue-branches ()
+  "The prune-branches monitor on a scratch repository (doom-ea3f): nothing
+until it's trusted, then, 2 hours after it was, the issue branches
+merged into main and checked out nowhere deleted (one with commits merged
+with --no-ff, one made from main and left, a child issue's), said in the
+room; kept: one not merged, one merged but checked out in a worktree,
+main, an agent's agent/NAME, the user's own (made from main: merged), an
+issue's of a type agent-workspace doesn't name, another project's issue's.
+Nothing deleted on its remote. 2 hours later, nothing left to delete:
+nothing said of it but the firing's own line."
+  (+test-awcfg--monitor "prune-branches"
+    (let ((t0 nil)
+          (git (lambda (&rest args)
+                 (apply #'+test-awcfg--git "-c" "user.name=Test" "-c" "user.email=test@example.com" args)))
+          (remote (file-name-as-directory (expand-file-name "awa/prune-branches-origin.git" +test-tmp)))
+          (worktree (expand-file-name "awa/prune-branches-worktree" +test-tmp)))
+      (dolist (dir (list remote worktree))
+        (when (file-exists-p dir) (delete-directory dir t)))
+      (cl-flet ((commit (branch file)
+                  (funcall git "switch" "-q" "-c" branch "main")
+                  (write-region file nil file)
+                  (funcall git "add" file)
+                  (funcall git "commit" "-q" "-m" file)
+                  (funcall git "switch" "-q" "main"))
+                (said-of-it ()
+                  (seq-filter (lambda (entry) (string-prefix-p "deleted " (plist-get entry :text))) said)))
+        (commit "feat/doom-a1b-merged-feature" "a")
+        (funcall git "merge" "-q" "--no-ff" "-m" "Merge a" "feat/doom-a1b-merged-feature")
+        (funcall git "branch" "fix/doom-c2d.3")
+        (funcall git "branch" "chore/doom-e4f-nothing-to-do")
+        (commit "feat/doom-g5h-not-merged" "g")
+        (funcall git "branch" "fix/doom-i6j-checked-out")
+        (funcall git "worktree" "add" "-q" worktree "fix/doom-i6j-checked-out")
+        (funcall git "branch" "agent/ada")
+        (funcall git "branch" "my-work")
+        (funcall git "branch" "feat/my-thing")
+        (funcall git "branch" "wip/doom-k7l-not-a-type")
+        (funcall git "branch" "feat/proj-m8n-another-project")
+        ;; A remote with every branch: none deleted there.
+        (funcall git "init" "-q" "--bare" remote)
+        (funcall git "push" "-q" remote "--all")
+        (let ((remote-before (let ((default-directory remote)) (+test-awcfg--branches))))
+          (agent-workspace--monitors-start project)
+          ;; Not trusted: not run, however long.
+          (dolist (minutes '(0 121 1000))
+            (+test-awcfg--monitors-at project (+ (float-time) (* 60 minutes)))
+            (should-not (plist-get (agent-workspace--monitors-state project) :processes)))
+          (should (member "chore/doom-e4f-nothing-to-do" (+test-awcfg--branches)))
+          ;; Trusted: 2 hours from then.
+          (setq t0 (float-time))
+          (+test-awcfg--monitor-trust project "prune-branches")
+          (+test-awcfg--monitors-at project (+ t0 (* 60 119)))
+          (should-not (plist-get (agent-workspace--monitors-state project) :processes))
+          (should-not (said-of-it))
+          (+test-awcfg--monitors-at project (+ t0 (* 60 121)))
+          (+test-awcfg--monitors-done project)
+          (should (equal (+test-awcfg--branches)
+                         '("agent/ada" "feat/doom-g5h-not-merged" "feat/my-thing" "feat/proj-m8n-another-project"
+                           "fix/doom-i6j-checked-out" "main" "my-work" "wip/doom-k7l-not-a-type")))
+          (should (equal (mapcar (lambda (entry) (list (plist-get entry :kind) (plist-get entry :monitor)
+                                                       (plist-get entry :text)))
+                                 (said-of-it))
+                         '((monitor "prune-branches"
+                                    "deleted 3 merged branches: chore/doom-e4f-nothing-to-do, feat/doom-a1b-merged-feature, fix/doom-c2d.3"))))
+          (should (equal (let ((default-directory remote)) (+test-awcfg--branches)) remote-before))
+          ;; Its next run: nothing to delete, nothing said of it but the
+          ;; firing's own line, as any monitor's.
+          (+test-awcfg--monitors-at project (+ t0 (* 60 241)))
+          (+test-awcfg--monitors-done project)
+          (should (= (length (said-of-it)) 1))
+          (should (= (seq-count (lambda (entry) (equal (plist-get entry :text) "every 2h: ran its function")) said)
+                     2))
+          (should (member "fix/doom-i6j-checked-out" (+test-awcfg--branches))))))))
