@@ -762,6 +762,17 @@ output was read."
 ;; says on stderr (its log) how long its page was hidden. Nor does run.sh's
 ;; cap on the file count those seconds: they're written to E2E_HIDDEN.
 ;;
+;; ITS FRAME ON ANOTHER SPACE
+;; Another Space shown (a swipe to another desktop) leaves the frames on the
+;; one before, their pages hidden until it's shown again: a page in the
+;; middle of a resize never put its line back, and its wait failed at its 2
+;; minutes (doom-1tse). macOS puts a window ordered out, then in again, on
+;; the Space shown. So a wait whose page was hidden 5 s in a row, the screen
+;; not locked, hides `+test-e2e-run''s frame and shows it again, back at its
+;; place (`+test-e2e-frame-put'), once: hidden all the same (a window over
+;; its corner), it waits on to its 2 minutes. Its app not the one in front,
+;; the keyboard and the Space shown stay the user's.
+;;
 ;; THE SCREEN LOCKED
 ;; With the screen locked, macOS takes every page as hidden, until it's
 ;; unlocked: no wait outlasts that. So a wait in a test that finds its page
@@ -792,6 +803,25 @@ and written to E2E_HIDDEN, if run.sh gave one."
       (let ((coding-system-for-write 'utf-8-unix)
             (create-lockfiles nil))
         (write-region (format "%d\n" (floor +test-hidden-total)) nil file nil 'quiet)))))
+
+(defvar +test-hidden-bring-back 5
+  "Seconds a wait's page is hidden in a row before its frame is brought to
+the Space shown, once (see ITS FRAME ON ANOTHER SPACE).")
+
+(defvar +test-e2e-frame nil
+  "The frame `+test-e2e-run' placed, its tests': the one a wait brings to the
+Space shown (see ITS FRAME ON ANOTHER SPACE).")
+
+(defun +test--frame-bring-back ()
+  "The selected frame, if `+test-e2e-run''s, hidden and shown again, back at
+its place: on the Space shown (see ITS FRAME ON ANOTHER SPACE). Non-nil if
+it was; another frame (a test's own), nothing done."
+  (let ((frame (selected-frame)))
+    (when (and (eq frame +test-e2e-frame) (frame-live-p frame))
+      (make-frame-invisible frame t)
+      (make-frame-visible frame)
+      (+test-e2e-frame-put)
+      t)))
 
 (defun +test--watch-pages-p ()
   "Non-nil if a wait's page can be hidden: a GUI frame, config/webkit.el's
@@ -870,7 +900,9 @@ this wait's clock, not an error ending it."
 run meanwhile, see `+test--pump'), TIMEOUT seconds at most (default 10), not
 counting those with the selected frame's page hidden (see A PAGE HIDDEN);
 return its value, or nil if it never did. Its page hidden in a test and the
-screen locked: the test skipped (see THE SCREEN LOCKED)."
+screen locked: the test skipped (see THE SCREEN LOCKED). Hidden
+`+test-hidden-bring-back' seconds in a row: its frame brought to the Space
+shown, once (see ITS FRAME ON ANOTHER SPACE)."
   (let ((timeout (or timeout 10)))
     (cond
      (+test--waiting (+test--wait predicate timeout))
@@ -881,6 +913,8 @@ screen locked: the test skipped (see THE SCREEN LOCKED)."
       (let ((+test--waiting t)
             (left timeout)
             (hidden 0.0)
+            (in-a-row 0.0)
+            (brought nil)
             result)
         ;; Its first answer waited for: the first half second counted right.
         (setq +test--visibility 'asked)
@@ -895,11 +929,20 @@ screen locked: the test skipped (see THE SCREEN LOCKED)."
                                  (let ((value (+test--wait predicate (min left 0.5)))
                                        (spent (- (float-time) start)))
                                    (if (equal +test--visibility "hidden")
-                                       (progn (setq hidden (+ hidden spent))
+                                       (progn (setq hidden (+ hidden spent)
+                                                    in-a-row (+ in-a-row spent))
                                               (+test--hidden-add spent)
-                                              ;; Not drawn, the screen locked: skipped.
-                                              (unless value (+test--skip-if-locked)))
-                                     (setq left (- left spent)))
+                                              (unless value
+                                                ;; Not drawn, the screen locked: skipped.
+                                                (+test--skip-if-locked)
+                                                ;; Its frame on another Space, maybe.
+                                                (when (and (not brought)
+                                                           (>= in-a-row +test-hidden-bring-back))
+                                                  (setq brought t)
+                                                  (unless (+test-screen-locked-p)
+                                                    (+test--frame-bring-back)))))
+                                     (setq left (- left spent)
+                                           in-a-row 0.0))
                                    value))))
                     (> left 0)
                     (< hidden 120)))
@@ -1016,6 +1059,16 @@ WebKit doesn't draw there: PDF.js renders no page)."
         (setq bottom (min bottom (cdr (frame-position)))))
       (set-frame-position nil left (- bottom (* slot step))))))
 
+(defun +test-e2e-frame-put ()
+  "This frame at its place: its corner of the screen, run.sh's E2E_SLOT of
+E2E_SLOTS (`+test-e2e-frame-place'); E2E_WINDOW=front, all of it on the
+screen, each a step down and right of the one before."
+  (let* ((slots (max 1 (string-to-number (or (getenv "E2E_SLOTS") "1"))))
+         (slot (min (1- slots) (max 0 (string-to-number (or (getenv "E2E_SLOT") "0"))))))
+    (if (equal (getenv "E2E_WINDOW") "front")
+        (set-frame-position nil (+ 60 (* slot 40)) (+ 60 (* slot 40)))
+      (+test-e2e-frame-place slot slots))))
+
 ;; A FILE STUCK
 ;; run.sh ends an end-to-end file still running at its time limit
 ;; (E2E_TIMEOUT). Killed at once, its log said only "TIMED OUT", not where it
@@ -1075,12 +1128,11 @@ STUCK)."
      ;; Not maximized, as config/emacs/window.el has it.
      (set-frame-parameter nil 'fullscreen nil)
      (+test-e2e-frame-reset)
-     (let* ((slots (max 1 (string-to-number (or (getenv "E2E_SLOTS") "1"))))
-            (slot (min (1- slots) (max 0 (string-to-number (or (getenv "E2E_SLOT") "0"))))))
-       (if (equal (getenv "E2E_WINDOW") "front")
-           (progn (set-frame-position nil (+ 60 (* slot 40)) (+ 60 (* slot 40)))
-                  (select-frame-set-input-focus (selected-frame)))
-         (+test-e2e-frame-place slot slots)))
+     (+test-e2e-frame-put)
+     (when (equal (getenv "E2E_WINDOW") "front")
+       (select-frame-set-input-focus (selected-frame)))
+     ;; The frame a wait whose page is hidden brings to the Space shown.
+     (setq +test-e2e-frame (selected-frame))
      (+test-wait-for (lambda () (frame-visible-p (selected-frame))) 5)
      (+test-sleep 0.3)
      (let ((status 1))

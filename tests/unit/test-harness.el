@@ -138,6 +138,43 @@ waits, its clock stopped, as ever; no skip."
       (should (+test-wait-for (lambda () (>= (float-time) shown-at)) 0.5))
       (should (> +test-hidden 1)))))
 
+(ert-deftest harness/a-page-hidden-in-a-row-its-frame-brought-back-once ()
+  "A wait whose page is hidden `+test-hidden-bring-back' seconds in a row
+(5; 1.2 here), the screen not locked, brings its frame to the Space shown
+(its frame left on one not shown: doom-1tse), once, and goes on waiting:
+hidden all the same (a window over it), not again. Hidden as long in
+shorter spells, or the screen locked, not at all. Not the end-to-end run's
+frame (a test's own), nothing done."
+  (let ((brought 0)
+        (+test-hidden-bring-back 1.2))
+    (cl-letf (((symbol-function '+test--frame-bring-back) (lambda () (cl-incf brought))))
+      ;; Hidden 3 s: brought back at 1.2 s, once, the wait going on.
+      (let ((shown-at (+ (float-time) 3)))
+        (+test-harness--hidden-page "No" shown-at
+          (should (+test-wait-for (lambda () (>= (float-time) shown-at)) 0.5))
+          (should (> +test-hidden 2.5))
+          (should (= brought 1))))
+      ;; Hidden half a second at a time, shown between: 1.5 s hidden in all,
+      ;; not brought back.
+      (+test-harness--hidden-page "No" nil
+        (let ((asked 0))
+          (cl-letf (((symbol-function '+test--visibility-ask)
+                     (lambda () (setq +test--visibility (if (cl-oddp (cl-incf asked)) "hidden" "visible")))))
+            (should-not (+test-wait-for #'ignore 2))
+            (should (> +test-hidden 1.2))
+            (should (= brought 1)))))
+      ;; The screen locked, outside a test (in one, it's skipped): hidden 2 s,
+      ;; not brought back.
+      (let ((shown-at (+ (float-time) 2)))
+        (+test-harness--hidden-page "Yes" shown-at
+          (cl-letf (((symbol-function 'ert-running-test) #'ignore))
+            (should (+test-wait-for (lambda () (>= (float-time) shown-at)) 0.5))
+            (should (> +test-hidden 1.5))
+            (should (= brought 1)))))))
+  ;; Not the end-to-end run's frame: nothing done.
+  (let ((+test-e2e-frame nil))
+    (should-not (+test--frame-bring-back))))
+
 (ert-deftest harness/the-screen-locked-asked-as-presence-asks ()
   "ioreg's answer read as presence reads it, all of it (its last line read
 after it exited); no command, one failing or not answering in 2 s (logind
