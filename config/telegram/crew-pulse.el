@@ -546,8 +546,10 @@ sent-back', how many more said. READING: bd's histories still being read
 
 (defun +my/telegram-crew-pulse--cost-text (figures cut reading)
   "The Cost message from FIGURES (Telegram's HTML), its titles CUT to that
-many columns (nil: whole). READING: bd's histories still being read."
-  (let* ((usage (plist-get (plist-get figures :log) :usage))
+many columns (nil: whole). READING: bd's histories still being read for
+the topic (the pulse's own reading them, FIGURES' :reading, too)."
+  (let* ((reading (or reading (plist-get figures :reading)))
+         (usage (plist-get (plist-get figures :log) :usage))
          (spent (plist-get figures :spent))
          (currency (or (plist-get usage :currency) (nth 2 spent)))
          (money (lambda (cost) (+my/telegram-crew-pulse--money cost currency))))

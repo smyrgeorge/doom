@@ -220,8 +220,8 @@ it clears; those it has. None: said."
   "Cost: today's cost and tokens; by role today and over 7 days (its
 agents' colours), all of them; the costliest issues over 7 days, their
 titles whole; the cost and the issues closed a day as bars; the work sent
-back. Nothing logged, nothing sent back: said; histories still read: so
-said."
+back. Nothing logged, nothing sent back: said; histories still read (for
+the topic, or by the pulse itself): so said."
   (+test-telegram-crew
     (let ((figures (+test-crew-pulse--figures)))
       (should (equal (+my/telegram-crew-pulse-text 'cost figures)
@@ -247,7 +247,11 @@ said."
       (should (string-match-p "\n\n<b>Sent back</b> · 7 days · reading bd's history…\n•"
                               (+my/telegram-crew-pulse-text 'cost figures t)))
       (should (string-match-p "\n\n<b>Sent back</b> · 7 days · reading bd's history…\n…\\'"
-                              (+my/telegram-crew-pulse-text 'cost (+test-crew-pulse--figures :returns nil) t))))))
+                              (+my/telegram-crew-pulse-text 'cost (+test-crew-pulse--figures :returns nil) t)))
+      ;; The pulse's own reading them (its pane shown): the same.
+      (should (string-match-p "\n\n<b>Sent back</b> · 7 days · reading bd's history…\n…\\'"
+                              (+my/telegram-crew-pulse-text 'cost (+test-crew-pulse--figures :returns nil
+                                                                                             :reading '(3 . 10))))))))
 
 (ert-deftest telegram-crew-pulse/long-titles-cut-only-when-too-long ()
   "The costliest issues' and the work sent back's titles whole; the
