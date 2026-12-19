@@ -22,6 +22,10 @@ them in their working copies, and the session here runs them.
 
 - **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`). `packages.el`
   installs each from there (`:local-repo`) when the folder exists.
+- **A crew's agent's own worktrees:** the crew's maintainer gets a worktree of a library for an issue labelled with
+  it, on the issue's branch, in `.agent-shell/repositories/maintainer-NAME/LIBRARY` of the main checkout. It works
+  there, never in `~/dev`: the scripts find its worktree by its name (`AGENT_WORKSPACE_AGENT`), and `lib-push.sh`
+  moves `~/dev/NAME`'s `main` to what it pushed ([In a crew](#in-a-crew)).
 - **What Emacs loads:** straight's build folder, `~/.config/emacs/.local/straight/build-VERSION/NAME/`: links to the
   working copy's files and `.elc` compiled there. The working copy's own `.elc` (from `make`) aren't loaded. A new file
   isn't there until it's linked.
@@ -52,7 +56,8 @@ them in their working copies, and the session here runs them.
 
 ## Making the change
 
-- **Where:** edit in `~/dev/NAME`, never in straight's build folder (its files are links to the working copy).
+- **Where:** in your own worktree of the library when you have one (the crew's maintainer), else in `~/dev/NAME`.
+  Never in straight's build folder: its files are links to the working copy.
 - **Tests come with it.** A fix comes with a test that fails without it: make sure it does.
 - **Docs and skills:** its `docs/`, `README.md` and its skills (`skills/`) change with what users or agents do. The
   skill tests check the skills' workflows and commands.
@@ -87,6 +92,10 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
   does, each failure shown (both, when both fail).
 - **Everything passes before a push**, melpazoid with no finding. Its exit status alone doesn't say: the script reads
   the report.
+- **What it checks:** your own worktree of the library, when you're a crew's agent with one; else `~/dev/NAME`. Its
+  first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
+  - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned
+    again.
 - **It checks a commit:** commit first, then check. A check passing on a commit, nothing uncommitted before and after
   it, is recorded in `~/.cache/agent-libraries/checked/NAME/`. Once every check passed on the same commit, it says
   `for lib-push.sh: every check passed on COMMIT`, and `lib-push.sh` may push it.
@@ -94,7 +103,9 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
     checked, `--no-update`'s deps (not CI's dependencies).
   - A `--from` run counts once the checks it skipped passed on the same commit, in a run before.
   - A check failing takes back what passed on its commit.
-- **agent-workflow and agent-workspace use `~/dev/agent-ui`.** A change of agent-ui they need is pushed before them.
+- **agent-workflow and agent-workspace use `~/dev/agent-ui`,** or your worktree of agent-ui when it's on the same
+  branch (the issue changes agent-ui too); `.deps/agent-ui` links to it. A change of agent-ui they need is pushed
+  before them.
 - **Timing:** agent-workflow takes about 4 to 6 minutes: `deps` to `lint` about one, then its tests (about 3) and
   melpazoid (1.5 to 5, in Docker) at once. Run it in the background, then read its output.
   - A late check failing: fix it. `--from compile`, `--from test` (the tests and melpazoid), or `--from melpazoid` (it
@@ -112,10 +123,10 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 ## Committing and pushing: `scripts/lib-push.sh NAME`
 
 ```sh
-git -C ~/dev/agent-workflow add agent-workflow-pane.el tests/agent-workflow-pane-tests.el
-git -C ~/dev/agent-workflow commit -m "Pane: ..."
+git -C WORKTREE add agent-workflow-pane.el tests/agent-workflow-pane-tests.el   # WORKTREE: yours, or ~/dev/NAME
+git -C WORKTREE commit -m "Pane: ..."
 scripts/lib-check.sh agent-workflow   # in the background: it records the commit it passed on
-scripts/lib-push.sh agent-workflow    # that commit pushed, then lib-reload.sh
+scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main moved to it, then lib-reload.sh
 ```
 
 - **No asking:** once `lib-check.sh` passed on the commit, push it with `lib-push.sh`. That's the user's standing
@@ -123,18 +134,25 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, then lib-reload.sh
 - **Commit, check, push, in that order,** each a command alone, never chained (`&&`, `;`, a pipe).
 - **Never `git push`:** `lib-push.sh` pushes, and only when all of these hold. Else it refuses, saying why, nothing
   pushed:
-  - The working copy is on `main`, nothing uncommitted (untracked files git ignores aside).
-  - For agent-workflow and agent-workspace: agent-ui's commits are all on its GitHub. They were checked against its
-    working copy; their CI tests them against its GitHub's. Push agent-ui first.
-  - Its GitHub's `main` hasn't moved. Moved: it rebases the working copy on it (`git pull --rebase`) and refuses:
-    `lib-check.sh` again, on the new commit, then `lib-push.sh`. Conflicts: it leaves it as it was, for you to rebase.
+  - Your worktree, when you push from one: on its branch, nothing uncommitted.
+  - The working copy is on `main`, nothing uncommitted (untracked files git ignores aside). From your worktree, that's
+    the user's to fix: ask them.
+  - For agent-workflow and agent-workspace: the commits of the agent-ui they were checked against are all on its
+    GitHub. Their CI tests them against its GitHub's. Push agent-ui first.
+  - Its GitHub's `main` hasn't moved. Moved: it rebases your branch (or the working copy's `main`) on it
+    (`git rebase origin/main`) and refuses: `lib-check.sh` again, on the new commit, then `lib-push.sh`. Conflicts: it
+    leaves it as it was, for you to rebase (`git -C WORKTREE rebase origin/main`, fix, `add`, `rebase --continue`).
+  - The working copy's `main` has no commit the pushed one hasn't: one made there, not on its GitHub, isn't lost. The
+    user's: ask them.
   - `lib-check.sh` passed on that very commit, every check.
 - **Then:** it pushes that commit (`git push origin COMMIT:main`: one made since isn't pushed), says the commits pushed,
-  and runs `lib-reload.sh NAME` (`--sync`: `lib-reload.sh --sync`). Nothing to push: only the reload.
+  moves the working copy's `main` to it (`git merge --ff-only`: your branch is then in `main`), and runs
+  `lib-reload.sh NAME` (`--sync`: `lib-reload.sh --sync`). Nothing to push: `main` moved to it, and the reload.
 - **Exit status:** 0 pushed (or nothing to) and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to
   load it into (`lib-reload.sh NAME` once there's one).
-- **Git in a library as `git -C ~/dev/NAME …`**, from this config's folder: `git -C ~/dev/agent-ui commit ...`. That's
-  the form the crew's maintainer is allowed, `~/dev` and not its full path. `make` likewise: `make -C ~/dev/NAME test`.
+- **Git in a library as `git -C WORKTREE …`**, from this config's folder: `git -C WORKTREE commit ...`, WORKTREE as
+  your role's instructions write it (`~/` for the home folder). That's the form the crew's maintainer is allowed.
+  `make` likewise: `make -C WORKTREE test`.
 - **A commit per concern.** A fix found along the way gets its own commit; `git apply --cached` on a hunk splits a
   file between two.
 - **Messages in the library's style:**
@@ -191,9 +209,16 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 
 ## In a crew
 
-This project's crew has a maintainer (`.agent-workspace/roles/maintainer.md`): the one agent that changes `~/dev`,
-where nothing keeps two agents apart.
+This project's crew has a maintainer (`.agent-workspace/roles/maintainer.md`): the agent that changes the libraries,
+each in its own worktree of it. One at most for now (`max: 1`).
 
+- **Its worktrees:** its role lists the three libraries as its `repositories`, each selected by its label. An issue
+  labelled `agent-ui` gets it a worktree of `~/dev/agent-ui`, on the issue's branch, from the library's `main`, in
+  `.agent-shell/repositories/maintainer-NAME/agent-ui`. The issue's first prompt names it. agent-workspace removes it
+  once the issue is closed and its branch is in the library's `main`, which `lib-push.sh` sees to.
+- **`~/dev` is the user's:** what their Emacs loads. The maintainer never edits there (its role denies it); only
+  `lib-push.sh` changes it, moving a library's `main` to what it pushed. Uncommitted changes there, or a commit of
+  its own on `main`, make `lib-push.sh` refuse: the user's to sort out.
 - **It loops on the libraries' issues:** an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace`
   (not an epic) is taken, claimed, fixed, checked, pushed, loaded into the user's Emacs and closed, by itself.
   - A bug filed with a library's label is its next work: file one only when it should be fixed.
@@ -203,11 +228,12 @@ where nothing keeps two agents apart.
     it back); P1 when the fix only holds once merged.
   - An issue that turns out to be this config's work, it gives back unassigned, without the label.
 - **Its tools:**
-  - reading and editing `~/dev/agent-ui`, `~/dev/agent-workflow` and `~/dev/agent-workspace`;
-  - git there, a rule per subcommand: status, diff, log, show, add, commit, `apply --cached`, `pull --rebase`. A `*`
-    before the subcommand would allow git's `-c`, which runs anything unasked;
-  - `make -C ~/dev/NAME`, and the three scripts, run from the main checkout's `scripts/`.
-  - Denied: `git push` in every form (`git push`, `git -C * push`...): `lib-push.sh` pushes. Editing
+  - reading and editing its worktrees of the libraries (`{worktree:agent-ui}`... in its role);
+  - git there, a rule per subcommand: status, diff, log, show, add, commit, `apply --cached`, and `rebase` only as
+    `rebase origin/main`, `--continue` or `--abort`. A `*` before the subcommand would allow git's `-c`, which runs
+    anything unasked; `rebase --exec` too;
+  - `make -C` there, and the three scripts, run from the main checkout's `scripts/`.
+  - Denied: `git push` in every form (`git push`, `git -C * push`...): `lib-push.sh` pushes. Editing `~/dev/NAME`, and
     `~/.cache/agent-libraries/`, where `lib-check.sh` records what it passed on.
   - Anything else it runs is checked before running, as anyone's: `emacsclient` included.
 - **It reads this skill from the main checkout** (`{main}` in its role), so its own branch needn't have it.
@@ -229,9 +255,10 @@ where nothing keeps two agents apart.
 
 - [ ] Its tests with it; a fix's failing without it
 - [ ] Its docs and skills, if users or agents do something new
-- [ ] Committed (a concern each, no Beads id)
+- [ ] Committed in your worktree of it (or `~/dev/NAME`), a concern each, no Beads id
 - [ ] `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
-- [ ] `scripts/lib-push.sh NAME`: pushed and reloaded, its effect checked in the user's Emacs, a canvas still opening
+- [ ] `scripts/lib-push.sh NAME`: pushed, `~/dev/NAME`'s `main` moved to it, reloaded, its effect checked in the
+  user's Emacs, a canvas still opening
 - [ ] This config's users of it updated: `.agent-workflow/`, `config/agent-*.el`, its docs here
 - [ ] Its Beads issue closed
 - [ ] Told the user: the commits pushed (hashes), what's in their Emacs now, what's left

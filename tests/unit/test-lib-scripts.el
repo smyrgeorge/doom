@@ -33,7 +33,15 @@
 ;; to push: reloaded; no Emacs: 3); refused, nothing pushed: not on main,
 ;; uncommitted changes, agent-ui's commits not on its GitHub, no check
 ;; passed on HEAD (an older commit's, a --from run's), its GitHub moved
-;; (rebased; conflicts: left as it was); wrong uses.
+;; (rebased; conflicts: left as it was); wrong uses. An agent's own worktree
+;; of a library (doom-djc.75), in a folder of the test's
+;; (AGENT_REPOSITORIES): found by its name, the working copy otherwise;
+;; checked there, its .deps/ the working copy's linked, against its worktree
+;; of agent-ui on the same branch (else the working copy's); pushed from
+;; there, its branch rebased on its GitHub's main, the working copy's main
+;; moved to it; refused, nothing pushed: uncommitted changes in it or in the
+;; working copy, a commit of the working copy's main it hasn't, its
+;; agent-ui's commits not on its GitHub.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -157,7 +165,10 @@ A lock and stamps of its own unless ENV gives them: never the user's."
                 "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
                 ;; Not the shell's that runs the tests.
                 "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "TEST_WAITS" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
-                "LIB_CHECK_POLL" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE")
+                "LIB_CHECK_POLL" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
+                ;; An agent's shell's: its worktrees of the libraries not
+                ;; looked for unless a test gives them.
+                "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES")
           process-environment))
 
 (defun +test-lib--run (script &rest args)
@@ -169,9 +180,10 @@ A lock and stamps of its own unless ENV gives them: never the user's."
              (status (apply #'call-process "bash" nil t nil script arguments)))
         (cons status (buffer-string))))))
 
-(defun +test-lib--calls (libs)
-  "The stand-in library's make targets run, as noted."
-  (let ((log (expand-file-name "agent-workflow/calls.log" libs)))
+(defun +test-lib--calls (libs &optional dir)
+  "The stand-in library's make targets run, as noted: in its working copy
+in LIBS, or in the checkout DIR."
+  (let ((log (expand-file-name "calls.log" (or dir (expand-file-name "agent-workflow" libs)))))
     (and (file-exists-p log)
          (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t))))
 
@@ -1107,3 +1119,237 @@ copy: 2, said."
       (let ((run (apply #'+test-lib--run +test-lib--push (concat "AGENT_LIBS=" libs) (car case))))
         (should (eql (car run) 2))
         (should (string-match-p (regexp-quote (cadr case)) (cdr run)))))))
+
+;; ====== AN AGENT'S OWN WORKTREE ======
+
+(defconst +test-lib--where (expand-file-name "scripts/lib-where.sh" +test-root))
+
+(defun +test-lib--worktree (libs name &optional agent branch)
+  "AGENT's (default grace, a maintainer) worktree of NAME's working copy in
+LIBS (a repository: `+test-lib--github'), as agent-workspace makes it: in
+LIBS's repos/maintainer-AGENT/NAME, on BRANCH (default feat/doom-x-y) from
+its main. Its folder."
+  (let ((dir (expand-file-name (format "repos/maintainer-%s/%s" (or agent "grace") name) libs)))
+    (+test-lib--git (expand-file-name name libs) "worktree" "add" "-q" "-b" (or branch "feat/doom-x-y") dir "main")
+    dir))
+
+(defun +test-lib--agent (libs &optional agent)
+  "AGENT's (default grace) shell's environment, its worktrees in LIBS's
+repos/."
+  (list (concat "AGENT_WORKSPACE_AGENT=" (or agent "grace")) (concat "AGENT_REPOSITORIES=" libs "repos")))
+
+(defun +test-lib--where-run (root &rest env)
+  "lib-where.sh's lib_where on agent-workflow, sourced as the scripts do
+\(ROOT their repository), ENV its environment: (STATUS . OUTPUT), OUTPUT
+its LIB_COPY, LIB_DIR, LIB_WORKTREE and LIB_AGENT_UI, a line each."
+  (with-temp-buffer
+    (let* ((process-environment (+test-lib--environment env))
+           (status (call-process
+                    "bash" nil t nil "-c"
+                    (format "set -eu; ROOT=%s; . %s; . %s; lib_where agent-workflow test; printf '%%s\\n' \"$LIB_COPY\" \"$LIB_DIR\" \"$LIB_WORKTREE\" \"$LIB_AGENT_UI\""
+                            (shell-quote-argument root)
+                            (shell-quote-argument (expand-file-name "scripts/ui.sh" +test-root))
+                            (shell-quote-argument +test-lib--where)))))
+      (cons status (buffer-string)))))
+
+(ert-deftest lib-scripts/where-a-library-is-worked-on ()
+  "The working copy, unless an agent (AGENT_WORKSPACE_AGENT) with a
+worktree of the library runs it: that worktree, its agent-ui the agent's
+worktree of it on the same branch, else the working copy's. Another
+agent's worktree its own; two found (one's name ending the other's, their
+folders ROLE-NAME): 2. Their folder by default: the main checkout's
+.agent-shell/repositories, the scripts in a worktree of it."
+  (let* ((libs (+test-lib--libs))
+         (copy (concat libs "agent-workflow"))
+         (ui (concat libs "agent-ui"))
+         (where (lambda (&rest env)
+                  (let ((run (apply #'+test-lib--where-run +test-root (concat "AGENT_LIBS=" libs) env)))
+                    (should (eql (car run) 0))
+                    (split-string (cdr run) "\n" t)))))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    ;; You, or an agent without a worktree of it: the working copy.
+    (should (equal (funcall where) (list copy copy "0" ui)))
+    (should (equal (apply where (+test-lib--agent libs)) (list copy copy "0" ui)))
+    (let ((mine (+test-lib--worktree libs "agent-workflow"))
+          (theirs (+test-lib--worktree libs "agent-workflow" "ken" "feat/doom-z-w")))
+      ;; Its worktree, Agent UI's working copy.
+      (should (equal (apply where (+test-lib--agent libs)) (list copy mine "1" ui)))
+      (should (equal (apply where (+test-lib--agent libs "ken")) (list copy theirs "1" ui)))
+      ;; Its worktree of agent-ui on the same branch: that one; on another,
+      ;; Agent UI's working copy.
+      (let ((its-ui (+test-lib--worktree libs "agent-ui")))
+        (should (equal (apply where (+test-lib--agent libs)) (list copy mine "1" its-ui)))
+        (+test-lib--git its-ui "checkout" "-q" "-b" "feat/doom-q-r")
+        (should (equal (apply where (+test-lib--agent libs)) (list copy mine "1" ui))))
+      ;; big-ken's folder, maintainer-big-ken, ends as ken's does.
+      (+test-lib--worktree libs "agent-workflow" "big-ken" "feat/doom-b-c")
+      (let ((run (apply #'+test-lib--where-run +test-root (concat "AGENT_LIBS=" libs) (+test-lib--agent libs "ken"))))
+        (should (eql (car run) 2))
+        (should (string-search "test: two worktrees of agent-workflow for ken: " (cdr run)))))
+    ;; By default, in the main checkout of the scripts' repository.
+    (let ((main (concat libs "main/"))
+          (root (concat libs "root")))
+      (make-directory main)
+      (+test-lib--git main "init" "-q")
+      (+test-lib--git main "commit" "-q" "--allow-empty" "-m" "First")
+      (+test-lib--git main "worktree" "add" "-q" "-b" "x" root)
+      (let ((dir (expand-file-name ".agent-shell/repositories/maintainer-grace/agent-workflow" main)))
+        (+test-lib--git copy "worktree" "add" "-q" "-b" "feat/doom-d-e" dir "main")
+        (let ((run (+test-lib--where-run root (concat "AGENT_LIBS=" libs) "AGENT_WORKSPACE_AGENT=grace")))
+          (should (eql (car run) 0))
+          (should (equal (file-truename (nth 1 (split-string (cdr run) "\n" t))) (file-truename dir))))))))
+
+(ert-deftest lib-scripts/an-agent-s-worktree-checked ()
+  "An agent's worktree of the library checked, not the working copy: its
+commit recorded. Its .deps/ (none in a new worktree) the working copy's
+linked, brought to their latest as the working copy's are; checked
+against Agent UI's working copy, or the agent's worktree of it on the same
+branch, .deps/agent-ui linked to it."
+  (let* ((libs (+test-lib--libs))
+         (copy (expand-file-name "agent-workflow/" libs))
+         (ui (concat libs "agent-ui")))
+    (+test-lib--github libs "agent-workflow")
+    (let* ((dir (+test-lib--worktree libs "agent-workflow"))
+           (head (+test-lib--commit libs dir "agent-workflow-extra.el"
+                                    ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-\n(require 'agent-workflow)\n(defun agent-workflow-extra () 2)\n(provide 'agent-workflow-extra)\n")))
+      (should-not (file-exists-p (expand-file-name ".deps" dir)))
+      (let ((run (apply #'+test-lib--check libs (+test-lib--agent libs))))
+        (should (eql (car run) 0))
+        (should (string-search (format "agent-workflow: %s (feat/doom-x-y %s, 0 files changed)" dir (substring head 0 7))
+                               (cdr run)))
+        (should (equal (+test-lib--stamp libs "passed") head))
+        ;; Run there, not in the working copy.
+        (should-not (+test-lib--calls libs))
+        (should (equal (car (+test-lib--calls libs dir)) (concat "deps AGENT_UI=" ui)))
+        ;; The working copy's clone linked, at its latest; agent-ui the
+        ;; working copy's.
+        (should (equal (file-symlink-p (expand-file-name ".deps/dep" dir))
+                       (file-truename (expand-file-name ".deps/dep" copy))))
+        (should (equal (+test-lib--git (expand-file-name ".deps/dep" copy) "log" "-1" "--format=%s") "second"))
+        (should (equal (file-symlink-p (expand-file-name ".deps/agent-ui" dir)) ui)))
+      ;; Its worktree of agent-ui on the same branch: checked against it.
+      (+test-lib--github libs "agent-ui")
+      (let ((its-ui (+test-lib--worktree libs "agent-ui")))
+        (delete-file (expand-file-name "calls.log" dir))
+        (should (eql (car (apply #'+test-lib--check libs (+test-lib--agent libs))) 0))
+        (should (equal (car (+test-lib--calls libs dir)) (concat "deps AGENT_UI=" its-ui)))
+        (should (equal (file-symlink-p (expand-file-name ".deps/agent-ui" dir)) its-ui)))
+      ;; You: the working copy, at its own commit.
+      (let ((run (+test-lib--check libs)))
+        (should (eql (car run) 0))
+        (should (equal (car (+test-lib--calls libs)) (concat "deps AGENT_UI=" ui)))
+        (should (equal (+test-lib--stamp libs "passed") (+test-lib--git copy "rev-parse" "HEAD")))))))
+
+(ert-deftest lib-scripts/a-push-from-an-agent-s-worktree ()
+  "From an agent's worktree: its branch's commit, every check passed on
+it, pushed; the working copy's main moved to it (the branch then in main,
+for agent-workspace to remove the worktree), then reloaded from the
+working copy, the new file linked."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (copy (expand-file-name "agent-workflow/" libs)))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (let* ((dir (+test-lib--worktree libs "agent-workflow"))
+           (first (+test-lib--on-github libs "agent-workflow"))
+           (head (+test-lib--commit libs dir "agent-workflow-new.el"
+                                    ";;; agent-workflow-new.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workflow-new)\n")))
+      (should (eql (car (apply #'+test-lib--check libs (+test-lib--agent libs))) 0))
+      (let ((run (apply #'+test-lib--push libs build (+test-lib--agent libs))))
+        (should (eql (car run) 0))
+        (should (string-search (format "your worktree, %s\n  ✔ on feat/doom-x-y, nothing uncommitted: %s Change agent-workflow-new.el"
+                                       dir (substring head 0 7))
+                               (cdr run)))
+        (should (string-search (format "its GitHub's main at %s First: 1 commit(s) to push" (substring first 0 7))
+                               (cdr run)))
+        (should (equal (+test-lib--on-github libs "agent-workflow") head))
+        ;; The working copy's main moved to it, its branch in it.
+        (should (equal (+test-lib--git copy "rev-parse" "main") head))
+        (should (equal (+test-lib--git copy "status" "--porcelain") ""))
+        (should (file-exists-p (expand-file-name "agent-workflow-new.el" copy)))
+        (should (equal (+test-lib--git copy "branch" "--merged" "main" "--format=%(refname:short)" "feat/doom-x-y")
+                       "feat/doom-x-y"))
+        (should (string-search (format "moved to %s Change agent-workflow-new.el" (substring head 0 7)) (cdr run)))
+        (should (string-search "your branch is in its main: your worktree goes once the issue is closed" (cdr run)))
+        ;; Reloaded from the working copy.
+        (should (string-match-p "linked agent-workflow-new\\.el" (cdr run)))
+        (should (string-search "(name \"agent-workflow\")" (cadr (+test-lib--forms libs))))))))
+
+(ert-deftest lib-scripts/a-push-from-an-agent-s-worktree-refused ()
+  "From an agent's worktree, refused, saying why, nothing pushed nor
+reloaded, the working copy's main where it was: uncommitted changes in the
+worktree, or in the working copy (the user's); the working copy not on
+main, or its main with a commit the branch hasn't; the agent's agent-ui
+worktree's commits not on its GitHub. Its GitHub moved: the branch
+rebased, checked again, then pushed; its commits conflicting: left as they
+were."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (copy (expand-file-name "agent-workflow/" libs))
+         (agent (+test-lib--agent libs))
+         (refused (lambda (says)
+                    (let ((main (+test-lib--git copy "rev-parse" "main"))
+                          (run (apply #'+test-lib--push libs build agent)))
+                      (should (eql (car run) 1))
+                      (should (string-search says (cdr run)))
+                      (should (string-search "lib-push.sh: agent-workflow not pushed: " (cdr run)))
+                      (should (equal (+test-lib--git copy "rev-parse" "main") main))
+                      (should-not (+test-lib--forms libs))
+                      (cdr run)))))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (let* ((first (+test-lib--on-github libs "agent-workflow"))
+           (dir (+test-lib--worktree libs "agent-workflow")))
+      (+test-lib--commit libs dir "a.txt" "a\n")
+      (should (eql (car (apply #'+test-lib--check libs agent)) 0))
+      ;; Uncommitted changes in the worktree.
+      (+test-lib--write (expand-file-name "notes.txt" dir) "x\n")
+      (funcall refused "uncommitted changes in your worktree: commit them, then lib-check.sh agent-workflow")
+      (delete-file (expand-file-name "notes.txt" dir))
+      ;; In the working copy: the user's.
+      (+test-lib--write (expand-file-name "notes.txt" copy) "x\n")
+      (funcall refused (format "uncommitted changes in %s, whose main it moves: the user's"
+                               (directory-file-name copy)))
+      (delete-file (expand-file-name "notes.txt" copy))
+      ;; The working copy not on main.
+      (+test-lib--git copy "checkout" "-q" "-b" "other")
+      (funcall refused "is on other, not main")
+      (+test-lib--git copy "checkout" "-q" "main")
+      ;; A commit of the working copy's main the branch hasn't.
+      (let ((own (+test-lib--commit libs "agent-workflow" "own.txt" "own\n")))
+        (should (string-search (format "    %s Change own.txt\n" (substring own 0 7))
+                               (funcall refused "main has 1 commit(s) ")))
+        (+test-lib--git copy "reset" "-q" "--hard" "HEAD~1"))
+      ;; Its worktree of agent-ui, on its branch, with a commit not on its
+      ;; GitHub.
+      (let ((its-ui (+test-lib--worktree libs "agent-ui")))
+        (+test-lib--commit libs its-ui "agent-ui.el" "(provide 'agent-ui) ;; new\n")
+        (funcall refused "agent-ui has 1 commit(s) not on its GitHub, and agent-workflow was checked against them: lib-push.sh agent-ui first")
+        (+test-lib--git its-ui "checkout" "-q" "-b" "feat/doom-q-r"))
+      (should (equal (+test-lib--on-github libs "agent-workflow") first))
+      ;; Its GitHub moved: the branch rebased on it, refused; checked
+      ;; again, pushed, the working copy's main moved.
+      (let ((other (expand-file-name "other/" libs)))
+        (+test-lib--git libs "clone" "-q" (expand-file-name "github/agent-workflow.git" libs) other)
+        (+test-lib--write (expand-file-name "c.txt" other) "c\n")
+        (+test-lib--git other "add" "c.txt")
+        (+test-lib--git other "commit" "-q" "-m" "Theirs")
+        (+test-lib--git other "push" "-q" "origin" "main")
+        (funcall refused "its GitHub's main moved (1 new commits): rebased on it, now at ")
+        (should (equal (+test-lib--git dir "log" "--format=%s" "-3") "Change a.txt\nTheirs\nFirst"))
+        (should (eql (car (apply #'+test-lib--check libs agent)) 0))
+        (should (eql (car (apply #'+test-lib--push libs build agent)) 0))
+        (should (equal (+test-lib--on-github libs "agent-workflow") (+test-lib--git dir "rev-parse" "HEAD")))
+        (should (equal (+test-lib--git copy "rev-parse" "main") (+test-lib--git dir "rev-parse" "HEAD")))
+        (delete-file (expand-file-name "forms.log" libs))
+        ;; Moved, its commits conflicting with theirs: left as they were.
+        (+test-lib--git other "pull" "-q" "--rebase" "origin" "main")
+        (+test-lib--write (expand-file-name "c.txt" other) "theirs\n")
+        (+test-lib--git other "commit" "-q" "-am" "Theirs again")
+        (+test-lib--git other "push" "-q" "origin" "main")
+        (let ((mine (+test-lib--commit libs dir "c.txt" "mine\n")))
+          (funcall refused (format "left as they were. Rebase them (git -C %s rebase origin/main), then lib-check.sh agent-workflow"
+                                   dir))
+          (should (equal (+test-lib--git dir "rev-parse" "HEAD") mine))
+          (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))

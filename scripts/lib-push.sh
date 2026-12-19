@@ -6,37 +6,51 @@
 #   scripts/lib-push.sh agent-workflow         pushed, then lib-reload.sh
 #   scripts/lib-push.sh agent-workflow --sync  lib-reload.sh --sync
 #
-# Its main is pushed only when all of these hold; else it refuses, saying
-# why, nothing pushed:
+# What it pushes: the branch of a crew's agent's own worktree of the
+# library, when the agent running it has one (scripts/lib-where.sh: the
+# maintainer's, on its issue's branch); else the working copy's main. It's
+# pushed only when all of these hold; else it refuses, saying why, nothing
+# pushed:
 #
-#   1. The working copy is on main, nothing uncommitted (untracked files git
-#      ignores aside).
-#   2. For agent-workflow and agent-workspace: agent-ui's commits are all on
-#      its GitHub. They were checked against agent-ui's working copy; their
-#      CI tests them against its GitHub's.
-#   3. Its GitHub's main hasn't moved (fetched). Moved: the working copy is
-#      rebased on it (git pull --rebase), and it refuses: lib-check.sh checks
-#      the new commit first. Its commits not rebasing without conflicts: left
-#      as they were.
-#   4. scripts/lib-check.sh passed on that very commit, every check (it
+#   1. The agent's worktree, if it pushes from one: a worktree of the
+#      working copy's repository, on a branch, nothing uncommitted.
+#   2. The working copy is on main, nothing uncommitted (untracked files git
+#      ignores aside): its main is moved to what's pushed.
+#   3. For agent-workflow and agent-workspace: the commits of the agent-ui
+#      they were checked against (the agent's worktree of it on the same
+#      branch, else its working copy) all on its GitHub. Their CI tests
+#      them against its GitHub's.
+#   4. Its GitHub's main hasn't moved (fetched). Moved: the branch is rebased
+#      on it (git rebase origin/main), and it refuses: lib-check.sh checks
+#      the new commit first. Its commits not rebasing without conflicts:
+#      left as they were.
+#   5. The working copy's main has nothing that commit hasn't: a commit
+#      made there, not on its GitHub, isn't lost when main is moved.
+#   6. scripts/lib-check.sh passed on that very commit, every check (it
 #      records the commit, LIB_CHECK_STAMPS/NAME/passed).
 #
 # Then that commit is pushed (git push origin COMMIT:main: a commit made
-# since isn't), the commits pushed said, and scripts/lib-reload.sh NAME
-# brings it into your Emacs. Nothing to push (its GitHub has it already):
-# only the reload.
+# since isn't), the commits pushed said, the working copy's main moved to it
+# (git merge --ff-only: the agent's branch is then in its main, and
+# agent-workspace removes its worktree once the issue is closed), and
+# scripts/lib-reload.sh NAME brings it into your Emacs. Nothing to push (its
+# GitHub has it already): main moved to it, and the reload.
 #
-# AGENT_LIBS (default ~/dev) has the working copies; LIB_CHECK_STAMPS
-# (default ~/.cache/agent-libraries/checked) what lib-check.sh passed on;
-# lib-reload.sh's own (EMACSCLIENT...) go on to it. Exit status: 0 pushed
-# (or nothing to) and loaded, 1 refused or failed (said why), 2 a wrong use,
-# 3 no Emacs to load it into (pushed all the same).
+# AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
+# AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
+# LIB_CHECK_STAMPS (default ~/.cache/agent-libraries/checked) what
+# lib-check.sh passed on; lib-reload.sh's own (EMACSCLIENT...) go on to it.
+# Exit status: 0 pushed (or nothing to) and loaded, 1 refused or failed
+# (said why), 2 a wrong use, 3 no Emacs to load it into (pushed all the
+# same).
 
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
+# shellcheck source=scripts/lib-where.sh
+. "$ROOT/scripts/lib-where.sh"
 
 LIBS="agent-ui agent-workflow agent-workspace"
 
@@ -57,16 +71,13 @@ case " $LIBS " in
   *) ui_error "lib-push.sh: a library: ${LIBS// /, }"; exit 2 ;;
 esac
 
-LIBS_DIR=${AGENT_LIBS:-$HOME/dev}
-LIBS_DIR=${LIBS_DIR%/}
-DIR=$LIBS_DIR/$name
-[ -f "$DIR/$name.el" ] || { ui_error "lib-push.sh: no working copy of $name in $LIBS_DIR"; exit 2; }
-# The working copy as git -C takes it in the maintainer's tools: ~/dev/NAME.
-# shellcheck disable=SC2088 # ~ shown, not expanded
-case $DIR in
-  "$HOME"/*) SHOWN="~${DIR#"$HOME"}" ;;
-  *) SHOWN=$DIR ;;
-esac
+lib_where "$name" lib-push.sh
+DIR=$LIB_DIR
+COPY=$LIB_COPY
+[ -f "$COPY/$name.el" ] || { ui_error "lib-push.sh: no working copy of $name in $LIBS_DIR"; exit 2; }
+# As git -C takes them in the maintainer's tools: ~/ for your home folder.
+SHOWN=$(lib_shown "$DIR")
+COPY_SHOWN=$(lib_shown "$COPY")
 STAMPS=${LIB_CHECK_STAMPS:-$HOME/.cache/agent-libraries/checked}
 STAMP=${STAMPS%/}/$name/passed
 # git never waiting on a prompt (a password, an editor, a pager).
@@ -77,31 +88,69 @@ refuse() {
   exit 1
 }
 
+# git in the checkout pushed from (the agent's worktree, or the working
+# copy), and in the working copy.
 g() { git -C "$DIR" "$@" </dev/null; }
+c() { git -C "$COPY" "$@" </dev/null; }
 
 # COMMIT in words: its short hash and subject.
 said() { g log -1 --format='%h %s' "$1"; }
 
+# DIR's repository's own folder, its worktrees' too: the repository it's
+# a worktree of.
+common_dir() { (cd "$1" && cd "$(git rev-parse --git-common-dir)" && pwd -P); }
+
+# DIR a git repository of its own (not a folder in another), or refused.
+own_repository() {
+  local top
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null </dev/null) || refuse "$2 is not a git repository"
+  [ "$(cd "$top" && pwd -P)" = "$(cd "$1" && pwd -P)" ] || refuse "$2 is not a git repository of its own (in $top)"
+}
+
+# What's uncommitted in DIR (untracked files git ignores aside), shown.
+uncommitted() {
+  local changes
+  changes=$(git -C "$1" status --porcelain --untracked-files=normal </dev/null)
+  [ -n "$changes" ] || return 1
+  printf '%s\n' "$changes" | head -n 10 | sed 's/^/    /'
+}
+
+# ====== YOUR WORKTREE ======
+
+if [ "$LIB_WORKTREE" = 1 ]; then
+  ui_step "$name: your worktree, $SHOWN"
+  own_repository "$DIR" "your worktree"
+  [ -e "$COPY/.git" ] && [ "$(common_dir "$DIR")" = "$(common_dir "$COPY")" ] ||
+    refuse "your worktree isn't one of $COPY_SHOWN"
+  branch=$(lib_branch "$DIR")
+  [ -n "$branch" ] || refuse "your worktree is on a detached HEAD, not its issue's branch"
+  if uncommitted "$DIR"; then
+    refuse "uncommitted changes in your worktree: commit them, then lib-check.sh $name"
+  fi
+  commit=$(g rev-parse HEAD)
+  ui_ok "on $branch, nothing uncommitted: $(said "$commit")"
+fi
+
 # ====== THE WORKING COPY ======
 
-ui_step "$name: $SHOWN"
-top=$(g rev-parse --show-toplevel 2>/dev/null) || refuse "not a git repository"
-[ "$(cd "$top" && pwd -P)" = "$(cd "$DIR" && pwd -P)" ] || refuse "not a git repository of its own (in $top)"
-branch=$(g symbolic-ref -q --short HEAD || true)
-[ "$branch" = main ] || refuse "on ${branch:-a detached HEAD}, not main"
-changes=$(g status --porcelain --untracked-files=normal)
-if [ -n "$changes" ]; then
-  printf '%s\n' "$changes" | head -n 10 | sed 's/^/    /'
+ui_step "$name: $COPY_SHOWN"
+own_repository "$COPY" "$COPY_SHOWN"
+branch=$(lib_branch "$COPY")
+[ "$branch" = main ] || refuse "$COPY_SHOWN is on ${branch:-a detached HEAD}, not main"
+if uncommitted "$COPY"; then
+  if [ "$LIB_WORKTREE" = 1 ]; then
+    refuse "uncommitted changes in $COPY_SHOWN, whose main it moves: the user's, to commit or put away"
+  fi
   refuse "uncommitted changes: commit them, then lib-check.sh $name"
 fi
-commit=$(g rev-parse HEAD)
-ui_ok "on main, nothing uncommitted: $(said "$commit")"
+[ "$LIB_WORKTREE" = 1 ] || commit=$(g rev-parse HEAD)
+ui_ok "on main, nothing uncommitted: $(said main)"
 
 # ====== AGENT UI FIRST ======
 
-UI=$LIBS_DIR/agent-ui
+UI=$LIB_AGENT_UI
 if [ "$name" != agent-ui ] && [ -e "$UI/.git" ]; then
-  ui_step "agent-ui first"
+  ui_step "agent-ui first: $(lib_shown "$UI")"
   git -C "$UI" fetch -q origin </dev/null || refuse "agent-ui's GitHub not reached (git fetch), to tell what of it is pushed"
   ahead=$(git -C "$UI" rev-list --count refs/remotes/origin/main..HEAD) ||
     refuse "agent-ui's GitHub has no main"
@@ -121,9 +170,9 @@ g fetch -q origin || refuse "its GitHub not reached (git fetch origin)"
 remote=$(g rev-parse -q --verify refs/remotes/origin/main) || refuse "its GitHub has no main"
 if ! g merge-base --is-ancestor "$remote" "$commit"; then
   moved=$(g rev-list --count "$commit..$remote")
-  if ! g pull -q --rebase origin main; then
+  if ! g rebase -q refs/remotes/origin/main >/dev/null 2>&1; then
     g rebase --abort >/dev/null 2>&1 || true
-    refuse "its GitHub's main moved ($moved new commits), and its commits don't rebase on it without conflicts: left as they were. Rebase them (git -C $SHOWN pull --rebase), then lib-check.sh $name"
+    refuse "its GitHub's main moved ($moved new commits), and its commits don't rebase on it without conflicts: left as they were. Rebase them (git -C $SHOWN rebase origin/main), then lib-check.sh $name"
   fi
   commit=$(g rev-parse HEAD)
   remote=$(g rev-parse refs/remotes/origin/main)
@@ -131,6 +180,14 @@ if ! g merge-base --is-ancestor "$remote" "$commit"; then
     refuse "its GitHub's main moved ($moved new commits): rebased on it, now at $(said "$commit"). lib-check.sh $name on it, then lib-push.sh $name"
   fi
   ui_info "its GitHub's main moved ($moved new commits), none of yours: brought up to it"
+fi
+
+# ====== THE WORKING COPY'S MAIN ======
+# Moved to the commit once pushed: nothing of its own left behind.
+
+if ! c merge-base --is-ancestor main "$commit"; then
+  c log --format='%h %s' "$commit..main" | sed 's/^/    /'
+  refuse "$COPY_SHOWN's main has $(c rev-list --count "$commit..main") commit(s) $(said "$commit") hasn't, not on its GitHub: the user's, to push or drop first"
 fi
 
 pushed=0
@@ -163,6 +220,18 @@ else
   pushed=1
 fi
 
+where='on its GitHub'
+[ "$pushed" = 0 ] || where=pushed
+if [ "$(c rev-parse main)" != "$commit" ]; then
+  ui_step "$COPY_SHOWN's main"
+  c merge -q --ff-only "$commit" >/dev/null || {
+    ui_error "lib-push.sh: $name $where, but $COPY_SHOWN's main not moved to it (git merge --ff-only): move it, then lib-reload.sh $name"
+    exit 1
+  }
+  ui_ok "moved to $(said "$commit")"
+  [ "$LIB_WORKTREE" = 0 ] || ui_info "your branch is in its main: your worktree goes once the issue is closed"
+fi
+
 # ====== INTO YOUR EMACS ======
 
 status=0
@@ -171,8 +240,6 @@ if [ "$sync" = 1 ]; then
 else
   "$ROOT/scripts/lib-reload.sh" "$name" || status=$?
 fi
-where='on its GitHub'
-[ "$pushed" = 0 ] || where=pushed
 case $status in
   0) ;;
   3) ui_error "lib-push.sh: $name $where, not loaded: no Emacs to reach; lib-reload.sh $name once it runs"
