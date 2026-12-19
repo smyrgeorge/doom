@@ -428,6 +428,104 @@ Org's agenda never opened; calfw's warning to open it first not said."
     (should (search-forward "11:00 TODO" nil t))
     (should (memq 'org-todo (ensure-list (get-text-property (- (point) 4) 'face))))))
 
+;; ====== AN EVENT'S TITLE ON TWO LINES ======
+
+(defun +test-calendar--rows (lines height)
+  "LINES of a day 12 columns wide, HEIGHT lines high, as the calendar breaks
+them: the rows, their text."
+  (mapcar #'substring-no-properties
+          (+my/calendar-break-lines-a (mapcar #'copy-sequence lines) 12 height)))
+
+(ert-deftest calendar/title-cut-on-to-a-second-line ()
+  "A day 12 columns wide: an event's title wider, the day with a line to
+spare, on two lines, the first ending at a word's end (at the day's edge
+too), else in its word. Each event its line first, in their order; those
+left over to the titles cut, in order; none left (a busy day), each cut
+as calfw cuts it. Longer than two lines: the rest cut, its tooltip the
+whole title. calfw's line under each event but the last."
+  (should (equal (+test-calendar--rows '("Lunch" "Quarterly review" "Gym") 5)
+                 '("Lunch" "Quarterly" "review" "Gym")))
+  (should (equal (+test-calendar--rows '("Lunch with the team") 3) '("Lunch with" "the team")))
+  (should (equal (+test-calendar--rows '("ParserEngineReview") 3) '("ParserEngine" "Review")))
+  ;; One line to spare: the first cut on two, the next cut.
+  (should (equal (+test-calendar--rows '("Gym" "Quarterly review" "Gardening Lisbon") 4)
+                 '("Gym" "Quarterly" "review" "Gardening Lisbon")))
+  ;; None to spare.
+  (dolist (height '(3 2))
+    (should (equal (+test-calendar--rows '("Quarterly review" "Gardening Lisbon" "Gym") height)
+                   '("Quarterly review" "Gardening Lisbon" "Gym"))))
+  (should-not (+my/calendar-break-lines-a nil 12 5))
+  (let ((rows (+my/calendar-break-lines-a (list (copy-sequence "Quarterly review of the year") "Gym")
+                                          12 5)))
+    (should (equal (mapcar #'substring-no-properties rows) '("Quarterly" "review of the year" "Gym")))
+    (should (equal (get-text-property 0 'help-echo (nth 1 rows)) "Quarterly review of the year"))
+    (should (equal (mapcar (lambda (row) (get-text-property 0 'cfw:item-separator row)) rows)
+                   '(nil t nil)))))
+
+(defun +test-calendar--two-rows (text)
+  "In the calendar's grid, the day's row where TEXT starts and the one under
+it: their text to the day's edge, their properties too."
+  (with-current-buffer calfw-calendar-buffer-name
+    (goto-char (point-min))
+    (should (search-forward text nil t))
+    (goto-char (match-beginning 0))
+    (let ((column (current-column))
+          rows)
+      (dotimes (_ 2)
+        (move-to-column column)
+        (push (buffer-substring (point) (1- (search-forward "┃"))) rows)
+        (forward-line 1))
+      (nreverse rows))))
+
+(ert-deftest calendar/title-cut-on-two-lines-in-the-grid ()
+  "Today's event, its title wider than its day: in the month's grid on two
+lines, nothing cut, the second line the event's too (e changes it there);
+in a week's too."
+  (+test-calendar-tab
+    (let ((title "Quarterly review with the whole engineering team of ours"))
+      (with-temp-file org-file
+        (insert (format "* Gym\nSCHEDULED: <%s 08:00>\n* %s\nSCHEDULED: <%s 10:00>\n"
+                        (+test-calendar--today) title (+test-calendar--today))))
+      (=calendar)
+      (let* ((cell (calfw--k 'cell-width
+                             (calfw--calc-param (calfw-component-dest (calfw-cp-get-component))
+                                                7 6 15 5)))
+             (line (format "10:00 %s" title))
+             (rows (+my/calendar--two-lines (copy-sequence line) cell)))
+        (should (< cell (string-width line) (* 2 cell)))
+        (dolist (view '(month week))
+          (calfw-cp-set-view (calfw-cp-get-component) view)
+          (let* ((shown (+test-calendar--two-rows (car rows)))
+                 (marker (get-text-property 0 'org-marker (cadr shown))))
+            (should (equal (mapcar #'string-trim-right shown) rows))
+            (should (equal (with-current-buffer (marker-buffer marker)
+                             (save-excursion (goto-char marker) (org-get-heading t t t t)))
+                           title))))))))
+
+(ert-deftest calendar/busy-day-titles-cut ()
+  "Today with more events than its lines, their titles wider than it: each
+a line, cut (…), none on a second; its count all of them; the grid the
+size of its window."
+  (+test-calendar-tab
+    (with-temp-file org-file
+      (dotimes (n 12)
+        (insert (format "* Quarterly review number %d of the year\nSCHEDULED: <%s 1%d:00>\n"
+                        n (+test-calendar--today) (% n 10)))))
+    (=calendar)
+    (with-current-buffer calfw-calendar-buffer-name
+      (goto-char (point-min))
+      (should (search-forward "(12)" nil t))
+      (let ((cut 0))
+        (goto-char (point-min))
+        (while (re-search-forward "1[0-9]:00 Quarterly review[^┃]*…" nil t)
+          (cl-incf cut))
+        (should (> cut 4)))
+      (goto-char (point-min))
+      (should-not (re-search-forward "┃\\(number\\|of the\\)" nil t))
+      (should (<= (count-lines (point-min) (point-max))
+                  (cdr (calfw-default-window-dims (selected-window))))))
+    (should (+test-calendar--fits-p (selected-window)))))
+
 ;; ====== ITS TOP BAR ======
 
 (defun +test-calendar--line (n)
