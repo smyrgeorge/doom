@@ -49,8 +49,9 @@
                         " (init.el), doom sync, a restart"))))
 
 ;; ====== AN EVENT'S TIME ======
-;; An event: a plist (:title :start :end :all-day :where), :start and :end
-;; Emacs times; all day: :start its first day, :end its last.
+;; An event: a plist (:title :start :end :all-day :where :description),
+;; :start and :end Emacs times; all day: :start its first day, :end its
+;; last.
 
 (defun +my/calendar--timestamp (start end all-day)
   "Org's timestamp for an event from START to END (ALL-DAY: whole days, END
@@ -297,8 +298,8 @@ string). The calendars' files saved after, the calendar drawn again."
 ;; ====== A NEW EVENT ======
 
 (defun +my/calendar--insert (calendar event)
-  "EVENT added at the end of CALENDAR's file, as org-gcal reads an event:
-its heading's marker."
+  "EVENT added at the end of CALENDAR's file, as org-gcal reads an event
+\(its description after its time, in its drawer): its heading's marker."
   (with-current-buffer (find-file-noselect (plist-get calendar :file))
     (save-excursion
       (save-restriction
@@ -314,7 +315,35 @@ its heading's marker."
                   (format ":%s:\n" org-gcal-drawer-name)
                   (+my/calendar--timestamp (plist-get event :start) (plist-get event :end)
                                            (plist-get event :all-day))
-                  "\n:END:\n"))))))
+                  "\n" (+my/calendar--description-text (plist-get event :description))
+                  ":END:\n"))))))
+
+(defun +my/calendar--description-text (description)
+  "DESCRIPTION as it's kept after an event's time in its drawer (a blank
+line first, a line starting with * not a heading: org-gcal's ✱), or \"\"."
+  (if (or (null description) (string-blank-p description))
+      ""
+    (concat "\n" (replace-regexp-in-string "^\\*" "✱" (string-trim description "[\n]+" "[ \t\n]+"))
+            "\n")))
+
+(defun +my/calendar--set-description (description)
+  "The event at point's description DESCRIPTION (nil: none), after its
+time in its drawer, as org-gcal reads it."
+  (save-excursion
+    (org-back-to-heading t)
+    (let ((limit (save-excursion (outline-next-heading) (point))))
+      (when (re-search-forward (format "^[ \t]*:%s:[ \t]*\n" (regexp-quote org-gcal-drawer-name)) limit t)
+        (let ((begin (point)))
+          (when (re-search-forward "^[ \t]*:END:[ \t]*$" limit t)
+            (let* ((end (match-beginning 0))
+                   (text (buffer-substring-no-properties begin end))
+                   (time (and (string-match "\\`[ \t]*<[0-9]\\{4\\}-[^\n]*\n?" text)
+                              (match-string 0 text))))
+              (delete-region begin end)
+              (goto-char begin)
+              (insert (if time (string-trim-right time "[ \t\n]*") "")
+                      (if time "\n" "")
+                      (+my/calendar--description-text description)))))))))
 
 (defun +my/calendar-new-event (calendar event &optional then)
   "Add EVENT (a plist: :title :start :end :all-day :where) to CALENDAR (a
@@ -326,28 +355,41 @@ day selected."
                  (list calendar (+my/calendar--read-event nil (+my/calendar--day-at-point)))))
   (+my/calendar--require)
   (let ((title (plist-get event :title))
-        (name (plist-get calendar :name))
-        marker)
+        (name (plist-get calendar :name)))
     (unless (+my/calendar-writable-p calendar)
       (user-error "%s is read-only to you: its events can't be added to" name))
     (setq +my/calendar--last-calendar (plist-get calendar :id))
     (message "Calendar: adding %s to %s…" title name)
+    (+my/calendar--add
+     calendar event
+     (lambda (why _entry)
+       (if (not why)
+           (message "Calendar: %s added to %s (%s)" title name (+my/calendar--when-text event))
+         (message "Calendar: %s not added to %s: %s" title name why))
+       (when then (funcall then why))))))
+
+(defun +my/calendar--add (calendar event done)
+  "EVENT (a plist: :title :start :end :all-day :where :description) added
+to CALENDAR in Google Calendar, in the background; then DONE called with
+nil and its entry's id (org-gcal's: EVENT-ID/CALENDAR-ID), or why not
+\(then not in Emacs either)."
+  (let (marker)
     (+my/calendar--push
      (plist-get calendar :account)
      (lambda ()
        (setq marker (+my/calendar--insert calendar event))
        (+my/calendar--post marker))
      (lambda (why)
-       (if (not why)
-           (message "Calendar: %s added to %s (%s)" title name (+my/calendar--when-text event))
-         (when marker (+my/calendar--remove-entry marker))
-         (message "Calendar: %s not added to %s: %s" title name why))
-       (when then (funcall then why))))))
+       (let ((entry (and (not why) marker (marker-buffer marker)
+                         (org-entry-get marker org-gcal-entry-id-property))))
+         (when (and why marker) (+my/calendar--remove-entry marker))
+         (funcall done why entry))))))
 
 ;; ====== AN EVENT CHANGED ======
 
 (defun +my/calendar--write (marker event)
-  "The entry at MARKER as EVENT says: its heading, time and place."
+  "The entry at MARKER as EVENT says: its heading, time and place; its
+description too if EVENT has one (:description, nil for none)."
   (with-current-buffer (marker-buffer marker)
     (save-excursion
       (save-restriction
@@ -366,7 +408,10 @@ day selected."
                      (delete-region (car bounds) (cdr bounds))
                      (insert timestamp))
             (org-end-of-meta-data)
-            (insert (format ":%s:\n%s\n:END:\n" org-gcal-drawer-name timestamp))))))))
+            (insert (format ":%s:\n%s\n:END:\n" org-gcal-drawer-name timestamp))))
+        ;; Its description: only when EVENT says one (nil: none).
+        (when (plist-member event :description)
+          (+my/calendar--set-description (plist-get event :description)))))))
 
 (defun +my/calendar--as-written-p (marker event)
   "Non-nil if the entry at MARKER says what EVENT does (its title and time):
