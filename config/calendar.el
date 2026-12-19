@@ -62,6 +62,14 @@ a longer one shortened.")
 (defface +my/calendar-legend-hidden '((t :inherit shadow :strike-through t))
   "The calendar's legend: a calendar whose events are hidden.")
 
+;; AN EVENT'S TITLE (config/calendar/look.el)
+;; Wider than its day: cut (…), as calfw cuts it; its day with lines to
+;; spare (those left once each of its events has one), on to a second line
+;; instead, its words whole where they fit, the events cut taking those
+;; lines in their order. A busy day: each event a line, as many as fit (its
+;; count, (6), says how many it has). In each view: a month, a week, two
+;; weeks, a day. calfw's line breakers (Doom's: none) not used.
+
 ;; EACH CALENDAR'S COLOUR (config/calendar/view.el)
 ;; The theme's, as the crew's agents get theirs (agent-workspace): its ANSI
 ;; faces' foregrounds (doom-one's blue, magenta, green...), clear on its

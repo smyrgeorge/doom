@@ -204,3 +204,42 @@ lines around it, one more for each of the legend's rows after its first."
 
 (advice-add 'calfw--cp-update :around #'+my/calendar--drawing-a)
 (advice-add 'calfw--calc-param :around #'+my/calendar--legend-room-a)
+
+;; A TITLE CUT ON TO A SECOND LINE
+;; calfw cuts an event's title at its day's width (…), and shares a day's
+;; lines evenly between its events: none goes on to a second line on a busy
+;; day (Doom's calendar breaks none). Each event its line first, in its
+;; order; the day's lines left over to those cut, in order, each a second
+;; line. The first ends at a word's end where one fits (else in its word),
+;; the second has the rest, cut (…) if it's longer still, its tooltip the
+;; whole title. No line left: cut as calfw cuts. A period's bar (an event
+;; of several days) is a day's width already: as calfw draws it.
+(declare-function calfw--render-add-item-separator-sign "calfw")
+
+(defun +my/calendar--two-lines (line width)
+  "LINE, wider than WIDTH columns, on two: its first WIDTH columns at most,
+ending at a word's end where one does, then the rest."
+  (let* ((fit (length (truncate-string-to-width line width)))
+         (space (cl-position ?\s line :end (1+ fit) :from-end t))
+         (end (if (and space (> space 0)) space fit))
+         (rest (string-trim-left (substring line end))))
+    (when (and (> (string-width rest) width)
+               (not (get-text-property 0 'help-echo rest)))
+      (put-text-property 0 (length rest) 'help-echo (substring-no-properties line) rest))
+    (list (string-trim-right (substring line 0 end)) rest)))
+
+(defun +my/calendar-break-lines-a (lines cell-width cell-height)
+  "calfw's LINES of a day (`calfw--render-break-lines') in CELL-HEIGHT lines
+CELL-WIDTH columns wide: each its own, those left over to the lines cut,
+in order, each a second line (see A TITLE CUT ON TO A SECOND LINE)."
+  (let ((spare (- cell-height (length lines))))
+    (cl-loop for (line . more) on lines
+             for rows = (if (and (> spare 0) (> (string-width line) cell-width))
+                            (progn (cl-decf spare)
+                                   (+my/calendar--two-lines line cell-width))
+                          (list line))
+             ;; calfw's line under each event but the last, Doom's none.
+             when more do (calfw--render-add-item-separator-sign rows)
+             append rows)))
+
+(advice-add 'calfw--render-break-lines :override #'+my/calendar-break-lines-a)
