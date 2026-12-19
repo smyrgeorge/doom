@@ -4,10 +4,11 @@
 ;; (`agent-workspace-issues-fetched-functions'), bd stood in for, its group
 ;; linked: an Issues topic only with Beads, its icon 📝, two messages
 ;; posted without a notification once its issues are fetched, In progress
-;; then Next up, each with a Show button per issue. Their text: each issue
-;; in progress, who holds it and for how long (bd asked once per issue);
-;; the ready ones in order, their roles, the first 10 and how many more;
-;; closed today, blocked. At Emacs: saying so, not edited. Away: a fetch
+;; then Next up, each with a Show button per issue (its id alone, as many
+;; a row as a phone shows uncut). Their text: each issue in progress, who
+;; holds it and for how long (bd asked once per issue); the ready ones in
+;; order, their roles, the first 10 and how many more; closed today,
+;; blocked. At Emacs: saying so, not edited. Away: a fetch
 ;; that changes them edits them, nothing changed no edit; back, each
 ;; edited once saying so. The crew closed: said, the topic closed; back,
 ;; reopened. Loaded into a running Emacs: posted from what its app last
