@@ -12,6 +12,7 @@ it needs them.
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
 | [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
 | [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow and agent-workspace from here: their checks, pushing what they passed on, loading them into your Emacs |
+| [`writing-style`](../skills/writing-style/SKILL.md) | How every agent writes the issues it files and its replies to you |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
 | [`agent-workflow-step`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow-step/SKILL.md) | Doing a job of a workflow's run (shipped with the agent-workflow package) |
@@ -181,6 +182,17 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
+
+## writing-style
+
+`writing-style` is how every agent here writes its issues (`bd create`, `bd update`, notes and comments) and its
+replies to you, adapted from the [Google developer documentation style guide](https://developers.google.com/style):
+the answer first, "you", active voice and present tense, British spelling, code font for what you type or see.
+
+- **Every agent:** this config's `AGENTS.md` sends every agent to it, so you don't start it yourself.
+- **Issues:** the area first in the title, then the change or the problem; the problem or the goal in the
+  description's first sentence; acceptance criteria an agent can check.
+- **Not for:** commit messages, docs and code comments, which keep this repository's own style.
 
 ## agent-ui
 
