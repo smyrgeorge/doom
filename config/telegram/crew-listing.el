@@ -40,10 +40,18 @@
 ;; (`+my/telegram-crew-listing-prune', which its file calls as a crew
 ;; opens too).
 ;;
+;; AN ITEM ENDED (`+my/telegram-crew-listing-end': a temporary monitor):
+;; its message edited once more to say so, its buttons gone, ending with
+;; "this message is deleted at HH:MM"; kept with the link till then (not
+;; pruned), deleted then, after Emacs restarts too (as its crew opens or the
+;; bot starts, once that time has come). The item back meanwhile (made
+;; again, the same key): that message is its again, edited.
+;;
 ;; THE CREW CLOSED: each message edited to end with "not updated since
-;; HH:MM: its crew is closed in Emacs", its buttons gone; the topic closed.
-;; Back (Emacs started again too): the topic reopened, each message (the
-;; same ones, kept by the item's key with the link) brought up to date.
+;; HH:MM: its crew is closed in Emacs", its buttons gone (an ended one's
+;; left as it is); the topic closed. Back (Emacs started again too): the
+;; topic reopened, each message (the same ones, kept by the item's key with
+;; the link) brought up to date.
 ;;
 ;; GONE IN TELEGRAM: a message deleted there (its edit not found), posted
 ;; again; the topic deleted (a message to it refused), made again with its
@@ -67,7 +75,8 @@ while you're at Emacs too, :sent when it was last sent, a `float-time');
 functions waiting for it); :refused, the groups where Telegram refused to
 make it, said once each; :iconing, the topics (CHAT . THREAD) whose icon
 was asked for, not given yet; :ticker, while you're away, each message
-looked at again every :tick seconds.")
+looked at again every :tick seconds; :endings, the messages of items
+ended, their deletion's timer by (PROJECT . KEY).")
 
 (defun +my/telegram-crew-listing-define (name &rest props)
   "The listing topic NAME (a symbol), as PROPS say:
@@ -96,6 +105,7 @@ again): its calls kept."
                           (list :runs (or (plist-get was :runs)
                                           (make-hash-table :test (or (plist-get props :test) #'eq)))
                                 :waiting (or (plist-get was :waiting) (make-hash-table :test #'equal))
+                                :endings (or (plist-get was :endings) (make-hash-table :test #'equal))
                                 :refused (plist-get was :refused)
                                 :iconing (plist-get was :iconing)
                                 :ticker (plist-get was :ticker)))))
@@ -120,10 +130,12 @@ again): its calls kept."
 (defun +my/telegram-crew-listing-kept (listing project)
   "PROJECT's LISTING topic as kept: (:thread ID :closed BOOL :icon ICON
 :messages ((KEY :id ID :text TEXT :footer KIND :buttons MARKUP :changed
-TIME)...)), ICON the icon it was given (nil: Telegram's own), TEXT a
-message's text as last sent without its footer, KIND that footer's (nil,
-here, closed), MARKUP its buttons as last sent (an inline keyboard, nil
-for none), TIME when that text was first sent (a `float-time')."
+TIME :ending WHEN)...)), ICON the icon it was given (nil: Telegram's
+own), TEXT a message's text as last sent without its footer, KIND that
+footer's (nil, here, closed, ending), MARKUP its buttons as last sent (an
+inline keyboard, nil for none), TIME when that text was first sent (a
+`float-time'), WHEN when it's deleted, its item ended (a `float-time';
+none for an item still there)."
   (+my/telegram-group-listing project (+my/telegram-crew-listing--get listing :prop)))
 
 (defun +my/telegram-crew-listing--keep (listing project prop value)
@@ -161,20 +173,24 @@ nil."
                  (plist-get (+my/telegram-crew-listing-kept listing project) :messages))))
 
 ;; ITS TEXT
-(defun +my/telegram-crew-listing--footer (listing footer changed)
+(defun +my/telegram-crew-listing--time (time)
+  "TIME (a `float-time') as a footer says it: 08:52 today, else 18 Dec
+08:52."
+  (format-time-string (if (equal (format-time-string "%F" time) (format-time-string "%F")) "%H:%M" "%-d %b %H:%M")
+                      time))
+
+(defun +my/telegram-crew-listing--footer (listing footer time)
   "The footer under a message of LISTING: FOOTER (here, closed) why it's
-no longer updated; nil, its stamp if it has one: CHANGED (a `float-time'),
-when its text last changed, 08:52 today, else 18 Dec 08:52."
+no longer updated; ending (its item ended), TIME when it's deleted; nil,
+its stamp if it has one: TIME when its text last changed. TIME a
+`float-time', said 08:52 today, else 18 Dec 08:52."
   (let ((now (format-time-string "%H:%M")))
     (pcase footer
       ('here (format "\n\n<i>not updated since %s: you're at Emacs</i>" now))
       ('closed (format "\n\n<i>not updated since %s: its crew is closed in Emacs</i>" now))
+      ('ending (format "\n\n<i>this message is deleted at %s</i>" (+my/telegram-crew-listing--time time)))
       (_ (if (+my/telegram-crew-listing--get listing :stamp)
-             (format "\n\n<i>no change since %s</i>"
-                     (format-time-string (if (equal (format-time-string "%F" changed) (format-time-string "%F"))
-                                             "%H:%M"
-                                           "%-d %b %H:%M")
-                                         changed))
+             (format "\n\n<i>no change since %s</i>" (+my/telegram-crew-listing--time time))
            "")))))
 
 (defun +my/telegram-crew-listing--changed (kept text)
@@ -365,9 +381,11 @@ forgotten."
 (defun +my/telegram-crew-listing-update (listing handle &optional now force)
   "HANDLE's message in its LISTING topic brought up to date soon: NOW, at
 once; else once its :interval seconds have gone since its last call.
-FORCE: while you're at Emacs too (renamed: its buttons name it)."
+FORCE: while you're at Emacs too (renamed: its buttons name it). Its
+item back after it ended, its message still there: its again."
   (when (and (+my/telegram-crew-listing-on-p listing)
              (+my/telegram-group (+my/telegram-crew-listing--call listing :project handle)))
+    (+my/telegram-crew-listing--back listing handle)
     (let ((run (+my/telegram-crew-listing--run listing handle)))
       (when force (plist-put run :force t))
       (cond ((plist-get run :busy)
@@ -474,8 +492,9 @@ forgotten, made again at once."
   "HANDLE's message ID in CHAT edited to TEXT and FOOTER's line, BUTTONS
 its buttons (a markup, nil for none); kept, its text CHANGED then (a
 `float-time'), unless its crew closed meanwhile (kept as closed, edited
-back once it's back). Not found (deleted in Telegram): forgotten, posted
-again at once; another error: tried again with the next change."
+back once it's back) or its item ended (kept as ended). Not found
+\(deleted in Telegram): forgotten, posted again at once; another error:
+tried again with the next change."
   (let ((closed (eq (plist-get (+my/telegram-crew-listing-message
                                 listing (+my/telegram-crew-listing--call listing :project handle)
                                 (+my/telegram-crew-listing--call listing :key handle))
@@ -493,6 +512,7 @@ again at once; another error: tried again with the next change."
               (kept (+my/telegram-crew-listing-message listing project key)))
          (cond ((not (equal (plist-get kept :id) id)))
                ((and (eq (plist-get kept :footer) 'closed) (not closed)))
+               ((plist-get kept :ending))
                ((or (plist-get answer :ok) (+my/telegram-crew-listing--error answer "not modified"))
                 (+my/telegram-crew-listing-put listing project key
                                                (list :id id :text text :footer footer :buttons buttons
@@ -504,8 +524,9 @@ again at once; another error: tried again with the next change."
 
 (defun +my/telegram-crew-listing--edit-buttons (listing handle run chat id buttons)
   "HANDLE's message ID in CHAT given BUTTONS (a markup, nil for none),
-its text as it is; kept. Not found (deleted in Telegram): forgotten,
-posted again at once; another error: tried again with the next look."
+its text as it is; kept (unless its item ended meanwhile: kept as
+ended). Not found (deleted in Telegram): forgotten, posted again at once;
+another error: tried again with the next look."
   (+my/telegram-bot--enqueue
    "editMessageReplyMarkup"
    (append (list :chat_id chat :message_id id) (+my/telegram-crew-listing--buttons buttons))
@@ -514,6 +535,7 @@ posted again at once; another error: tried again with the next look."
             (key (+my/telegram-crew-listing--call listing :key handle))
             (kept (+my/telegram-crew-listing-message listing project key)))
        (cond ((not (equal (plist-get kept :id) id)))
+             ((plist-get kept :ending))
              ((or (plist-get answer :ok) (+my/telegram-crew-listing--error answer "not modified"))
               (+my/telegram-crew-listing-put listing project key (plist-put (copy-sequence kept) :buttons buttons)))
              ((+my/telegram-crew-listing--error answer "not found\\|can't be edited\\|message_id_invalid")
@@ -552,17 +574,76 @@ deleted, forgotten."
   (+my/telegram-crew-listing--delete listing (+my/telegram-crew-listing--call listing :project handle)
                                      (+my/telegram-crew-listing--call listing :key handle)))
 
+(defun +my/telegram-crew-listing-end (listing handle text seconds)
+  "HANDLE's item ended, gone from its crew: its message in its LISTING
+topic edited to TEXT (Telegram's HTML) and a line saying when it's
+deleted, its buttons gone, no longer edited; kept until then, SECONDS
+from now (see `+my/telegram-crew-listing--ending'). None posted:
+nothing."
+  (+my/telegram-crew-listing--forget-run listing handle)
+  (let* ((project (+my/telegram-crew-listing--call listing :project handle))
+         (key (+my/telegram-crew-listing--call listing :key handle))
+         (chat (+my/telegram-group project))
+         (id (plist-get (+my/telegram-crew-listing-message listing project key) :id))
+         (ending (+ (float-time) seconds)))
+    (when (and chat id)
+      (+my/telegram-crew-listing-put listing project key
+                                     (list :id id :text text :footer 'ending :buttons nil :changed (float-time)
+                                           :ending ending))
+      (+my/telegram-bot--enqueue "editMessageText"
+                                 (list :chat_id chat :message_id id :parse_mode "HTML"
+                                       :text (concat text (+my/telegram-crew-listing--footer listing 'ending ending))
+                                       :link_preview_options '(:is_disabled t))
+                                 #'ignore)
+      (+my/telegram-crew-listing--ending listing project key))))
+
+(defun +my/telegram-crew-listing--ending (listing project key)
+  "The message of PROJECT's item KEY in its LISTING topic, its item ended,
+deleted at its :ending (at once if that's gone): its timer, the one
+before (if any) cancelled."
+  (when-let* ((ending (plist-get (+my/telegram-crew-listing-message listing project key) :ending)))
+    (let ((timers (+my/telegram-crew-listing--get listing :endings))
+          (place (cons project key)))
+      (when (timerp (gethash place timers))
+        (cancel-timer (gethash place timers)))
+      (puthash place (run-at-time (max 0 (- ending (float-time))) nil
+                                  #'+my/telegram-crew-listing--ended listing project key ending)
+               timers))))
+
+(defun +my/telegram-crew-listing--ended (listing project key ending)
+  "The message of PROJECT's item KEY in its LISTING topic, its time come:
+deleted if it's still the one that ended to go at ENDING (its item not
+back meanwhile)."
+  (remhash (cons project key) (+my/telegram-crew-listing--get listing :endings))
+  (when (equal (plist-get (+my/telegram-crew-listing-message listing project key) :ending) ending)
+    (+my/telegram-crew-listing--delete listing project key)))
+
+(defun +my/telegram-crew-listing--back (listing handle)
+  "HANDLE's item in its crew, its message ended (its item gone before):
+its again, no longer deleted, edited as the item is with its next look."
+  (let* ((project (+my/telegram-crew-listing--call listing :project handle))
+         (key (+my/telegram-crew-listing--call listing :key handle))
+         (kept (+my/telegram-crew-listing-message listing project key)))
+    (when (and (plist-get kept :ending) (+my/telegram-crew-listing--call listing :member-p handle))
+      (let ((timer (gethash (cons project key) (+my/telegram-crew-listing--get listing :endings))))
+        (when (timerp timer) (cancel-timer timer)))
+      (remhash (cons project key) (+my/telegram-crew-listing--get listing :endings))
+      (+my/telegram-crew-listing-put listing project key
+                                     (list :id (plist-get kept :id) :text (plist-get kept :text) :footer nil
+                                           :buttons nil :changed (plist-get kept :changed))))))
+
 (defun +my/telegram-crew-listing-closed (listing handle)
   "HANDLE's crew closed: its message in its LISTING topic saying so (its
 text as it is now, or as last sent if it's gone), its buttons gone, no
-longer edited; the topic closed."
+longer edited; the topic closed. Its item ended (its message going
+soon): left as it is."
   (+my/telegram-crew-listing--forget-run listing handle)
   (let* ((project (+my/telegram-crew-listing--call listing :project handle))
          (key (+my/telegram-crew-listing--call listing :key handle))
          (chat (+my/telegram-group project))
          (kept (+my/telegram-crew-listing-message listing project key))
          (id (plist-get kept :id)))
-    (when (and chat id)
+    (when (and chat id (not (plist-get kept :ending)))
       (let ((text (or (+my/telegram-crew-listing--call listing :body handle chat) (plist-get kept :text))))
         (+my/telegram-crew-listing-put listing project key
                                        (list :id id :text text :footer 'closed :buttons nil
@@ -599,6 +680,9 @@ Emacs, or none: no longer."
     (maphash (lambda (_handle run) (when (timerp (plist-get run :timer)) (cancel-timer (plist-get run :timer))))
              runs)
     (clrhash runs))
+  (let ((endings (+my/telegram-crew-listing--get listing :endings)))
+    (maphash (lambda (_place timer) (when (timerp timer) (cancel-timer timer))) endings)
+    (clrhash endings))
   (clrhash (+my/telegram-crew-listing--get listing :waiting))
   (+my/telegram-crew-listing--set listing :refused nil)
   (+my/telegram-crew-listing--set listing :iconing nil)
@@ -615,13 +699,16 @@ Emacs, or none: no longer."
 (defun +my/telegram-crew-listing-prune (listing project)
   "The messages in PROJECT's LISTING topic of items no longer in its crew
 \(gone while Emacs wasn't running) deleted, forgotten: its crew open in
-Emacs and linked."
+Emacs and linked. One of an item ended, its time to go not come yet:
+kept till then."
   (when (and (+my/telegram-group project) (member project (agent-workspace-crews)))
     (let ((keys (mapcar (lambda (handle) (+my/telegram-crew-listing--call listing :key handle))
                         (+my/telegram-crew-listing--call listing :handles project))))
       (dolist (message (plist-get (+my/telegram-crew-listing-kept listing project) :messages))
         (unless (member (car message) keys)
-          (+my/telegram-crew-listing--delete listing project (car message)))))))
+          (if (> (or (plist-get (cdr message) :ending) 0) (float-time))
+              (+my/telegram-crew-listing--ending listing project (car message))
+            (+my/telegram-crew-listing--delete listing project (car message))))))))
 
 (defun +my/telegram-crew-listing-catch-up (listing)
   "Each linked crew's messages in its LISTING topic brought up to date at

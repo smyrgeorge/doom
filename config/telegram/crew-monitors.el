@@ -30,6 +30,22 @@
 ;; deleted. Messages of monitors removed while Emacs wasn't running:
 ;; deleted as their crew opens (or the bot starts).
 ;;
+;; A TEMPORARY MONITOR (made with agent-workspace monitor add, ending by
+;; itself): ⏳ and how it ends on its head line, and who made it:
+;;
+;;   ⏲ wait-barbara · on · ⏳ once, until 18:30 · made by ada
+;;
+;; Ended (it fired once, its time up, or removed): its message edited at
+;; once, at Emacs too, to say why, its buttons gone, Next dropped, then
+;; deleted `+my/telegram-crew-monitors-ended-shown' seconds later
+;; (crew-listing.el, AN ITEM ENDED):
+;;
+;;   ⌛ wait-barbara · ended: it fired once · made by ada
+;;   When: barbara at rest · Do: message ada
+;;   Last: 18:02 → ada: sent ada: barbara is at rest. ✓
+;;
+;;   this message is deleted at 18:32
+;;
 ;; ITS BUTTONS (`+my/telegram-bot-button-functions'), their data naming
 ;; the monitor (mon:ACTION:NAME), its crew the group's: they work after
 ;; Emacs restarts too. Nothing posted in the topic but the monitors'
@@ -190,22 +206,52 @@ none, so."
               "🕘 Its last firing:\n")
             (mapconcat (lambda (firing) (+my/telegram-crew-monitors--firing firing tries)) firings "\n"))))
 
+(defun +my/telegram-crew-monitors--ends (status)
+  "How STATUS's monitor, a temporary one, ends, in words: \"once\", \"until
+18:30\", \"once, until 18 Dec 18:30\"; its :ends-text if it says neither;
+nil if it isn't temporary."
+  (when (plist-get status :temporary)
+    (let* ((until (plist-get status :until))
+           (ends (string-join (delq nil (list (and (plist-get status :once) "once")
+                                              (and (numberp until)
+                                                   (concat "until " (+my/telegram-crew-monitors--time until)))))
+                              ", ")))
+      (if (string-empty-p ends) (or (plist-get status :ends-text) "") ends))))
+
+(defun +my/telegram-crew-monitors--heading (status)
+  "STATUS's monitor's head line (HTML): its icon, name and status; a
+temporary one's ⏳ and how it ends, and who made it. Ended (its :ended):
+⌛, why it ended."
+  (let* ((escape #'+my/telegram-crew-board--escape)
+         (ended (plist-get status :ended))
+         (look (if ended '("⌛" nil) (alist-get (plist-get status :status) +my/telegram-crew-monitors--looks)))
+         (ends (and (not ended) (+my/telegram-crew-monitors--ends status))))
+    (concat (format "%s <b>%s</b> · %s" (or (car look) "⏲") (funcall escape (plist-get status :name))
+                    (funcall escape (or ended (cadr look) (format "%s" (plist-get status :status)))))
+            (cond ((not ends) "")
+                  ((string-empty-p ends) " · ⏳")
+                  (t (concat " · ⏳ " (funcall escape ends))))
+            (if (plist-get status :temporary)
+                (format " · made by %s" (funcall escape (or (plist-get status :made-by) "the shell")))
+              ""))))
+
 (defun +my/telegram-crew-monitors-text (status)
   "A monitor's message (Telegram's HTML), from its STATUS (as
-`agent-workspace-monitors' gives it): its name and status, and why; when
-and what it does; its last firing; when it fires next."
+`agent-workspace-monitors' gives it): its head line (its name and status,
+a temporary one's end and maker), and why; when and what it does; its
+last firing; when it fires next. Ended (a temporary one's, its :ended):
+why, on its head line; no why nor next."
   (let* ((escape #'+my/telegram-crew-board--escape)
-         (look (alist-get (plist-get status :status) +my/telegram-crew-monitors--looks))
+         (ended (plist-get status :ended))
          (tries (plist-get status :tries))
          (when (+my/telegram-crew-monitors--when status))
          (do (+my/telegram-crew-monitors--do status))
-         (why (plist-get status :why))
+         (why (and (not ended) (plist-get status :why)))
          (last (plist-get status :last))
-         (next (plist-get status :next)))
+         (next (and (not ended) (plist-get status :next))))
     (string-join
      (delq nil
-           (list (format "%s <b>%s</b> · %s" (or (car look) "⏲") (funcall escape (plist-get status :name))
-                         (or (cadr look) (format "%s" (plist-get status :status))))
+           (list (+my/telegram-crew-monitors--heading status)
                  (and why (format "<i>%s</i>" (funcall escape (+my/telegram-crew-monitors--cut why))))
                  (and (not (and (string-empty-p when) (string-empty-p do)))
                       (format "When: %s · Do: %s%s" (funcall escape when) (funcall escape do)
@@ -451,14 +497,19 @@ text, if any)."
 ;; WHEN IT CHANGES
 (defun +my/telegram-crew-monitors--changed-h (project status)
   "PROJECT's monitor changed, STATUS its status now
-\(`agent-workspace-monitor-functions'): removed, its message deleted;
-else brought up to date (posted, if it has none)."
+\(`agent-workspace-monitor-functions'): removed, its message deleted; a
+temporary one ended (its :ended), its message edited at once to say why,
+its buttons gone, deleted `+my/telegram-crew-monitors-ended-shown'
+seconds later; else brought up to date (posted, if it has none)."
   (when (+my/telegram-crew-listing-on-p 'monitors)
     (let ((handle (cons project (plist-get status :name))))
       (if (eq (plist-get status :status) 'removed)
           (progn (setq +my/telegram-crew-monitors--asking (remove handle +my/telegram-crew-monitors--asking))
                  (setf (alist-get handle +my/telegram-crew-monitors--showing nil t #'equal) nil)
-                 (+my/telegram-crew-listing-remove 'monitors handle))
+                 (if (plist-get status :ended)
+                     (+my/telegram-crew-listing-end 'monitors handle (+my/telegram-crew-monitors-text status)
+                                                    +my/telegram-crew-monitors-ended-shown)
+                   (+my/telegram-crew-listing-remove 'monitors handle)))
         (+my/telegram-crew-listing-update 'monitors handle)))))
 
 (defun +my/telegram-crew-monitors--crew-h (agent what)

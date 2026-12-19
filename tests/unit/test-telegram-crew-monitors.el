@@ -10,8 +10,11 @@
 ;; at Emacs; away again, brought up to date. Its stamp: no change since
 ;; its text last changed (its day if not today), kept as you come and go
 ;; and its crew closes and is back. A monitor added: its message;
-;; removed, deleted. Emacs restarted: the same messages edited, those of
-;; monitors gone deleted. The crew closed (an edit on its way too): said,
+;; removed, deleted. A temporary one: ⏳, its end and its maker; ended,
+;; its message says why, its buttons gone, deleted a while later (kept
+;; through its crew opening and closing and Emacs restarting; made again
+;; meanwhile, its again). Emacs restarted: the same messages edited, those
+;; of monitors gone deleted. The crew closed (an edit on its way too): said,
 ;; the topic closed; back, reopened. Written there: #name to that agent.
 ;; Its buttons, what each did in the press's popup, nothing posted in the
 ;; topic: Pause and Resume (its message edited at once, at Emacs too), Run
@@ -330,6 +333,53 @@ what it does (its tries), its last firing with its outcome, next."
                    (concat "⛔ <b>broken</b> · refused\n"
                            "<i>it calls what waits: sleep-for</i>")))))
 
+(defun +test-crew-monitors--temporary (name &rest props)
+  "A temporary monitor NAME's status, as `agent-workspace-monitors' gives
+it: on, barbara at rest, messaging ada, once, made by ada; PROPS over it."
+  (apply #'+test-crew-monitors--status name
+         :file (format "/proj/.agent-shell/agent-workspace/monitors/%s.el" name)
+         :when '(:agent-rest "barbara") :when-text "barbara at rest"
+         :do '(:send "barbara is at rest." :to "ada") :do-text "send to ada: barbara is at rest."
+         :tries 1 :then nil
+         :temporary t :once t :until nil :made-by "ada" :ends-text "once"
+         props))
+
+(ert-deftest telegram-crew-monitors/temporary-text ()
+  "A temporary monitor's message: ⏳ and how it ends on its head line (once,
+until a time, its day if not today; what agent-workspace says if
+neither), who made it (the shell, no agent). Ended: ⌛ and why, its last
+firing, no why nor next."
+  (let ((system-time-locale "C")
+        (last (list :time (+test-crew-monitors--at 18 2) :agent "ada" :try 1
+                    :did "sent ada: barbara is at rest." :outcome 'done)))
+    (should (equal (+my/telegram-crew-monitors-text
+                    (+test-crew-monitors--temporary "wait-barbara" :until (+test-crew-monitors--at 18 30)
+                                                    :ends-text "once, until 18:30"))
+                   (concat "⏲ <b>wait-barbara</b> · on · ⏳ once, until 18:30 · made by ada\n"
+                           "When: barbara at rest · Do: message ada")))
+    (should (equal (+my/telegram-crew-monitors-text
+                    (+test-crew-monitors--temporary "ci" :status 'paused :paused t :once nil
+                                                    :until (float-time (encode-time (list 0 5 14 2 1 2026)))
+                                                    :made-by nil :when '(:check "make test" :every 5)
+                                                    :when-text "check every 5m: make test"
+                                                    :do '(:tell-user "CI done.") :do-text "tell you"))
+                   (concat "⏸ <b>ci</b> · paused · ⏳ until 2 Jan 14:05 · made by the shell\n"
+                           "When: check every 5m: make test · Do: tell you")))
+    (should (string-prefix-p "⏲ <b>odd</b> · on · ⏳ once · made by ada\n"
+                             (+my/telegram-crew-monitors-text
+                              (+test-crew-monitors--temporary "odd" :once nil :ends-text "once"))))
+    (should (equal (+my/telegram-crew-monitors-text
+                    (+test-crew-monitors--temporary "wait-barbara" :status 'removed :ended "ended: it fired once"
+                                                    :why "a reason" :last last :next (+test-crew-monitors--at 18 40)))
+                   (concat "⌛ <b>wait-barbara</b> · ended: it fired once · made by ada\n"
+                           "When: barbara at rest · Do: message ada\n"
+                           "Last: 18:02 → ada: sent ada: barbara is at rest. ✓")))
+    (should (string-prefix-p "⌛ <b>wait-barbara</b> · removed by the shell · made by ada\n"
+                             (+my/telegram-crew-monitors-text
+                              (+test-crew-monitors--temporary "wait-barbara" :status 'removed
+                                                              :ended "removed by the shell"))))
+    (should-not (string-match-p "⏳\\|made by" (+my/telegram-crew-monitors-text (+test-crew-monitors--status "unstick"))))))
+
 ;; ====== LINKED ======
 
 (ert-deftest telegram-crew-monitors/linked-a-topic-a-message-per-monitor ()
@@ -556,6 +606,105 @@ its message deleted, forgotten."
                            "unstick's message deleted")
       (should-not (+test-crew-monitors--kept "unstick"))
       (should (= (length (+test-crew-monitors--posts)) 3)))))
+
+(defun +test-crew-monitors--end (name ended)
+  "Temporary monitor NAME ended, ENDED why (\"ended: it fired once\"), as
+agent-workspace does: out of the crew, its change told as removed, with
+:ended."
+  (let ((status (seq-find (lambda (status) (equal (plist-get status :name) name)) +test-crew-monitors)))
+    (setq +test-crew-monitors (remq status +test-crew-monitors))
+    (run-hook-with-args 'agent-workspace-monitor-functions "/proj/"
+                        (plist-put (plist-put (copy-sequence status) :status 'removed) :ended ended))))
+
+(defun +test-crew-monitors--deleted-p (id)
+  "Non-nil if message ID was deleted."
+  (seq-some (lambda (params) (equal (plist-get params :message_id) id)) (+test-telegram-bot-calls-of "deleteMessage")))
+
+(defun +test-crew-monitors--add-temporary (name)
+  "Temporary monitor NAME added to the stand-in crew: its message posted."
+  (setq +test-crew-monitors (append +test-crew-monitors (list (+test-crew-monitors--temporary name))))
+  (+test-crew-monitors--set name)
+  (+test-crew-monitors--posted name))
+
+(ert-deftest telegram-crew-monitors/a-temporary-monitor-ended ()
+  "A temporary monitor added: its message marked ⏳, its end and its maker.
+Ended (at Emacs too): edited at once to say why and when it's deleted,
+its buttons gone; kept meanwhile, through its crew opening (no prune)
+and closing (left as it is); deleted then."
+  (+test-crew-monitors
+    (let ((+my/telegram-crew-monitors-ended-shown 1.5))
+      (+test-crew-monitors--add-temporary "wait")
+      (should (string-match-p (concat "\\`⏲ <b>wait</b> · on · ⏳ once · made by ada\n"
+                                      "When: barbara at rest · Do: message ada" +test-crew-monitors--here)
+                              (plist-get (car (last (+test-crew-monitors--posts))) :text)))
+      (let ((id (+test-crew-monitors--id "wait")))
+        (+test-crew-monitors--end "wait" "ended: it fired once")
+        (let ((edit (+test-crew-monitors--edited "wait" 1)))
+          (should (string-match-p (concat "\\`⌛ <b>wait</b> · ended: it fired once · made by ada\n"
+                                          "When: barbara at rest · Do: message ada\n\n"
+                                          "<i>this message is deleted at [0-9][0-9]:[0-9][0-9]</i>\\'")
+                                  (plist-get edit :text)))
+          (should-not (plist-member edit :reply_markup)))
+        (should (> (plist-get (+test-crew-monitors--kept "wait") :ending) (float-time)))
+        (run-hook-with-args 'agent-workspace-change-functions (+test-telegram-crew-agent "ada") 'created)
+        (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
+        (+test-telegram-wait (lambda () (+test-telegram-bot-calls-of "closeForumTopic")) "the Monitors topic closed")
+        (+test-crew-monitors--edited "unstick" 1)
+        (+test-telegram-settle 0.3)
+        (should-not (+test-crew-monitors--deleted-p id))
+        (should (= (length (+test-crew-monitors--edits "wait")) 1))
+        (+test-telegram-wait (lambda () (+test-crew-monitors--deleted-p id)) "wait's message deleted" 3)
+        (should-not (+test-crew-monitors--kept "wait"))
+        (should (= (length (+test-telegram-bot-calls-of "deleteMessage")) 1))))))
+
+(ert-deftest telegram-crew-monitors/a-temporary-monitor-ended-emacs-restarted ()
+  "Emacs started again while an ended monitor's message shows (nothing in
+memory): kept until its time, deleted then; one whose time came
+meanwhile, deleted at once."
+  (+test-crew-monitors
+    (let ((+my/telegram-crew-monitors-ended-shown 1.5))
+      (+test-crew-monitors--add-temporary "wait")
+      (+test-crew-monitors--add-temporary "soon")
+      (let ((wait (+test-crew-monitors--id "wait"))
+            (soon (+test-crew-monitors--id "soon")))
+        (+test-crew-monitors--end "wait" "ended: it fired once")
+        (+test-crew-monitors--end "soon" "removed by ada")
+        (+test-crew-monitors--edited "wait" 1)
+        (+test-crew-monitors--edited "soon" 1)
+        (+my/telegram-crew-listing-forget 'monitors)
+        (+my/telegram-crew-listing-put 'monitors "/proj/" "soon"
+                                       (plist-put (copy-sequence (+test-crew-monitors--kept "soon"))
+                                                  :ending (- (float-time) 1)))
+        (setq +my/telegram-groups--read nil +my/telegram-groups--links nil)
+        (should (plist-get (+test-crew-monitors--kept "wait") :ending))
+        (run-hook-with-args '+my/telegram-bot-started-functions)
+        (+test-telegram-wait (lambda () (+test-crew-monitors--deleted-p soon)) "soon's message deleted")
+        (+test-telegram-settle 0.3)
+        (should-not (+test-crew-monitors--deleted-p wait))
+        (+test-telegram-wait (lambda () (+test-crew-monitors--deleted-p wait)) "wait's message deleted" 3)
+        (should-not (+test-crew-monitors--kept "wait"))
+        (should (= (length (+test-telegram-bot-calls-of "deleteMessage")) 2))))))
+
+(ert-deftest telegram-crew-monitors/a-temporary-monitor-made-again-before-its-message-goes ()
+  "A temporary monitor made again (its name) while its ended message
+shows: that message its again, edited back with its buttons, not
+deleted."
+  (+test-crew-monitors
+    (let ((+my/telegram-crew-monitors-ended-shown 1))
+      (+test-crew-monitors--add-temporary "wait")
+      (let ((id (+test-crew-monitors--id "wait")))
+        (+test-crew-monitors--end "wait" "ended: it fired once")
+        (+test-crew-monitors--edited "wait" 1)
+        (+test-crew-monitors--add-temporary "wait")
+        (let ((back (+test-crew-monitors--edited "wait" 2)))
+          (should (string-match-p "\\`⏲ <b>wait</b> · on · ⏳ once · made by ada\n" (plist-get back :text)))
+          (should (equal (+test-crew-monitors--labels (plist-get back :reply_markup))
+                         (+test-crew-monitors--buttons "wait"))))
+        (+test-telegram-settle 1.5)
+        (should-not (+test-crew-monitors--deleted-p id))
+        (should (equal (+test-crew-monitors--id "wait") id))
+        (should-not (plist-get (+test-crew-monitors--kept "wait") :ending))
+        (should (= (length (+test-crew-monitors--posts)) 3))))))
 
 (ert-deftest telegram-crew-monitors/emacs-restarted-the-same-messages ()
   "Emacs started again (the links read from their file, nothing in
