@@ -71,16 +71,17 @@ config/telegram/crew-agents.el); nil, not (a card is in its topic)."
           (cons '("↺ Reset" . "reset")
                 (and (memq state '(working hand)) (list '("⏹ Stop" . "stop")))))))
 
-(defun +my/telegram-crew-cards--keyboard (agent)
-  "AGENT's card's buttons as an inline keyboard: each one's data
-card:ACTION:NAME (config/telegram/crew-commands.el)."
+(defun +my/telegram-crew-cards--keyboard (agent &optional rows)
+  "AGENT's card's buttons (or ROWS of (LABEL . ACTION): its live
+message's, config/telegram/crew-live.el) as an inline keyboard: each
+one's data card:ACTION:NAME (config/telegram/crew-commands.el)."
   (let ((name (agent-workspace-agent-name agent)))
     (list :inline_keyboard
           (mapcar (lambda (row)
                     (mapcar (lambda (button)
                               (list :text (car button) :callback_data (format "card:%s:%s" (cdr button) name)))
                             row))
-                  (+my/telegram-crew-cards--buttons agent)))))
+                  (or rows (+my/telegram-crew-cards--buttons agent))))))
 
 (defun +my/telegram-crew-card-text (agent)
   "AGENT's card as it is now (Telegram's HTML): when it's made (now),

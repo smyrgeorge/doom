@@ -276,9 +276,10 @@ at least.")
 ;; agent's topic as it starts, no notification: a reply to your message
 ;; when you started it, right under it. Edited in place as the agent works:
 ;; its state and for how long, the tool it runs, its file and line; at most
-;; once in this many seconds, nothing changed no edit. The turn ends: it's
-;; deleted, the answer sent as a new message (a reply to yours: your phone
-;; notifies, as it never does for an edit).
+;; once in this many seconds, nothing changed no edit. Its Stop button
+;; stops the turn, as /stop does. The turn ends: it's deleted, the answer
+;; sent as a new message (a reply to yours: your phone notifies, as it
+;; never does for an edit).
 (defvar +my/telegram-crew-live t
   "Non-nil: a turn answering you in Telegram has a live message there.")
 

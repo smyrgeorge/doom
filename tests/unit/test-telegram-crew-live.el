@@ -6,8 +6,10 @@
 ;; there), edited in place as it goes (its state and time, the tool it
 ;; runs, its file and line; a raised hand), batched (nothing changed, no
 ;; edit; at most one an interval; none while the bot's queue is long),
-;; then deleted as its answer comes, a new message replying to yours. A
-;; turn not answering you: none. Stopped: the same, said. Deleted in
+;; then deleted as its answer comes, a new message replying to yours. Its
+;; Stop button, on the post and each edit, none on its last edit: pressed,
+;; the turn stopped; the turn over, nothing stopped, said. A turn not
+;; answering you: none. Stopped: the same, said. Deleted in
 ;; Telegram: no longer edited, never posted again. A prompt queued: its
 ;; live message when its turn starts. A turn it starts by itself, or you
 ;; going away mid-turn: one then. At Emacs, a turn it starts by itself
@@ -81,6 +83,12 @@ messages: params, oldest first."
   (seq-filter (lambda (params) (and (equal (plist-get params :chat_id) +test-crew-live--group)
                                     (equal (plist-get params :message_id) (plist-get post :message_id))))
               (+test-telegram-bot-calls-of "editMessageText")))
+
+(defun +test-crew-live--buttons (params)
+  "The buttons a call of the live message's (its PARAMS) has: (LABEL .
+DATA), its rows one after the other."
+  (mapcar (lambda (button) (cons (plist-get button :text) (plist-get button :callback_data)))
+          (apply #'append (plist-get (plist-get params :reply_markup) :inline_keyboard))))
 
 (defun +test-crew-live--deleted-p (post)
   "Non-nil if live message POST was deleted."
@@ -241,6 +249,58 @@ message, with its buttons, comes as before."
       (+test-telegram-wait (lambda () (+test-crew-live--answers "ken")) "the error said")
       (should (equal (plist-get (car (+test-crew-live--answers "ken")) :text) "Stopped on an error: rate limited"))
       (should (+test-crew-live--deleted-p post)))))
+
+;; ====== ITS STOP BUTTON ======
+
+(ert-deftest telegram-crew-live/its-stop-button-while-the-turn-runs ()
+  "The live message has a Stop button (its agent's card's: card:stop:NAME)
+as it's posted, and after each edit; its last edit, saying why the turn
+ended, has none."
+  (+test-crew-live
+    (+test-crew-live--set "ada" :state 'working)
+    (+test-telegram-session-fire ada-session 'input-submitted :prompt "go")
+    (let ((post (+test-crew-live--post "ada")))
+      (should (equal (+test-crew-live--buttons post) '(("⏹ Stop" . "card:stop:ada"))))
+      (+test-crew-live--posted ada-session)
+      (+test-crew-live--set "ada" :where '("a.el" . 1))
+      (let ((edit (+test-telegram-wait (lambda () (car (+test-crew-live--edits post))) "an edit")))
+        (should (string-suffix-p "📍 a.el:1" (plist-get edit :text)))
+        (should (equal (+test-crew-live--buttons edit) '(("⏹ Stop" . "card:stop:ada")))))
+      (run-hook-with-args 'agent-workspace-change-functions (+test-telegram-crew-agent "ada") 'closed)
+      (let ((last (+test-telegram-wait (lambda () (seq-find (lambda (params) (string-prefix-p "⏹ Its crew closed" (plist-get params :text)))
+                                                            (+test-crew-live--edits post)))
+                                       "its last edit")))
+        (should-not (plist-get last :reply_markup))))))
+
+(ert-deftest telegram-crew-live/its-stop-button-pressed ()
+  "Stop pressed on ada's live message while it works: its turn stopped,
+its context kept, said in its topic and in the room, nothing asked
+first. Pressed again once the turn is over: nothing stopped, said."
+  (+test-crew-live
+    (+test-crew-live--set "ada" :state 'working)
+    (+test-telegram-session-fire ada-session 'input-submitted :prompt "go")
+    (let* ((post (+test-crew-live--post "ada"))
+           (press (lambda ()
+                    (+test-telegram-bot-press (cdar (+test-crew-live--buttons post)) (plist-get post :message_id)
+                                              :chat +test-telegram-group :thread (+test-telegram-crew-thread "ada"))))
+           (said (lambda (text)
+                   (+test-telegram-wait (lambda () (member text (mapcar (lambda (params) (plist-get params :text))
+                                                                        (+test-crew-live--answers "ada"))))
+                                        text))))
+      (+test-crew-live--posted ada-session)
+      (funcall press)
+      (funcall said "Stopped ada's turn: its context is kept.")
+      (should (equal (seq-filter (lambda (done) (eq (car done) 'interrupt)) +test-telegram-crew-done)
+                     '((interrupt "ada"))))
+      (should (member '(room :kind you :to "ada" :text "turn stopped  (from Telegram)") +test-telegram-crew-done))
+      ;; Its turn ends, cancelled: deleted, said as before.
+      (+test-crew-live--set "ada" :state 'done)
+      (+test-telegram-session-fire ada-session 'turn-complete :stop-reason "cancelled")
+      (+test-telegram-wait (lambda () (+test-crew-live--deleted-p post)) "the live message deleted")
+      ;; Pressed again (a copy of it, the button still shown): said.
+      (funcall press)
+      (funcall said "ada isn't working: nothing to stop.")
+      (should (= (seq-count (lambda (done) (eq (car done) 'interrupt)) +test-telegram-crew-done) 1)))))
 
 ;; ====== DELETED, QUEUED, BY ITSELF ======
 
@@ -418,7 +478,9 @@ the crews close; not edited after."
       (+test-crew-live--posted ada-session)
       (+my/telegram-crew-live--quit-h)
       (let ((edit (car (last (+test-crew-live--edits post)))))
-        (should (string-match-p "\\`⏹ Emacs closed at [0-9:]+\n\n⚙️ working" (plist-get edit :text))))
+        (should (string-match-p "\\`⏹ Emacs closed at [0-9:]+\n\n⚙️ working" (plist-get edit :text)))
+        ;; Its Stop button gone: nothing to stop once Emacs closed.
+        (should-not (plist-get edit :reply_markup)))
       ;; Forgotten: the crews closing then (agent-workspace's own
       ;; quitting, after it) edit nothing.
       (let ((edits (length (+test-crew-live--edits post))))

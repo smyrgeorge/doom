@@ -332,10 +332,15 @@ under your message. It's edited in place as the agent works, never a new message
 ⚙️ working · 3m
 ▶️ Run the unit tests
 📍 src/lexer.rs:120
+[⏹ Stop]
 ```
 
 It shows the agent's state and for how long (a raised hand: what it asks), the tool it runs now, and the file and line
 it's in. The raised hand's own message, with its buttons, still comes as a message of its own, and notifies.
+
+Its **Stop** button stops the turn as `/stop` does, without asking first: the agent keeps its context, and the bot says
+so in its topic. It stays on the message as it's edited, and is gone once the turn ends. Pressed when the agent no
+longer works, it stops nothing and says so.
 
 When the turn ends, the live message is deleted and the answer comes as a new message, a reply to your prompt, so your
 phone notifies: Telegram never notifies for an edit. A cancelled turn, or one stopped on an error, says so the same
