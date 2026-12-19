@@ -291,7 +291,7 @@ refused by Telegram: not until the bot starts."
        (let ((given (or (plist-get answer :ok) (+my/telegram-crew-listing--error answer "topic_not_modified"))))
          (when (or given (null answer))
            (+my/telegram-crew-listing--set listing :iconing
-                                           (delete topic (copy-sequence (+my/telegram-crew-listing--get listing :iconing)))))
+                                           (remove topic (+my/telegram-crew-listing--get listing :iconing))))
          (when (and given (equal (+my/telegram-group project) chat)
                     (equal (plist-get (+my/telegram-crew-listing-kept listing project) :thread) thread))
            (+my/telegram-crew-listing--keep listing project :icon icon)))))))
