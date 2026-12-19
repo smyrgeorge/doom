@@ -112,8 +112,9 @@
 ;; database's session), telegram (its chat list, its chats), email (mail:
 ;; SPC o e), calendar (SPC o k). One left out opens as it would without
 ;; tiling. Magit opens in the window you're in. For now, mail as Doom has it:
-;; its *notmuch* workspace.
-(setq +my/tiling-apps '(agent-shell terminal drawings agent-ui html database telegram calendar))
+;; its *notmuch* workspace. The calendar left out: a tab in the window you're
+;; in, as Beads' issues are (SPC o i).
+(setq +my/tiling-apps '(agent-shell terminal drawings agent-ui html database telegram))
 
 ;; Your agent: Claude Code. SPC o c / SPC o C start it, as new shells (the
 ;; Option+Enter actions') do, without asking which: another of agent-shell's

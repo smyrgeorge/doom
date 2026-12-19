@@ -1,18 +1,21 @@
 ;;; tests/unit/test-calendar.el -*- lexical-binding: t; -*-
 ;; config/calendar.el: Doom's :app calendar, calfw's grid of Org's agenda.
-;; SPC o k (a key Doom leaves free) opens it in a pane of its own, the
-;; calendar one of tiling's applications (config/tiling/apps.el), again: that
-;; pane; q closes it, its pane too; failing to draw, no empty pane; left out
-;; of them, Doom's (its workspace), this config's view. Evil's motion state
-;; in its buffers, Doom's keys there. Org's agenda files that don't exist
-;; left out, said, never asked about; TODO keywords in their colours; no line
-;; under a day's items. The grid drawn again to fit its window as that
-;; changes size, once it stops. A batch Emacs runs no window change
-;; functions: the tests run them where Emacs would.
+;; SPC o k (a key Doom leaves free) opens it as a tab in the window you're
+;; in (config.el leaves it out of tiling's applications), no new pane, no
+;; workspace, drawn to that window; again: there, or the window showing it;
+;; q closes its tab; failing to draw, the window back to what it showed. One
+;; of tiling's applications (config/tiling/apps.el): in a pane of its own,
+;; again: that pane; q closes it, its pane too; failing to draw, no empty
+;; pane. Evil's motion state in its buffers, Doom's keys there. Org's agenda
+;; files that don't exist left out, said, never asked about; TODO keywords
+;; in their colours; no line under a day's items. The grid drawn again to
+;; fit its window as that changes size, once it stops. A batch Emacs runs no
+;; window change functions: the tests run them where Emacs would.
 
 (defvar doom-disabled-packages nil)     ; Doom's `use-package!' reads it
 
-(+test-load "config/emacs" "config/tiling" "config/calendar")
+(+test-load "config/emacs" "config/editor" "config/tiling" "config/calendar")
+(require 'tab-line)                     ; a window's tabs (config/editor/tabs.el)
 
 ;; Doom's module: its commands (autoload.el), then its settings (config.el),
 ;; calfw loaded (its :config run, evil's states and keys in the grid); what
@@ -98,10 +101,14 @@ buffer's `window-size-change-functions'."
 ;; ====== THE KEY ======
 
 (ert-deftest calendar/key-opens-it ()
-  "SPC o k: Doom's =calendar, in a pane as one of tiling's applications."
+  "SPC o k: Doom's =calendar, this config's (a tab), tiling's around it (a
+pane, the calendar one of its applications); this config's view drawn, a
+command (called interactively, as Doom calls it)."
   (should (eq (lookup-key doom-leader-map (kbd "o k")) #'=calendar))
+  (should (advice-member-p #'+my/calendar-open-a '=calendar))
   (should (advice-member-p #'+my/tiling-calendar-open-a '=calendar))
   (should (eq +calendar-open-function #'+my/calendar-open-calendar))
+  (should (commandp +calendar-open-function))
   (should (equal (assq 'calendar +my/tiling-known-apps) '(calendar calfw-calendar-mode))))
 
 (ert-deftest calendar/key-free-in-doom ()
@@ -129,6 +136,91 @@ of this config's files."
         (when (re-search-forward "\"o k\"" nil t)
           (push (file-relative-name file +test-root) binders))))
     (should (equal binders '("config/calendar.el")))))
+
+;; ====== A TAB IN THE WINDOW YOU'RE IN ======
+
+(defmacro +test-calendar-tab (&rest body)
+  "BODY in `+test-calendar', the calendar not one of tiling's applications
+(as config.el has it), `notes' a file's (a tab once another is shown);
+Doom's workspaces never switched to."
+  (declare (indent 0))
+  `(+test-calendar
+     (let ((+my/tiling-apps '(agent-shell terminal))
+           (notes (find-file-noselect (+test-file "calendar/notes.txt" "Notes.\n"))))
+       (switch-to-buffer notes)
+       (cl-letf (((symbol-function '+workspace-switch)
+                  (lambda (&rest _) (error "Switched to a workspace"))))
+         ,@body))))
+
+(ert-deftest calendar/opens-as-a-tab-in-the-selected-window ()
+  "=calendar: in the window you're in, a tab there (notes another, behind
+it), selected; no new pane, the other one as it was; the month's grid drawn
+to its window, today's item there, in motion state. Again, from its notes:
+there, no new pane; from the other pane: the window showing it. q (Doom's):
+its tab closed, the window back on the notes, both panes there."
+  (+test-calendar-tab
+    (let* ((here (selected-window))
+           (other (split-window here nil 'right))
+           (elsewhere (+test-buffer "elsewhere.txt" "Elsewhere.\n")))
+      (set-window-buffer other elsewhere)
+      (=calendar)
+      (let ((calendar (get-buffer calfw-calendar-buffer-name)))
+        (should (eq (selected-window) here))
+        (should (eq (window-buffer here) calendar))
+        (should (eq (window-buffer other) elsewhere))
+        (should (equal (+my/tiling--panes) (list here other)))
+        (should (equal (+my/tabs-window-buffers) (list notes calendar)))
+        (with-current-buffer calendar
+          (should (derived-mode-p 'calfw-calendar-mode))
+          (should (string-match-p "Dentist" (buffer-string)))
+          (should (eq evil-state 'motion))
+          (should (eq (key-binding "q") #'+calendar/quit)))
+        (should (= (+test-calendar--width) (window-max-chars-per-line here)))
+        (should (+test-calendar--fits-p here))
+        ;; Again, from its notes: its tab, no new pane.
+        (switch-to-buffer notes)
+        (=calendar)
+        (should (eq (selected-window) here))
+        (should (eq (window-buffer here) calendar))
+        (should (equal (+my/tiling--panes) (list here other)))
+        (should (equal (+my/tabs-window-buffers) (list notes calendar)))
+        ;; From the other pane: the window showing it.
+        (select-window other)
+        (=calendar)
+        (should (eq (selected-window) here))
+        (should (eq (window-buffer other) elsewhere))
+        ;; q: its tab closed, the notes shown again, both panes there.
+        (execute-kbd-macro "q")
+        (should-not (buffer-live-p calendar))
+        (should (eq (window-buffer here) notes))
+        (should (equal (+my/tiling--panes) (list here other)))))))
+
+(ert-deftest calendar/tab-drawn-again-for-its-window ()
+  "The calendar a tab behind another, its window narrower since: shown again
+by =calendar, drawn to that window's width."
+  (+test-calendar-tab
+    (let ((here (selected-window)))
+      (=calendar)
+      (switch-to-buffer notes)
+      (split-window here 80 'right)
+      (should (> (+test-calendar--width) (window-max-chars-per-line here)))
+      (=calendar)
+      (should (eq (window-buffer here) (get-buffer calfw-calendar-buffer-name)))
+      (should (= (+test-calendar--width) (window-max-chars-per-line here)))
+      (should (+test-calendar--fits-p here)))))
+
+(ert-deftest calendar/tab-failing-to-draw-back-to-what-it-showed ()
+  "Drawing the calendar failing: said (its error), its empty buffer closed,
+the window you were in back on what it showed, no pane closed."
+  (+test-calendar-tab
+    (let ((here (selected-window)))
+      (cl-letf (((symbol-function '+my/calendar-open-calendar)
+                 (lambda () (interactive) (error "No calendar"))))
+        (should (equal (should-error (=calendar)) '(error "No calendar"))))
+      (should-not (get-buffer calfw-calendar-buffer-name))
+      (should (eq (selected-window) here))
+      (should (eq (window-buffer here) notes))
+      (should (equal (+my/tiling--panes) (list here))))))
 
 ;; ====== IN A PANE OF ITS OWN ======
 
@@ -175,20 +267,6 @@ closed, the pane you were in selected."
       (should (equal (+my/tiling--panes) (list here)))
       (should (eq (selected-window) here)))))
 
-(ert-deftest calendar/doom-s-own-flow-this-view ()
-  "Doom's own way to the calendar (its *calendar* workspace's, the calendar
-left out of tiling's applications) draws this config's view: a command (Doom
-calls it interactively), the grid in motion state, Doom's keys there."
-  (+test-calendar
-    (should (commandp +calendar-open-function))
-    (let ((+my/tiling-apps nil))
-      (+calendar--init)
-      (should (equal (buffer-name) calfw-calendar-buffer-name))
-      (should (derived-mode-p 'calfw-calendar-mode))
-      (should (string-match-p "Dentist" (buffer-string)))
-      (should (eq evil-state 'motion))
-      (should (eq (key-binding "q") #'+calendar/quit)))))
-
 (ert-deftest calendar/day-s-items-motion-state ()
   "RET on today (Doom's key): its items in a buffer of their own, in motion
 state (Doom's keys there); q closes it, back in the grid."
@@ -205,9 +283,9 @@ state (Doom's keys there); q closes it, back in the grid."
         (should (eq (selected-window) pane))
         (should (eq evil-state 'motion))))))
 
-(ert-deftest calendar/left-out-of-tiling-doom-s ()
-  "The calendar not one of tiling's applications: Doom's =calendar (its
-*calendar* workspace); one of them, it isn't run."
+(ert-deftest calendar/left-out-of-tiling-its-own ()
+  "The calendar not one of tiling's applications: =calendar's own (a tab in
+the window you're in); one of them, it isn't run."
   (+test-calendar
     (let (ran)
       (let ((+my/tiling-apps '(agent-shell terminal)))
