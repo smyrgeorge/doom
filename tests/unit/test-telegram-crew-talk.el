@@ -81,8 +81,8 @@ those told it went; a 👀 on it; you at Emacs, all the same."
     (should (= (length (+test-telegram-bot-calls-of "setMessageReaction")) 1))))
 
 (ert-deftest telegram-crew-talk/in-general-the-room-s-rules ()
-  "#name, #role, #all, marked [Telegram]; without #, how; someone not
-there, said."
+  "#name, #role, #all, marked [Telegram], a command for the agent as it
+is; without #, how; someone not there, said."
   (+test-crew-talk
     (+test-crew-talk--write "#ken have a look")
     (+test-crew-talk--write "#builder build it")
@@ -91,11 +91,13 @@ there, said."
                    '(("ken" "[Telegram] have a look") ("ada" "[Telegram] build it")
                      ("ada" "[Telegram] stand up") ("ken" "[Telegram] stand up"))))
     (should (member '(room :kind you :to "all" :text "stand up  (from Telegram)") +test-telegram-crew-done))
+    (+test-crew-talk--write "#ken /compact")
+    (should (equal (car (last (+test-crew-talk--sent))) '("ken" "/compact")))
     (+test-crew-talk--write "hello?")
     (+test-crew-talk--write "#nobody hi")
     (+test-telegram-wait (lambda () (member "No agent or role nobody." (+test-crew-talk--said))) "no one said")
     (should (seq-some (lambda (text) (string-prefix-p "To reach an agent, write in its topic" text)) (+test-crew-talk--said)))
-    (should (= (length (+test-crew-talk--sent)) 4))))
+    (should (= (length (+test-crew-talk--sent)) 5))))
 
 (ert-deftest telegram-crew-talk/a-reply-to-an-agent-s-message ()
   "A reply in General to a message about ada: to ada."

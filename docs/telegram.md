@@ -188,7 +188,8 @@ the agent works. The room shows it, from Telegram. In General, start with `#ada`
 `#all`. A reply to an agent's message goes to that agent, wherever it is.
 
 The agent gets your message starting with `[Telegram]`, so it knows you read its answer on a phone, and keeps it short:
-the answer first, about five lines, no tables, diagrams or canvas. Your answers to its questions go as you wrote them.
+the answer first, about five lines, no tables, diagrams or canvas. Your answers to its questions go as you wrote them,
+and so does a command for it (`#ada /compact` in General).
 
 While you're [away](presence.md), each agent answers you in its topic after each turn, whoever started it: what it
 said after its last tool call, in full. Its raised hands come there with their buttons, and what it sends you with
