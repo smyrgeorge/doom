@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/config/calendar/view.el -*- lexical-binding: t; -*-
 ;; The calendar's view: a tab in the window you're in; Org's agenda files
-;; that exist, their TODO keywords known; Google Calendar's calendars, each in
-;; its colour, there and in Org's agenda; evil in its buffers, the grid fitted
+;; that exist, their TODO keywords known; each calendar in its colour, there
+;; and in Org's agenda; evil and the tab line in its buffers, the grid fitted
 ;; to its window (see config/calendar.el). Loaded from config/calendar.el.
 
 (defvar calfw-component)
@@ -206,6 +206,24 @@ motion state, its keys there)."
 
 (add-hook 'calfw-calendar-mode-hook #'+my/calendar-evil-h)
 (add-hook 'calfw-details-mode-hook #'+my/calendar-evil-h)
+
+;; THE TAB LINE IN ITS BUFFERS
+;; The same: `global-tab-line-mode' never turned the tab line on there, so
+;; the calendar's tab (SPC o k) took its whole window, the window's tabs
+;; gone while it was shown. On as that mode turns it on in any buffer, its
+;; exclusions kept; a day's items, a popup, none (config/editor/tabs.el).
+;; Drawn again (gr, a sync, its window resized), calfw keeps its buffer's
+;; mode: the tab line stays.
+(declare-function tab-line-mode--turn-on "tab-line")
+
+(defun +my/calendar-tab-line-h ()
+  "In the calendar's buffers: the tab line on, as `global-tab-line-mode'
+turns it on in any buffer (its exclusions kept)."
+  (when (bound-and-true-p global-tab-line-mode)
+    (tab-line-mode--turn-on)))
+
+(add-hook 'calfw-calendar-mode-hook #'+my/calendar-tab-line-h)
+(add-hook 'calfw-details-mode-hook #'+my/calendar-tab-line-h)
 
 ;; THE GRID FITTED TO ITS WINDOW
 (defvar +my/calendar--fit-timer nil
