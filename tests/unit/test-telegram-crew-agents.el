@@ -25,7 +25,7 @@
 apart), you here (its presence hook alone); its group not linked yet."
   (declare (indent 0))
   `(+test-telegram-crew
-     (let ((+my/presence-change-functions (list #'+my/telegram-crew-agents--presence-h))
+     (let ((+my/presence-change-functions (list #'+my/telegram-crew-listing--presence-h))
            (+my/telegram-crew-agents t)
            (+my/telegram-crew-agents-interval 0.3))
        (+my/presence-set 'here)
@@ -121,7 +121,8 @@ pinned. An agent changing meanwhile: no edit."
         (should (equal (+test-crew-agents--buttons ada)
                        '((("💤 Sleep" . "card:sleep:ada") ("🔁 Loop on" . "card:loop-on:ada"))
                          (("↺ Reset" . "card:reset:ada")))))
-        (should (equal (plist-get (+test-crew-agents--kept "ada") :text) (plist-get ada :text))))
+        (should (string-prefix-p (concat (plist-get (+test-crew-agents--kept "ada") :text) "\n\n<i>not updated since")
+                                 (plist-get ada :text))))
       (should (string-prefix-p "🟣 <b>ken</b> · reviewer\n" (plist-get (cadr posts) :text))))
     (should-not (+test-telegram-bot-calls-of "pinChatMessage"))
     (+test-crew-agents--set "ada" :state 'working :since (float-time) :issue "proj-7")
@@ -328,7 +329,7 @@ unchanged, not edited."
     (+test-crew-agents--edited "ada" 1)
     (+test-crew-agents--edited "ken" 1)
     (let ((ids (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken"))))
-      (+my/telegram-crew-agents--forget)
+      (+my/telegram-crew-listing-forget 'agents)
       (setq +my/telegram-groups--read nil +my/telegram-groups--links nil)
       (+test-crew-agents--set "ada" :state 'working)
       (+test-crew-agents--edited "ada" 2)
