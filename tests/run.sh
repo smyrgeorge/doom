@@ -35,7 +35,10 @@
 # page from another volume (PDF.js and Excalidraw, copied there, never
 # loaded). TEST_LOGS (a folder): each failed file's log copied there too, as
 # KIND-NAME.txt (CI keeps them). NICE (default 10): the test Emacsen's
-# niceness, so the rest of the machine goes first. Exits 1 if a test failed.
+# niceness, so the rest of the machine goes first. Each test Emacs has a
+# folder of its own for Emacs servers' sockets (XDG_RUNTIME_DIR), never
+# yours; the run fails if your Emacs's socket was deleted or made again
+# while it ran (`sockets_check'). Exits 1 if a test failed.
 
 
 TESTS=$(cd "$(dirname "$0")" && pwd)
@@ -68,6 +71,18 @@ RUN=$(mktemp -d "${TMP_ROOT%/}/doom-tests.XXXXXXXXXX")
 # Whose run it is: a later run leaves its RAM disk alone while it runs
 # (`ram_disks_left').
 echo $$ >"$RUN/run.pid"
+# The test Emacsen's server sockets, each file's in a folder of its own
+# here (`run_file'): in /tmp, as a socket's path has at most ~104
+# characters (the run's folder's took most of them). Its run.pid: a later
+# run leaves it alone while it runs (`sockets_left').
+SOCKETS=$(mktemp -d /tmp/doom-t.XXXXXX)
+echo $$ >"$SOCKETS/run.pid"
+# Yours: the folders your Emacs's server puts its socket in (TMPDIR's
+# emacsUID; XDG_RUNTIME_DIR's emacs if you have one), checked after the run
+# (`sockets_check').
+USER_SOCKET_DIRS=("${TMP_ROOT%/}/emacs$(id -u)")
+[ -n "${XDG_RUNTIME_DIR:-}" ] && USER_SOCKET_DIRS+=("${XDG_RUNTIME_DIR%/}/emacs")
+USER_SOCKETS=$(IFS=:; echo "${USER_SOCKET_DIRS[*]}")
 # Where the unit test files' own folders go: the RAM disk, if there's one
 # (below).
 WORK=$RUN
@@ -154,18 +169,28 @@ ran() {  # ran KIND FILE PARTS: each of FILE's parts done
 # same. Its Emacs reads nothing: stdin /dev/null, said, not left to bash
 # (3.2, macOS's, gives a job started after a loop read from <<< or < <(...)
 # the script's stdin: a test asking, y-or-n-p, waited on your terminal).
+#
+# Its Emacs's server sockets go in a folder of its own (XDG_RUNTIME_DIR:
+# Emacs's `server-socket-dir' then, where emacsclient looks, with no other
+# place tried; its child Emacsen, daemons and scripts inherit it), and it
+# has no EMACS_SOCKET_NAME of yours. A test Emacs that ran a server once
+# deleted yours as it exited, your Emacs busy (doom-30bw; tests/helper.el's
+# A SERVER). TEST_USER_SOCKET_DIRS: your folders (`USER_SOCKET_DIRS'), for
+# a test to check it uses none of them.
 run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's frame in SLOT
-  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited hidden seconds
+  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited hidden seconds sock
   local select=()
   local began=$SECONDS
   tmp=$(folder "$RUN" "$kind" "$file" "$part" "$parts")
   work=$(folder "$(work_root "$kind")" "$kind" "$file" "$part" "$parts")
   log="$tmp/log.txt"
   mkdir -p "$tmp" "$work/home"
+  sock=$(mktemp -d "$SOCKETS/XXXXXX")
   if [ "$kind" = unit ]; then
     select=(-f ert-run-tests-batch-and-exit)
     [ "$parts" -gt 1 ] && select=(--eval "(ert-run-tests-batch-and-exit (+test-part-selector $part $parts))")
-    TEST_TMP="$work" nice -n "$NICE" "$EMACS" --batch -Q --init-directory="$work/home" \
+    TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
+      env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS" --batch -Q --init-directory="$work/home" \
       -l "$TESTS/helper.el" -l "$file" "${select[@]}" </dev/null >"$log" 2>&1 &
     pid=$!
     echo "$pid" >"$tmp/pid"
@@ -173,7 +198,9 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
     status=$?
   else
     [ "$parts" -gt 1 ] && select=(--eval "(setq +test-selector (+test-part-selector $part $parts))")
-    TEST_TMP="$work" E2E_SLOT="$slot" E2E_SLOTS="$slots" E2E_HIDDEN="$tmp/hidden" nice -n "$NICE" "$EMACS_GUI" -Q \
+    TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
+      E2E_SLOT="$slot" E2E_SLOTS="$slots" E2E_HIDDEN="$tmp/hidden" \
+      env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS_GUI" -Q \
       --init-directory="$work/home" -l "$TESTS/helper.el" -l "$file" "${select[@]}" -f +test-e2e-run \
       </dev/null >"$log" 2>&1 &
     pid=$!
@@ -205,6 +232,7 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
     fi
   fi
   rm -f "$tmp/pid"
+  rm -rf "$sock"
   # How long it took, for the next run's order (`save_times').
   echo $((SECONDS - began)) >"$tmp/seconds"
   echo "$status" >"$tmp/status.part" && mv "$tmp/status.part" "$tmp/status"
@@ -476,6 +504,66 @@ ram_disks_left() {
     done
 }
 
+# Sockets' folders of runs over that weren't removed (a run killed with
+# kill -9 runs no trap), removed as a run starts: one whose run.pid isn't a
+# run.sh running. Another run going on (another session's) keeps its own;
+# one just made, its run.pid not written yet, too.
+sockets_left() {
+  local dir pid
+  for dir in /tmp/doom-t.*; do
+    [ "$dir" = "$SOCKETS" ] || [ ! -r "$dir/run.pid" ] && continue
+    pid=''
+    read -r pid <"$dir/run.pid"
+    [ -n "$pid" ] && ps -o command= -p "$pid" 2>/dev/null | grep -q 'run\.sh' && continue
+    rm -rf "$dir"
+  done
+}
+
+# Your Emacs's server sockets as the run starts: each entry of your socket
+# folders (`USER_SOCKET_DIRS'), a line each, INODE PATH, in $RUN/sockets.
+sockets_list() {
+  local dir inode name
+  : >"$RUN/sockets"
+  for dir in "${USER_SOCKET_DIRS[@]}"; do
+    [ -d "$dir" ] || continue
+    # shellcheck disable=SC2012 # ls -i: the inodes, BSD's and GNU's alike
+    ls -1i "$dir" 2>/dev/null | while read -r inode name; do
+      echo "$inode $dir/$name"
+    done >>"$RUN/sockets"
+  done
+}
+
+# After the run, each still there, the same file (its inode), or which not,
+# said, and 1. One gone counts only if a process still has it open (lsof):
+# deleted under the Emacs serving it, as a test Emacs once deleted yours
+# (doom-30bw); its Emacs ending deletes its own. Without lsof, any gone
+# counts. One made again (a server started anew there): your restarting
+# Emacs or its server while the tests ran does that too.
+sockets_check() {
+  local inode now path open='' changed=()
+  while read -r inode path; do
+    [ -n "$path" ] || continue
+    if [ -e "$path" ]; then
+      read -r now _ < <(ls -di "$path" 2>/dev/null)
+      [ "$now" = "$inode" ] || changed+=("$path made again")
+      continue
+    fi
+    if [ -z "$open" ]; then
+      open="$RUN/sockets.open"
+      lsof -a -U -u "$(id -u)" -F n >"$open" 2>/dev/null
+    fi
+    if ! command -v lsof >/dev/null 2>&1 || grep -qxF "n$path" "$open"; then
+      changed+=("$path deleted, its Emacs still serving it (M-x server-start makes it again)")
+    fi
+  done <"$RUN/sockets"
+  [ ${#changed[@]} -eq 0 ] && return 0
+  ui_error "run.sh: your Emacs's server sockets changed while the tests ran (restarting Emacs or its server does too):"
+  for path in "${changed[@]}"; do
+    ui_error "  $path"
+  done
+  return 1
+}
+
 # shellcheck disable=SC2329 # run by the trap below
 stop() {  # Ctrl-C, the script killed, its terminal closed: the tests running stopped too
   trap - INT TERM HUP QUIT
@@ -492,7 +580,12 @@ stop() {  # Ctrl-C, the script killed, its terminal closed: the tests running st
   exit 130
 }
 trap stop INT TERM HUP QUIT
-trap ram_disk_gone EXIT
+# shellcheck disable=SC2329 # run by the trap below
+finish() {  # however the run ends: its RAM disk detached, its sockets' folders gone
+  ram_disk_gone
+  rm -rf "$SOCKETS"
+}
+trap finish EXIT
 
 NAMES=("$@")
 UNIT=()
@@ -507,6 +600,8 @@ if [ "$KIND" = e2e ] || [ "$KIND" = all ]; then
     [ -e "$file" ] && wanted "$file" && E2E+=("$file")
   done
 fi
+sockets_list
+sockets_left
 ram_disks_left
 [ ${#UNIT[@]} -gt 0 ] && ram_disk
 [ ${#UNIT[@]} -gt 0 ] && run_files unit "$JOBS" "${UNIT[@]}"
@@ -520,7 +615,9 @@ fi
 echo
 if [ ${#FAILED[@]} -eq 0 ]; then
   ui_step "$(ui_green "✔ All $PASSED test files passed") $(ui_dim "(logs: $RUN)")"
-  exit 0
+else
+  ui_step "$(ui_red "✖ ${#FAILED[@]} failed:") ${FAILED[*]}; $PASSED passed $(ui_dim "(logs: $RUN)")"
 fi
-ui_step "$(ui_red "✖ ${#FAILED[@]} failed:") ${FAILED[*]}; $PASSED passed $(ui_dim "(logs: $RUN)")"
-exit 1
+sockets_check || exit 1
+[ ${#FAILED[@]} -eq 0 ] || exit 1
+exit 0

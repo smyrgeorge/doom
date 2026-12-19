@@ -5,7 +5,8 @@
 ;; shell's Beads settings; tests/run.sh keeps a failed file's log in
 ;; TEST_LOGS; a page's question unanswered in a wait is asked again; a wait
 ;; on a hidden page skips its test while the screen is locked (a stand-in
-;; ioreg), and waits while it isn't.
+;; ioreg), and waits while it isn't; a test Emacs's servers' sockets in a
+;; folder of its own, and run.sh failing if your Emacs's changed.
 
 ;; The screen's lock as presence asks it: its variables special here.
 (+test-load "config/presence/lock")
@@ -602,3 +603,111 @@ disk gone once the run ends. RAM_DISK=0: on the disk, beside the log."
       (should (= status 1))
       (should (equal (with-temp-buffer (insert-file-contents (concat folder "where")) (buffer-string))
                      (directory-file-name folder))))))
+
+;; ====== YOUR EMACS'S SERVER ======
+
+(ert-deftest harness/a-test-emacs-s-sockets-in-a-folder-of-its-own ()
+  "This Emacs, as tests/run.sh runs each test Emacs: its servers' sockets in
+a folder of its own (XDG_RUNTIME_DIR's), in none of yours
+(TEST_USER_SOCKET_DIRS, from run.sh), with no EMACS_SOCKET_NAME of yours;
+a child Emacs (a test's daemon, a script's) the same. A test Emacs that ran
+a server deleted your Emacs's socket as it exited (doom-30bw)."
+  (require 'server)
+  (let ((own (getenv "XDG_RUNTIME_DIR"))
+        (yours (split-string (or (getenv "TEST_USER_SOCKET_DIRS") "") ":" t)))
+    (should own)
+    (should yours)
+    (should-not (getenv "EMACS_SOCKET_NAME"))
+    (should (equal server-socket-dir (expand-file-name "emacs" own)))
+    (dolist (dir yours)
+      (should-not (file-in-directory-p server-socket-dir dir))
+      (should-not (file-in-directory-p dir server-socket-dir)))
+    (should (equal (with-temp-buffer
+                     (call-process (expand-file-name invocation-name invocation-directory) nil t nil
+                                   "--batch" "-Q" "--eval" "(progn (require 'server) (princ server-socket-dir))")
+                     (buffer-string))
+                   server-socket-dir))))
+
+(ert-deftest harness/a-test-s-server-leaves-nothing ()
+  "`+test-with-server': this Emacs serving at SOCKET, in a folder of its
+own, not the global one; after, the server stopped, its folder gone, and
+`server-force-stop' off `kill-emacs-hook': at exit, it would probe the
+global server's socket (\"server\", in your folder outside run.sh) and
+delete it if refused (doom-30bw)."
+  (require 'server)
+  (let ((global server-socket-dir)
+        dir)
+    (+test-with-server socket
+      (setq dir (file-name-directory socket))
+      (should-not (equal (directory-file-name dir) (directory-file-name global)))
+      (should (file-exists-p socket))
+      (should (process-live-p server-process))
+      (should (eq (server-running-p) t)))
+    (should-not server-process)
+    (should-not (file-exists-p dir))
+    (should (equal server-name "server"))
+    (should-not (memq #'server-force-stop kill-emacs-hook))))
+
+(ert-deftest harness/run-sh-removes-sockets-folders-left ()
+  "A run's folder of test Emacsen's sockets (/tmp/doom-t.*) left behind,
+its run.pid no run.sh running (a run killed with kill -9 runs no trap):
+removed as the next run starts. A run going on keeps its own: this one's,
+XDG_RUNTIME_DIR's parent."
+  (let ((left (make-temp-file "/tmp/doom-t." t))
+        (ours (file-name-directory (directory-file-name (getenv "XDG_RUNTIME_DIR"))))
+        (gone (make-process :name "gone" :command '("true") :noquery t)))
+    (unwind-protect
+        (progn
+          (while (process-live-p gone) (accept-process-output gone 0.05))
+          (make-directory (expand-file-name "XYZ123/emacs" left) t)
+          (write-region (format "%d\n" (process-id gone)) nil (expand-file-name "run.pid" left))
+          (pcase-let ((`(,status ,_) (+test-harness--run-sh '(("test-a.el" . "(ert-deftest run/a () (should t))\n"))
+                                                            '("RAM_DISK=0"))))
+            (should (= status 0)))
+          (should-not (file-exists-p left))
+          (should (file-exists-p (expand-file-name "run.pid" ours))))
+      (when (file-exists-p left)
+        (delete-directory left t)))))
+
+(ert-deftest harness/run-sh-fails-if-your-emacs-s-socket-changed ()
+  "tests/run.sh lists your Emacs's server sockets (TMPDIR's emacsUID)
+before its tests and checks them after: one deleted while a process still
+serves it, or made again, fails the run, each said, its tests passing or
+not; one gone with its server (its Emacs ended), not, if lsof can tell
+(without it, any gone counts). A test Emacs deleted your Emacs's
+\(doom-30bw)."
+  ;; In /tmp: a socket's path is short.
+  (let* ((tmp (file-name-as-directory (make-temp-file "/tmp/doom-h." t)))
+         (yours (expand-file-name (format "emacs%d/" (user-uid)) tmp))
+         (server (expand-file-name "server" yours))
+         (other (expand-file-name "other" yours))
+         (ended (expand-file-name "ended" yours))
+         (serve (lambda (socket)
+                  (make-network-process :name "your-server" :family 'local :server t :noquery t
+                                        :service socket)))
+         servers)
+    (unwind-protect
+        (cl-flet ((run (body)
+                    (+test-harness--run-sh `(("test-sockets.el" . ,(format "(ert-deftest run/sockets () %s)\n" body)))
+                                           (list (concat "TMPDIR=" tmp) "RAM_DISK=0"))))
+          (make-directory yours)
+          (set-file-modes yours #o700)
+          (setq servers (list (funcall serve server) (funcall serve other)))
+          ;; Its server ended: its socket left (Emacs deletes none itself).
+          (delete-process (funcall serve ended))
+          (pcase-let ((`(,status ,output) (run (format "(delete-file %S)" ended))))
+            (if (executable-find "lsof")
+                (progn (should (= status 0))
+                       (should-not (string-search "sockets changed" output)))
+              (should (= status 1))
+              (should (string-search (concat ended " deleted") output))))
+          (pcase-let ((`(,status ,output)
+                       (run (format "(delete-file %S) (delete-file %S) (make-network-process :name \"o\" :family 'local :server t :service %S)"
+                                    server other other))))
+            (should (= status 1))
+            (should (string-search "All 1 test files passed" output))
+            (should (string-search "your Emacs's server sockets changed while the tests ran" output))
+            (should (string-search (concat server " deleted, its Emacs still serving it") output))
+            (should (string-search (concat other " made again") output))))
+      (mapc #'delete-process servers)
+      (delete-directory tmp t))))
