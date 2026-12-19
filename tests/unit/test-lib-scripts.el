@@ -29,7 +29,9 @@
 ;; said, nothing loaded. What lib-check passed on: each check on a commit,
 ;; nothing uncommitted, the commit once all did (not uncommitted changes,
 ;; nor changed while checked, nor --no-update's deps; a failure takes it
-;; back). lib-push: that commit pushed, its commits said, reloaded (nothing
+;; back, on its commit alone), each commit's kept beside the others' (a
+;; commit's untouched for 30 days gone). lib-push: that commit pushed, its
+;; commits said, reloaded (nothing
 ;; to push: reloaded; no Emacs: 3); refused, nothing pushed: not on main,
 ;; uncommitted changes, agent-ui's commits not on its GitHub, no check
 ;; passed on HEAD (an older commit's, a --from run's), its GitHub moved
@@ -41,7 +43,8 @@
 ;; there, its branch rebased on its GitHub's main, the working copy's main
 ;; moved to it; refused, nothing pushed: uncommitted changes in it or in the
 ;; working copy, a commit of the working copy's main it hasn't, its
-;; agent-ui's commits not on its GitHub.
+;; agent-ui's commits not on its GitHub. Two maintainers' worktrees of the
+;; same library, each commit checked in turn: both pushed, no check again.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -1005,22 +1008,30 @@ back what passed on its commit, on no other."
 (ert-deftest lib-scripts/old-records-go ()
   "As a check starts, a commit's folder untouched for 30 days removed,
 a newer one kept; a file of the library's folder itself (one commit a
-library, as checks recorded it before) removed."
+library, as checks recorded it before) removed. A check passing again on
+a commit touches its folder: it goes 30 days after that one."
   (let* ((libs (+test-lib--libs))
          (stamps (expand-file-name "stamps/agent-workflow/" libs))
          (old (expand-file-name "0123456789abcdef0123456789abcdef01234567/" stamps))
-         (new (expand-file-name "76543210fedcba9876543210fedcba9876543210/" stamps)))
-    (+test-lib--github libs "agent-workflow")
+         (new (expand-file-name "76543210fedcba9876543210fedcba9876543210/" stamps))
+         (head (progn (+test-lib--github libs "agent-workflow")
+                      (expand-file-name (+test-lib--git (concat libs "agent-workflow") "rev-parse" "HEAD") stamps)))
+         (days (lambda (dir) (/ (float-time (time-subtract nil (file-attribute-modification-time (file-attributes dir))))
+                                86400))))
     (+test-lib--write (expand-file-name "passed" old) "")
     (+test-lib--write (expand-file-name "passed" new) "")
+    (+test-lib--write (expand-file-name "melpazoid" head) "")
     (+test-lib--write (expand-file-name "passed" stamps) "0123456789abcdef0123456789abcdef01234567\n")
     (set-file-times old (time-subtract nil (days-to-time 31)))
     (set-file-times new (time-subtract nil (days-to-time 29)))
+    (set-file-times head (time-subtract nil (days-to-time 29)))
     (should (eql (car (+test-lib--check libs "--from" "melpazoid")) 0))
     (should-not (file-exists-p old))
     (should (file-exists-p (expand-file-name "passed" new)))
     (should-not (file-exists-p (expand-file-name "passed" stamps)))
-    (should (+test-lib--stamp libs (+test-lib--git (concat libs "agent-workflow") "rev-parse" "HEAD") "melpazoid"))))
+    (should (file-exists-p (expand-file-name "melpazoid" head)))
+    (should (< (funcall days head) 1))
+    (should (> (funcall days new) 28))))
 
 (ert-deftest lib-scripts/a-push-that-goes ()
   "Its HEAD on main, nothing uncommitted, every check passed on it,

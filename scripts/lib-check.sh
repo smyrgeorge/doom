@@ -307,7 +307,8 @@ clean_commit() {
 }
 
 # CHECK passed: recorded on the commit checked, the checkout still at it,
-# nothing uncommitted.
+# nothing uncommitted. Its folder touched too: a check passing again adds no
+# file to it, and it would go 30 days after its first.
 record() {
   [ -n "$commit" ] || return 0
   if [ "$(clean_commit)" != "$commit" ]; then
@@ -317,7 +318,7 @@ record() {
   fi
   [ "$1" = deps ] && [ "$update" = 0 ] && return 0
   mkdir -p "$STAMPS/$commit"
-  : >"$STAMPS/$commit/$1"
+  touch "$STAMPS/$commit/$1" "$STAMPS/$commit"
 }
 
 # CHECK failed: what passed on the commit checked taken back, its CHECK and
