@@ -8,20 +8,21 @@
 ;; Back: each edited once, saying you're at Emacs; away again, brought up
 ;; to date. An agent joining: its message; leaving, deleted; renamed,
 ;; edited. The buttons: as a card's; /status unchanged. Emacs restarted:
-;; the same messages edited. The crew closed: said, its buttons gone, the
-;; topic closed; back, reopened. Deleted in Telegram: posted again; the
-;; topic gone, made again. Written there: a reply to an agent's message,
-;; #name, to that agent. Off, or a crew not linked: nothing.
+;; the same messages edited. Loaded into a running Emacs, its bot started:
+;; a message per agent at once, the same ones if there. The crew closed:
+;; said, its buttons gone, the topic closed; back, reopened. Deleted in
+;; Telegram: posted again; the topic gone, made again. Written there: a
+;; reply to an agent's message, #name, to that agent. Off, or a crew not
+;; linked: nothing.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
 
 (defconst +test-crew-agents--group (plist-get +test-telegram-group :id))
 
-(defmacro +test-crew-agents (&rest body)
+(defmacro +test-crew-agents--crew (&rest body)
   "BODY on the stand-in crew, the Agents topic on (edits a short interval
-apart), you here (its presence hook alone), its group linked: each
-agent's message posted."
+apart), you here (its presence hook alone); its group not linked yet."
   (declare (indent 0))
   `(+test-telegram-crew
      (let ((+my/presence-change-functions (list #'+my/telegram-crew-agents--presence-h))
@@ -30,12 +31,18 @@ agent's message posted."
        (+my/presence-set 'here)
        (cl-letf (((symbol-function 'agent-workspace-activity) (lambda (agent) (plist-get agent :activity)))
                  ((symbol-function 'agent-workspace-activity-where) (lambda (agent) (plist-get agent :where))))
-         (unwind-protect
-             (progn (+test-telegram-crew-link)
-                    (+test-crew-agents--posted "ada" "ken")
-                    ,@body)
+         (unwind-protect (progn ,@body)
            (let ((+my/presence-change-functions nil))
              (+my/presence-set 'here)))))))
+
+(defmacro +test-crew-agents (&rest body)
+  "BODY as `+test-crew-agents--crew', its group linked: each agent's
+message posted."
+  (declare (indent 0))
+  `(+test-crew-agents--crew
+     (+test-telegram-crew-link)
+     (+test-crew-agents--posted "ada" "ken")
+     ,@body))
 
 (defun +test-crew-agents--thread ()
   "The Agents topic's thread, as kept."
@@ -331,6 +338,73 @@ unchanged, not edited."
       (should (= (length (+test-crew-agents--edits "ken")) 1))
       (should (= (length (+test-crew-agents--edits "ada")) 2))
       (should (= (length (+test-crew-agents--posts)) 2)))))
+
+;; ====== LOADED INTO A RUNNING EMACS ======
+
+(defun +test-crew-agents--load ()
+  "config/telegram/crew-agents.el loaded again, as scripts/config-reload.sh
+does."
+  (+test-load "config/telegram/crew-agents"))
+
+(defun +test-crew-agents--topic-made-p ()
+  "Non-nil once the Agents topic was asked for."
+  (member "Agents" (mapcar (lambda (params) (plist-get params :name))
+                           (+test-telegram-bot-calls-of "createForumTopic"))))
+
+(defun +test-crew-agents--link-before ()
+  "The stand-in crew linked before the Agents topic was there (its file not
+loaded yet, as the topic off does): no topic, no message."
+  (let ((+my/telegram-crew-agents nil))
+    (+test-telegram-crew-link)
+    (+test-telegram-settle 0.2))
+  (should-not (+test-crew-agents--topic-made-p)))
+
+(ert-deftest telegram-crew-agents/loaded-the-bot-started-a-message-per-agent ()
+  "Loaded into an Emacs whose bot runs, its crew linked before: the Agents
+topic made, a message per agent at once, in the crew's order, though no
+agent changed."
+  (+test-crew-agents--crew
+    (+test-crew-agents--link-before)
+    (+test-crew-agents--load)
+    (+test-crew-agents--posted "ada" "ken")
+    (should (+test-crew-agents--topic-made-p))
+    (should (equal (mapcar (lambda (params) (plist-get params :message_id)) (+test-crew-agents--posts))
+                   (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken"))))
+    (should (string-match-p +test-crew-agents--here (plist-get (car (+test-crew-agents--posts)) :text)))))
+
+(ert-deftest telegram-crew-agents/loaded-again-the-same-messages ()
+  "Loaded again into an Emacs whose bot runs, its messages there: none
+posted again; unchanged, not edited; changed (you away meanwhile, its
+hook not run), the same ones edited."
+  (+test-crew-agents
+    (let ((ids (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken"))))
+      (+test-crew-agents--load)
+      (+test-telegram-settle 0.5)
+      (should-not (+test-telegram-bot-calls-of "editMessageText"))
+      (should (= (length (+test-crew-agents--posts)) 2))
+      (let ((+my/presence-change-functions nil))
+        (+my/presence-set 'away))
+      (+test-crew-agents--load)
+      (should-not (string-match-p +test-crew-agents--here (plist-get (+test-crew-agents--edited "ada" 1) :text)))
+      (+test-crew-agents--edited "ken" 1)
+      (+test-telegram-settle 0.5)
+      (should (= (length (+test-crew-agents--edits "ada")) 1))
+      (should (= (length (+test-crew-agents--edits "ken")) 1))
+      (should (equal (list (+test-crew-agents--id "ada") (+test-crew-agents--id "ken")) ids))
+      (should (= (length (+test-crew-agents--posts)) 2)))))
+
+(ert-deftest telegram-crew-agents/loaded-the-bot-stopped-nothing-until-it-starts ()
+  "Loaded while the bot doesn't run: no topic, no message; once it starts,
+a message per agent."
+  (+test-crew-agents--crew
+    (+test-crew-agents--link-before)
+    (+my/telegram-bot-stop)
+    (+test-crew-agents--load)
+    (+test-telegram-settle 0.3)
+    (should-not (+test-crew-agents--topic-made-p))
+    (+my/telegram-bot-start)
+    (+test-crew-agents--posted "ada" "ken")
+    (should (= (length (+test-crew-agents--posts)) 2))))
 
 ;; ====== GONE IN TELEGRAM ======
 
