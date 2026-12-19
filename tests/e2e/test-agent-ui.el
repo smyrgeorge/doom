@@ -145,7 +145,8 @@ window shows them; how many borders."
       (goto-char (point-min))
       ;; Side by side, the glyphs on its lines.
       (should (search-forward "│  ✎ Add a note" nil t))
-      (should (search-forward "⏵ Answer" nil t))
+      ;; The button's icon: ▶ where the frame's font has it, else ⏵.
+      (should (search-forward (concat (agent-ui-button-icon) " Answer") nil t))
       (goto-char (point-min))
       (while (not (eobp))
         (let ((bol (line-beginning-position)) (eol (line-end-position)))
