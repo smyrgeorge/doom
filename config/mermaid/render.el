@@ -151,6 +151,8 @@ and MESSAGE."
     (when process
       (cl-incf +my/mermaid--running)
       (process-put process '+my/mermaid (list key file part))
+      ;; Its own time, said if it's stopped: the setting may change meanwhile.
+      (process-put process '+my/mermaid-timeout +my/mermaid-timeout)
       (process-put process '+my/mermaid-timer
                    (run-at-time +my/mermaid-timeout nil #'+my/mermaid--stop process))
       (process-send-string process source)
@@ -193,7 +195,7 @@ and MESSAGE."
         (+my/mermaid--done
          key nil
          (if (process-get process '+my/mermaid-timed-out)
-             (format "mmdc took longer than %s s: stopped" +my/mermaid-timeout)
+             (format "mmdc took longer than %s s: stopped" (process-get process '+my/mermaid-timeout))
            (+my/mermaid--message (if (buffer-live-p buffer)
                                      (with-current-buffer buffer (buffer-string))
                                    "")
