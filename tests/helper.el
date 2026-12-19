@@ -479,6 +479,12 @@ once each."
     (delete-other-windows))
   ;; The window left may be one only its buffer goes in (a merge's bar...).
   (set-window-dedicated-p nil nil)
+  ;; Or still say it's a side panel: persp-mode, putting a workspace's
+  ;; windows back, may make a side panel of it, and ERT's
+  ;; `save-window-excursion' brings it back after the test without taking
+  ;; that off. Emacs can't split it then (its check of side panels loops).
+  (set-window-parameter nil 'window-side nil)
+  (set-window-parameter nil 'window-slot nil)
   (switch-to-buffer (get-buffer-create "*scratch*"))
   (dolist (buffer (buffer-list))
     ;; Killing one can kill others (a page's covers, a preview...).
