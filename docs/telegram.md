@@ -188,14 +188,28 @@ the agent works. The room shows it, from Telegram. In General, start with `#ada`
 `#all`. A reply to an agent's message goes to that agent, wherever it is.
 
 While you're [away](presence.md), each agent answers you in its topic after each turn, whoever started it: what it
-said after its last tool call, in full. Its raised hands come there with their buttons, and what it sends you with
-`cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs, its answer a reply to
-your message. If it ends with the agent waiting on its background work ("I'll pick it up when it finishes"), the turn
-the agent starts by itself when that work ends answers you there too, a reply to the same message: the result you
-asked for reaches you. So on, until a turn ends with nothing left running, or you write to the agent from Emacs.
-While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile,
-General gets what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to
-each other.
+said after its last tool call. Its raised hands come there with their buttons, and what it sends you with
+`cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs, in full, its answer a
+reply to your message. If it ends with the agent waiting on its background work ("I'll pick it up when it finishes"),
+the turn the agent starts by itself when that work ends answers you there too, in full, a reply to the same message:
+the result you asked for reaches you. So on, until a turn ends with nothing left running, or you write to the agent
+from Emacs. While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile, General
+gets what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to each
+other.
+
+A turn you didn't start from Telegram (an issue's report, a loop's turn) answers you in short, to read on your phone:
+its first paragraph, with a **More** button under it. **More** sends the rest as a reply to it, in several messages if
+long, and the button goes. A first paragraph longer than 600 characters is cut after its last sentence before them;
+a heading alone takes the paragraph under it along. An answer that short comes as it is, without the button. A turn
+that was cancelled or stopped on an error says so under its first paragraph. The whole answer stays in Emacs. While
+the bot has many messages waiting to go, an agent's answers wait and come together in one message, each cut on its
+own, their rests behind one **More**. A **More** sent before Emacs restarted no longer works: read the answer in
+Emacs.
+
+| Setting | Default | What |
+|---|---|---|
+| `+my/telegram-crew-forward-brief` | `t` | Answer in short the turns you didn't start from Telegram. `nil`: every answer in full |
+| `+my/telegram-crew-forward-brief-max` | `600` | Characters of a first paragraph beyond which it's cut at a sentence's end |
 
 While an agent asks you something in its session (Claude Code's questions, Qwen Code's), what you write in its topic is
 its answer, in your own words, not a new message queued behind it. Its question comes with its options as buttons, and
