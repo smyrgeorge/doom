@@ -7,8 +7,9 @@
 ;; in a worktree either (an agent's, even while it naps), and only with
 ;; git branch -d, which refuses a branch not merged. git runs without
 ;; waiting: Emacs isn't frozen, no agent is woken. The branches it deleted
-;; are said in the room; with none, nothing more than the line each
-;; monitor's firing has ("every 2h: ran its function").
+;; are said in the room once git has deleted them; with none, nothing is.
+;; Its function returns before git ends, so it returns (:quiet t): its
+;; firing isn't said in the room, only in the crew's log.
 ;; It runs once trusted: M-x agent-workspace-trust-monitor.
 (agent-workspace-monitor
  :version 1
@@ -44,4 +45,5 @@
                     :kind 'monitor :monitor (plist-get monitor :name)
                     :text (format "deleted %d merged %s: %s" (length deleted)
                                   (if (cdr deleted) "branches" "branch")
-                                  (string-join deleted ", "))))))))))))
+                                  (string-join deleted ", ")))))))))
+         '(:quiet t))))
