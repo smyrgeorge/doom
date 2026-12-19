@@ -93,14 +93,27 @@ without one, and hidden ones, left out."
 
 (ert-deftest agent-shell-skills/this-config-s-own ()
   "This config's skills folder: agent-libraries, applescript, brainstorming,
-databases and emacs-profiling, each with its description."
+databases, emacs-profiling and writing-style, each with its description."
   (let ((skills (+my/agent-shell-skills)))
-    (dolist (name '("agent-libraries" "applescript" "brainstorming" "databases" "emacs-profiling"))
+    (dolist (name '("agent-libraries" "applescript" "brainstorming" "databases" "emacs-profiling"
+                    "writing-style"))
       (let ((skill (seq-find (lambda (skill) (equal (plist-get skill :name) name)) skills)))
         (should skill)
         (should (> (length (plist-get skill :description)) 40))
         (should (file-equal-p (plist-get skill :file)
                               (expand-file-name (format "skills/%s/SKILL.md" name) +test-root)))))))
+
+(ert-deftest agent-shell-skills/writing-style-for-every-agent ()
+  "The writing style: its description read whole (one line, a dash in it),
+and AGENTS.md, which every agent reads, sends each agent to it."
+  (let ((skill (seq-find (lambda (skill) (equal (plist-get skill :name) "writing-style"))
+                         (+my/agent-shell-skills))))
+    (should (string-prefix-p "How to write issues (Beads) and replies to the user"
+                             (plist-get skill :description)))
+    (should (string-suffix-p "a note on one, or a reply." (plist-get skill :description))))
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name "AGENTS.md" +test-root))
+    (should (search-forward "[the writing style](skills/writing-style/SKILL.md)" nil t))))
 
 (ert-deftest agent-shell-skills/in-the-slash-menu ()
   "/ at the input's start: the agent's commands, then this config's skills
