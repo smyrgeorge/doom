@@ -65,6 +65,12 @@ by this config. Before changing one (or something of this config that is really 
 (`scripts/lib-check.sh`), committing and pushing what they passed on (`scripts/lib-push.sh`, never `git push`), its
 Beads issue, and bringing it into the running Emacs (`scripts/lib-reload.sh`).
 
+## Writing style
+
+Issues you write (`bd create`, `bd update`, notes and comments) and your replies to the user follow
+[the writing style](skills/writing-style/SKILL.md). Commit messages, docs and code comments keep this repository's own
+style.
+
 ## Build & Test
 
 _Add your build and test commands here_
