@@ -390,8 +390,10 @@ got, says a line of progress, exits with STATUS. Its notes' file."
 
 (ert-deftest screenshots/script-runs-its-emacs ()
   "Its Emacs: -Q, its own init folder and temp folder (gone after), the test
-setup and screenshots.el, the examples named; its progress lines shown, not
-the rest; its exit status passed on."
+setup (-ApplePersistenceIgnoreState YES after it: macOS's alert asking
+whether to reopen its windows, after an Emacs.app crashed, not shown) and
+screenshots.el, the examples named; its progress lines shown, not the rest;
+its exit status passed on."
   (pcase-let* ((`(,emacs . ,notes) (+test-screenshots--fake-emacs 0))
                (run (+test-screenshots--sh (list (concat "EMACS_GUI=" emacs) "SCREENSHOT_DIR=/out")
                                            "merge")))
@@ -404,6 +406,7 @@ the rest; its exit status passed on."
       (should (string-prefix-p "--init-directory=" (nth 1 args)))
       (should (equal (seq-drop args 2)
                      (list "-l" (expand-file-name "tests/helper.el" +test-root)
+                           "-ApplePersistenceIgnoreState" "YES"
                            "-l" (expand-file-name "scripts/screenshots.el" +test-root)
                            "-f" "+my/screenshots-run")))
       (should (equal (nth 0 env) "merge"))

@@ -7,8 +7,9 @@
 ;; on a hidden page skips its test while the screen is locked (a stand-in
 ;; ioreg), and waits while it isn't; a crashed end-to-end Emacs named from
 ;; macOS's crash report, run again only for WebKit's display link's crash;
-;; a test Emacs's servers' sockets in a folder of its own, and run.sh
-;; failing if your Emacs's changed.
+;; an end-to-end Emacs started so macOS doesn't ask it to reopen its
+;; windows after a crash; a test Emacs's servers' sockets in a folder of its
+;; own, and run.sh failing if your Emacs's changed.
 
 ;; The screen's lock as presence asks it: its variables special here.
 (+test-load "config/presence/lock")
@@ -976,6 +977,42 @@ it)."
           (should-not (string-match-p "crashed:\\|crash report:\\|run again:" output))
           (should (= (runs "display-link") 3))
           (should (< (- (float-time) start) 10)))))))
+
+;; NO REOPEN-WINDOWS ALERT (tests/helper.el's)
+(ert-deftest harness/run-sh-e2e-emacs-asks-nothing-after-a-crash ()
+  "An end-to-end file's Emacs starts with -ApplePersistenceIgnoreState YES,
+right after -l helper.el: macOS's alert asking whether to reopen its
+windows, after an Emacs.app crashed, isn't shown (a test Emacs waited on
+it, every later file timing out at its cap, doom-0ke2). Its Emacs a
+stand-in, writing its arguments. An Emacs given them as run.sh gives them
+takes them: helper.el skips the flag and its value, no \"Unknown option\",
+the arguments after them run."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "fake-emacs-") t)))
+         (emacs (expand-file-name "emacs" dir))
+         (args (expand-file-name "args" dir))
+         (+test-harness--kind "e2e")
+         (+test-harness--durations nil))
+    (with-temp-file emacs
+      (insert "#!/bin/bash\n"
+              "printf '%s\\n' \"$@\" >" (shell-quote-argument args) "\n"
+              "echo 'Ran 1 tests, 1 results as expected, 0 unexpected (2026-12-20 01:00:00+0200, 1.0 sec)'\n"))
+    (set-file-modes emacs #o755)
+    (pcase-let ((`(,status ,_) (+test-harness--run-sh '(("e2e/test-a.el" . "")) (list (concat "EMACS_GUI=" emacs)))))
+      (should (= status 0))
+      (let* ((given (split-string (with-temp-buffer (insert-file-contents args) (buffer-string)) "\n" t))
+             (at (seq-position given "-ApplePersistenceIgnoreState")))
+        (should at)
+        (should (equal (nth (1+ at) given) "YES"))
+        (should (equal (nth (- at 2) given) "-l"))
+        (should (string-suffix-p "/tests/helper.el" (nth (1- at) given)))))
+    (with-temp-buffer
+      (let ((process-environment (cons (concat "TEST_TMP=" dir) process-environment)))
+        (should (= (call-process (expand-file-name invocation-name invocation-directory) nil t nil
+                                 "--batch" "-Q" (concat "--init-directory=" dir "home")
+                                 "-l" (expand-file-name "helper.el" +test-dir)
+                                 "-ApplePersistenceIgnoreState" "YES" "--eval" "(kill-emacs 7)")
+                   7))
+        (should-not (string-search "Unknown option" (buffer-string)))))))
 
 ;; ====== YOUR EMACS'S SERVER ======
 

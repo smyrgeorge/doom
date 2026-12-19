@@ -728,6 +728,21 @@ folder deleted."
 
 ;; ====== END TO END (GUI) ======
 
+;; NO REOPEN-WINDOWS ALERT
+;; Once an Emacs.app crashed (a test's, yours), macOS asks the next one, as it
+;; starts (`x-open-connection', before any argument runs), whether to reopen
+;; its windows, and it waits on that alert until someone answers it at the
+;; Mac: after a test Emacs crashed, every end-to-end file after it timed out
+;; at run.sh's cap (doom-0ke2). So each GUI Emacs of the tests (run.sh's,
+;; scripts/screenshots.sh's) starts with -ApplePersistenceIgnoreState YES:
+;; Cocoa reads it from the process's arguments on its own, and neither asks
+;; nor reopens anything. Emacs doesn't know it ("Unknown option", the
+;; arguments after it never run): skipped here, with its value, so it comes
+;; after -l helper.el.
+(add-to-list 'command-switch-alist
+             (cons "-ApplePersistenceIgnoreState"
+                   (lambda (_switch) (pop command-line-args-left))))
+
 (defun +test--pump (seconds)
   "Up to SECONDS of Emacs at work, as its command loop would: a full redisplay
 (it runs the window change functions: views start there), timers, WebKit's

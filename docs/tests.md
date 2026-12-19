@@ -48,6 +48,11 @@ run:
   file's result says so (`run again: WebKit's display link crashed Emacs (CoreVideo), see REPORT`). The second run's
   result is the file's, and the first run's log is kept beside the second's, as `log.1.txt`. Any other crash fails the
   file at once.
+- Each end-to-end Emacs starts with `-ApplePersistenceIgnoreState YES`, and so does `scripts/screenshots.sh`'s. After
+  an Emacs.app crashes (a test's or yours), macOS asks the next one, as it starts, whether to reopen its windows, and
+  that Emacs waits until someone answers at the Mac. Without the flag, every end-to-end file after a crash timed out on
+  that alert. With it, macOS doesn't ask, and leaves the windows it saved alone. Your own Emacs still asks, the next
+  time it starts.
 - `TEST_LOGS` works in `tests/linux/run.sh` too: the folder is mounted in its container.
 - On macOS, the unit tests' folders (their Emacs's init folder, what their tests write) are on a RAM disk made for the
   run. It takes memory only as it's written, and is hidden from the Finder. It's gone once the unit tests end, however
