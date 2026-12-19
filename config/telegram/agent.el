@@ -193,10 +193,13 @@ AGENT's session (`agent-workspace-context-functions'), else nil."
   (when (and (+my/telegram-bot-paired-p) (+my/telegram-group (agent-workspace-agent-project agent)))
     (let ((cmd (abbreviate-file-name (expand-file-name "cmd/telegram" doom-user-dir))))
       (format "Your crew has a Telegram group, a topic of yours in it: what the user writes there comes to you as \
-their prompt. While they're away, your answers and raised hands reach them there by themselves: ask the usual way. \
+their prompt. A message that starts with %s came from there, and your reply goes there too: the user reads it on a \
+phone. Lead with the answer in a sentence or two, keep the whole reply to about five short lines, and use no tables, \
+diagrams or canvas (the writing style's section Replies read in Telegram). \
+While they're away, your answers and raised hands reach them there by themselves: ask the usual way. \
 To reach them there on purpose, when they asked you to, or with a file worth their seeing (a screenshot, a chart, a \
 log): %s send TEXT [--file PATH | --photo PATH]; %s ask QUESTION [--option A]... [--multiple] [--timeout SECONDS] \
 while they're away (it waits, then prints their answer); %s presence."
-              cmd cmd cmd))))
+              (string-trim +my/telegram-crew-talk-mark) cmd cmd cmd))))
 
 (add-hook 'agent-workspace-context-functions #'+my/telegram-agent-context)

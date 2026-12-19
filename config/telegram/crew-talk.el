@@ -4,7 +4,9 @@
 ;;
 ;; YOU TO AN AGENT: what you write in an agent's topic goes to it, the way
 ;; the crew's room sends yours (agent-workspace-send: its prompt, queued
-;; while it works), the room saying it's from Telegram; a 👀 on your
+;; while it works), starting with [Telegram] (its answer read on a phone:
+;; written short, config/telegram/agent.el; a command for it, /compact, as
+;; it is), the room saying it's from Telegram, unmarked; a 👀 on your
 ;; message says it went, else the bot says why not (the agent asleep, gone
 ;; from the crew, the crew not open in Emacs). In General, the room's own
 ;; rules: #ada, #builder (the first free one), #all (those awake). A reply
@@ -87,21 +89,28 @@ agent's."
 
 (setq +my/telegram-bot-group-thread-about-function #'+my/telegram-crew-talk--about)
 
+(defconst +my/telegram-crew-talk-mark "[Telegram] "
+  "What starts your text from Telegram as an agent gets it: the agent knows
+you read its answer on a phone (`+my/telegram-agent-context'). A command
+for the agent (#ada /compact in General) goes as it is.")
+
 (defun +my/telegram-crew-talk--send (project agents text &optional message)
-  "TEXT from you to AGENTS of PROJECT's crew, as the room sends yours; the
-room told, from Telegram. MESSAGE: yours it's in (Telegram's), its turn's
-live message and answer replies to it. ((AGENT . HOW)...): HOW `sent',
-`queued', or why not (a string)."
-  (let ((how (mapcar (lambda (agent)
-                       ;; Expected before it's sent: agent-shell submits it
-                       ;; within the call, its turn starting there.
-                       (let ((asked (+my/telegram-crew-talk--expect agent text message)))
-                         (cons agent (condition-case err
-                                         (agent-workspace-send agent text :submit t)
-                                       (user-error
-                                        (+my/telegram-crew-talk--forget agent asked)
-                                        (error-message-string err))))))
-                     agents)))
+  "TEXT from you to AGENTS of PROJECT's crew, as the room sends yours,
+marked (`+my/telegram-crew-talk-mark'); the room told, from Telegram,
+unmarked. MESSAGE: yours it's in (Telegram's), its turn's live message
+and answer replies to it. ((AGENT . HOW)...): HOW `sent', `queued', or
+why not (a string)."
+  (let* ((marked (if (string-prefix-p "/" text) text (concat +my/telegram-crew-talk-mark text)))
+         (how (mapcar (lambda (agent)
+                        ;; Expected before it's sent: agent-shell submits it
+                        ;; within the call, its turn starting there.
+                        (let ((asked (+my/telegram-crew-talk--expect agent marked message)))
+                          (cons agent (condition-case err
+                                          (agent-workspace-send agent marked :submit t)
+                                        (user-error
+                                         (+my/telegram-crew-talk--forget agent asked)
+                                         (error-message-string err))))))
+                      agents)))
     (let ((queued (seq-filter (lambda (entry) (eq (cdr entry) 'queued)) how))
           (failed (seq-filter (lambda (entry) (stringp (cdr entry))) how)))
       (agent-workspace-room-post

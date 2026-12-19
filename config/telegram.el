@@ -179,11 +179,12 @@ group's id and title, its agents' topics.")
 ;; What you write in an agent's topic goes to it (config/telegram/crew-
 ;; talk.el), as the crew's room sends yours (queued while it works; the room
 ;; says it's from Telegram), whatever your presence: linking the group was
-;; your consent. In General, the room's #name, #role and #all. Commands
-;; for an agent (config/telegram/crew-commands.el), in its topic (or with
-;; its name: /sleep ada): /status its card, /sleep, /wake, /loop on|off,
-;; /reset (fresh, as the crew's r does), /stop (its turn, its context
-;; kept); Sleep and Reset asked first while it works.
+;; your consent. The agent gets it starting with [Telegram], so it writes
+;; its answer short, for a phone. In General, the room's #name, #role and
+;; #all. Commands for an agent (config/telegram/crew-commands.el), in its
+;; topic (or with its name: /sleep ada): /status its card, /sleep, /wake,
+;; /loop on|off, /reset (fresh, as the crew's r does), /stop (its turn, its
+;; context kept); Sleep and Reset asked first while it works.
 
 ;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
 ;; Each turn of an agent answers you in its topic, whoever started it: what
@@ -271,7 +272,8 @@ minute, well within Telegram's 20 a minute in a group.")
 ;; folder) to its topic, ask a question there and wait for your answer
 ;; (while you're away: at Emacs, asked the usual way instead), your
 ;; presence. Nothing while quiet; at most `+my/telegram-agent-rate'
-;; messages a minute. A crew's agent is told about it.
+;; messages a minute. A crew's agent is told about it, and how to answer a
+;; message from Telegram (it starts with [Telegram]): short, for a phone.
 (defvar +my/telegram-agent-rate 5
   "Messages cmd/telegram sends at most in a minute.")
 

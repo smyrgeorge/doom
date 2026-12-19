@@ -58,6 +58,15 @@ Other rules:
 - Use descriptive link text. Write [the agent libraries skill](../agent-libraries/SKILL.md), never "click here" or a bare URL.
 - Keep paragraphs short, but don't write in choppy fragments. Read it back and check that it sounds natural.
 
+## Replies read in Telegram
+
+When a message comes from Telegram (it starts with `[Telegram]`), the user reads your reply on a phone.
+
+- Lead with the answer in a sentence or two. Often that's the whole reply.
+- Keep it to about five short lines or bullets. Leave out the detail: the user asks if they want more.
+- Don't use tables, diagrams, or the canvas.
+- End with what you need from the user, if anything.
+
 ## Code and technical text
 
 - Put anything the user would type or see in code font: file names, paths, functions, variables, keys, flags, values, and commands — `config/telegram/crew-board.el`, `agent-workspace-pulse-open`, `SPC o w`, `--json`, `nil`.
