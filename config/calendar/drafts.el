@@ -5,6 +5,7 @@
 ;; once you approve it; guests invited and invitations answered here, Google
 ;; telling them. Loaded from config/calendar.el.
 
+(require 'cl-lib)
 (require 'json)
 
 (defvar org-gcal-entry-id-property)
@@ -49,7 +50,10 @@
 (defvar-local +my/calendar-draft nil
   "In a calendar draft, what it is: a plist (:action new, change, delete or
 answer; :entry the event's id; :calendar its calendar's id; :before the
-event as it was, for a change).")
+event as it was; :confirm its confirm's id, on its agent's canvas).")
+
+(defvar +my/calendar--drafts-made 0
+  "How many drafts were made: each draft's confirm its own id.")
 
 (defconst +my/calendar--draft-separator "--description follows this line--"
   "The line after a draft's fields: its description below it.")
@@ -110,7 +114,10 @@ it is (`+my/calendar-draft'), made, not shown: its buffer's name."
       (goto-char (point-min))
       (set-buffer-modified-p nil)
       (setq-local header-line-format (+my/calendar--draft-header action (plist-get event :title)))
-      (setq-local +my/calendar-draft (append (list :action action) plist)))
+      (setq-local +my/calendar-draft
+                  (append (list :action action
+                                :confirm (format "calendar-%s-%d" action (cl-incf +my/calendar--drafts-made)))
+                          plist)))
     (buffer-name buffer)))
 
 (defun +my/calendar--draft (name)
@@ -379,7 +386,7 @@ canvas, and the same as text (for Telegram)."
                                         (append (and guests (list :attendees (mapcar #'list guests))) event)
                                         t)
                                        nil))))
-               (confirm `((id . ,(concat "calendar-" (symbol-name action)))
+               (confirm `((id . ,(plist-get plist :confirm))
                           (type . "confirm")
                           (canvas . "ask")
                           (title . "Google Calendar")

@@ -366,7 +366,9 @@ answered there, at once or (a push) once Google answered. Returns t."
          ;; Each argument ends in a NUL: the last \"\" isn't one.
          (args (butlast args))
          (lines (split-string (or (+my/calendar--agent-read (expand-file-name "request" dir)) "") "\n"))
-         (default-directory (file-name-as-directory (or (car lines) default-directory))))
+         (default-directory (if (string-empty-p (or (car lines) ""))
+                                default-directory
+                              (file-name-as-directory (car lines)))))
     (condition-case err
         (if (null args)
             (+my/calendar--agent-done dir 2 nil "Usage: cmd/calendar COMMAND [ARGUMENTS]")
