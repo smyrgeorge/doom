@@ -6,9 +6,9 @@
 ;; (on save, on revert, a git status poll: every 3 s, on focus, on .git
 ;; changes; the trees redrawn only when it changed), arrows in
 ;; the tree (also in lsp-treemacs' lists), zR / zM expand / collapse
-;; all; its processes on pipes. Real treemacs on temp projects (its git and
-;; file-watch modes off), real git for the poll; workspaces are persp-mode
-;; structs.
+;; all; its processes on pipes, stopped if they never end. Real treemacs
+;; on temp projects (its git and file-watch modes off), real git for the
+;; poll; workspaces are persp-mode structs.
 
 ;; ====== LOADING ======
 
@@ -2606,3 +2606,38 @@ on a project: its folders collapsed, from a process on a pipe."
       (should started)
       (should-not (seq-some #'process-tty-name started))
       (should (member "+ a/b/c" (+test-treemacs--lines))))))
+
+(ert-deftest treemacs/a-process-that-never-ends-stopped ()
+  "treemacs's wait for a process of its own (`pfuture-await-to-finish') ends
+after `+my/treemacs-process-timeout' seconds: the process stopped, taken as
+failed. Its wait had no end: a process that never ended froze Emacs (an
+end-to-end test stuck 3 minutes while treemacs drew its tree, doom-u8b6).
+The follow waits through it (`+my/treemacs--waiting'). treemacs on a
+project, its python never ending: the tree drawn in time, its folders not
+shown as one. One that ends is read whole, as before."
+  (require 'pfuture)
+  (let* ((+my/treemacs-process-timeout 1)
+         (process (pfuture-new "/bin/sh" "-c" "exec sleep 60"))
+         (start (float-time))
+         (waiting nil))
+    (run-at-time 0.3 nil (lambda () (setq waiting +my/treemacs--waiting)))
+    (should-not (treemacs--parse-flattened-dirs "/never" process))
+    (should (< (- (float-time) start) 3))
+    (should-not (process-live-p process))
+    (should waiting))
+  (let ((+my/treemacs-process-timeout 1)
+        (process (pfuture-new "/bin/sh" "-c" "sleep 0.2; printf '(\"a\" \"b\")'")))
+    (should (equal (read (pfuture-await-to-finish process)) '("a" "b"))))
+  (+test-treemacs
+    (let* ((root (+test-treemacs--project "never-ends" "README.md" "a/b/c/file.txt"))
+           (python (expand-file-name "python" (make-temp-file (+test-tmp-file "python-") t)))
+           (treemacs-python-executable python)
+           (treemacs-collapse-dirs 3)
+           (+my/treemacs-process-timeout 1)
+           (start (float-time)))
+      (with-temp-file python (insert "#!/bin/sh\nexec sleep 60\n"))
+      (set-file-modes python #o755)
+      (+test-treemacs--show-project root)
+      (should (< (- (float-time) start) 5))
+      (should (member "+ a" (+test-treemacs--lines)))
+      (should-not (member "+ a/b/c" (+test-treemacs--lines))))))

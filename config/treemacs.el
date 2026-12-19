@@ -59,6 +59,13 @@
 (defvar +my/treemacs-expand-all-warn 300
   "Ask before `treemacs-expand-all' opens more than this many folders.")
 
+;; ITS PROCESSES
+;; treemacs waits for its own processes as it draws the tree (python: which
+;; folders show as one, the git status). One still running after this long
+;; is stopped, and the tree drawn without it (config/treemacs/processes.el).
+(defvar +my/treemacs-process-timeout 10
+  "Seconds treemacs waits for a process of its own while drawing the tree.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; Arrows in trees: ← collapses (or goes to the parent), → expands
