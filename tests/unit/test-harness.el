@@ -460,7 +460,7 @@ test's."
               "case \"$*\" in\n"
               "  *test-hidden.el*) echo 6 >\"$E2E_HIDDEN\"; sleep 4\n"
               "    echo 'Ran 1 tests, 1 results as expected, 0 unexpected (2026-12-14 18:00:00+0200, 4.0 sec)' ;;\n"
-              "  *test-stuck.el*) echo 1 >\"$E2E_HIDDEN\"; exec sleep 30 ;;\n"
+              "  *test-stuck.el*) echo 1 >\"$E2E_HIDDEN\"; exec sleep 120 ;;\n"
               "esac\n"))
     (set-file-modes emacs #o755)
     (pcase-let ((`(,status ,output)
@@ -470,7 +470,9 @@ test's."
       (should (string-match-p "e2e +test-hidden +1 tests" output))
       (should (string-match-p "e2e +test-stuck +FAIL" output))
       (should (string-match-p "TIMED OUT after 3s, besides 1s its page was hidden" output))
-      (should (< (- (float-time) start) 15)))))
+      ;; Not left to sleep its 120 s (run.sh's cap counts its 0.1 s
+      ;; sleeps, each longer under load, as in the test below).
+      (should (< (- (float-time) start) 90)))))
 
 (ert-deftest harness/run-sh-a-stuck-file-s-backtrace ()
   "An end-to-end file still running at its cap (E2E_TIMEOUT) is sent SIGUSR2
@@ -511,7 +513,7 @@ Emacs a stand-in: the screen isn't the test's."
               "    trap 'echo \"Backtrace (the debugger entered, (lambda): run.sh'\\''s SIGUSR2 at its time limit):\"\n"
               "          echo \"  accept-process-output(#<process Process Future>)\"; exit 124' USR2\n"
               "    while :; do sleep 0.1; done ;;\n"
-              "  *test-deaf.el*) trap '' USR2; exec sleep 30 ;;\n"
+              "  *test-deaf.el*) trap '' USR2; exec sleep 120 ;;\n"
               "esac\n"))
     (set-file-modes emacs #o755)
     (pcase-let ((`(,status ,output)
@@ -549,8 +551,10 @@ Emacs a stand-in: the screen isn't the test's."
               (deaf (string-to-number (read-file "deaf" "seconds"))))
           (should (>= deaf 6))
           (should (>= (- deaf answers) 3))))
-      ;; Not left to sleep its 30 s.
-      (should (< (- (float-time) start) 25)))))
+      ;; Not left to sleep its 120 s (run.sh's cap and its 5 s counting
+      ;; its 0.1 s sleeps, each longer under load: 7 s took 27 in a full
+      ;; run, a load of 92).
+      (should (< (- (float-time) start) 90)))))
 
 (ert-deftest harness/run-sh-a-lane-for-the-shortest ()
   "With 4 slots or more, one takes the shortest file first, the others the
