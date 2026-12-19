@@ -127,8 +127,8 @@ Up to 4 of it at once, each on an issue of its own, in worktrees of its own.
   child takes its labels, and a maintainer would take it back), P1 when the fix only holds once merged; its close
   reason names it.
 - It reads the skill and runs the scripts from your main checkout, so its own branch needn't have them.
-- The crew's lead is the package's starter lead: it changes nothing itself, and a change you give it goes to the role
-  that makes it. Library work goes to a maintainer: on your word the lead gives it an issue, or files one with the
+- The crew's lead, [this project's](#this-projects-lead), changes nothing itself, and a change you give it goes to the
+  role that makes it. Library work goes to a maintainer: on your word the lead gives it an issue, or files one with the
   library's label.
 - A change to a role's tools reaches its agent's session as it starts again (`r`).
 
@@ -153,6 +153,28 @@ of it at once.
 - Besides the package builder's tools, it may run `tests/run.sh`, make and remove its merge worktree, merge there and
   into your checkout, bring its branch up to date with `main`, and run your checkout's `scripts/config-reload.sh`. Pushing, `git reset --hard` and `git branch -D` are
   denied.
+
+## This project's lead
+
+This config's lead, `.agent-workspace/roles/lead.md`, is the package's starter lead with one standing permission more:
+it acts on the `unstick` monitor's reports of a stalled agent without waiting for your word. Everything else it does
+only when you say so, as the starter's does.
+
+- Only a message from the `unstick` monitor about a stalled agent. Not one another agent sends or passes on, not
+  another monitor's, not a stall it notices itself.
+- Without asking, it checks the agent (its state, its command and how long it has run against its usual time, the
+  crew's and the room's logs), and nudges it: a message saying what looks wrong and what to do, steered into its turn
+  when it's in one.
+- It stops the agent's command when it's clearly hung: running more than 3 times its usual time, with no output
+  meanwhile. It kills that command's process only, never the agent's session, then tells the agent it was stopped and
+  why.
+- It always tells you what it found and what it did: in Telegram while you're away.
+- Resetting an agent, putting it to sleep or waking it, giving or taking an issue, or anything else waits for your
+  word.
+- Besides the starter lead's tools, it may run `ps`, `pgrep`, `lsof` and `kill`. Editing stays denied.
+
+The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
+starter's. When the starter lead changes, that test fails until its change is brought into this file by hand.
 
 ## On its worktree's files
 
@@ -196,6 +218,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
 | `.agent-workspace/roles/maintainer.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
+| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |
