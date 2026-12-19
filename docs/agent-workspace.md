@@ -106,8 +106,9 @@ Up to 4 of it at once, each on an issue of its own, in worktrees of its own.
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
   `.agent-shell/repositories/maintainer-NAME/agent-ui`. It goes once the issue is closed, its branch in `main`.
 - Several at once, on the same library too: one `lib-check.sh` runs at a time, the others waiting. The second to push
-  finds GitHub's `main` moved: `lib-push.sh` rebases its branch on it and refuses, and it checks the new commit, then
-  pushes. `lib-check.sh` records one passed commit a library: a check of the same library since takes its place.
+  finds GitHub's `main` moved: `lib-push.sh` rebases its branch on it and refuses, and that maintainer checks the new
+  commit, then pushes. `lib-check.sh` records one passed commit a library: another maintainer's later check of the
+  same library takes its place, and the first checks its commit again before pushing it.
 - `~/dev` stays yours, what your Emacs loads: it never edits there (its role denies it). `lib-push.sh` rebases its
   branch on GitHub's `main`, pushes it, and moves the library's `main` in `~/dev` to it. It refuses while `~/dev/NAME`
   has uncommitted changes, or a commit of its own on `main`.
