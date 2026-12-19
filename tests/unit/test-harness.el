@@ -3,7 +3,37 @@
 ;; its backtrace unprintable (a file it reads not read), still says its
 ;; condition, and the run goes on to the tests after it; no test sees the
 ;; shell's Beads settings; tests/run.sh keeps a failed file's log in
-;; TEST_LOGS; a page's question unanswered in a wait is asked again.
+;; TEST_LOGS; a page's question unanswered in a wait is asked again; a wait
+;; on a hidden page skips its test while the screen is locked (a stand-in
+;; ioreg), and waits while it isn't.
+
+;; The screen's lock as presence asks it: its variables special here.
+(+test-load "config/presence/lock")
+
+(defun +test-harness--ioreg (locked)
+  "A stand-in ioreg saying the screen is LOCKED (Yes or No): its file."
+  (let ((file (expand-file-name "ioreg" (make-temp-file (+test-tmp-file "ioreg-") t))))
+    (with-temp-file file
+      (insert (format "#!/bin/sh\necho '    | |   \"IOConsoleUsers\" = ({\"IOConsoleLocked\" = %s})'\n" locked)))
+    (set-file-modes file #o755)
+    file))
+
+(defmacro +test-harness--hidden-page (locked shown-at &rest body)
+  "BODY with a wait's page hidden until SHOWN-AT (a time, nil: never), the
+screen LOCKED (Yes or No) as a stand-in ioreg says, on macOS."
+  (declare (indent 2))
+  `(+test-on-macos
+     (let ((+my/presence-ioreg-program (+test-harness--ioreg ,locked))
+           (+test-hidden-total 0.0)
+           (process-environment (cons "E2E_HIDDEN" process-environment)))
+       (cl-letf (((symbol-function '+test--pump) (lambda (seconds) (accept-process-output nil seconds)))
+                 ((symbol-function '+test--watch-pages-p) (lambda () t))
+                 ((symbol-function '+test--visibility-ask)
+                  (lambda ()
+                    (setq +test--visibility (if (or (not ,shown-at) (< (float-time) ,shown-at))
+                                                "hidden"
+                                              "visible")))))
+         ,@body))))
 
 (defun +test-harness--unreadable (&rest _)
   "What reading a file signals when it can't be (as once in a full run)."
@@ -45,8 +75,11 @@ own clock, not ended by an error; outside a wait, an error."
   "The seconds a wait's page was hidden, not counted by it, added up for
 its Emacs and written to E2E_HIDDEN in whole seconds as they pass (not once
 the wait is over: run.sh's cap may end before it), for run.sh's cap not to
-count them either (doom-xgpj); its page shown, nothing added."
+count them either (doom-xgpj); its page shown, nothing added. The screen
+not locked (a stand-in ioreg: the real one's answer not this test's)."
   (let* ((file (make-temp-file (+test-tmp-file "hidden-")))
+         (system-type 'darwin)
+         (+my/presence-ioreg-program (+test-harness--ioreg "No"))
          (process-environment (cons (concat "E2E_HIDDEN=" file) process-environment))
          (+test-hidden-total 0.0)
          (shown-at (+ (float-time) 2))
@@ -71,6 +104,45 @@ count them either (doom-xgpj); its page shown, nothing added."
       (let ((total +test-hidden-total))
         (should-not (+test-wait-for #'ignore 0.5))
         (should (= +test-hidden-total total))))))
+
+(ert-deftest harness/a-wait-on-a-hidden-page-skipped-the-screen-locked ()
+  "The screen locked (doom-5m5o): a wait whose page is hidden skips its test
+at once, saying why (on stderr too), not after 2 minutes; outside a test, it
+waits as ever; a page drawn all the same, no skip."
+  (let ((began (float-time))
+        said)
+    (+test-harness--hidden-page "Yes" nil
+      (cl-letf (((symbol-function '+test--stderr) (lambda (text) (push text said))))
+        (should (equal (should-error (+test-wait-for #'ignore 10) :type 'ert-test-skipped)
+                       '(ert-test-skipped "The screen is locked: WebKit draws no page")))
+        (should (< (- (float-time) began) 5))
+        (should (equal said '("Skipped: The screen is locked: WebKit draws no page\n")))
+        ;; What it waits for there, all the same: no skip.
+        (should (eq (+test-wait-for (lambda () t) 10) t))
+        ;; Outside a test: it waits, its clock stopped.
+        (cl-letf (((symbol-function 'ert-running-test) #'ignore))
+          (let ((end (+ (float-time) 1.5)))
+            (should (+test-wait-for (lambda () (>= (float-time) end)) 0.5))
+            (should (> +test-hidden 1))))))))
+
+(ert-deftest harness/a-wait-on-a-hidden-page-waits-the-screen-unlocked ()
+  "The screen not locked: a wait whose page is hidden (a window over it)
+waits, its clock stopped, as ever; no skip."
+  (let ((shown-at (+ (float-time) 1.5)))
+    (+test-harness--hidden-page "No" shown-at
+      (should (+test-wait-for (lambda () (>= (float-time) shown-at)) 0.5))
+      (should (> +test-hidden 1)))))
+
+(ert-deftest harness/the-screen-locked-asked-as-presence-asks ()
+  "ioreg's answer read as presence reads it; no command, or one failing:
+not locked."
+  (+test-on-macos
+    (let ((+my/presence-ioreg-program (+test-harness--ioreg "Yes")))
+      (should (+test-screen-locked-p)))
+    (let ((+my/presence-ioreg-program (+test-harness--ioreg "No")))
+      (should-not (+test-screen-locked-p)))
+    (let ((+my/presence-ioreg-program "/nonexistent/ioreg"))
+      (should-not (+test-screen-locked-p)))))
 
 (ert-deftest harness/a-failure-reported-the-run-goes-on ()
   "A batch run (as tests/run.sh runs a file) whose failing test's backtrace
@@ -373,6 +445,25 @@ with the run (doom-4q6)."
         (insert-file-contents (expand-file-name "unit-test-fails.txt" logs))
         (should (string-search "What it saw" (buffer-string)))
         (should (string-search "Test run/fails condition:" (buffer-string)))))))
+
+(ert-deftest harness/run-sh-tests-skipped-the-screen-locked ()
+  "A file whose test waited on a hidden page, the screen locked (a stand-in
+ioreg): skipped, the file passing, its line saying why (doom-5m5o)."
+  (let ((ioreg (+test-harness--ioreg "Yes")))
+    (pcase-let ((`(,status ,output)
+                 (+test-harness--run-sh
+                  `(("test-locked.el"
+                     . ,(format "(+test-load \"config/presence/lock\")
+(ert-deftest run/a-page ()
+  (let ((system-type 'darwin) (+my/presence-ioreg-program %S))
+    (cl-letf (((symbol-function '+test--watch-pages-p) (lambda () t))
+              ((symbol-function '+test--pump) (lambda (seconds) (sleep-for seconds)))
+              ((symbol-function '+test--visibility-ask) (lambda () (setq +test--visibility \"hidden\"))))
+      (should (+test-wait-for #'ignore 10)))))
+(ert-deftest run/no-page () (should t))\n" ioreg)))
+                  '("RAM_DISK=0"))))
+      (should (= status 0))
+      (should (string-match-p "test-locked +2 tests, 1 skipped (the screen locked)" output)))))
 
 (ert-deftest harness/run-sh-runs-a-split-file-in-parts ()
   "A file with \";; run.sh: split 2\": its tests in two Emacsen, each test

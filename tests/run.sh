@@ -212,7 +212,7 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
 
 report_file() {  # report_file KIND FILE PARTS: its result (its parts' together), once it ran
   local kind=$1 file=$2 parts=$3 base part tmp work log status=0 code summary counts
-  local total=0 unexpected=0 skipped=0 secs='' any='' r u k t
+  local total=0 unexpected=0 skipped=0 secs='' any='' locked='' r u k t
   base=${file##*/}
   base=${base%.el}
   for ((part = 1; part <= parts; part++)); do
@@ -227,12 +227,16 @@ report_file() {  # report_file KIND FILE PARTS: its result (its parts' together)
     case "$r" in ''|*[!0-9]*) continue ;; esac
     any=1
     total=$((total + r)) unexpected=$((unexpected + ${u:-0})) skipped=$((skipped + ${k:-0}))
+    # Skipped as their page was hidden with the screen locked
+    # (tests/helper.el's THE SCREEN LOCKED): said, ERT's line doesn't.
+    grep -q '^Skipped: The screen is locked' "$tmp/log.txt" && locked=1
     [ -n "$t" ] && secs=$(awk -v a="${secs:-0}" -v b="$t" 'BEGIN { print (b + 0 > a + 0 ? b : a) }')
   done
   local detail="$total tests"
   [ -n "$any" ] || detail="no tests"
   [ "$unexpected" != 0 ] && detail="$detail, $unexpected failed"
   [ "$skipped" != 0 ] && detail="$detail, $skipped skipped"
+  [ "$skipped" != 0 ] && [ -n "$locked" ] && detail="$detail (the screen locked)"
   [ -n "$secs" ] && detail="$detail · $(printf '%.1f' "$secs") s"
   [ "$parts" -gt 1 ] && detail="$detail, in $parts parts"
   [ -t 1 ] && printf '\r\033[K'

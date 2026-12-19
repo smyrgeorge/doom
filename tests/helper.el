@@ -725,6 +725,14 @@ output was read."
 ;; config, which can't draw there either, not the screen. A wait that failed
 ;; says on stderr (its log) how long its page was hidden. Nor does run.sh's
 ;; cap on the file count those seconds: they're written to E2E_HIDDEN.
+;;
+;; THE SCREEN LOCKED
+;; With the screen locked, macOS takes every page as hidden, until it's
+;; unlocked: no wait outlasts that. So a wait in a test that finds its page
+;; hidden asks whether the screen is locked, as presence does (config/
+;; presence/lock.el: macOS's ioreg, Linux's loginctl); locked, its test is
+;; skipped at once, saying why (on stderr too: ERT's log says a skip's reason
+;; only if asked). A lock in the middle of a run skips the tests from there.
 (defvar +test--visibility nil
   "The visibility the selected frame's page said last (\"hidden\"...).")
 
@@ -774,6 +782,27 @@ way."
         (setq +test--visibility nil)
       (+my/webkit-ask "document.visibilityState" #'+test--visibility-answered xwidget))))
 
+(defun +test-screen-locked-p ()
+  "Non-nil if the screen is locked, asked as config/presence asks (its
+lock.el, loaded alone the first time) and waited for (some 30 ms); not
+known (no command, it failed): nil."
+  (unless (fboundp '+my/presence--lock-command)
+    (+test-load "config/presence/lock"))
+  (when-let* ((command (+my/presence--lock-command)))
+    (with-temp-buffer
+      (ignore-errors (apply #'call-process (car command) nil '(t nil) nil (cdr command)))
+      (+my/presence--locked-p (buffer-string)))))
+
+(defconst +test-screen-locked "The screen is locked: WebKit draws no page"
+  "Why a test waiting on a page is skipped while the screen is locked.")
+
+(defun +test--skip-if-locked ()
+  "In a test, the screen locked (its page hidden): skip it, saying why (see
+THE SCREEN LOCKED)."
+  (when (and (ert-running-test) (+test-screen-locked-p))
+    (+test--stderr (format "Skipped: %s\n" +test-screen-locked))
+    (ert-skip +test-screen-locked)))
+
 (defun +test--wait (predicate timeout)
   "Wait until PREDICATE returns non-nil, TIMEOUT seconds at most: its value.
 A page's question in PREDICATE not answered in its time (`+test-js': a
@@ -791,7 +820,8 @@ this wait's clock, not an error ending it."
   "Wait until PREDICATE returns non-nil (timers, redisplay and WebKit's events
 run meanwhile, see `+test--pump'), TIMEOUT seconds at most (default 10), not
 counting those with the selected frame's page hidden (see A PAGE HIDDEN);
-return its value, or nil if it never did."
+return its value, or nil if it never did. Its page hidden in a test and the
+screen locked: the test skipped (see THE SCREEN LOCKED)."
   (let ((timeout (or timeout 10)))
     (cond
      (+test--waiting (+test--wait predicate timeout))
@@ -813,12 +843,15 @@ return its value, or nil if it never did."
         (while (and (not (setq result
                                (let ((start (float-time)))
                                  (+test--visibility-ask)
-                                 (prog1 (+test--wait predicate (min left 0.5))
-                                   (let ((spent (- (float-time) start)))
-                                     (if (equal +test--visibility "hidden")
-                                         (progn (setq hidden (+ hidden spent))
-                                                (+test--hidden-add spent))
-                                       (setq left (- left spent))))))))
+                                 (let ((value (+test--wait predicate (min left 0.5)))
+                                       (spent (- (float-time) start)))
+                                   (if (equal +test--visibility "hidden")
+                                       (progn (setq hidden (+ hidden spent))
+                                              (+test--hidden-add spent)
+                                              ;; Not drawn, the screen locked: skipped.
+                                              (unless value (+test--skip-if-locked)))
+                                     (setq left (- left spent)))
+                                   value))))
                     (> left 0)
                     (< hidden 120)))
         (setq +test-hidden hidden)

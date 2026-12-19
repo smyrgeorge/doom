@@ -12,11 +12,12 @@
 (ert-deftest e2e-harness/a-wait-s-clock-stops-while-its-page-is-hidden ()
   "A wait's clock stops while the frame's page is hidden (tests/helper.el's
 A PAGE HIDDEN): hidden for 2 s (as WebKit says it, its frame covered or on a
-Space not shown: stood in for, the screen not the test's), a 1 s wait for
-what comes after them is met, its seconds hidden counted apart; shown all
-along, the clock runs."
+Space not shown: stood in for, the screen not the test's, nor its lock), a
+1 s wait for what comes after them is met, its seconds hidden counted apart;
+shown all along, the clock runs."
   (let ((shown-at (+ (float-time) 2)))
     (cl-letf (((symbol-function '+test--watch-pages-p) (lambda () t))
+              ((symbol-function '+test-screen-locked-p) #'ignore)
               ((symbol-function '+test--visibility-ask)
                (lambda () (setq +test--visibility (if (< (float-time) shown-at) "hidden" "visible")))))
       (should (+test-wait-for (lambda () (>= (float-time) shown-at)) 1))

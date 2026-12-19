@@ -7,7 +7,8 @@
 ;; (macOS takes it as hidden): beside the others all the same, each frame
 ;; with a corner of its own (tests/helper.el, `+test-e2e-frame-place'); a
 ;; window over it or another Space shown, its waits wait (tests/helper.el's
-;; A PAGE HIDDEN).
+;; A PAGE HIDDEN); the screen locked, its tests are skipped (THE SCREEN
+;; LOCKED there).
 
 (+test-load "config/emacs" "config/banner" "config/editor" "config/webkit" "config/pdf")
 
