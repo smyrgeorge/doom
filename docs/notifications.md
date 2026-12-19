@@ -29,6 +29,7 @@ happened there.
 | `agent-workspace-stuck` | An error stopped an agent, saying why |
 | `agent-workspace-napping` | A [looping](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#loops) agent found no ready issue left: "ada (builder) is napping: nothing to do" |
 | `agent-workspace-message` | An agent's own message: "ada (builder): the tests pass" |
+| `agent-workspace-monitor` | A crew's [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) tells you something, after its last try or as it says: "Monitor unstick: linus stalled 1h 10m, after 3 tries", a click opening its crew. While you're [away](presence.md), it goes to the crew's [Telegram group](telegram.md#a-crew-in-a-group) instead |
 | `agent-workflow-needs-you` | A [workflow](agent-workflow.md)'s run waits for you, a click opening its pane |
 | `agent-workflow-message` | A run's agent's own message: "doom-a1b · feature, build: the tests pass", a click opening its pane |
 | `database-query-done` | A [query](database.md#while-a-query-runs) that took 10 seconds or more is done: "Query on dev done: 42 rows in 1 min 3 s", or its error; a click shows its file |

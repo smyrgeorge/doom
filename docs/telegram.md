@@ -200,7 +200,8 @@ the turn the agent starts by itself when that work ends answers you there too, i
 the result you asked for reaches you. So on, until a turn ends with nothing left running, or you write to the agent
 from Emacs. While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile, General
 gets what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to each
-other.
+other. A crew's [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) that tells you
+something (after its last try) tells you there too, instead of a notification.
 
 A turn you didn't start from Telegram (an issue's report, a loop's turn) answers you in short, to read on your phone:
 its first paragraph, with a **More** button under it. **More** sends the rest as a reply to it, in several messages if
