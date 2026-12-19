@@ -18,7 +18,8 @@
 ;;   Next: 09:10
 ;;
 ;;   no change since 08:53
-;;   [⏸ Pause] [⚡ Run now] [🕘 Firings]
+;;   [⏸ Pause] [⚡ Run now]
+;;   [🕘 Firings]
 ;;
 ;; Its name and status (on, paused, not trusted or refused, and why), when
 ;; it fires and what it does, its last firing with its outcome (once
@@ -233,16 +234,17 @@ under its status while it shows them."
 
 ;; ITS BUTTONS
 (defun +my/telegram-crew-monitors--buttons (handle)
-  "HANDLE's monitor's buttons: rows of (LABEL . ACTION). Asking (Run now
-pressed): Run and Cancel; else Pause (Resume, paused), Run now, Firings
+  "HANDLE's monitor's buttons: rows of (LABEL . ACTION), two in a row at
+most (more, and a phone cuts their labels). Asking (Run now pressed):
+Run and Cancel; else Pause (Resume, paused) and Run now, then Firings
 \(Hide firings, its message showing them)."
   (if (member handle +my/telegram-crew-monitors--asking)
       '((("⚡ Run" . "run") ("Cancel" . "cancel")))
     (list (list (if (plist-get (+my/telegram-crew-monitors--status handle) :paused)
                     '("▶️ Resume" . "resume")
                   '("⏸ Pause" . "pause"))
-                '("⚡ Run now" . "fire")
-                (if (+my/telegram-crew-monitors--showing-p handle)
+                '("⚡ Run now" . "fire"))
+          (list (if (+my/telegram-crew-monitors--showing-p handle)
                     '("🕘 Hide firings" . "hide")
                   '("🕘 Firings" . "firings"))))))
 
@@ -327,13 +329,8 @@ Emacs too."
 
 (defun +my/telegram-crew-monitors--markup (handle chat message)
   "HANDLE's monitor's MESSAGE (its id) in CHAT: its buttons as they are
-now, its text as it is."
-  (+my/telegram-bot--enqueue
-   "editMessageReplyMarkup"
-   (append (list :chat_id chat :message_id message)
-           (when-let* ((keyboard (+my/telegram-crew-monitors--keyboard handle)))
-             (list :reply_markup keyboard)))
-   #'ignore))
+now, its text as it is (kept: its next look doesn't send them again)."
+  (+my/telegram-crew-listing-set-buttons 'monitors handle chat message))
 
 (defun +my/telegram-crew-monitors--pause (handle pause chat message)
   "HANDLE's monitor paused (PAUSE non-nil) or resumed, as p in the app:

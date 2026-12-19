@@ -393,6 +393,10 @@ When the crew closes, each message says so, its buttons gone, and the topic clos
 opens again and the same messages are brought up to date, after Emacs restarts too. A message you delete there is
 posted again; a deleted topic is made again.
 
+When an update of this config changes a message's buttons (new ones, or laid out in other rows), the messages already
+in the topic get them too, their text as it is: as the bot starts or the config is loaded again, or, while you're at
+Emacs, once you're away.
+
 In the Agents topic, a reply to an agent's message goes to that agent, and `#ada`, `#builder` or `#all` work as in
 General.
 
@@ -413,7 +417,8 @@ Next: 09:10
 
 no change since 08:53
 
-[⏸ Pause] [⚡ Run now] [🕘 Firings]
+[⏸ Pause] [⚡ Run now]
+[🕘 Firings]
 ```
 
 A paused monitor shows ⏸. One that doesn't run says why: 🔒 not trusted yet, or ⛔ refused. A firing shows up once its
@@ -451,7 +456,8 @@ Last: 09:12 → linus, try 1 of 3: linus moved ✓
 09:12 → linus, try 1 of 3 (by you): sent linus: You've shown no progress… · linus moved ✓
 08:52 → ada, try 1 of 3: sent ada: You've shown no progress… · ada moved ✓
 
-[⏸ Pause] [⚡ Run now] [🕘 Hide firings]
+[⏸ Pause] [⚡ Run now]
+[🕘 Hide firings]
 ```
 
 Each action is said in the crew's room, as yours from Telegram. The buttons work after Emacs restarts too. A monitor
