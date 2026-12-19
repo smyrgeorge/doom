@@ -2,15 +2,17 @@
 ;; config/calendar.el: Doom's :app calendar, calfw's grid of Org's agenda.
 ;; SPC o k (a key Doom leaves free) opens it as a tab in the window you're
 ;; in (config.el leaves it out of tiling's applications), no new pane, no
-;; workspace, drawn to that window; again: there, or the window showing it;
-;; q closes its tab; failing to draw, the window back to what it showed. One
-;; of tiling's applications (config/tiling/apps.el): in a pane of its own,
-;; again: that pane; q closes it, its pane too; failing to draw, no empty
-;; pane. Evil's motion state in its buffers, Doom's keys there. Org's agenda
-;; files that don't exist left out, said, never asked about; TODO keywords
-;; in their colours; no line under a day's items. The grid drawn again to
-;; fit its window as that changes size, once it stops. A batch Emacs runs no
-;; window change functions: the tests run them where Emacs would.
+;; workspace, drawn to that window, the window's tab line there (calfw's
+;; mode runs no `after-change-major-mode-hook'); again: there, or the window
+;; showing it; q closes its tab; failing to draw, the window back to what it
+;; showed. One of tiling's applications (config/tiling/apps.el): in a pane
+;; of its own, again: that pane; q closes it, its pane too; failing to draw,
+;; no empty pane. Evil's motion state in its buffers, Doom's keys there.
+;; Org's agenda files that don't exist left out, said, never asked about;
+;; TODO keywords in their colours; no line under a day's items. The grid
+;; drawn again to fit its window as that changes size, once it stops. A
+;; batch Emacs runs no window change functions: the tests run them where
+;; Emacs would.
 
 (defvar doom-disabled-packages nil)     ; Doom's `use-package!' reads it
 
@@ -208,6 +210,48 @@ by =calendar, drawn to that window's width."
       (should (eq (window-buffer here) (get-buffer calfw-calendar-buffer-name)))
       (should (= (+test-calendar--width) (window-max-chars-per-line here)))
       (should (+test-calendar--fits-p here)))))
+
+(ert-deftest calendar/tab-its-tab-line-shown ()
+  "The calendar a tab, `global-tab-line-mode' on (as Doom has it): the
+window's tab line shown there, its tab among the others; drawn again (gr,
+a sync, its window resized), still there. A day's items: the tab line
+there too (a popup in Doom: none, config/editor/tabs.el). Its mode
+excluded, or the global mode off: none, as in any buffer."
+  (+test-calendar-tab
+    (unwind-protect
+        (let ((here (selected-window)))
+          (global-tab-line-mode 1)
+          (=calendar)
+          (let ((calendar (get-buffer calfw-calendar-buffer-name)))
+            (with-current-buffer calendar
+              (should tab-line-mode)
+              (should (equal tab-line-format '(:eval (tab-line-format))))
+              (should (eq tab-line-tabs-function #'+my/tabs-window-buffers))
+              (should (equal (funcall tab-line-tabs-function) (list notes calendar))))
+            ;; A day's items (RET on today).
+            (execute-kbd-macro (kbd "RET"))
+            (should (buffer-local-value 'tab-line-mode (get-buffer calfw-details-buffer-name)))
+            (execute-kbd-macro "q")
+            (should (eq (window-buffer here) calendar))
+            ;; Drawn again: gr or a sync, its window resized.
+            (+my/calendar-redraw)
+            (should (buffer-local-value 'tab-line-mode calendar))
+            (split-window here 80 'right)
+            (+my/calendar-fit here)
+            (should (= (+test-calendar--width) (window-max-chars-per-line here)))
+            (should (buffer-local-value 'tab-line-mode calendar))
+            (delete-other-windows here)
+            ;; Its mode excluded: none.
+            (kill-buffer calendar)
+            (let ((tab-line-exclude-modes (cons 'calfw-calendar-mode tab-line-exclude-modes)))
+              (=calendar)
+              (should-not (buffer-local-value 'tab-line-mode (get-buffer calfw-calendar-buffer-name))))
+            (kill-buffer calfw-calendar-buffer-name)
+            ;; The global mode off: none.
+            (global-tab-line-mode -1)
+            (=calendar)
+            (should-not (buffer-local-value 'tab-line-mode (get-buffer calfw-calendar-buffer-name)))))
+      (global-tab-line-mode -1))))
 
 (ert-deftest calendar/tab-failing-to-draw-back-to-what-it-showed ()
   "Drawing the calendar failing: said (its error), its empty buffer closed,
