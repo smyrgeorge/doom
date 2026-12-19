@@ -299,9 +299,11 @@ Sleep asked first from its card: in General, the popup saying so."
 
 (ert-deftest telegram-crew-threads/switching-modes ()
   "Per agent, then on demand (crew.json changed): each topic not a lead's
-deleted, but one where something waits for you, then its thread (marked);
-said in General, the cards' Chat with it. Per agent again: each made, the
-marks gone, said."
+deleted, but one where something waits for you, then its thread (marked),
+and an agent's gone from the crew (closed); said in General, the cards'
+Chat with it. Per agent again: each made, the marks gone, said. Its crew
+closing then opening (its settings read before its agents): no agent's
+topic taken for one gone."
   (+test-threads--crew
     (setq +test-telegram-crew-agents
           (append +test-telegram-crew-agents
@@ -309,12 +311,15 @@ marks gone, said."
     (+test-threads--link)
     (+test-telegram-wait (lambda () (= (length (+my/telegram-group-topics "/proj/")) 3)) "the three topics")
     (let ((eve (+test-telegram-crew-thread "eve")))
+      ;; bob, gone from the crew before: its topic closed as it left.
+      (+my/telegram-crew-topics--put "/proj/" "bob" (list :thread 9999 :closed t))
       (+test-telegram-crew-raise "ada" "k1" "wants to run npm install")
       (+test-threads--said "wants to run npm install" (+test-telegram-crew-thread "ada"))
       (+test-threads--switch "on-demand")
       (+test-telegram-wait (lambda () (member eve (+test-threads--deleted))) "eve's topic deleted")
       (+test-threads--said "\\`Your agents' chats are on demand now")
-      (should (= (length (+test-threads--deleted)) 1))
+      (should (equal (sort (+test-threads--deleted) #'<) (sort (list eve 9999) #'<)))
+      (should-not (assoc "bob" (+my/telegram-group-topics "/proj/")))
       (should-not (+test-telegram-crew-thread "eve"))
       (should (plist-get (cdr (assoc "ada" (+my/telegram-group-topics "/proj/"))) :chat))
       (should (+test-telegram-crew-thread "ken"))
@@ -333,7 +338,16 @@ marks gone, said."
                  1))
       (should-not (plist-get (cdr (assoc "ada" (+my/telegram-group-topics "/proj/"))) :chat))
       (+test-threads--card-shows "eve" '(("💤 Sleep" . "card:sleep:eve") ("🔁 Loop on" . "card:loop-on:eve")))
-      (should (= (length (+test-threads--made)) 4)))))
+      (should (= (length (+test-threads--made)) 4))
+      ;; Closing, then opening: ada first, the others still to come.
+      (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
+      (let ((deleted (length (+test-threads--deleted)))
+            (+test-telegram-crew-agents (list (+test-telegram-crew-agent "ada"))))
+        (+test-threads--switch "on-demand")
+        (+test-telegram-settle 0.2)
+        (should (= (length (+test-threads--deleted)) deleted))
+        (should (+test-telegram-crew-thread "ken"))
+        (should (+test-telegram-crew-thread "eve"))))))
 
 (ert-deftest telegram-crew-threads/its-crew-closed-and-back ()
   "On demand, its crew closed: its threads closed; back, a thread reopened

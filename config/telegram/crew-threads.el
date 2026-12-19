@@ -32,7 +32,10 @@
 ;; then gR, or `agent-workspace-crew-setting-set':
 ;; agent-workspace-crew-setting-functions), each of its agents' topics laid
 ;; out again (`+my/telegram-crew-topics-lay-out'), its card's buttons with
-;; it, said in General when its mode is another. As the bot starts (and this file is loaded into a
+;; it, said in General when its mode is another; on demand, the topics of
+;; agents gone from the crew deleted too (closed as they left, per agent),
+;; once the crew is open and was laid out (as it opens, its settings come
+;; before its agents). As the bot starts (and this file is loaded into a
 ;; running Emacs), each linked crew's laid out: `+my/telegram-crew-threads'
 ;; changed meanwhile.
 
@@ -176,14 +179,23 @@ Non-nil if it took it (`+my/telegram-bot-message-functions')."
 (add-hook '+my/telegram-bot-message-functions #'+my/telegram-crew-threads--command-h -55)
 
 ;; THE MODE CHANGING
-(defun +my/telegram-crew-threads--lay-out (project)
+(defun +my/telegram-crew-threads--lay-out (project &optional sweep)
   "PROJECT's crew's agents' topics laid out as its mode says, their cards'
-buttons with them (it linked, open in Emacs). The mode it was laid out
-in before, or nil (none yet)."
-  (when (and (+my/telegram-group project) (featurep 'agent-workspace-core) (fboundp 'agent-workspace-agents))
-    (dolist (agent (agent-workspace-agents project))
-      (+my/telegram-crew-topics-lay-out agent)
-      (+my/telegram-crew-threads--card agent))
+buttons with them (it linked, open in Emacs, its agents there). SWEEP,
+on demand: the topics of agents no longer in the crew deleted too, but
+threads (a topic made per agent, closed as it left). The mode it was
+laid out in before, or nil (none yet)."
+  (when-let* (((and (+my/telegram-group project) (featurep 'agent-workspace-core)
+                    (fboundp 'agent-workspace-agents)))
+              (agents (agent-workspace-agents project)))
+    (dolist (agent agents)
+      (+my/telegram-crew-topics-lay-out agent))
+    (when (and sweep (eq (+my/telegram-crew-threads-of project) 'on-demand))
+      (dolist (topic (+my/telegram-group-topics project))
+        (unless (or (plist-get (cdr topic) :chat)
+                    (seq-find (lambda (agent) (equal (agent-workspace-agent-name agent) (car topic))) agents))
+          (+my/telegram-crew-topics--delete project (car topic)))))
+    (mapc #'+my/telegram-crew-threads--card agents)
     (prog1 (gethash project +my/telegram-crew-threads--laid-out)
       (puthash project (+my/telegram-crew-threads-of project) +my/telegram-crew-threads--laid-out))))
 
@@ -197,7 +209,10 @@ is another now."
                                                        (file-name-as-directory (expand-file-name project))))
                                  (mapcar #'car (+my/telegram-groups--read))))
               (chat (+my/telegram-group project)))
-    (let ((was (+my/telegram-crew-threads--lay-out project))
+    ;; Its agents gone swept only in a crew laid out already: as a crew
+    ;; opens, its settings come before its agents.
+    (let ((was (+my/telegram-crew-threads--lay-out
+                project (gethash project +my/telegram-crew-threads--laid-out)))
           (mode (+my/telegram-crew-threads-of project)))
       (when (and (+my/telegram-bot-paired-p) (not (eq was mode)))
         (+my/telegram-bot-send
@@ -215,12 +230,14 @@ topics laid out in its mode (crew-topics.el), kept."
 
 (add-hook '+my/telegram-group-linked-functions #'+my/telegram-crew-threads--linked-h)
 
-(defun +my/telegram-crew-threads--forget (project _chat)
-  "PROJECT's crew no longer linked (`+my/telegram-group-unlinked-functions'):
-how it was laid out forgotten."
+(defun +my/telegram-crew-threads--forget (project &rest _)
+  "PROJECT's crew no longer linked (`+my/telegram-group-unlinked-functions'),
+or closing (`agent-workspace-closing-functions'): how it was laid out
+forgotten."
   (remhash project +my/telegram-crew-threads--laid-out))
 
 (add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-crew-threads--forget)
+(add-hook 'agent-workspace-closing-functions #'+my/telegram-crew-threads--forget)
 
 (defun +my/telegram-crew-threads--started-h ()
   "The bot started: each linked crew open in Emacs laid out (its mode
