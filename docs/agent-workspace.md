@@ -17,8 +17,8 @@ What it is and how it works (the app and its keys, agents and their branches, ro
 the inbox, the command line) is in the package's own docs:
 
 - [Getting started](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/getting-started.md)
-- [The app](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md): the issues, the stage, every key,
-  the minimap, the room, raised hands, the branches to merge
+- [The app](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md): the issues, the stage, the
+  crew's pulse, every key, the minimap, the room, raised hands, the branches to merge
 - [Agents](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md): making one, its worktree, its
   states, its branches, its panels, the saved crew
 - [Roles and crews](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md)
