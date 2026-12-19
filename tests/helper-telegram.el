@@ -394,6 +394,7 @@ already (`+my/telegram-standin-auth' \"Ready\"): waits until its chats are loade
 (defvar +my/telegram-crew-live)
 (defvar +my/telegram-crew-agents)
 (defvar +my/telegram-crew-monitors)
+(defvar +my/telegram-crew-activity)
 (defvar +my/telegram-crew-requests)
 (defvar +my/telegram-crew-requests--waiting)
 
@@ -725,6 +726,9 @@ functions stood in for would be its own again once it loaded."
             (+my/telegram-crew-agents nil)
             ;; No Monitors topic either: a test of it turns it on.
             (+my/telegram-crew-monitors nil)
+            ;; No Activity topic either (the feed in General): a test of
+            ;; it turns it on.
+            (+my/telegram-crew-activity nil)
             ;; No Requests topic either: a test of it turns it on.
             (+my/telegram-crew-requests nil)
             ;; No qrencode run: a test wanting the pairing's QR code gives
