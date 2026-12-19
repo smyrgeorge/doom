@@ -181,8 +181,16 @@ lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
-back: the same topics, after Emacs restarts too. One more topic, [Agents](#the-agents-topic), shows the whole crew at
-a glance.
+back: the same topics, after Emacs restarts too. The group has three more topics: [Agents](#the-agents-topic),
+[Monitors](#the-monitors-topic) and [Activity](#the-activity-topic).
+
+| Where | What goes there |
+|---|---|
+| General | Talking to the crew: `#ada`, `#all`, voice notes, replies. `/status` sends the [crew's board](#the-crews-board) |
+| An agent's topic | What you write it, its answers, its raised hands, its [live message](#an-agent-at-work), its [card](#an-agents-card) |
+| Agents | A message per agent: the whole crew at a glance |
+| Monitors | A message per monitor, if the crew has any |
+| Activity | The crew's feed while you're away: what its agents did, a line each |
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
 the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
@@ -198,10 +206,9 @@ said after its last tool call. Its raised hands come there with their buttons, a
 reply to your message. If it ends with the agent waiting on its background work ("I'll pick it up when it finishes"),
 the turn the agent starts by itself when that work ends answers you there too, in full, a reply to the same message:
 the result you asked for reaches you. So on, until a turn ends with nothing left running, or you write to the agent
-from Emacs. While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile, General
-gets what the crew's room says: agents joining, leaving or stuck, what they did to issues, their messages to each
-other. A crew's [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) that tells you
-something (after its last try) tells you there too, instead of a notification.
+from Emacs. While the turn runs, a [live message](#an-agent-at-work) says what the agent is doing. Meanwhile, the
+[Activity topic](#the-activity-topic) gets what the crew's room says: agents joining, leaving or stuck, what they did
+to issues, their messages to each other, and what a crew's monitor tells you.
 
 A turn you didn't start from Telegram (an issue's report, a loop's turn) answers you in short, to read on your phone:
 its first paragraph, with a **More** button under it. **More** sends the rest as a reply to it, in several messages if
@@ -475,6 +482,38 @@ restarts too. A monitor removed while Emacs wasn't running has its message delet
 In the Monitors topic, `#ada`, `#builder` or `#all` work as in General.
 
 `(setq +my/telegram-crew-monitors nil)` in `config.el`: no Monitors topic.
+
+### The Activity topic
+
+A linked crew's group has a topic named **Activity**, its icon 📰: the crew's feed, to scroll through on your phone.
+General stays for talking to the crew. While you're [away](presence.md), what the crew's room says goes there, a line
+each:
+
+```text
+🔵 ada: claimed shop-7 · Fix the parser's last token
+🟣 ken → ada: What does the lexer return? · 📋 shop-7 Fix the parser's last token
+🟢 eve (tester) joined · worktrees/tester-eve ⑂ agent/eve
+🟣 ken: ⚠ stuck: rate limited
+⏲ Monitor unstick: linus stalled 1h, after 3 tries
+```
+
+Agents joining, going home, started again, renamed, leaving or stuck; what they did to issues (claimed, handed on,
+closed); their messages to each other; and what a crew's
+[monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) tells you (after its last try),
+instead of a notification. Each line has the agent's colour and name, what happened, and the issue's id and title when
+there is one. Nothing there asks you anything: an agent's answers and raised hands come in its own topic.
+
+The lines come without a notification. The first goes at once. Those of the next minute
+(`+my/telegram-crew-room-batch`) come together, in one message, and so do all of them while the bot has many messages
+waiting to go (`+my/telegram-crew-backlog`).
+
+The topic is made as the group is linked (a group linked before gets it as the bot starts). It closes with the crew,
+after its last lines, and opens again when the crew is back: the same topic, after Emacs restarts too. A deleted topic is made again with its next line. While the bot
+can't make it (not an admin with **Manage Topics**), the lines go to General.
+
+In the Activity topic, `#ada`, `#builder` or `#all` work as in General.
+
+`(setq +my/telegram-crew-activity nil)` in `config.el`: no Activity topic, the feed in General.
 
 ## The bot's commands
 
