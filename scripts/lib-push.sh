@@ -27,7 +27,9 @@
 #   5. The working copy's main has nothing that commit hasn't: a commit
 #      made there, not on its GitHub, isn't lost when main is moved.
 #   6. scripts/lib-check.sh passed on that very commit, every check (it
-#      records the commit, LIB_CHECK_STAMPS/NAME/passed).
+#      records each commit it passed on, LIB_CHECK_STAMPS/NAME/COMMIT/passed:
+#      another commit checked since, another maintainer's, takes nothing
+#      from it).
 #
 # Then that commit is pushed (git push origin COMMIT:main: a commit made
 # since isn't), the commits pushed said, the working copy's main moved to it
@@ -79,7 +81,7 @@ COPY=$LIB_COPY
 SHOWN=$(lib_shown "$DIR")
 COPY_SHOWN=$(lib_shown "$COPY")
 STAMPS=${LIB_CHECK_STAMPS:-$HOME/.cache/agent-libraries/checked}
-STAMP=${STAMPS%/}/$name/passed
+STAMPS=${STAMPS%/}/$name
 # git never waiting on a prompt (a password, an editor, a pager).
 export GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true GIT_PAGER=cat
 
@@ -95,6 +97,22 @@ c() { git -C "$COPY" "$@" </dev/null; }
 
 # COMMIT in words: its short hash and subject.
 said() { g log -1 --format='%h %s' "$1"; }
+
+# The last commit lib-check.sh passed on in $commit's history (not another
+# branch's, another maintainer's): the one after the others there; nothing
+# if none.
+last_passed() {
+  local file passed last=''
+  for file in "$STAMPS"/*/passed; do
+    [ -f "$file" ] || continue
+    passed=$(basename "$(dirname "$file")")
+    g merge-base --is-ancestor "$passed" "$commit" 2>/dev/null || continue
+    if [ -z "$last" ] || g merge-base --is-ancestor "$last" "$passed"; then
+      last=$passed
+    fi
+  done
+  printf '%s' "$last"
+}
 
 # DIR's repository's own folder, its worktrees' too: the repository it's
 # a worktree of.
@@ -199,11 +217,9 @@ else
   # ====== WHAT LIB-CHECK PASSED ON ======
 
   ui_step "lib-check.sh"
-  passed=$(head -n 1 "$STAMP" 2>/dev/null || true)
-  if [ "$passed" != "$commit" ]; then
-    if [ -n "$passed" ] && g cat-file -e "$passed^{commit}" 2>/dev/null; then
-      ui_info "it passed last on $(said "$passed")"
-    fi
+  if [ ! -f "$STAMPS/$commit/passed" ]; then
+    last=$(last_passed)
+    [ -z "$last" ] || ui_info "it passed last on $(said "$last")"
     refuse "lib-check.sh hasn't passed on $(said "$commit") (every check, nothing uncommitted): lib-check.sh $name, then lib-push.sh $name"
   fi
   ui_ok "every check passed on it"

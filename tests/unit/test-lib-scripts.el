@@ -29,7 +29,9 @@
 ;; said, nothing loaded. What lib-check passed on: each check on a commit,
 ;; nothing uncommitted, the commit once all did (not uncommitted changes,
 ;; nor changed while checked, nor --no-update's deps; a failure takes it
-;; back). lib-push: that commit pushed, its commits said, reloaded (nothing
+;; back, on its commit alone), each commit's kept beside the others' (a
+;; commit's untouched for 30 days gone). lib-push: that commit pushed, its
+;; commits said, reloaded (nothing
 ;; to push: reloaded; no Emacs: 3); refused, nothing pushed: not on main,
 ;; uncommitted changes, agent-ui's commits not on its GitHub, no check
 ;; passed on HEAD (an older commit's, a --from run's), its GitHub moved
@@ -41,7 +43,8 @@
 ;; there, its branch rebased on its GitHub's main, the working copy's main
 ;; moved to it; refused, nothing pushed: uncommitted changes in it or in the
 ;; working copy, a commit of the working copy's main it hasn't, its
-;; agent-ui's commits not on its GitHub.
+;; agent-ui's commits not on its GitHub. Two maintainers' worktrees of the
+;; same library, each commit checked in turn: both pushed, no check again.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -304,7 +307,8 @@ ends, with its time: the tests waiting for melpazoid to have passed (its
 stamp, recorded once said) pass, said after it."
   (let ((libs (+test-lib--libs)))
     (+test-lib--github libs "agent-workflow")
-    (let ((run (+test-lib--check libs (concat "TEST_WAITS=" libs "stamps/agent-workflow/melpazoid")))
+    (let ((run (+test-lib--check libs (format "TEST_WAITS=%sstamps/agent-workflow/%s/melpazoid" libs
+                                              (+test-lib--git (concat libs "agent-workflow") "rev-parse" "HEAD"))))
           melpazoid test)
       (should (eql (car run) 0))
       (should (string-match-p "^==> test and melpazoid, at once$" (cdr run)))
@@ -327,8 +331,8 @@ naming them; what passed recorded, what failed taken back."
         (should (string-match-p "^  ✖ test ([0-9]+ s): .*/test\\.log$" (cdr run)))
         (should (string-match-p "^  ✔ melpazoid ([0-9]+ s)$" (cdr run)))
         (should (string-match-p "lib-check.sh: agent-workflow: test failed$" (cdr run)))
-        (should (equal (+test-lib--stamp libs "melpazoid") commit))
-        (should-not (+test-lib--stamp libs "test")))
+        (should (+test-lib--stamp libs commit "melpazoid"))
+        (should-not (+test-lib--stamp libs commit "test")))
       ;; melpazoid failing (a finding), the tests passing.
       (let ((run (+test-lib--check libs (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--finding-report)))))
         (should (eql (car run) 1))
@@ -336,8 +340,8 @@ naming them; what passed recorded, what failed taken back."
         (should (string-match-p "^  ✖ melpazoid ([0-9]+ s): .*/melpazoid\\.log$" (cdr run)))
         (should (string-match-p "^    ━ `agent-workflow-extra.el` with check-declare-file" (cdr run)))
         (should (string-match-p "lib-check.sh: agent-workflow: melpazoid failed$" (cdr run)))
-        (should (equal (+test-lib--stamp libs "test") commit))
-        (should-not (+test-lib--stamp libs "melpazoid")))
+        (should (+test-lib--stamp libs commit "test"))
+        (should-not (+test-lib--stamp libs commit "melpazoid")))
       ;; Both failing: both said, each with its log.
       (let ((run (+test-lib--check libs "FAIL_AT=test melpazoid")))
         (should (eql (car run) 1))
@@ -345,10 +349,10 @@ naming them; what passed recorded, what failed taken back."
         (should (string-match-p "^  ✖ melpazoid ([0-9]+ s): .*/melpazoid\\.log$" (cdr run)))
         (should (string-match-p "^    ━ Package and license:" (cdr run)))
         (should (string-match-p "lib-check.sh: agent-workflow: test and melpazoid failed$" (cdr run)))
-        (should-not (+test-lib--stamp libs "test"))
-        (should-not (+test-lib--stamp libs "melpazoid"))
-        (should-not (+test-lib--stamp libs "passed"))
-        (should (equal (+test-lib--stamp libs "lint") commit))))))
+        (should-not (+test-lib--stamp libs commit "test"))
+        (should-not (+test-lib--stamp libs commit "melpazoid"))
+        (should-not (+test-lib--stamp libs commit "passed"))
+        (should (+test-lib--stamp libs commit "lint"))))))
 
 (ert-deftest lib-scripts/stopped-with-the-run ()
   "The run stopped (TERM) while melpazoid runs beside the tests: melpazoid
@@ -917,12 +921,19 @@ its GitHub, a remote of the test's (github/NAME.git in LIBS)."
   "The commit NAME's GitHub (of LIBS) has on main."
   (+test-lib--git (expand-file-name (concat "github/" name ".git") libs) "rev-parse" "main"))
 
-(defun +test-lib--stamp (libs check)
-  "The commit lib-check.sh recorded CHECK (or passed) of agent-workflow
-passing on, in LIBS: nil if none."
-  (let ((file (expand-file-name (concat "stamps/agent-workflow/" check) libs)))
-    (and (file-exists-p file)
-         (string-trim (with-temp-buffer (insert-file-contents file) (buffer-string))))))
+(defun +test-lib--stamp (libs commit check)
+  "Whether lib-check.sh recorded CHECK (or passed) of agent-workflow
+passing on COMMIT, in LIBS."
+  (file-exists-p (expand-file-name (format "stamps/agent-workflow/%s/%s" commit check) libs)))
+
+(defun +test-lib--stamped (libs check)
+  "The commits lib-check.sh recorded CHECK (or passed) of agent-workflow
+passing on, in LIBS, sorted: nil if none."
+  (let ((dir (expand-file-name "stamps/agent-workflow/" libs)))
+    (and (file-directory-p dir)
+         (sort (seq-filter (lambda (commit) (+test-lib--stamp libs commit check))
+                           (directory-files dir nil "\\`[^.]"))
+               #'string<))))
 
 (defun +test-lib--push (libs build &rest args)
   "lib-push.sh on agent-workflow of LIBS, ARGS added (VAR=value first, over
@@ -939,7 +950,8 @@ the stand-in's (BUILD its build folder)."
   "Each check passing on a commit, nothing uncommitted, recorded; the
 commit passed once all of them did on it, and only then. Not recorded:
 uncommitted changes, a working copy changed while checked, --no-update's
-deps. A check failing takes back what passed on its commit."
+deps. A commit checked after another: both passed. A check failing takes
+back what passed on its commit, on no other."
   (let* ((libs (+test-lib--libs))
          (dir (expand-file-name "agent-workflow/" libs)))
     (+test-lib--github libs "agent-workflow")
@@ -947,13 +959,13 @@ deps. A check failing takes back what passed on its commit."
       ;; A check failing: those before it recorded, no pass.
       (should (eql (car (+test-lib--check libs "FAIL_AT=lint")) 1))
       (dolist (check '("deps" "compile" "alone"))
-        (should (equal (+test-lib--stamp libs check) first)))
-      (should-not (+test-lib--stamp libs "lint"))
-      (should-not (+test-lib--stamp libs "passed"))
+        (should (equal (+test-lib--stamped libs check) (list first))))
+      (should-not (+test-lib--stamped libs "lint"))
+      (should-not (+test-lib--stamped libs "passed"))
       ;; Every check: passed.
       (let ((run (+test-lib--check libs)))
         (should (eql (car run) 0))
-        (should (equal (+test-lib--stamp libs "passed") first))
+        (should (equal (+test-lib--stamped libs "passed") (list first)))
         (should (string-search (format "for lib-push.sh: every check passed on %s First" (substring first 0 7))
                                (cdr run))))
       (let ((second (+test-lib--commit libs "agent-workflow" "agent-workflow-extra.el"
@@ -964,32 +976,62 @@ deps. A check failing takes back what passed on its commit."
           (should (eql (car run) 0))
           (should (string-match-p "every check passed" (cdr run)))
           (should (string-search "not for lib-push.sh: uncommitted changes" (cdr run))))
-        (should (equal (+test-lib--stamp libs "deps") first))
-        (should (equal (+test-lib--stamp libs "passed") first))
+        (should (equal (+test-lib--stamped libs "deps") (list first)))
+        (should (equal (+test-lib--stamped libs "passed") (list first)))
         (delete-file (expand-file-name "notes.txt" dir))
         ;; --no-update: its deps not CI's, not recorded.
         (let ((run (+test-lib--check libs "--no-update")))
           (should (eql (car run) 0))
           (should (string-search (format "not for lib-push.sh: deps not passed on %s" (substring second 0 7))
                                  (cdr run))))
-        (should (equal (+test-lib--stamp libs "deps") first))
-        (should (equal (+test-lib--stamp libs "melpazoid") second))
-        (should (equal (+test-lib--stamp libs "passed") first))
+        (should-not (+test-lib--stamp libs second "deps"))
+        (should (+test-lib--stamp libs second "melpazoid"))
+        (should (equal (+test-lib--stamped libs "passed") (list first)))
         ;; Changed while checked (a file added): not recorded, from then on.
         (let ((run (+test-lib--check libs "TOUCH_AT=deps")))
           (should (eql (car run) 0))
           (should (string-search "not for lib-push.sh: the working copy changed while deps checked it" (cdr run))))
-        (should (equal (+test-lib--stamp libs "deps") first))
-        (should (equal (+test-lib--stamp libs "passed") first))
+        (should-not (+test-lib--stamp libs second "deps"))
+        (should (equal (+test-lib--stamped libs "passed") (list first)))
         (delete-file (expand-file-name "touched.txt" dir))
-        ;; Every check on it: passed.
+        ;; Every check on it: passed, the first commit's pass kept.
         (should (eql (car (+test-lib--check libs)) 0))
-        (should (equal (+test-lib--stamp libs "passed") second))
-        ;; A check failing on it: taken back.
+        (should (equal (+test-lib--stamped libs "passed") (sort (list first second) #'string<)))
+        ;; A check failing on it: taken back on it, the first's kept.
         (should (eql (car (+test-lib--check libs "FAIL_AT=test")) 1))
-        (should-not (+test-lib--stamp libs "test"))
-        (should-not (+test-lib--stamp libs "passed"))
-        (should (equal (+test-lib--stamp libs "lint") second))))))
+        (should-not (+test-lib--stamp libs second "test"))
+        (should-not (+test-lib--stamp libs second "passed"))
+        (should (+test-lib--stamp libs second "lint"))
+        (should (+test-lib--stamp libs first "test"))
+        (should (equal (+test-lib--stamped libs "passed") (list first)))))))
+
+(ert-deftest lib-scripts/old-records-go ()
+  "As a check starts, a commit's folder untouched for 30 days removed,
+a newer one kept; a file of the library's folder itself (one commit a
+library, as checks recorded it before) removed. A check passing again on
+a commit touches its folder: it goes 30 days after that one."
+  (let* ((libs (+test-lib--libs))
+         (stamps (expand-file-name "stamps/agent-workflow/" libs))
+         (old (expand-file-name "0123456789abcdef0123456789abcdef01234567/" stamps))
+         (new (expand-file-name "76543210fedcba9876543210fedcba9876543210/" stamps))
+         (head (progn (+test-lib--github libs "agent-workflow")
+                      (expand-file-name (+test-lib--git (concat libs "agent-workflow") "rev-parse" "HEAD") stamps)))
+         (days (lambda (dir) (/ (float-time (time-subtract nil (file-attribute-modification-time (file-attributes dir))))
+                                86400))))
+    (+test-lib--write (expand-file-name "passed" old) "")
+    (+test-lib--write (expand-file-name "passed" new) "")
+    (+test-lib--write (expand-file-name "melpazoid" head) "")
+    (+test-lib--write (expand-file-name "passed" stamps) "0123456789abcdef0123456789abcdef01234567\n")
+    (set-file-times old (time-subtract nil (days-to-time 31)))
+    (set-file-times new (time-subtract nil (days-to-time 29)))
+    (set-file-times head (time-subtract nil (days-to-time 29)))
+    (should (eql (car (+test-lib--check libs "--from" "melpazoid")) 0))
+    (should-not (file-exists-p old))
+    (should (file-exists-p (expand-file-name "passed" new)))
+    (should-not (file-exists-p (expand-file-name "passed" stamps)))
+    (should (file-exists-p (expand-file-name "melpazoid" head)))
+    (should (< (funcall days head) 1))
+    (should (> (funcall days new) 28))))
 
 (ert-deftest lib-scripts/a-push-that-goes ()
   "Its HEAD on main, nothing uncommitted, every check passed on it,
@@ -1078,7 +1120,7 @@ again; conflicts: left as it was)."
           (should (eql (car run) 0))
           (should (string-search "the checks from test on passed" (cdr run)))
           (should (string-search "not for lib-push.sh: deps, compile, alone, lint not passed on" (cdr run))))
-        (should (equal (+test-lib--stamp libs "test") head))
+        (should (+test-lib--stamp libs head "test"))
         (funcall refused "lib-check.sh hasn't passed on")
         (should (eql (car (+test-lib--check libs)) 0))
         ;; Its GitHub moved meanwhile: rebased on it, refused.
@@ -1124,13 +1166,14 @@ copy: 2, said."
 
 (defconst +test-lib--where (expand-file-name "scripts/lib-where.sh" +test-root))
 
-(defun +test-lib--worktree (libs name &optional agent branch)
+(defun +test-lib--worktree (libs name &optional agent branch from)
   "AGENT's (default grace, a maintainer) worktree of NAME's working copy in
 LIBS (a repository: `+test-lib--github'), as agent-workspace makes it: in
 LIBS's repos/maintainer-AGENT/NAME, on BRANCH (default feat/doom-x-y) from
-its main. Its folder."
+its main (or FROM, a branch). Its folder."
   (let ((dir (expand-file-name (format "repos/maintainer-%s/%s" (or agent "grace") name) libs)))
-    (+test-lib--git (expand-file-name name libs) "worktree" "add" "-q" "-b" (or branch "feat/doom-x-y") dir "main")
+    (+test-lib--git (expand-file-name name libs) "worktree" "add" "-q" "-b" (or branch "feat/doom-x-y") dir
+                    (or from "main"))
     dir))
 
 (defun +test-lib--agent (libs &optional agent)
@@ -1218,7 +1261,7 @@ branch, .deps/agent-ui linked to it."
         (should (eql (car run) 0))
         (should (string-search (format "agent-workflow: %s (feat/doom-x-y %s, 0 files changed)" dir (substring head 0 7))
                                (cdr run)))
-        (should (equal (+test-lib--stamp libs "passed") head))
+        (should (equal (+test-lib--stamped libs "passed") (list head)))
         ;; Run there, not in the working copy.
         (should-not (+test-lib--calls libs))
         (should (equal (car (+test-lib--calls libs dir)) (concat "deps AGENT_UI=" ui)))
@@ -1239,7 +1282,8 @@ branch, .deps/agent-ui linked to it."
       (let ((run (+test-lib--check libs)))
         (should (eql (car run) 0))
         (should (equal (car (+test-lib--calls libs)) (concat "deps AGENT_UI=" ui)))
-        (should (equal (+test-lib--stamp libs "passed") (+test-lib--git copy "rev-parse" "HEAD")))))))
+        (should (+test-lib--stamp libs (+test-lib--git copy "rev-parse" "HEAD") "passed"))
+        (should (+test-lib--stamp libs head "passed"))))))
 
 (ert-deftest lib-scripts/a-push-from-an-agent-s-worktree ()
   "From an agent's worktree: its branch's commit, every check passed on
@@ -1275,6 +1319,45 @@ working copy, the new file linked."
         ;; Reloaded from the working copy.
         (should (string-match-p "linked agent-workflow-new\\.el" (cdr run)))
         (should (string-search "(name \"agent-workflow\")" (cadr (+test-lib--forms libs))))))))
+
+(ert-deftest lib-scripts/two-maintainers-checks ()
+  "Two maintainers' worktrees of the same library, one's commit checked,
+then the other's: both pushed, without another check run (the second's
+branch on the first's, its GitHub's main not moved under it). A commit
+since the check, refused: the last pass of its history said, not the
+other maintainer's, checked after it."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (copy (expand-file-name "agent-workflow/" libs))
+         (grace (+test-lib--agent libs))
+         (ken (+test-lib--agent libs "ken")))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (let* ((mine (+test-lib--worktree libs "agent-workflow"))
+           (first (+test-lib--commit libs mine "a.txt" "a\n"))
+           (theirs (+test-lib--worktree libs "agent-workflow" "ken" "feat/doom-z-w" "feat/doom-x-y"))
+           (second (+test-lib--commit libs theirs "b.txt" "b\n")))
+      (should (eql (car (apply #'+test-lib--check libs grace)) 0))
+      (should (eql (car (apply #'+test-lib--check libs ken)) 0))
+      (should (equal (+test-lib--stamped libs "passed") (sort (list first second) #'string<)))
+      ;; A commit of grace's since: refused, its last pass grace's, not ken's.
+      (let* ((since (+test-lib--commit libs mine "c.txt" "c\n"))
+             (run (apply #'+test-lib--push libs build grace)))
+        (should (eql (car run) 1))
+        (should (string-search (format "lib-check.sh hasn't passed on %s Change c.txt" (substring since 0 7)) (cdr run)))
+        (should (string-search (format "it passed last on %s Change a.txt" (substring first 0 7)) (cdr run)))
+        (+test-lib--git mine "reset" "-q" "--hard" first))
+      ;; grace's, checked before ken's: pushed.
+      (let ((run (apply #'+test-lib--push libs build grace)))
+        (should (eql (car run) 0))
+        (should (string-search "every check passed on it" (cdr run)))
+        (should (equal (+test-lib--on-github libs "agent-workflow") first)))
+      ;; Then ken's, on it: pushed too.
+      (let ((run (apply #'+test-lib--push libs build ken)))
+        (should (eql (car run) 0))
+        (should (string-search "every check passed on it" (cdr run)))
+        (should (equal (+test-lib--on-github libs "agent-workflow") second))
+        (should (equal (+test-lib--git copy "rev-parse" "main") second))))))
 
 (ert-deftest lib-scripts/a-push-from-an-agent-s-worktree-refused ()
   "From an agent's worktree, refused, saying why, nothing pushed nor

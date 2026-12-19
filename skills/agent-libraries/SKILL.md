@@ -97,12 +97,15 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned
     again.
 - **It checks a commit:** commit first, then check. A check passing on a commit, nothing uncommitted before and after
-  it, is recorded in `~/.cache/agent-libraries/checked/NAME/`. Once every check passed on the same commit, it says
-  `for lib-push.sh: every check passed on COMMIT`, and `lib-push.sh` may push it.
+  it, is recorded in `~/.cache/agent-libraries/checked/NAME/COMMIT/`. Once every check passed on the same commit, it
+  says `for lib-push.sh: every check passed on COMMIT`, and `lib-push.sh` may push it.
+  - A folder a commit: a check of another commit after it (another maintainer's, of the same library) leaves it
+    passed.
   - Not recorded: uncommitted changes (`not for lib-push.sh: uncommitted changes`), the working copy changed while
     checked, `--no-update`'s deps (not CI's dependencies).
   - A `--from` run counts once the checks it skipped passed on the same commit, in a run before.
-  - A check failing takes back what passed on its commit.
+  - A check failing takes back what passed on its commit, on no other.
+  - A commit's folder untouched for 30 days goes, as a check starts.
 - **agent-workflow and agent-workspace use `~/dev/agent-ui`,** or your worktree of agent-ui when it's on the same
   branch (the issue changes agent-ui too); `.deps/agent-ui` links to it. A change of agent-ui they need is pushed
   before them.
@@ -222,8 +225,8 @@ each in worktrees of its own. Up to 4 (`max: 4`), each on an issue of its own.
   - Two on the same library: the one that pushes second finds GitHub's `main` moved. `lib-push.sh` rebases its branch
     on it and refuses: that maintainer runs `lib-check.sh` again, then pushes. Its commits conflicting: it rebases
     them itself.
-  - `lib-check.sh` records one passed commit a library: another maintainer's check of the same library after yours
-    takes its place, and `lib-push.sh` refuses yours until you check it again.
+  - `lib-check.sh` records what passed on each commit: another maintainer's check of the same library after yours
+    leaves yours passed, for `lib-push.sh`.
 - **`~/dev` is the user's:** what their Emacs loads. A maintainer never edits there (its role denies it); only
   `lib-push.sh` changes it, moving a library's `main` to what it pushed. Uncommitted changes there, or a commit of
   its own on `main`, make `lib-push.sh` refuse: the user's to sort out.

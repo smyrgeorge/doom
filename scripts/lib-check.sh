@@ -51,13 +51,15 @@
 #
 # What it passed on, for scripts/lib-push.sh, which pushes that commit and no
 # other: a check passing on a commit, nothing uncommitted before it and after
-# it (untracked files git ignores aside), is recorded in LIB_CHECK_STAMPS/NAME/
-# (default ~/.cache/agent-libraries/checked), a file a check holding the
-# commit. Once every check passed on the same commit (a --from run's skipped
-# ones in a run before it), the commit goes in its passed file too. Not
-# recorded: a checkout with changes, or one changed while checked;
-# --no-update's deps (not CI's dependencies). A check failing takes back what
-# passed on its commit.
+# it (untracked files git ignores aside), is recorded in
+# LIB_CHECK_STAMPS/NAME/COMMIT/ (default ~/.cache/agent-libraries/checked), a
+# file a check. Once every check passed on the same commit (a --from run's
+# skipped ones in a run before it), a passed file goes there too. A folder a
+# commit: two commits checked one after the other (two maintainers' of the
+# same library) both stay passed. Not recorded: a checkout with changes, or
+# one changed while checked; --no-update's deps (not CI's dependencies). A
+# check failing takes back what passed on its commit, on no other. A commit's
+# folder untouched for 30 days goes, as a check starts.
 #
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
@@ -278,10 +280,20 @@ check_melpazoid() {
 
 # ====== WHAT IT PASSED ON ======
 # The commit checked, if nothing was uncommitted: each check passing on it
-# recorded, for scripts/lib-push.sh.
+# recorded, for scripts/lib-push.sh, in a folder of the commit's (a file a
+# check, and passed), beside the others'.
 
 STAMPS=${LIB_CHECK_STAMPS:-$HOME/.cache/agent-libraries/checked}
 STAMPS=${STAMPS%/}/$name
+
+# The commits' folders untouched for 30 days removed (their checks recorded
+# then, a pass a month old), and a file of the library's folder itself: one
+# commit a library, as checks recorded it before each had its folder.
+prune() {
+  [ -d "$STAMPS" ] || return 0
+  find "$STAMPS" -mindepth 1 -maxdepth 1 -type d -mtime +30 -exec rm -rf {} + 2>/dev/null || true
+  find "$STAMPS" -mindepth 1 -maxdepth 1 ! -type d -exec rm -f {} + 2>/dev/null || true
+}
 
 # The commit the checkout (the working copy, or the agent's worktree) is at,
 # nothing uncommitted (untracked files git ignores aside); nothing if not
@@ -294,11 +306,9 @@ clean_commit() {
   git -C "$DIR" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null || true
 }
 
-# A stamp's commit: nothing if there's none.
-stamp() { head -n 1 "$1" 2>/dev/null || true; }
-
 # CHECK passed: recorded on the commit checked, the checkout still at it,
-# nothing uncommitted.
+# nothing uncommitted. Its folder touched too: a check passing again adds no
+# file to it, and it would go 30 days after its first.
 record() {
   [ -n "$commit" ] || return 0
   if [ "$(clean_commit)" != "$commit" ]; then
@@ -307,17 +317,15 @@ record() {
     return 0
   fi
   [ "$1" = deps ] && [ "$update" = 0 ] && return 0
-  mkdir -p "$STAMPS"
-  printf '%s\n' "$commit" >"$STAMPS/$1"
+  mkdir -p "$STAMPS/$commit"
+  touch "$STAMPS/$commit/$1" "$STAMPS/$commit"
 }
 
-# CHECK failed: what passed on the commit checked taken back.
+# CHECK failed: what passed on the commit checked taken back, its CHECK and
+# its pass; other commits' left.
 forget() {
   [ -n "$commit" ] || return 0
-  local file
-  for file in "$STAMPS/$1" "$STAMPS/passed"; do
-    [ "$(stamp "$file")" != "$commit" ] || rm -f "$file"
-  done
+  rm -f "$STAMPS/$commit/$1" "$STAMPS/$commit/passed"
 }
 
 # Every check passed on the commit checked, this run or one before: it's
@@ -329,14 +337,13 @@ passed() {
   fi
   local check missing=''
   for check in $STEPS; do
-    [ "$(stamp "$STAMPS/$check")" = "$commit" ] || missing="$missing, $check"
+    [ -f "$STAMPS/$commit/$check" ] || missing="$missing, $check"
   done
   if [ -n "$missing" ]; then
     ui_warn "not for lib-push.sh: ${missing#, } not passed on ${commit:0:7} (--from and --no-update leave a check to a run before)"
     return 0
   fi
-  printf '%s\n' "$commit" >"$STAMPS/passed.$$"
-  mv -f "$STAMPS/passed.$$" "$STAMPS/passed"
+  : >"$STAMPS/$commit/passed"
   ui_ok "for lib-push.sh: every check passed on $(git -C "$DIR" log -1 --format='%h %s' "$commit")"
 }
 
@@ -432,6 +439,7 @@ else
   checkout='the working copy'
 fi
 take_lock
+prune
 ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
 commit=$(clean_commit)
 unrecorded='uncommitted changes (or not a repository of its own): commit, then check'
