@@ -243,11 +243,14 @@ once one of them calls (stuck): (STATUS OUTPUT), it given 5 s to end."
                                       "-l" (expand-file-name "helper.el" +test-dir) "-l" file
                                       "--eval" "(cl-letf (((symbol-function 'run-with-idle-timer) #'ignore)) (+test-e2e-run))"
                                       "-f" "ert-run-tests-batch-and-exit"))))
-        (should (+test-wait-for (lambda () (file-exists-p stuck)) 30))
-        (+test-sleep 0.3)
-        (signal-process process 'sigusr2)
-        (should (+test-wait-for (lambda () (not (process-live-p process))) 5))
-        (list (process-exit-status process) (buffer-string))))))
+        (unwind-protect
+            (progn
+              (should (+test-wait-for (lambda () (file-exists-p stuck)) 30))
+              (+test-sleep 0.3)
+              (signal-process process 'sigusr2)
+              (should (+test-wait-for (lambda () (not (process-live-p process))) 5))
+              (list (process-exit-status process) (buffer-string)))
+          (when (process-live-p process) (delete-process process)))))))
 
 (ert-deftest harness/a-stuck-test-says-where-on-sigusr2 ()
   "Stuck in a test waiting for a process that never ends, SIGUSR2 (run.sh's,

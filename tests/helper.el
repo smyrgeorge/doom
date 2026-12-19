@@ -1024,16 +1024,16 @@ WebKit doesn't draw there: PDF.js renders no page)."
 ;; debugger (`debug-on-event'), wherever it is: a Lisp loop, or idle in a
 ;; wait for a process. Its debugger writes the backtrace to the log, then
 ;; exits with 124, as run.sh's time limit does (run.sh kills it if it hasn't
-;; within 5 s). Emacs's own debugger waited for keys no one would type. A
-;; GUI Emacs idle in a wait (macOS's: in its event loop) sees SIGUSR2 only
+;; within 5 s). Emacs's own debugger waited for keys no one would type.
+;;
+;; A GUI Emacs idle in a wait (macOS's: in its event loop) sees SIGUSR2 only
 ;; once something wakes it, a timer, a process's output, an event: its
 ;; backtrace came with run.sh's kill 5 s later. A timer each second wakes it
-;; (`+test--e2e-wake'). In a
-;; Lisp loop, the quit can come first, the debugger's own call quitting: ERT
-;; records the test as QUIT then, with its backtrace, and goes on to the
-;; next (run.sh's report shows that backtrace too). A test failing or
-;; erroring still reports as before: ERT records them with `handler-bind',
-;; its debugger never entered.
+;; (`+test--e2e-wake'). In a Lisp loop, the quit can come first, the
+;; debugger's own call quitting: ERT records the test as QUIT then, with its
+;; backtrace, and goes on to the next (run.sh's report shows that backtrace
+;; too). A test failing or erroring still reports as before: ERT records
+;; them with `handler-bind', its debugger never entered.
 (defun +test-e2e-debugger (&rest args)
   "An end-to-end Emacs's `debugger' (see A FILE STUCK): its backtrace on
 stderr, then exit 124. ARGS, the debugger's, say why it was entered."
