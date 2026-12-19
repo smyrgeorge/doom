@@ -49,14 +49,31 @@ workspace without `agent-workspace-hand-questions': nil."
 entries (`+my/telegram--questions-send''s); nil if none."
   (plist-get (gethash agent +my/telegram--hands) :questions))
 
+(defun +my/telegram--questions-how (count free)
+  "How to answer COUNT questions, FREE non-nil if one takes your words."
+  (if (> count 1)
+      (format "pick an answer under each%s, then Submit" (if free " (or reply to one with your own words)" ""))
+    (format "pick your answers under it%s, then Submit" (if free " (or reply to it with your own words)" ""))))
+
 (defun +my/telegram--questions-hint (questions)
   "How to answer QUESTIONS (`+my/telegram--hand-questions''s), under their
 hand's message."
-  (format "\n\n%s below: pick an answer under each%s, then Submit."
+  (format "\n\n%s below: %s."
           (if (cdr questions) (format "%d questions" (length questions)) "Its question")
-          (if (seq-some (lambda (question) (plist-get question :free)) questions)
-              " (or reply to one with your own words)"
-            "")))
+          (+my/telegram--questions-how (length questions)
+                                       (seq-some (lambda (question) (plist-get question :free)) questions))))
+
+(defun +my/telegram--questions-not-sent (agent)
+  "Why your words to AGENT, written beside its questions sent here, aren't
+sent: how to answer them. Nil if it asks none here."
+  (when-let* ((questions (+my/telegram--hand-questions-sent agent)))
+    (let ((how (+my/telegram--questions-how
+                (length questions)
+                (seq-some (lambda (entry) (plist-get (plist-get entry :question) :free)) questions))))
+      (format "Not sent: %s asks %s here: %s."
+              (agent-workspace-agent-name agent)
+              (if (cdr questions) (format "%d questions" (length questions)) "a question")
+              how))))
 
 ;; A QUESTION'S MESSAGE
 ;; Each question kept as an entry: (:question QUESTION :index I :count N

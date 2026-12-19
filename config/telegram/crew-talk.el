@@ -152,10 +152,7 @@ only its hand KEY's if given); a 👀 on it, the rest of its turn answering
 you in its topic. Nil if answered, else why not: nothing sent."
   (let ((name (agent-workspace-agent-name agent)))
     (cond
-     ((+my/telegram--hand-questions-sent agent)
-      (format "Not sent: %s asks %s here. Pick an answer under each, or reply to one with your own words; then Submit."
-              name (let ((count (length (+my/telegram--hand-questions-sent agent))))
-                     (if (> count 1) (format "%d questions" count) "a question"))))
+     ((+my/telegram--questions-not-sent agent))
      ((not (+my/telegram--hand-takes-text-p agent))
       (format "Not sent: %s asks something your words can't answer from here. Answer it %s."
               name (if (+my/telegram--hand-buttons-p agent) "with its buttons, or in Emacs" "in Emacs")))
@@ -198,7 +195,8 @@ theirs."
           (if-let* ((why (+my/telegram--question-words (plist-get about :agent) about text)))
               (+my/telegram-bot-say why)
             (+my/telegram-bot-react message "✍")))
-         ((and (plist-get about :agent) (+my/telegram--hand-question-p (plist-get about :agent)))
+         ((and (plist-get about :agent) (or (+my/telegram--hand-question-p (plist-get about :agent))
+                                            (+my/telegram--hand-questions-sent (plist-get about :agent))))
           (when-let* ((why (+my/telegram-crew-talk--answer message (plist-get about :agent) text (plist-get about :hand))))
             (+my/telegram-bot-say why)))
          ((plist-get about :agent)

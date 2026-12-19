@@ -871,6 +871,8 @@ gone). Not sent yet (no id from Telegram): changed once it is."
             (plist-put entry :pending (list text :buttons buttons))
           (let ((keyboard (and buttons (+my/telegram-bot--keyboard handle buttons))))
             (plist-put entry :values (cdr keyboard))
+            ;; Sent again as it is now (`+my/telegram-bot-resend').
+            (plist-put entry :buttons buttons)
             (plist-put entry :text text)
             (+my/telegram-bot--enqueue
              "editMessageText"

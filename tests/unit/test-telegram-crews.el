@@ -259,8 +259,8 @@ nothing sent. A reply to a question taking no words: said, not kept."
     (let ((second (cadr (+test-telegram-crews--questions "ada")))
           (thread (+test-telegram-crew-thread "ada")))
       (+test-telegram-bot-message "rebuild it" :chat +test-telegram-group :thread thread)
-      (+test-telegram-crews--said (concat "Not sent: ada asks 2 questions here. Pick an answer under each,"
-                                          " or reply to one with your own words; then Submit."))
+      (+test-telegram-crews--said (concat "Not sent: ada asks 2 questions here: pick an answer under each"
+                                          " (or reply to one with your own words), then Submit."))
       (+test-telegram-bot-message "all of them" :chat +test-telegram-group :thread thread
                                   :reply-to (plist-get second :message_id))
       (+test-telegram-crews--said "Not kept: \"Branches\" takes one of its options: pick it.")

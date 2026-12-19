@@ -425,6 +425,26 @@ Emacs: said under its text. Asked before its id came: done once it did."
         (should (equal (plist-get edit :text) "Allow?\n\n— answered in Emacs"))
         (should-not (plist-get edit :reply_markup))))))
 
+(ert-deftest telegram-bot/sent-again-as-last-edited ()
+  "Its buttons changed by an edit: sent again (/status) with those, a
+press on them as on the first."
+  (+test-telegram-with
+    (+test-telegram-bot-paired)
+    (let* (pressed
+           (handle (+my/telegram-bot-send "Which?" :buttons '((("main" . main)) (("next" . next)))
+                                          :callback (lambda (value _about) (push value pressed)))))
+      (+test-telegram-wait (lambda () (+my/telegram-bot-message-id handle)) "its id")
+      (+my/telegram-bot-edit handle "Which? main" :buttons '((("✓ main" . main)) (("next" . next))))
+      (+my/telegram-bot-resend handle)
+      (+test-telegram-bot--wait-sent 2)
+      (let* ((sent (+test-telegram-bot-last-sent))
+             (buttons (apply #'append (plist-get (plist-get sent :reply_markup) :inline_keyboard))))
+        (should (equal (plist-get sent :text) "Which? main"))
+        (should (equal (mapcar (lambda (b) (plist-get b :text)) buttons) '("✓ main" "next")))
+        (+test-telegram-bot-press (plist-get (nth 1 buttons) :callback_data) (plist-get sent :message_id))
+        (+test-telegram-wait (lambda () pressed) "the press")
+        (should (equal pressed '(next)))))))
+
 (ert-deftest telegram-bot/not-set-up ()
   (+test-telegram-with
     (should-error (+my/telegram-bot-send "Hi") :type 'user-error)))
