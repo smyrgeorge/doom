@@ -233,18 +233,18 @@ waits, then goes together.")
 ;; again for the latest.
 
 ;; THE AGENTS TOPIC (config/telegram/crew-agents.el)
-;; A linked crew's group has a topic named Agents: a message per agent of
-;; the crew, never pinned, no notification: its colour, name and role, its
-;; card's text and buttons (see THE CREW'S BOARD), what a button did shown
-;; in a popup on your phone, a question asked first going to the agent's
-;; topic: nothing posted there but these messages. An agent joining gets
-;; one, one leaving has its message deleted. While you're away (or quiet:
-;; an edit never notifies), each is edited as its agent changes, at most
-;; once in this many seconds, nothing changed no edit, none while the bot's
-;; queue is long (`+my/telegram-crew-backlog'). Back at Emacs, each edited
-;; once to end with "not updated since HH:MM: you're at Emacs"; away
-;; again, brought up to date at once. Closed with the crew, reopened when
-;; it's back; the same messages after Emacs restarts (kept with the
+;; A linked crew's group has a topic named Agents, its icon 🤖: a message per
+;; agent of the crew, never pinned, no notification: its colour, name and
+;; role, its card's text and buttons (see THE CREW'S BOARD), what a button
+;; did shown in a popup on your phone, a question asked first going to the
+;; agent's topic: nothing posted there but these messages. An agent
+;; joining gets one, one leaving has its message deleted. While you're away
+;; (or quiet: an edit never notifies), each is edited as its agent changes,
+;; at most once in this many seconds, nothing changed no edit, none while
+;; the bot's queue is long (`+my/telegram-crew-backlog'). Back at Emacs,
+;; each edited once to end with "not updated since HH:MM: you're at Emacs";
+;; away again, brought up to date at once. Closed with the crew, reopened
+;; when it's back; the same messages after Emacs restarts (kept with the
 ;; link). There, a reply to an agent's message goes to it, #name to that
 ;; agent, as in General.
 (defvar +my/telegram-crew-agents t
@@ -256,16 +256,16 @@ least.")
 
 ;; THE MONITORS TOPIC (config/telegram/crew-monitors.el)
 ;; A linked crew with monitors (agent-workspace's, .agent-workspace/
-;; monitors/) has a topic named Monitors in its group: a message per
-;; monitor, never pinned, no notification: its name, on or paused (or not
-;; trusted, refused, and why), when and what it does, its last firing with
-;; its outcome, when it fires next. A monitor added gets one, one removed
-;; has its message deleted. While you're away (or quiet), each is edited
-;; as its monitor changes, at most once in this many seconds, ending with
-;; when it was; nothing changed no edit, none while the bot's queue is
+;; monitors/) has a topic named Monitors in its group, its icon 👀: a message
+;; per monitor, never pinned, no notification: its name, on or paused (or
+;; not trusted, refused, and why), when and what it does, its last firing
+;; with its outcome, when it fires next. A monitor added gets one, one
+;; removed has its message deleted. While you're away (or quiet), each is
+;; edited as its monitor changes, at most once in this many seconds, ending
+;; with when it was; nothing changed no edit, none while the bot's queue is
 ;; long. Back at Emacs, as the Agents topic: each edited once to say so;
-;; away again, brought up to date. Its buttons: Pause (Resume, paused),
-;; Run now (Run or Cancel asked first), Firings (its recent firings, a new
+;; away again, brought up to date. Its buttons: Pause (Resume, paused), Run
+;; now (Run or Cancel asked first), Firings (its recent firings, a new
 ;; message); each action in the crew's room, from Telegram, its message
 ;; edited at once (at Emacs too). Trusting one stays in the app.
 (defvar +my/telegram-crew-monitors t

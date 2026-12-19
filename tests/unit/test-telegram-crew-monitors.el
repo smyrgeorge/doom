@@ -1,20 +1,20 @@
 ;;; tests/unit/test-telegram-crew-monitors.el -*- lexical-binding: t; -*-
 ;; config/telegram/crew-monitors.el, on the stand-in Telegram and crew
 ;; (tests/helper-telegram.el), its monitors stood in for, its group linked:
-;; a Monitors topic only with monitors, a message per monitor (its name and
-;; status, when, do, its last firing, next), posted without a notification,
-;; its buttons with it, never pinned. Its text for each status and outcome.
-;; At Emacs: saying so, not edited. Away: a firing or a pause edits its
-;; message, stamped; nothing changed no edit; batched. Back: each edited
-;; once, saying you're at Emacs; away again, brought up to date. A monitor
-;; added: its message; removed, deleted. Emacs restarted: the same
-;; messages edited, those of monitors gone deleted. The crew closed: said,
-;; the topic closed; back, reopened. Written there: #name to that agent.
-;; Its buttons: Pause and Resume (its message edited at once, at Emacs
-;; too), Run now (Run or Cancel first; not on, why), Firings (a new
-;; message: pending and logged, the newest first, at most 10); each in the
-;; room from Telegram; after Emacs restarted too; a monitor gone or its
-;; crew closed, said.
+;; a Monitors topic only with monitors, its icon 👀 (one made before given it
+;; as the bot starts), a message per monitor (its name and status, when, do,
+;; its last firing, next), posted without a notification, its buttons with
+;; it, never pinned. Its text for each status and outcome. At Emacs: saying
+;; so, not edited. Away: a firing or a pause edits its message, stamped;
+;; nothing changed no edit; batched. Back: each edited once, saying you're
+;; at Emacs; away again, brought up to date. A monitor added: its message;
+;; removed, deleted. Emacs restarted: the same messages edited, those of
+;; monitors gone deleted. The crew closed: said, the topic closed; back,
+;; reopened. Written there: #name to that agent. Its buttons: Pause and
+;; Resume (its message edited at once, at Emacs too), Run now (Run or Cancel
+;; first; not on, why), Firings (a new message: pending and logged, the
+;; newest first, at most 10); each in the room from Telegram; after Emacs
+;; restarted too; a monitor gone or its crew closed, said.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -337,6 +337,41 @@ or not."
       (+test-telegram-settle 0.3)
       (should (= (+test-crew-monitors--topic-made) 0))
       (should-not (+my/telegram-group-monitors "/proj/")))))
+
+(ert-deftest telegram-crew-monitors/its-icon ()
+  "The Monitors topic made with its icon, 👀, kept with the link. One made
+before it had an icon: given 👀 alone as the bot starts (you at Emacs),
+the same topic and messages, none edited, kept; not given it again."
+  (+test-crew-monitors
+    (let ((icon "5357121491508928442")
+          (thread (+test-crew-monitors--thread))
+          (ids (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup")))
+          (icons (lambda () (seq-filter (lambda (params) (equal (plist-get params :message_thread_id)
+                                                                (+test-crew-monitors--thread)))
+                                        (+test-telegram-bot-calls-of "editForumTopic")))))
+      (should (equal (mapcar (lambda (params) (plist-get params :icon_custom_emoji_id))
+                             (seq-filter (lambda (params) (equal (plist-get params :name) "Monitors"))
+                                         (+test-telegram-bot-calls-of "createForumTopic")))
+                     (list icon)))
+      (should (equal (plist-get (+my/telegram-group-monitors "/proj/") :icon) icon))
+      (should-not (funcall icons))
+      (let ((kept (+my/telegram-group-monitors "/proj/")))
+        (+my/telegram-group-set-listing "/proj/" :monitors
+                                        (list :thread thread :messages (plist-get kept :messages))))
+      (run-hook-with-args '+my/telegram-bot-started-functions)
+      (+test-telegram-wait (lambda () (plist-get (+my/telegram-group-monitors "/proj/") :icon)) "its icon kept")
+      (should (equal (funcall icons)
+                     (list (list :chat_id +test-crew-monitors--group :message_thread_id thread
+                                 :icon_custom_emoji_id icon))))
+      (should (equal (plist-get (+my/telegram-group-monitors "/proj/") :icon) icon))
+      (run-hook-with-args '+my/telegram-bot-started-functions)
+      (+test-telegram-settle 0.4)
+      (should (= (length (funcall icons)) 1))
+      (should-not (+test-telegram-bot-calls-of "editMessageText"))
+      (should (equal (+test-crew-monitors--thread) thread))
+      (should (equal (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup")) ids))
+      (should (= (+test-crew-monitors--topic-made) 1))
+      (should (= (length (+test-crew-monitors--posts)) 2)))))
 
 ;; ====== WHILE YOU'RE AWAY ======
 

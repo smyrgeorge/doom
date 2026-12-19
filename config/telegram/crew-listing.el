@@ -5,12 +5,14 @@
 ;; before them.
 ;;
 ;; In a linked group (config/telegram/groups.el), a topic of its own (its
-;; title): made with its first message, closed when the crew closes,
-;; reopened when it's back; the same topic after Emacs restarts (kept with
-;; the link, under its own key). In it, a message per item of the crew (an
-;; agent, a monitor), in the crew's order, never pinned, posted without a
-;; notification, with its buttons if it has any. An item added: its
-;; message, at the end; gone: deleted.
+;; title, its :icon if it has one): made with its first message, closed when
+;; the crew closes, reopened when it's back; the same topic after Emacs
+;; restarts (kept with the link, under its own key). A topic made without
+;; its icon (before the listing had one) given it as the bot starts or this
+;; is loaded, at Emacs too, its messages kept. In it, a message per item of
+;; the crew (an agent, a monitor), in the crew's order, never pinned, posted
+;; without a notification, with its buttons if it has any. An item added:
+;; its message, at the end; gone: deleted.
 ;;
 ;; EDITED WHILE YOU'RE AWAY (config/presence.el: away or quiet, as an edit
 ;; never notifies): an item's change edits its message, every :tick
@@ -59,12 +61,15 @@ look's, :busy non-nil while a call of it is on its way, :again non-nil
 while you're at Emacs too, :sent when it was last sent, a `float-time');
 :waiting, the crews whose topic is being made or reopened (PROJECT → the
 functions waiting for it); :refused, the groups where Telegram refused to
-make it, said once each; :ticker, while you're away, each message looked
-at again every :tick seconds.")
+make it, said once each; :iconing, the topics (CHAT . THREAD) whose icon
+was asked for, not given yet; :ticker, while you're away, each message
+looked at again every :tick seconds.")
 
 (defun +my/telegram-crew-listing-define (name &rest props)
   "The listing topic NAME (a symbol), as PROPS say:
-:title, its topic's name; :prop, its key in the group's link
+:title, its topic's name; :icon, its topic's icon, a custom emoji's id
+\(a string, one of Telegram's topic icons: getForumTopicIconStickers),
+nil for Telegram's own; :prop, its key in the group's link
 \(groups.el); :on, a function: non-nil if linked crews have it (its
 package there, its variable on); :interval, a function: the seconds
 between two edits of a message, at least; :tick, the seconds between two
@@ -86,6 +91,7 @@ again): its calls kept."
                                           (make-hash-table :test (or (plist-get props :test) #'eq)))
                                 :waiting (or (plist-get was :waiting) (make-hash-table :test #'equal))
                                 :refused (plist-get was :refused)
+                                :iconing (plist-get was :iconing)
                                 :ticker (plist-get was :ticker)))))
     (if was
         (setcdr (assq name +my/telegram-crew-listings) listing)
@@ -106,8 +112,9 @@ again): its calls kept."
 
 ;; KEPT WITH THE LINK
 (defun +my/telegram-crew-listing-kept (listing project)
-  "PROJECT's LISTING topic as kept: (:thread ID :closed BOOL :messages
-\((KEY :id ID :text TEXT :footer KIND)...)), TEXT its text as last sent
+  "PROJECT's LISTING topic as kept: (:thread ID :closed BOOL :icon ICON
+:messages ((KEY :id ID :text TEXT :footer KIND)...)), ICON the icon it
+was given (nil: Telegram's own), TEXT a message's text as last sent
 without its footer, KIND that footer's (nil, here, closed)."
   (+my/telegram-group-listing project (+my/telegram-crew-listing--get listing :prop)))
 
@@ -192,15 +199,18 @@ REGEXP."
 ;; THE TOPIC
 (defun +my/telegram-crew-listing-topic (listing project then)
   "PROJECT's LISTING topic, to THEN as (CHAT THREAD): made first if it has
-none, reopened if closed. THREAD nil: Telegram refused (once refused, not
-asked again until the group is linked again, an agent's topic is made
-there or the bot starts), or the crew isn't linked."
+none, reopened if closed, given its icon if it hasn't it. THREAD nil:
+Telegram refused (once refused, not asked again until the group is linked
+again, an agent's topic is made there or the bot starts), or the crew
+isn't linked."
   (let* ((chat (+my/telegram-group project))
          (kept (and chat (+my/telegram-crew-listing-kept listing project)))
          (thread (plist-get kept :thread))
          (waiting (+my/telegram-crew-listing--get listing :waiting)))
     (cond ((not chat) (funcall then nil nil))
-          ((and thread (not (plist-get kept :closed))) (funcall then chat thread))
+          ((and thread (not (plist-get kept :closed)))
+           (+my/telegram-crew-listing--icon listing project)
+           (funcall then chat thread))
           ((and (not thread) (member chat (+my/telegram-crew-listing--get listing :refused))) (funcall then chat nil))
           ((gethash project waiting) (push then (gethash project waiting)))
           (t (puthash project (list then) waiting)
@@ -209,11 +219,12 @@ there or the bot starts), or the crew isn't linked."
                (+my/telegram-crew-listing--make listing project chat))))))
 
 (defun +my/telegram-crew-listing--ready (listing project chat thread)
-  "PROJECT's LISTING topic THREAD in CHAT ready (nil: refused): those
-waiting told."
+  "PROJECT's LISTING topic THREAD in CHAT ready (nil: refused): given its
+icon if it hasn't it, those waiting told."
   (let* ((table (+my/telegram-crew-listing--get listing :waiting))
          (waiting (reverse (gethash project table))))
     (remhash project table)
+    (+my/telegram-crew-listing--icon listing project)
     (dolist (then waiting)
       (funcall then chat thread))))
 
@@ -223,20 +234,22 @@ waiting told."
     (+my/telegram-crew-listing--set listing :refused (if refused (cons chat groups) groups))))
 
 (defun +my/telegram-crew-listing--make (listing project chat)
-  "PROJECT's LISTING topic made in group CHAT, kept (its messages before,
-gone with the topic before, forgotten). Refused by Telegram: said once in
-Emacs, not asked again meanwhile (see `+my/telegram-crew-listing-topic');
-no answer: asked again with the next message."
-  (let ((title (+my/telegram-crew-listing--get listing :title)))
+  "PROJECT's LISTING topic made in group CHAT with its icon, kept (its
+messages before, gone with the topic before, forgotten). Refused by
+Telegram: said once in Emacs, not asked again meanwhile (see
+`+my/telegram-crew-listing-topic'); no answer: asked again with the next
+message."
+  (let ((title (+my/telegram-crew-listing--get listing :title))
+        (icon (+my/telegram-crew-listing--get listing :icon)))
     (+my/telegram-bot--enqueue
-     "createForumTopic" (list :chat_id chat :name title)
+     "createForumTopic" (append (list :chat_id chat :name title) (and icon (list :icon_custom_emoji_id icon)))
      (lambda (answer)
        (let* ((thread (plist-get (plist-get answer :result) :message_thread_id))
               (ours (and thread (equal (+my/telegram-group project) chat))))
          (cond (ours
                 (+my/telegram-crew-listing--refuse listing chat nil)
                 (+my/telegram-group-set-listing project (+my/telegram-crew-listing--get listing :prop)
-                                                (list :thread thread)))
+                                                (append (list :thread thread) (and icon (list :icon icon)))))
                ((or thread (null answer) (member chat (+my/telegram-crew-listing--get listing :refused))))
                (t (+my/telegram-crew-listing--refuse listing chat t)
                   (message "Telegram: no %s topic in %s's group (%s): make the bot an admin with Manage Topics"
@@ -257,6 +270,31 @@ is (the bot, an admin, still writes there)."
             (+my/telegram-group-set-listing project (+my/telegram-crew-listing--get listing :prop) nil)
             (+my/telegram-crew-listing--make listing project chat))
            (t (+my/telegram-crew-listing--ready listing project chat thread))))))
+
+(defun +my/telegram-crew-listing--icon (listing project)
+  "PROJECT's LISTING topic, open, given LISTING's icon if it hasn't it
+\(made before the listing had one, or had another), its messages kept:
+kept once given. No answer: asked again as the topic is next used;
+refused by Telegram: not until the bot starts."
+  (when-let* ((icon (+my/telegram-crew-listing--get listing :icon))
+              (chat (+my/telegram-group project))
+              (kept (+my/telegram-crew-listing-kept listing project))
+              (thread (plist-get kept :thread))
+              ((not (plist-get kept :closed)))
+              ((not (equal icon (plist-get kept :icon))))
+              (topic (cons chat thread))
+              ((not (member topic (+my/telegram-crew-listing--get listing :iconing)))))
+    (+my/telegram-crew-listing--set listing :iconing (cons topic (+my/telegram-crew-listing--get listing :iconing)))
+    (+my/telegram-bot--enqueue
+     "editForumTopic" (list :chat_id chat :message_thread_id thread :icon_custom_emoji_id icon)
+     (lambda (answer)
+       (let ((given (or (plist-get answer :ok) (+my/telegram-crew-listing--error answer "topic_not_modified"))))
+         (when (or given (null answer))
+           (+my/telegram-crew-listing--set listing :iconing
+                                           (remove topic (+my/telegram-crew-listing--get listing :iconing))))
+         (when (and given (equal (+my/telegram-group project) chat)
+                    (equal (plist-get (+my/telegram-crew-listing-kept listing project) :thread) thread))
+           (+my/telegram-crew-listing--keep listing project :icon icon)))))))
 
 (defun +my/telegram-crew-listing--close (listing project)
   "PROJECT's LISTING topic closed (its messages kept), if it's open: once
@@ -482,6 +520,7 @@ Emacs, or none: no longer."
     (clrhash runs))
   (clrhash (+my/telegram-crew-listing--get listing :waiting))
   (+my/telegram-crew-listing--set listing :refused nil)
+  (+my/telegram-crew-listing--set listing :iconing nil)
   (when (timerp (+my/telegram-crew-listing--get listing :ticker))
     (cancel-timer (+my/telegram-crew-listing--get listing :ticker)))
   (+my/telegram-crew-listing--set listing :ticker nil))
@@ -506,10 +545,12 @@ Emacs and linked."
 (defun +my/telegram-crew-listing-catch-up (listing)
   "Each linked crew's messages in its LISTING topic brought up to date at
 once, in its crew's order: posted where there's none, the same ones
-edited otherwise. With :prune, those of items gone deleted."
+edited otherwise (at Emacs too, its topic given its icon if it hasn't
+it). With :prune, those of items gone deleted."
   (when (+my/telegram-crew-listing-on-p listing)
-    (when (+my/telegram-crew-listing--get listing :prune)
-      (dolist (project (agent-workspace-crews))
+    (dolist (project (agent-workspace-crews))
+      (+my/telegram-crew-listing--icon listing project)
+      (when (+my/telegram-crew-listing--get listing :prune)
         (+my/telegram-crew-listing-prune listing project)))
     (dolist (handle (+my/telegram-crew-listing--handles listing))
       (+my/telegram-crew-listing-update listing handle t))))
@@ -555,9 +596,11 @@ refused before, asked again."
 
 (defun +my/telegram-crew-listing--started-h ()
   "The bot started: each linked crew's messages brought up to date (Emacs
-started again: the same ones; a listing's topic refused, asked again)."
+started again: the same ones; a listing's topic or its icon refused,
+asked again)."
   (dolist (each +my/telegram-crew-listings)
     (+my/telegram-crew-listing--set (car each) :refused nil)
+    (+my/telegram-crew-listing--set (car each) :iconing nil)
     (+my/telegram-crew-listing-catch-up (car each))))
 
 (add-hook '+my/presence-change-functions #'+my/telegram-crew-listing--presence-h)
