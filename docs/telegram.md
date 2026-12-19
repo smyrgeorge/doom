@@ -387,6 +387,38 @@ General.
 
 `(setq +my/telegram-crew-agents nil)` in `config.el`: no Agents topic.
 
+### The Monitors topic
+
+A linked crew that has [monitors](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) gets a topic
+named **Monitors** in its group, with one message per monitor, so you can see on your phone what they did while you were
+away. A crew without monitors has no such topic. Each message has the monitor's name and whether it's on, then when it
+fires and what it does, its last firing and its outcome, and when it fires next:
+
+```text
+⏲ unstick · on
+When: an agent stalled 20m · Do: message it (3 tries)
+Last: 08:52 → linus, try 1 of 3: linus moved ✓
+Next: 09:10
+
+updated 08:53
+```
+
+A paused monitor shows ⏸. One that doesn't run says why: 🔒 not trusted yet, or ⛔ refused. A firing shows up once its
+outcome is known: whether the agent moved within the monitor's cooldown, or what its action did. The messages have no
+buttons: you pause a monitor in the app. They aren't pinned, and come without a notification. A monitor added to
+`.agent-workspace/monitors/` gets a message; one removed has its message deleted.
+
+The messages follow the same rules as the [Agents topic](#the-agents-topic). While you're away (or quiet), each is
+edited as its monitor changes and ends with the time it was last updated. Back at Emacs, each ends with "not updated
+since 14:32: you're at Emacs", until you're away again. A message is edited at most once every 30 seconds
+(`+my/telegram-crew-monitors-interval`), only when it changed. The topic closes with the crew and opens again when
+the crew is back, with the same messages, after Emacs restarts too. A monitor removed while Emacs wasn't running has
+its message deleted when the bot starts.
+
+In the Monitors topic, `#ada`, `#builder` or `#all` work as in General.
+
+`(setq +my/telegram-crew-monitors nil)` in `config.el`: no Monitors topic.
+
 ## The bot's commands
 
 From your phone, in the bot's chat (its menu lists them):

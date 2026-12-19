@@ -170,7 +170,8 @@ more wait their turn.")
 ;; program only, so each computer has a bot of its own.
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
-group's id and title, its agents' topics, its Agents topic's messages.")
+group's id and title, its agents' topics, its Agents and Monitors topics'
+messages.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
@@ -250,6 +251,25 @@ waits, then goes together.")
 (defvar +my/telegram-crew-agents-interval 30
   "Seconds between two edits of an agent's message in the Agents topic, at
 least.")
+
+;; THE MONITORS TOPIC (config/telegram/crew-monitors.el)
+;; A linked crew with monitors (agent-workspace's, .agent-workspace/
+;; monitors/) has a topic named Monitors in its group: a message per
+;; monitor, never pinned, no notification: its name, on or paused (or not
+;; trusted, refused, and why), when and what it does, its last firing with
+;; its outcome, when it fires next. A monitor added gets one, one removed
+;; has its message deleted. While you're away (or quiet), each is edited
+;; as its monitor changes, at most once in this many seconds, ending with
+;; when it was; nothing changed no edit, none while the bot's queue is
+;; long. Back at Emacs, as the Agents topic: each edited once to say so;
+;; away again, brought up to date. No buttons: pausing stays in the app.
+(defvar +my/telegram-crew-monitors t
+  "Non-nil: a linked crew with monitors has a Monitors topic, a message per
+monitor.")
+
+(defvar +my/telegram-crew-monitors-interval 30
+  "Seconds between two edits of a monitor's message in the Monitors topic,
+at least.")
 
 ;; AN AGENT AT WORK (config/telegram/crew-live.el)
 ;; A turn that answers you there (above) gets a live message in its
@@ -331,6 +351,7 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/crew-live")
 (load! "telegram/crew-listing")
 (load! "telegram/crew-agents")
+(load! "telegram/crew-monitors")
 (load! "telegram/crew-commands")
 (load! "telegram/commands")
 (load! "telegram/agent")
