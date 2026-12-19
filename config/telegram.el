@@ -170,7 +170,7 @@ more wait their turn.")
 ;; program only, so each computer has a bot of its own.
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
-group's id and title, its agents' topics.")
+group's id and title, its agents' topics, its Agents topic's messages.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
@@ -230,6 +230,26 @@ waits, then goes together.")
 ;; waiting, what it asks; and its buttons: Sleep or Wake, Loop on or off,
 ;; Reset, Stop while it works. Neither pinned nor edited after: /status
 ;; again for the latest.
+
+;; THE AGENTS TOPIC (config/telegram/crew-agents.el)
+;; A linked crew's group has a topic named Agents: a message per agent of
+;; the crew, never pinned, no notification: its colour, name and role, its
+;; card's text and buttons (see THE CREW'S BOARD). An agent joining gets
+;; one, one leaving has its message deleted. While you're away (or quiet:
+;; an edit never notifies), each is edited as its agent changes, at most
+;; once in this many seconds, nothing changed no edit, none while the bot's
+;; queue is long (`+my/telegram-crew-backlog'). Back at Emacs, each edited
+;; once to end with "not updated since HH:MM: you're at Emacs"; away
+;; again, brought up to date at once. Closed with the crew, reopened when
+;; it's back; the same messages after Emacs restarts (kept with the
+;; link). There, a reply to an agent's message goes to it, #name to that
+;; agent, as in General.
+(defvar +my/telegram-crew-agents t
+  "Non-nil: a linked crew's group has an Agents topic, a message per agent.")
+
+(defvar +my/telegram-crew-agents-interval 30
+  "Seconds between two edits of an agent's message in the Agents topic, at
+least.")
 
 ;; AN AGENT AT WORK (config/telegram/crew-live.el)
 ;; A turn that answers you there (above) gets a live message in its
@@ -309,6 +329,7 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/crew-board")
 (load! "telegram/crew-cards")
 (load! "telegram/crew-live")
+(load! "telegram/crew-agents")
 (load! "telegram/crew-commands")
 (load! "telegram/commands")
 (load! "telegram/agent")

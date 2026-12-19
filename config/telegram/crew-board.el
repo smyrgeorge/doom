@@ -18,7 +18,8 @@
 ;;
 ;; Its lines' helpers (an agent's state and for how long, where it is,
 ;; HTML escaped, cut) are the card's and the live message's too
-;; (crew-cards.el, crew-live.el).
+;; (crew-cards.el, crew-live.el); an agent's heading, its message's in the
+;; Agents topic (crew-agents.el).
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
@@ -131,6 +132,14 @@ CHAT, its group: a raised hand's topic linked)."
             " · " time
             (if link (format " · <a href=\"%s\">its topic</a>" link) ""))))
 
+(defun +my/telegram-crew-board-heading (agent)
+  "AGENT's top line on its crew's board (and its message in the Agents
+topic, config/telegram/crew-agents.el): its colour, name and role (HTML)."
+  (format "%s <b>%s</b> · %s"
+          (or (cdr (assoc (agent-workspace-agent-colour agent) +my/telegram-crew-board--colours)) "⚪")
+          (+my/telegram-crew-board--escape (agent-workspace-agent-name agent))
+          (+my/telegram-crew-board--escape (agent-workspace-agent-role agent))))
+
 (defun +my/telegram-crew-board--agent (agent chat &optional level)
   "AGENT on its crew's board in CHAT (its group): its lines. LEVEL (the
 board's, `+my/telegram-crew-board-text'): nil, its issue's full title;
@@ -145,10 +154,7 @@ board's, `+my/telegram-crew-board-text'): nil, its issue's full title;
          (changed (length (plist-get activity :changed))))
     (string-join
      (delq nil
-           (list (format "%s <b>%s</b> · %s"
-                         (or (cdr (assoc (agent-workspace-agent-colour agent) +my/telegram-crew-board--colours)) "⚪")
-                         (+my/telegram-crew-board--escape (agent-workspace-agent-name agent))
-                         (+my/telegram-crew-board--escape (agent-workspace-agent-role agent)))
+           (list (+my/telegram-crew-board-heading agent)
                  (+my/telegram-crew-board--state-line agent chat)
                  (and issue (not brief)
                       (format "📋 %s%s" (+my/telegram-crew-board--escape issue)
