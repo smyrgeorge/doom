@@ -696,6 +696,36 @@ nil for any other (it can't be checked)."
               (setq form (cdr form)))))))
     (nreverse messages)))
 
+;; ====== A SERVER ======
+;; A test of emacsclient (cmd/calendar...) serves it from its own Emacs,
+;; with `+test-with-server'. `server-start' puts `server-force-stop' on
+;; `kill-emacs-hook' for good: as the Emacs exits, it probes the socket of
+;; the global `server-name' ("server") in the global `server-socket-dir',
+;; and deletes it if the probe is refused, its own server long stopped. In
+;; your folder, that's your Emacs's socket, refused while your Emacs is busy
+;; (5 waiting): a test Emacs deleted it so, every agent of the crew losing
+;; Emacs (doom-30bw). tests/run.sh gives each test Emacs a folder of its own
+;; (XDG_RUNTIME_DIR); this macro takes the hook off too.
+
+(defmacro +test-with-server (socket &rest body)
+  "BODY with this Emacs serving emacsclient, SOCKET bound to its socket's
+path, in a folder of its own (in /tmp: a socket's path is short). After,
+the server stopped, `server-force-stop' taken off `kill-emacs-hook', the
+folder deleted."
+  (declare (indent 1))
+  `(progn
+     (require 'server)
+     (let* ((server-socket-dir (make-temp-file "/tmp/doom-server-" t))
+            (server-name "test")
+            (,socket (expand-file-name server-name server-socket-dir)))
+       (unwind-protect
+           (progn (server-start) ,@body)
+         (server-force-delete)
+         (remove-hook 'kill-emacs-hook #'server-force-stop)
+         ;; `server-stop' deletes a folder of /tmp's itself.
+         (when (file-directory-p server-socket-dir)
+           (delete-directory server-socket-dir t))))))
+
 ;; ====== END TO END (GUI) ======
 
 (defun +test--pump (seconds)
