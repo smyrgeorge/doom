@@ -394,7 +394,8 @@ opens again and the same messages are brought up to date, after Emacs restarts t
 posted again; a deleted topic is made again.
 
 When an update of this config changes a message's buttons (new ones, or laid out in other rows), the messages already
-in the topic get them as the bot starts, or as the config is loaded again, without their text being edited.
+in the topic get them too, their text as it is: as the bot starts or the config is loaded again, or, while you're at
+Emacs, once you're away.
 
 In the Agents topic, a reply to an agent's message goes to that agent, and `#ada`, `#builder` or `#all` work as in
 General.
