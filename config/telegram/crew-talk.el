@@ -22,9 +22,13 @@
 ;; a reply to its message (its hand's: that hand alone), is its answer, in
 ;; your own words (config/telegram/crews.el), never a prompt queued behind
 ;; the turn waiting on it: a 👀 on it, its hand's message settled, the rest
-;; of its turn answering you there. One your words can't answer (several
-;; questions, another kind of field): said, to answer it in Emacs; nothing
-;; sent. #name in General keeps the room's rules: a prompt.
+;; of its turn answering you there. Several questions (config/telegram/
+;; crew-questions.el): a reply to one of them is your words for it, kept
+;; until you Submit them all, a ✍ on it; written in its topic without
+;; replying, said how. One your words can't answer (a select with no free
+;; answer, another kind of field): said, to answer it with its buttons or
+;; in Emacs; nothing sent. #name in General keeps the room's rules: a
+;; prompt.
 ;;
 ;; AN AGENT TO YOU: while you're away, each turn of a linked crew's agent,
 ;; whoever started it (you, a loop, an issue handed on, another agent),
@@ -147,16 +151,22 @@ session: its answer, never a prompt (`+my/telegram--hand-answer-text',
 only its hand KEY's if given); a 👀 on it, the rest of its turn answering
 you in its topic. Nil if answered, else why not: nothing sent."
   (let ((name (agent-workspace-agent-name agent)))
-    (if (not (+my/telegram--hand-takes-text-p agent))
-        (format "Not sent: %s asks something your words can't answer from here. Answer it %s."
-                name (if (+my/telegram--hand-buttons-p agent) "with its buttons, or in Emacs" "in Emacs"))
+    (cond
+     ((+my/telegram--hand-questions-sent agent)
+      (format "Not sent: %s asks %s here. Pick an answer under each, or reply to one with your own words; then Submit."
+              name (let ((count (length (+my/telegram--hand-questions-sent agent))))
+                     (if (> count 1) (format "%d questions" count) "a question"))))
+     ((not (+my/telegram--hand-takes-text-p agent))
+      (format "Not sent: %s asks something your words can't answer from here. Answer it %s."
+              name (if (+my/telegram--hand-buttons-p agent) "with its buttons, or in Emacs" "in Emacs")))
+     (t
       (condition-case err
           (progn
             (+my/telegram--hand-answer-text agent text key)
             (+my/telegram-bot-react message "👀")
             (+my/telegram-crew-talk--yours agent message)
             nil)
-        (user-error (format "Not sent: %s." (error-message-string err)))))))
+        (user-error (format "Not sent: %s." (error-message-string err))))))))
 
 (defun +my/telegram-crew-talk--message-h (message about)
   "Your MESSAGE in a linked group, ABOUT what (an agent, from its topic or
@@ -183,6 +193,11 @@ theirs."
           (+my/telegram-bot-say "Only text reaches your agents here."))
          ((plist-member about :gone)
           (+my/telegram-bot-say (format "%s is no longer in %s." (plist-get about :gone) crew)))
+         ;; A reply to one of a hand's several questions: your words for it.
+         ((and (plist-get about :agent) (plist-get about :hand-question))
+          (if-let* ((why (+my/telegram--question-words (plist-get about :agent) about text)))
+              (+my/telegram-bot-say why)
+            (+my/telegram-bot-react message "✍")))
          ((and (plist-get about :agent) (+my/telegram--hand-question-p (plist-get about :agent)))
           (when-let* ((why (+my/telegram-crew-talk--answer message (plist-get about :agent) text (plist-get about :hand))))
             (+my/telegram-bot-say why)))
