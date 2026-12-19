@@ -30,6 +30,10 @@
 ;; longer than `+my/telegram-crew-backlog', none goes (the next shows the
 ;; latest): your answers and hands first.
 ;;
+;; LOADED INTO A RUNNING EMACS (scripts/config-reload.sh), its bot started:
+;; each linked crew's messages brought up to date at once, in the crew's
+;; order, as when the bot starts (the same ones, edited if changed).
+;;
 ;; THE CREW CLOSED: each message edited to end with "not updated since
 ;; HH:MM: its crew is closed in Emacs", its buttons gone; the topic closed.
 ;; Back (Emacs started again too): the topic reopened, each message (the
@@ -416,6 +420,14 @@ state); you back at Emacs, or none: no longer."
   (when (timerp +my/telegram-crew-agents--ticker) (cancel-timer +my/telegram-crew-agents--ticker))
   (setq +my/telegram-crew-agents--ticker nil))
 
+;; ALL AT ONCE
+(defun +my/telegram-crew-agents--catch-up ()
+  "Each linked crew's messages brought up to date at once, in its crew's
+order: posted where there's none, the same ones edited otherwise."
+  (when (+my/telegram-crew-agents--on-p)
+    (dolist (agent (+my/telegram-crew-agents--agents))
+      (+my/telegram-crew-agents--update agent t))))
+
 ;; WHEN IT CHANGES
 (defun +my/telegram-crew-agents--change-h (agent what)
   "AGENT changed (WHAT, `agent-workspace-change-functions'): joined (or
@@ -444,9 +456,8 @@ message follows it, edited (its buttons name it)."
 (defun +my/telegram-crew-agents--presence-h (old new)
   "You back at Emacs, or away from it (`+my/presence-change-functions'):
 each message brought up to date at once (back: saying you're at Emacs)."
-  (when (and (+my/telegram-crew-agents--on-p) (or (eq old 'here) (eq new 'here)))
-    (dolist (agent (+my/telegram-crew-agents--agents))
-      (+my/telegram-crew-agents--update agent t))))
+  (when (or (eq old 'here) (eq new 'here))
+    (+my/telegram-crew-agents--catch-up)))
 
 (defun +my/telegram-crew-agents--linked-h (project chat)
   "PROJECT's crew just linked to group CHAT: its Agents topic (asked
@@ -477,9 +488,7 @@ refused before, asked again."
   "The bot started: each linked crew's messages brought up to date (Emacs
 started again: the same ones; an Agents topic refused, asked again)."
   (setq +my/telegram-crew-agents--refused nil)
-  (when (+my/telegram-crew-agents--on-p)
-    (dolist (agent (+my/telegram-crew-agents--agents))
-      (+my/telegram-crew-agents--update agent t))))
+  (+my/telegram-crew-agents--catch-up))
 
 (add-hook 'agent-workspace-change-functions #'+my/telegram-crew-agents--change-h)
 (add-hook 'agent-workspace-renamed-functions #'+my/telegram-crew-agents--renamed-h)
@@ -489,3 +498,9 @@ started again: the same ones; an Agents topic refused, asked again)."
 (add-hook '+my/telegram-crew-topic-made-functions #'+my/telegram-crew-agents--topic-made-h)
 (add-hook '+my/telegram-bot-started-functions #'+my/telegram-crew-agents--started-h)
 (add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-crew-agents--forget)
+
+;; Loaded into an Emacs whose bot runs already (scripts/config-reload.sh):
+;; its start gone by, each linked crew's messages brought up to date now,
+;; not as each agent next changes.
+(when (+my/telegram-bot-polling-p)
+  (+my/telegram-crew-agents--catch-up))
