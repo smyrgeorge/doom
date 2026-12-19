@@ -16,7 +16,7 @@
 ;;   🔵 linus · 25m
 ;;   • pbk.240 Agent workspace: its pulse
 ;;   🟣 ken · 1h 5m
-;;   [📄 raf2.9.5] [📄 pbk.240]
+;;   [raf2.9.5] [pbk.240]
 ;;
 ;;   ⏭ Next up · 14
 ;;
@@ -25,7 +25,8 @@
 ;;   … and 4 more
 ;;
 ;;   ✅ 5 closed today · ⛔ 3 blocked
-;;   [📄 raf2.9.6] [📄 pbk.241] ...
+;;   [raf2.9.6] [pbk.241]
+;;   ...
 ;;
 ;; IN PROGRESS: each issue in progress, its id (without the project's
 ;; prefix, as the app's issue list shows it) and title, the agent holding
@@ -49,14 +50,15 @@
 ;; another colour, its line follows. While you're away, looked at again
 ;; every `+my/telegram-crew-issues--tick' seconds (for how long).
 ;;
-;; SHOW: each issue a message lists has a button, 📄 and its id; pressed,
-;; the issue in full (bd show: its title, type, priority, status, who has
-;; it, its labels, its epic, its description, design, acceptance criteria
-;; and notes) a reply to that message. /show ID, anywhere in the group,
-;; the same, a reply to it (its id as shown: bd finds the rest). After
-;; Emacs restarts too, and with the crew closed: the button names the
-;; issue, bd runs in the group's project. No such issue, or bd failing:
-;; said there.
+;; SHOW: each issue a message lists has a button, its id as the message
+;; shows it, as many in a row as a phone shows uncut (three of up to 7
+;; columns, two of 14, else one); pressed, the issue in full (bd show:
+;; its title, type, priority, status, who has it, its labels, its epic,
+;; its description, design, acceptance criteria and notes) a reply to
+;; that message. /show ID, anywhere in the group, the same, a reply to
+;; it (its id as shown: bd finds the rest). After Emacs restarts too, and
+;; with the crew closed: the button names the issue, bd runs in the
+;; group's project. No such issue, or bd failing: said there.
 ;;
 ;; THE CREW CLOSED: each message says so (crew-listing.el), the topic
 ;; closed; back, reopened, each brought up to date. A project without
@@ -291,19 +293,34 @@ An issue in progress not known since when: bd asked."
              return text)))
 
 ;; ITS BUTTONS
+(defconst +my/telegram-crew-issues--row-widths '((3 . 7) (2 . 14))
+  "How many Show buttons go in a row, by their widest label (columns):
+\((COUNT . WIDEST)...), the first that takes it; wider, one a row. What
+a phone shows uncut: a third of its width cut \"📄 raf2.9.2\".")
+
+(defun +my/telegram-crew-issues--per-row (labels)
+  "How many of the buttons of LABELS go in a row: as many as a phone
+shows uncut (`+my/telegram-crew-issues--row-widths')."
+  (let ((widest (apply #'max 0 (mapcar #'string-width labels))))
+    (or (car (seq-find (lambda (entry) (<= widest (cdr entry))) +my/telegram-crew-issues--row-widths))
+        1)))
+
 (defun +my/telegram-crew-issues--keyboard (handle)
-  "HANDLE's message's buttons: Show for each issue it lists, 📄 and its
-id, three in a row, each one's data iss:show:ID (an id too long for
-Telegram's 64 bytes: none); nil for none."
+  "HANDLE's message's buttons: Show for each issue it lists, its id as
+the message shows it, as many in a row as a phone shows uncut, each
+one's data iss:show:ID (an id too long for Telegram's 64 bytes: none);
+nil for none."
   (when-let* ((data (+my/telegram-crew-issues--of (car handle)))
               (buttons (seq-keep (lambda (issue)
                                    (let ((callback (format "iss:show:%s" (plist-get issue :id))))
                                      (and (<= (string-bytes callback) 64)
-                                          (list :text (format "📄 %s" (+my/telegram-crew-issues--short
-                                                                     (plist-get issue :id) (plist-get data :prefix)))
+                                          (list :text (+my/telegram-crew-issues--short
+                                                       (plist-get issue :id) (plist-get data :prefix))
                                                 :callback_data callback))))
                                  (+my/telegram-crew-issues--listed handle data))))
-    (list :inline_keyboard (seq-split buttons 3))))
+    (list :inline_keyboard
+          (seq-split buttons (+my/telegram-crew-issues--per-row
+                              (mapcar (lambda (button) (plist-get button :text)) buttons))))))
 
 (+my/telegram-crew-listing-define
  'issues
