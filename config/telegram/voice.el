@@ -12,7 +12,8 @@
 ;; whatever happened. Then "Heard: ..." replying to it, with what to do:
 ;; - in an agent's topic, or a reply to its message: Send (to it; its
 ;;   question's answer, while it asks you in its session, as typed there:
-;;   config/telegram/crew-talk.el);
+;;   config/telegram/crew-talk.el; a reply to one of its several
+;;   questions: your words for it, kept, config/telegram/crew-questions.el);
 ;; - a reply to a message with buttons (a raised hand, cmd/telegram's
 ;;   question) whose text names one of them: that one, as if pressed (an
 ;;   agent's, Send as text too);
@@ -80,11 +81,19 @@ nil, the first done at once."
 (defun +my/telegram-voice--to (message project agents text &optional about)
   "An action: TEXT to AGENTS of PROJECT's crew, as typed there; what it did.
 ABOUT (:agent AGENT...: in its topic, or a reply to its message): AGENT
-asking you in its session (when it's pressed) gets TEXT as its answer."
-  (if-let* ((agent (plist-get about :agent))
-            ((+my/telegram--hand-question-p agent)))
+asking you in its session (when it's pressed) gets TEXT as its answer;
+a reply to one of its several questions (:hand-question), your words
+for it, kept until you Submit them (config/telegram/crew-questions.el)."
+  (cond
+   ((and (plist-get about :agent) (plist-get about :hand-question))
+    (or (+my/telegram--question-words (plist-get about :agent) about text)
+        "Kept: Submit under the last question sends them all"))
+   ((and (plist-get about :agent) (or (+my/telegram--hand-question-p (plist-get about :agent))
+                                      (+my/telegram--hand-questions-sent (plist-get about :agent))))
+    (let ((agent (plist-get about :agent)))
       (or (+my/telegram-crew-talk--answer message agent text (plist-get about :hand))
-          (format "Answered %s" (agent-workspace-agent-name agent)))
+          (format "Answered %s" (agent-workspace-agent-name agent)))))
+   (t
     (let ((how (+my/telegram-crew-talk--send project agents text message)))
       (when (seq-some (lambda (entry) (not (stringp (cdr entry)))) how)
         (+my/telegram-bot-react message "👀"))
@@ -92,7 +101,7 @@ asking you in its session (when it's pressed) gets TEXT as its answer."
                    (if (stringp (cdr entry))
                        (format "Not sent: %s" (cdr entry))
                      (format "Sent to %s" (agent-workspace-agent-name (car entry)))))
-                 how "; "))))
+                 how "; ")))))
 
 (defun +my/telegram-voice--heard (message project chat thread handle about text)
   "TEXT heard in your voice MESSAGE in PROJECT's group CHAT (topic THREAD),

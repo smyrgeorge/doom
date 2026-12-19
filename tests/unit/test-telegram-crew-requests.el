@@ -9,7 +9,8 @@
 ;; written there, said how); answered from Telegram, in Emacs, or the agent
 ;; gone on: its message says what and by whom, its buttons and its hint
 ;; gone. Its topic refused by Telegram: there too. With its thread open, in
-;; its topic, as before; the topic off: in General, labelled.
+;; its topic, as before; the topic off: in General, labelled. Several
+;; questions: each its own message under its request, there too.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -119,6 +120,49 @@ gone; no longer waiting."
                        (+my/telegram-bot-html
                         "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ asks: Restore or rebuild?\n\n✓ Rebuild · you, from Telegram")))
         (should-not (plist-get edit :reply_markup)))
+      (should-not (+my/telegram-crew-requests-waiting "/proj/"))
+      (should-not (+my/telegram-bot-waiting)))))
+
+(ert-deftest telegram-crew-requests/several-questions-without-a-thread ()
+  "ada, no thread open, asks two questions: its request, then each question
+its own message there, its options as buttons, Submit under the last;
+nothing in its own topic. Picked and submitted: both sent, its request
+saying what, from Telegram; no longer waiting."
+  (+test-crew-requests
+    (+test-telegram-crew-raise
+     "ada" "q-1" "asks: Two things" :kind 'question :options '("Go to it")
+     :questions (list (list :key "question_0" :title "Next" :question "Restore or rebuild?" :type 'single-select
+                            :options (list (list :label "Restore" :value "Restore") (list :label "Rebuild" :value "Rebuild"))
+                            :free t)
+                      (list :key "question_1" :title "Branches" :question "Which branches?" :type 'multi-select
+                            :options (list (list :label "main" :value "main") (list :label "next" :value "next"))
+                            :multiple t)))
+    (let* ((request (+test-crew-requests--request "ada"))
+           (thread (+test-crew-requests--thread))
+           (questions (+test-telegram-wait
+                       (lambda ()
+                         (let ((sent (seq-filter (lambda (params) (string-prefix-p "❓" (plist-get params :text)))
+                                                 (+test-telegram-bot-sent-to +test-crew-requests--group thread))))
+                           (and (= (length sent) 2) sent)))
+                       "its questions")))
+      (should (equal (plist-get request :text)
+                     (+my/telegram-bot-html
+                      (concat "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ asks: Two things"
+                              "\n\n2 questions below: pick an answer under each (or reply to one with your own words),"
+                              " then Submit."))))
+      (should-not (plist-get request :reply_markup))
+      (should (equal (+test-crew-requests--buttons (car questions)) '("Restore" "Rebuild")))
+      (should (equal (+test-crew-requests--buttons (cadr questions)) '("main" "next" "Submit" "Decline")))
+      (should-not (seq-some (lambda (params) (string-prefix-p "❓" (plist-get params :text)))
+                            (+test-telegram-bot-sent-to +test-crew-requests--group (+test-telegram-crew-thread "ada"))))
+      (+test-crew-requests--press (car questions) "Restore")
+      (+test-crew-requests--press (cadr questions) "main")
+      (+test-crew-requests--press (cadr questions) "Submit")
+      (should (member '(answer-questions "ada" (("question_0" . "Restore") ("question_1" "main")))
+                      +test-telegram-crew-done))
+      (+test-telegram-wait (lambda () (string-suffix-p (+my/telegram-bot-html "\n\n✓ Next: Restore; Branches: main · you, from Telegram")
+                                                       (or (plist-get (+test-crew-requests--edit request) :text) "")))
+                           "its request settled")
       (should-not (+my/telegram-crew-requests-waiting "/proj/"))
       (should-not (+my/telegram-bot-waiting)))))
 

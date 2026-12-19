@@ -230,13 +230,37 @@ While an agent asks you something in its session (Claude Code's questions, Qwen 
 its answer, in your own words, not a new message queued behind it. Its question comes with its options as buttons, and
 says when your own words answer it. A 👀 on your message says it went, its question's message shows what you answered,
 and the rest of its turn answers you there. In General, a reply to its question does the same. A question your words
-can't answer (several at once, or one without a free answer) says so: answer it with its buttons, or in Emacs. Nothing
-is sent then.
+can't answer (one without a free answer, another kind of field) says so: answer it with its buttons, or in Emacs.
+Nothing is sent then.
+
+When it asks several questions at once (or one picking several options), each comes as its own message under its
+raised hand's, with its options as buttons, the recommended one marked ⭐:
+
+```text
+❓ 1/2 · Next
+Restore or rebuild?
+
+• Restore: from the last backup
+• Rebuild (Recommended): from scratch
+
+Pick one, or reply to this with your own answer.
+
+[Restore]
+[⭐ Rebuild]
+```
+
+A button picks that answer without sending it yet, and shows ✓. On a question picking several, each press picks or
+unpicks one. A reply to a question's message is your own answer to it, if it takes one: a ✍ on your reply, and the
+message shows it. The last question has **Submit** and **Decline** under it. **Submit** sends every answer at once, and
+says so if one is left without an answer: nothing is sent then. **Decline** answers none. Once answered, each question's
+message shows its answer and its buttons go. Answered in Emacs first, each says so. What you write in the agent's topic
+without replying to a question isn't sent: the bot tells you how to answer.
 
 Send a voice note instead of typing: it's transcribed on this machine, as [voice input](voice.md) does, and heard back
 ("Heard: ...") with what to do. In an agent's topic, Send (its answer, while it asks you). In General, a button per
-agent and All. A reply to a raised hand that names one of its options ("allow it") offers that option. Nothing goes
-before you press. Notes are at most 5 minutes.
+agent and All. A reply to a raised hand that names one of its options ("allow it") offers that option, and a reply to
+one of several questions keeps it as your answer to that one, until you **Submit**. Nothing goes before you press.
+Notes are at most 5 minutes.
 
 | Command | What |
 |---|---|
@@ -556,8 +580,9 @@ Or reply to this with your own answer.
 [Restore] [Rebuild]
 ```
 
-A button answers it. A question that takes your own words is answered by a reply to its request, in your words. What
-you write there without replying gets told how; `#ada`, `#builder` or `#all` work as in General.
+A button answers it. A question that takes your own words is answered by a reply to its request, in your words. Several
+questions come each as its own message under the request, answered as in an agent's topic, then **Submit**. What you
+write there without replying gets told how; `#ada`, `#builder` or `#all` work as in General.
 
 Once a request is answered, its message says what was chosen and by whom, its buttons gone, so what still waits shows
 at a glance:
@@ -566,6 +591,8 @@ at a glance:
 |---|---|
 | A button, from Telegram | ✓ Rebuild · you, from Telegram |
 | Your words, a reply | ✓ answered: rebase it first · you, from Telegram |
+| Several questions, Submit | ✓ Next: Rebuild; Branches: main, next · you, from Telegram |
+| Several questions, Decline | ✓ declined · you, from Telegram |
 | In Emacs | ✓ answered in Emacs |
 | The agent went on without it | — no longer asked: ada is at the desk now |
 | A button pressed after its hand changed | — not answered: ada no longer asks that |

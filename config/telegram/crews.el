@@ -19,6 +19,11 @@
 ;; its topic, or a reply to it, is its answer (config/telegram/crew-talk.el,
 ;; `agent-workspace-hand-answer-text'), its message settled "answered".
 ;;
+;; SEVERAL QUESTIONS (two or more at once, or one picking several
+;; options): each its own message under its hand's, its options as buttons,
+;; your picks kept until you Submit them all (config/telegram/
+;; crew-questions.el).
+;;
 ;; NO THREAD OPEN (`+my/telegram-crew-thread-open-p'), or Telegram refused
 ;; it a topic: its hand is a request in its crew's Requests topic (config/
 ;; telegram/crew-requests.el), headed by the agent and its issue, a reply
@@ -120,10 +125,12 @@ raised, to Telegram with its options (its topic, else the Requests
 topic); lowered (answered in Emacs, or the agent gone on), said."
   (cond
    ((and (eq new 'hand) (not (eq old 'hand)) (+my/telegram--crew-answering-p agent))
-    (let* ((labels (seq-remove (lambda (label) (equal label "Go to it"))
-                               (mapcar #'car (agent-workspace-hand-options agent))))
+    (let* ((questions (+my/telegram--hand-questions agent))
+           (labels (unless questions
+                     (seq-remove (lambda (label) (equal label "Go to it"))
+                                 (mapcar #'car (agent-workspace-hand-options agent)))))
            (key (agent-workspace--ask-key (agent-workspace-agent-ask agent)))
-           (words (+my/telegram--hand-takes-text-p agent))
+           (words (and (not questions) (+my/telegram--hand-takes-text-p agent)))
            (asked (agent-workspace-state-text agent))
            (buttons (and labels (list (mapcar (lambda (label) (cons label label)) labels))))
            ;; Its key: a reply to it answers this hand alone.
@@ -138,18 +145,24 @@ topic); lowered (answered in Emacs, or the agent gone on), said."
        (lambda (where)
          (when-let* ((entry (gethash agent +my/telegram--hands))
                      ((equal (plist-get entry :key) key)))
-           (let ((request (plist-get where :request)))
+           (let ((request (plist-get where :request))
+                 (hint (lambda (topic) (if questions
+                                           (+my/telegram--questions-hint questions)
+                                         (+my/telegram--hand-hint labels words topic)))))
              (plist-put entry :request request)
              (plist-put entry :handle
                         (if request
                             (+my/telegram-crew-request-send
-                             'hand agent asked where :hint (+my/telegram--hand-hint labels words nil)
+                             'hand agent asked where :hint (funcall hint nil)
                              :buttons buttons :about about :still still :callback callback)
                           (apply #'+my/telegram-bot-send
                                  (concat (format "%s %s" (+my/telegram--agent-name agent) asked)
-                                         (+my/telegram--hand-hint labels words (plist-get where :thread)))
+                                         (funcall hint (plist-get where :thread)))
                                  :buttons buttons :about about :still still :callback callback
-                                 where)))))))))
+                                 where)))
+             ;; Under it, each question its own message (crew-questions.el).
+             (when questions
+               (+my/telegram--questions-send agent entry questions where still))))))))
    ((and (eq old 'hand) (not (eq new 'hand)))
     (when-let* ((entry (gethash agent +my/telegram--hands)))
       (remhash agent +my/telegram--hands)
@@ -161,22 +174,27 @@ topic); lowered (answered in Emacs, or the agent gone on), said."
 
 (defun +my/telegram--hand-settle (entry how &optional what)
   "ENTRY's hand (`+my/telegram--hands''s) no longer waits: its message (once
-sent) says so, its buttons gone. HOW: `you', you chose WHAT from
-Telegram; `emacs', answered in Emacs; `on', its agent went on without it
-\(WHAT: where it is now); `not', not answered (WHAT: why). In its agent's
-topic, as it always did (\"answered in Emacs\" for `on' too); in the
-Requests topic, by whom too."
+sent) says so, its buttons gone, and each of its questions' (crew-
+questions.el). HOW: `you', you chose WHAT from Telegram; `declined', you
+declined its questions there; `emacs', answered in Emacs; `on', its
+agent went on without it (WHAT: where it is now); `not', not answered
+\(WHAT: why). In its agent's topic, as it always did (\"answered in
+Emacs\" for `on' too); in the Requests topic, by whom too."
+  (dolist (question (plist-get entry :questions))
+    (+my/telegram--question-settle question how what))
   (when-let* ((handle (plist-get entry :handle)))
     (if (plist-get entry :request)
         (+my/telegram-crew-request-settle handle
                                           (pcase how
                                             ('you (format "✓ %s · you, from Telegram" what))
+                                            ('declined "✓ declined · you, from Telegram")
                                             ('emacs "✓ answered in Emacs")
                                             ('on (format "— no longer asked: %s" what))
                                             (_ (format "— not answered: %s" what)))
-                                          (and (eq how 'you) 'telegram))
+                                          (and (memq how '(you declined)) 'telegram))
       (pcase how
         ('you (+my/telegram-bot-settled handle what))
+        ('declined (+my/telegram-bot-settled handle "declined"))
         ('not (+my/telegram-bot-answered handle (format "not answered: %s" what)))
         (_ (+my/telegram-bot-answered handle "answered in Emacs"))))))
 

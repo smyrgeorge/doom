@@ -190,8 +190,8 @@ messages, its Activity and Requests topics.")
 ;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
 ;; Each turn of an agent answers you in its topic, whoever started it: what
 ;; it said after its last tool call; its raised hands come there too, with
-;; their buttons (config/telegram/crews.el), and what it sends with
-;; cmd/telegram. A turn you started from Telegram answers you there
+;; their buttons (config/telegram/crews.el; several questions, each with
+;; its own: crew-questions.el), and what it sends with cmd/telegram. A turn you started from Telegram answers you there
 ;; whatever your presence, a reply to your message, in full. While the
 ;; bot's queue holds more than this many messages, an agent's answers wait
 ;; and go together, and its live message isn't edited (see AN AGENT AT
@@ -382,6 +382,7 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/bot-http")
 (load! "telegram/bot")
 (load! "telegram/crews")
+(load! "telegram/crew-questions")
 (load! "telegram/groups")
 (load! "telegram/crew-link")
 (load! "telegram/crew-topics")
