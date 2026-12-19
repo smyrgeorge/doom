@@ -9,12 +9,11 @@
 ;; it is), the room saying it's from Telegram, unmarked; a 👀 on your
 ;; message says it went, else the bot says why not (the agent asleep, gone
 ;; from the crew, the crew not open in Emacs). In General (and the Agents
-;; topic, config/telegram/crew-agents.el), the room's own rules: #ada,
-;; #builder (the first free one), #all (those awake). A reply to an
-;; agent's message anywhere in the group (its message in the Agents topic
-;; too): to that agent. Heard
-;; whatever your presence: linking the group was your consent. Only text:
-;; anything else said so. `+my/telegram-crew-sent-functions' told of each
+;; and Monitors topics, config/telegram/crew-listing.el), the room's own
+;; rules: #ada, #builder (the first free one), #all (those awake). A reply
+;; to an agent's message anywhere in the group (its message in the Agents
+;; topic too): to that agent. Heard whatever your presence: linking the
+;; group was your consent. Only text: anything else said so. `+my/telegram-crew-sent-functions' told of each
 ;; message that went.
 ;;
 ;; YOUR ANSWER: while an agent's hand is raised for a question in its
@@ -61,7 +60,7 @@
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-buffer-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-buffer "agent-workspace-core")
-(declare-function +my/telegram-crew-agents-topic-p "crew-agents")
+(declare-function +my/telegram-crew-listing-topic-p "crew-listing")
 (declare-function +my/telegram-crew-agents-about "crew-agents")
 (declare-function agent-shell-subscribe-to "agent-shell")
 
@@ -188,7 +187,7 @@ theirs."
             (+my/telegram-bot-say why)))
          ((plist-get about :agent)
           (+my/telegram-crew-talk--to message project (list (plist-get about :agent)) text))
-         ((and (or (not thread) (+my/telegram-crew-agents-topic-p chat thread)) (string-prefix-p "#" text))
+         ((and (or (not thread) (+my/telegram-crew-listing-topic-p chat thread)) (string-prefix-p "#" text))
           (pcase-let ((`(,agents . ,rest) (agent-workspace--recipients project text)))
             (cond ((not agents) (+my/telegram-bot-say (format "%s." rest)))
                   ((string-empty-p (string-trim rest)) (+my/telegram-bot-say "Say what, after the name."))
