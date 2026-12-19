@@ -466,7 +466,7 @@ issue."
 
 (ert-deftest telegram-crew-issues/bd-runs-in-the-project ()
   "bd run in the project, in the background: its JSON; failing, `error';
-no answer in time, stopped, `error'."
+no answer in time, stopped, `error'; not there, `error' (later)."
   (let* ((dir (make-temp-file (+test-tmp-file "issues-bd-") t))
          (bin (expand-file-name "bin" dir))
          (exec-path (cons bin exec-path))
@@ -485,10 +485,15 @@ no answer in time, stopped, `error'."
     (+my/telegram-crew-issues--bd dir '("list") (lambda (json) (push (cons 'list json) answers)))
     (let ((+my/telegram-crew-issues--bd-timeout 0.3))
       (+my/telegram-crew-issues--bd dir '("hang") (lambda (json) (push (cons 'hang json) answers))))
-    (+test-telegram-wait (lambda () (= (length answers) 3)) "bd's answers" 4)
+    (let ((exec-path nil)
+          (process-environment (cons "PATH=" process-environment)))
+      (should-not (+my/telegram-crew-issues--bd dir '("show" "doom-a1") (lambda (json) (push (cons 'none json) answers))))
+      (should-not (assq 'none answers)))
+    (+test-telegram-wait (lambda () (= (length answers) 4)) "bd's answers" 4)
     (let ((shown (car (alist-get 'show answers))))
       (should (equal (alist-get 'id shown) "doom-a1"))
       ;; Run in the project.
       (should (string-suffix-p (file-name-nondirectory (directory-file-name dir)) (alist-get 'where shown))))
     (should (eq (alist-get 'list answers) 'error))
-    (should (eq (alist-get 'hang answers) 'error))))
+    (should (eq (alist-get 'hang answers) 'error))
+    (should (eq (alist-get 'none answers) 'error))))

@@ -620,8 +620,8 @@ project's prefix.
 
 Each issue listed has a button, 📄 and its id: pressed, the issue comes in full as a reply to that message: its title,
 type, priority, status and who has it, its labels, its epic, its description, design, acceptance criteria and notes.
-`/show shop-12`, anywhere in the group, does the same as a reply to your command. Both work with the crew closed and
-after Emacs restarts. An id with no issue says so.
+`/show shop-12`, anywhere in the group, does the same as a reply to your command, with the crew closed in Emacs too.
+Both work after Emacs restarts. An id with no issue says so.
 
 The messages follow the issues as the crew's app fetches them (as it opens, after an agent's `bd` command, at the end
 of each turn, as `.beads` changes). As in the [Agents topic](#the-agents-topic), they're edited only while you're

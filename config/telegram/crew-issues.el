@@ -135,28 +135,35 @@ meanwhile."
 ;; RUNNING BD
 (defun +my/telegram-crew-issues--bd (project args callback)
   "bd run with ARGS in PROJECT, in the background: CALLBACK with its JSON
-\(a list of alists), or the symbol `error' (bd failing, or no answer in
-`+my/telegram-crew-issues--bd-timeout' seconds)."
+\(a list of alists), or the symbol `error' (bd failing, not there, or no
+answer in `+my/telegram-crew-issues--bd-timeout' seconds): later, never
+within this call."
   (let* ((output (generate-new-buffer " *telegram bd*"))
          (default-directory (file-name-as-directory project))
          (process
-          (make-process
-           :name "telegram-bd" :buffer output :command (cons "bd" args)
-           :connection-type 'pipe :noquery t
-           :stderr (get-buffer-create " *telegram bd errors*")
-           :sentinel (lambda (process _event)
-                       (unless (process-live-p process)
-                         (when (timerp (process-get process 'timer)) (cancel-timer (process-get process 'timer)))
-                         (let ((text (with-current-buffer output (buffer-string))))
-                           (kill-buffer output)
-                           (funcall callback
-                                    (or (and (eq (process-status process) 'exit)
-                                             (eql (process-exit-status process) 0)
-                                             (ignore-errors
-                                               (json-parse-string text :object-type 'alist :array-type 'list
-                                                                  :null-object nil :false-object nil)))
-                                        'error))))))))
-    (process-put process 'timer (run-at-time +my/telegram-crew-issues--bd-timeout nil #'delete-process process))
+          (condition-case nil
+              (make-process
+               :name "telegram-bd" :buffer output :command (cons "bd" args)
+               :connection-type 'pipe :noquery t
+               :stderr (get-buffer-create " *telegram bd errors*")
+               :sentinel (lambda (process _event)
+                           (unless (process-live-p process)
+                             (when (timerp (process-get process 'timer)) (cancel-timer (process-get process 'timer)))
+                             (let ((text (with-current-buffer output (buffer-string))))
+                               (kill-buffer output)
+                               (funcall callback
+                                        (or (and (eq (process-status process) 'exit)
+                                                 (eql (process-exit-status process) 0)
+                                                 (ignore-errors
+                                                   (json-parse-string text :object-type 'alist :array-type 'list
+                                                                      :null-object nil :false-object nil)))
+                                            'error))))))
+            ;; No bd, or the project gone.
+            (error (kill-buffer output)
+                   (run-at-time 0 nil callback 'error)
+                   nil))))
+    (when process
+      (process-put process 'timer (run-at-time +my/telegram-crew-issues--bd-timeout nil #'delete-process process)))
     process))
 
 ;; FOR HOW LONG
