@@ -519,6 +519,41 @@ none posted; one whose monitor was removed meanwhile, deleted."
       (should-not (+test-crew-monitors--kept "hands"))
       (should (= (length (+test-crew-monitors--posts)) 3)))))
 
+(ert-deftest telegram-crew-monitors/a-message-with-old-buttons-gets-the-new-ones ()
+  "A message kept with other buttons than its monitor's now (sent by an
+earlier config: Pause, Run now and Firings in one row), or kept before
+its buttons were: as the bot starts (or this file is loaded again), its
+buttons alone set, in two rows, its text not edited; kept so, after a
+restart too: the next look sends nothing."
+  (+test-crew-monitors
+    (+my/presence-set 'away)
+    (+test-crew-monitors--edited "unstick" 1)
+    (+test-crew-monitors--edited "standup" 1)
+    (+test-telegram-settle 0.4)
+    (let ((unstick (+test-crew-monitors--kept "unstick"))
+          (standup (+test-crew-monitors--kept "standup")))
+      (+my/telegram-crew-listing-put
+       'monitors "/proj/" "unstick"
+       (plist-put (copy-sequence unstick) :buttons
+                  (list :inline_keyboard
+                        (list (mapcar (lambda (button) (list :text (car button) :callback_data (cdr button)))
+                                      (list '("⏸ Pause" . "mon:pause:unstick") '("⚡ Run now" . "mon:fire:unstick")
+                                            '("🕘 Firings" . "mon:firings:unstick")))))))
+      (+my/telegram-crew-listing-put 'monitors "/proj/" "standup"
+                                     (list :id (plist-get standup :id) :text (plist-get standup :text)
+                                           :footer (plist-get standup :footer))))
+    (dotimes (_ 2)
+      (+my/telegram-crew-listing-forget 'monitors)
+      (setq +my/telegram-groups--read nil +my/telegram-groups--links nil)
+      (run-hook-with-args '+my/telegram-bot-started-functions)
+      (should (equal (+test-crew-monitors--markups "unstick" 1) (+test-crew-monitors--buttons "unstick")))
+      (should (equal (+test-crew-monitors--markups "standup" 1) (+test-crew-monitors--buttons "standup")))
+      (+test-telegram-settle 0.5))
+    (dolist (name '("unstick" "standup"))
+      (should (= (length (+test-crew-monitors--markup-calls (+test-crew-monitors--id name))) 1))
+      (should (= (length (+test-crew-monitors--edits name)) 1)))
+    (should (= (length (+test-crew-monitors--posts)) 2))))
+
 (ert-deftest telegram-crew-monitors/removed-while-emacs-wasn-t-running ()
   "A monitor removed while Emacs wasn't running (nothing in memory, the
 bot started before its crew opened): its message deleted as its crew

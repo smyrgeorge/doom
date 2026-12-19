@@ -329,13 +329,8 @@ Emacs too."
 
 (defun +my/telegram-crew-monitors--markup (handle chat message)
   "HANDLE's monitor's MESSAGE (its id) in CHAT: its buttons as they are
-now, its text as it is."
-  (+my/telegram-bot--enqueue
-   "editMessageReplyMarkup"
-   (append (list :chat_id chat :message_id message)
-           (when-let* ((keyboard (+my/telegram-crew-monitors--keyboard handle)))
-             (list :reply_markup keyboard)))
-   #'ignore))
+now, its text as it is (kept: its next look doesn't send them again)."
+  (+my/telegram-crew-listing-set-buttons 'monitors handle chat message))
 
 (defun +my/telegram-crew-monitors--pause (handle pause chat message)
   "HANDLE's monitor paused (PAUSE non-nil) or resumed, as p in the app:
