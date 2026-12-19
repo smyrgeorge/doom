@@ -5,9 +5,10 @@
 ;; shell's Beads settings; tests/run.sh keeps a failed file's log in
 ;; TEST_LOGS; a page's question unanswered in a wait is asked again; a wait
 ;; on a hidden page skips its test while the screen is locked (a stand-in
-;; ioreg), and waits while it isn't; a crashed end-to-end Emacs named from
-;; macOS's crash report, run again only for WebKit's display link's crash;
-;; a test Emacs's servers' sockets in a folder of its own, and run.sh
+;; ioreg), and waits while it isn't, its frame brought to the Space shown
+;; once its page was hidden 5 s in a row; a crashed end-to-end Emacs named
+;; from macOS's crash report, run again only for WebKit's display link's
+;; crash; a test Emacs's servers' sockets in a folder of its own, and run.sh
 ;; failing if your Emacs's changed.
 
 ;; The screen's lock as presence asks it: its variables special here.

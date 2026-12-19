@@ -73,6 +73,8 @@ page in a covered frame.
 
 - Keep that corner clear while they run. A window over it (a video call's picture in picture) hides the frames too, and
   so does another Space shown (a video full screen, a desktop of its own).
+- Another desktop shown leaves the frames on the one before. A wait whose page has been hidden 5 seconds in a row brings
+  its frame over to the desktop shown, once, without taking the keyboard.
 - While WebKit says a frame's page is hidden, its tests' waits stop their clock, for 2 minutes at most. The file's
   `E2E_TIMEOUT` doesn't count those seconds either; a file stuck still ends at it.
 - With the screen locked, no page draws at all. A test that waits on one is skipped at once, saying "The screen is
