@@ -84,8 +84,8 @@ crew; :body, a function of a handle and the group's chat: its message's
 text (Telegram's HTML), nil if it's gone; :keyboard, nil or a function of
 a handle: its message's buttons (an inline keyboard, nil for none);
 :stamp, non-nil: \"no change since HH:MM\" under each message meanwhile
-\(when its text last changed); :prune,
-non-nil: brought up to date at once, the messages of items gone deleted
+\(when its text last changed); :prune, non-nil: brought up to date at
+once, the messages of items gone deleted
 \(see `+my/telegram-crew-listing-prune'). Defined again (its file loaded
 again): its calls kept."
   (let* ((was (alist-get name +my/telegram-crew-listings))

@@ -459,13 +459,12 @@ removed meanwhile, or a crew closed in Emacs, says so. Trusting a monitor stays 
 first.
 
 The messages follow the same rules as the [Agents topic](#the-agents-topic). While you're away (or quiet), each is
-edited as its monitor changes and ends with "no change since 08:53": the time its message last changed, so a monitor
-that hasn't fired keeps the time of its last change, with its day if that wasn't today ("no change since 18 Dec 15:08").
-Back at Emacs, each ends with "not updated since 14:32: you're at Emacs", until you're away again; that doesn't count as
-a change. A message is edited at most once every 30 seconds
-(`+my/telegram-crew-monitors-interval`), only when it changed. The topic closes with the crew and opens again when
-the crew is back, with the same messages, after Emacs restarts too. A monitor removed while Emacs wasn't running has
-its message deleted when its crew opens.
+edited as its monitor changes and ends with "no change since 08:53": when its monitor's part of the message last
+changed. A monitor that hasn't fired keeps that time, with its day if it wasn't today ("no change since 18 Dec 15:08").
+Back at Emacs, each ends with "not updated since 14:32: you're at Emacs", until you're away again, and its time stays
+as it was. A message is edited at most once every 30 seconds (`+my/telegram-crew-monitors-interval`), only when it
+changed. The topic closes with the crew and opens again when the crew is back, with the same messages, after Emacs
+restarts too. A monitor removed while Emacs wasn't running has its message deleted when its crew opens.
 
 In the Monitors topic, `#ada`, `#builder` or `#all` work as in General.
 

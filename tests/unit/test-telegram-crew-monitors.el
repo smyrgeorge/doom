@@ -469,25 +469,25 @@ footer alone); a firing, the time of that change."
   "Away: its text last changed another day, its day said too. Its crew
 closed and back: that time kept."
   (+test-crew-monitors
-    (let ((yesterday (- (float-time) (* 24 60 60)))
+    (let ((before (- (float-time) (* 2 24 60 60)))
           (system-time-locale "C"))
-      (+test-crew-monitors--changed "unstick" yesterday)
+      (+test-crew-monitors--changed "unstick" before)
       (+my/presence-set 'away)
-      (should (string-match-p (+test-crew-monitors--since yesterday "%-d %b %H:%M")
+      (should (string-match-p (+test-crew-monitors--since before "%-d %b %H:%M")
                               (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))
       (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
                            "unstick's edit kept")
       (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
       (should (string-match-p "its crew is closed in Emacs</i>\\'"
                               (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
-      (should (= (+test-crew-monitors--changed "unstick") yesterday))
+      (should (= (+test-crew-monitors--changed "unstick") before))
       (dolist (status +test-crew-monitors)
         (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
-      (should (string-match-p (+test-crew-monitors--since yesterday "%-d %b %H:%M")
+      (should (string-match-p (+test-crew-monitors--since before "%-d %b %H:%M")
                               (plist-get (+test-crew-monitors--edited "unstick" 3) :text)))
       (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
                            "unstick's edit kept")
-      (should (= (+test-crew-monitors--changed "unstick") yesterday)))))
+      (should (= (+test-crew-monitors--changed "unstick") before)))))
 
 (ert-deftest telegram-crew-monitors/batched ()
   "Away: several changes within an interval, one edit showing the latest."
