@@ -763,7 +763,8 @@ room; kept: one not merged, one merged but checked out in a worktree,
 main, an agent's agent/NAME, the user's own (made from main: merged), an
 issue's of a type agent-workspace doesn't name, another project's issue's.
 Nothing deleted on its remote. 2 hours later, nothing left to delete:
-nothing said of it but the firing's own line."
+nothing said.  Neither firing said in the room (its function returns
+\(:quiet t)), both in the crew's log."
   (+test-awcfg--monitor "prune-branches"
     (let ((t0 nil)
           (git (lambda (&rest args)
@@ -819,11 +820,15 @@ nothing said of it but the firing's own line."
                          '((monitor "prune-branches"
                                     "deleted 3 merged branches: chore/doom-e4f-nothing-to-do, feat/doom-a1b-merged-feature, fix/doom-c2d.3"))))
           (should (equal (let ((default-directory remote)) (+test-awcfg--branches)) remote-before))
-          ;; Its next run: nothing to delete, nothing said of it but the
-          ;; firing's own line, as any monitor's.
+          ;; Its next run: nothing to delete, nothing said.  Its function
+          ;; returns (:quiet t), so neither firing has a line of its own in
+          ;; the room: only the log has them.
           (+test-awcfg--monitors-at project (+ t0 (* 60 241)))
           (+test-awcfg--monitors-done project)
           (should (= (length (said-of-it)) 1))
-          (should (= (seq-count (lambda (entry) (equal (plist-get entry :text) "every 2h: ran its function")) said)
-                     2))
+          (should-not (seq-find (lambda (entry) (string-prefix-p "every 2h" (plist-get entry :text))) said))
+          (should (equal (mapcar (lambda (entry) (list (plist-get entry :did) (plist-get entry :outcome)))
+                                 (seq-filter (lambda (entry) (equal (plist-get entry :monitor) "prune-branches"))
+                                             (agent-workspace-log-entries project)))
+                         '(("ran its function" done) ("ran its function" done))))
           (should (member "fix/doom-i6j-checked-out" (+test-awcfg--branches))))))))

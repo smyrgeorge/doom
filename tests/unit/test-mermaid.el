@@ -556,8 +556,9 @@ RESULTS a list the callback pushes (FILE MESSAGE) on."
 
 (ert-deftest mermaid/render-stopped-closes-its-chrome ()
   "Stopped, mmdc is asked to stop, and closes its Chrome (in a process group
-of its own, which killing mmdc doesn't reach); the callback is told, the
-next run queued starts."
+of its own, which killing mmdc doesn't reach); the callback is told, with
+the time the run had, the next run queued starts, with the time set when
+it does."
   (+test-mermaid--theme +test-mermaid--dark
     (+test-mermaid--with-mmdc
       (let* ((+my/mermaid-timeout 0.5)
@@ -565,6 +566,10 @@ next run queued starts."
              (stopped (cdr (+test-mermaid--render "flowchart TD\n    CHROME\n")))
              (next (cdr (+test-mermaid--render "flowchart TD\n    A\n")))
              (pid-file (expand-file-name "chrome.pid" (file-name-directory mmdc))))
+        ;; The next run, queued, starts when the stopped one ends: with more
+        ;; time than 0.5 s, which a drawing on a loaded machine can take.
+        (should (= (length +my/mermaid--queue) 1))
+        (setq +my/mermaid-timeout 10)
         (should (+test-mermaid--wait (lambda () (file-exists-p pid-file)) 5))
         (let ((chrome (string-to-number (+test-mermaid--text pid-file))))
           (unwind-protect
