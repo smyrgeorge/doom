@@ -7,7 +7,9 @@
 ;; it, never pinned. Its text for each status and outcome. At Emacs: saying
 ;; so, not edited. Away: a firing or a pause edits its message, stamped;
 ;; nothing changed no edit; batched. Back: each edited once, saying you're
-;; at Emacs; away again, brought up to date. A monitor added: its message;
+;; at Emacs; away again, brought up to date. Its stamp: no change since
+;; its text last changed (its day if not today), kept as you come and go
+;; and its crew closes and is back. A monitor added: its message;
 ;; removed, deleted. Emacs restarted: the same messages edited, those of
 ;; monitors gone deleted. The crew closed: said, the topic closed; back,
 ;; reopened. Written there: #name to that agent. Its buttons, what each
@@ -255,8 +257,21 @@ first."
   "How a message ends while you're at Emacs (a regexp).")
 
 (defconst +test-crew-monitors--stamp
-  "\n\n<i>updated [0-9][0-9]:[0-9][0-9]</i>\\'"
+  "\n\n<i>no change since [0-9][0-9]:[0-9][0-9]</i>\\'"
   "How a message ends while you're away (a regexp).")
+
+(defun +test-crew-monitors--since (time &optional format)
+  "How a message ends while you're away, its text last changed at TIME (a
+`float-time'), said as FORMAT (`format-time-string''s, %H:%M): a regexp."
+  (concat "\n\n<i>no change since " (regexp-quote (format-time-string (or format "%H:%M") time)) "</i>\\'"))
+
+(defun +test-crew-monitors--changed (name &optional time)
+  "When monitor NAME's message's text last changed, as kept. TIME: now
+that, as if its text was last sent then."
+  (when time
+    (+my/telegram-crew-listing-put 'monitors "/proj/" name
+                                   (plist-put (copy-sequence (+test-crew-monitors--kept name)) :changed time)))
+  (plist-get (+test-crew-monitors--kept name) :changed))
 
 ;; ====== ITS TEXT ======
 
@@ -421,6 +436,58 @@ too; told again unchanged, no edit."
                      (+test-crew-monitors--buttons "unstick" t))))
     (should (= (length (+test-crew-monitors--edits "standup")) 1))
     (should (= (length (+test-crew-monitors--posts)) 2))))
+
+(ert-deftest telegram-crew-monitors/no-change-since-its-text-last-changed ()
+  "Away: a message ends with when its text last changed. Unchanged, that
+time kept as you're back at Emacs and away again (those edits for its
+footer alone); a firing, the time of that change."
+  (+test-crew-monitors
+    (let ((posted (+test-crew-monitors--at 0 5)))
+      (+test-crew-monitors--changed "unstick" posted)
+      (+my/presence-set 'away)
+      (should (string-match-p (+test-crew-monitors--since posted)
+                              (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))
+      (+my/presence-set 'here)
+      (should (string-match-p +test-crew-monitors--here (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
+      (+my/presence-set 'away)
+      (should (string-match-p (+test-crew-monitors--since posted)
+                              (plist-get (+test-crew-monitors--edited "unstick" 3) :text)))
+      (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
+                           "unstick's edit kept")
+      (should (= (+test-crew-monitors--changed "unstick") posted))
+      (let ((fired (float-time)))
+        (+test-crew-monitors--set "unstick" :last (list :time (+test-crew-monitors--at 8 52) :agent "linus" :try 1
+                                                        :outcome 'moved))
+        (let ((edit (+test-crew-monitors--edited "unstick" 4)))
+          (+test-telegram-wait (lambda () (> (+test-crew-monitors--changed "unstick") posted)) "unstick's change kept")
+          (should (<= fired (+test-crew-monitors--changed "unstick") (float-time)))
+          (should (string-match-p (concat "\nLast: 08:52 → linus[^\n]+"
+                                          (+test-crew-monitors--since (+test-crew-monitors--changed "unstick")))
+                                  (plist-get edit :text))))))))
+
+(ert-deftest telegram-crew-monitors/no-change-since-another-day-its-crew-closed-and-back ()
+  "Away: its text last changed another day, its day said too. Its crew
+closed and back: that time kept."
+  (+test-crew-monitors
+    (let ((yesterday (- (float-time) (* 24 60 60)))
+          (system-time-locale "C"))
+      (+test-crew-monitors--changed "unstick" yesterday)
+      (+my/presence-set 'away)
+      (should (string-match-p (+test-crew-monitors--since yesterday "%-d %b %H:%M")
+                              (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))
+      (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
+                           "unstick's edit kept")
+      (run-hook-with-args 'agent-workspace-closing-functions "/proj/")
+      (should (string-match-p "its crew is closed in Emacs</i>\\'"
+                              (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
+      (should (= (+test-crew-monitors--changed "unstick") yesterday))
+      (dolist (status +test-crew-monitors)
+        (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
+      (should (string-match-p (+test-crew-monitors--since yesterday "%-d %b %H:%M")
+                              (plist-get (+test-crew-monitors--edited "unstick" 3) :text)))
+      (+test-telegram-wait (lambda () (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) nil))
+                           "unstick's edit kept")
+      (should (= (+test-crew-monitors--changed "unstick") yesterday)))))
 
 (ert-deftest telegram-crew-monitors/batched ()
   "Away: several changes within an interval, one edit showing the latest."

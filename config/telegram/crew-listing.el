@@ -19,8 +19,10 @@
 ;; seconds too if the listing has one (for how long). Back at Emacs: each
 ;; edited once, as it is then, ending with "not updated since HH:MM:
 ;; you're at Emacs", and no longer edited; away again, each brought up to
-;; date at once. A listing with :stamp ends each message with "updated
-;; HH:MM" meanwhile.
+;; date at once. A listing with :stamp ends each message with "no change
+;; since HH:MM" meanwhile: when its text last changed (kept with it, an
+;; edit for its footer alone aside), its day too if not today (18 Dec
+;; 08:52).
 ;;
 ;; BATCHED: at most one edit a message every :interval seconds, showing the
 ;; item as it is then; one on its way, the next waits for it. Nothing
@@ -81,7 +83,8 @@ in the topic, a string; :project, a function of a handle: its project;
 crew; :body, a function of a handle and the group's chat: its message's
 text (Telegram's HTML), nil if it's gone; :keyboard, nil or a function of
 a handle: its message's buttons (an inline keyboard, nil for none);
-:stamp, non-nil: \"updated HH:MM\" under each message meanwhile; :prune,
+:stamp, non-nil: \"no change since HH:MM\" under each message meanwhile
+\(when its text last changed); :prune,
 non-nil: brought up to date at once, the messages of items gone deleted
 \(see `+my/telegram-crew-listing-prune'). Defined again (its file loaded
 again): its calls kept."
@@ -113,9 +116,10 @@ again): its calls kept."
 ;; KEPT WITH THE LINK
 (defun +my/telegram-crew-listing-kept (listing project)
   "PROJECT's LISTING topic as kept: (:thread ID :closed BOOL :icon ICON
-:messages ((KEY :id ID :text TEXT :footer KIND)...)), ICON the icon it
-was given (nil: Telegram's own), TEXT a message's text as last sent
-without its footer, KIND that footer's (nil, here, closed)."
+:messages ((KEY :id ID :text TEXT :footer KIND :changed TIME)...)), ICON
+the icon it was given (nil: Telegram's own), TEXT a message's text as
+last sent without its footer, KIND that footer's (nil, here, closed),
+TIME when that text was first sent (a `float-time')."
   (+my/telegram-group-listing project (+my/telegram-crew-listing--get listing :prop)))
 
 (defun +my/telegram-crew-listing--keep (listing project prop value)
@@ -126,7 +130,7 @@ without its footer, KIND that footer's (nil, here, closed)."
 
 (defun +my/telegram-crew-listing-message (listing project key)
   "The message of PROJECT's item KEY in its LISTING topic: (:id ID :text
-TEXT :footer KIND), or nil."
+TEXT :footer KIND :changed TIME), or nil."
   (cdr (assoc key (plist-get (+my/telegram-crew-listing-kept listing project) :messages))))
 
 (defun +my/telegram-crew-listing-put (listing project key message)
@@ -153,14 +157,27 @@ nil."
                  (plist-get (+my/telegram-crew-listing-kept listing project) :messages))))
 
 ;; ITS TEXT
-(defun +my/telegram-crew-listing--footer (listing footer)
+(defun +my/telegram-crew-listing--footer (listing footer changed)
   "The footer under a message of LISTING: FOOTER (here, closed) why it's
-no longer updated; nil, its stamp if it has one."
+no longer updated; nil, its stamp if it has one: CHANGED (a `float-time'),
+when its text last changed, 08:52 today, else 18 Dec 08:52."
   (let ((now (format-time-string "%H:%M")))
     (pcase footer
       ('here (format "\n\n<i>not updated since %s: you're at Emacs</i>" now))
       ('closed (format "\n\n<i>not updated since %s: its crew is closed in Emacs</i>" now))
-      (_ (if (+my/telegram-crew-listing--get listing :stamp) (format "\n\n<i>updated %s</i>" now) "")))))
+      (_ (if (+my/telegram-crew-listing--get listing :stamp)
+             (format "\n\n<i>no change since %s</i>"
+                     (format-time-string (if (equal (format-time-string "%F" changed) (format-time-string "%F"))
+                                             "%H:%M"
+                                           "%-d %b %H:%M")
+                                         changed))
+           "")))))
+
+(defun +my/telegram-crew-listing--changed (kept text)
+  "When a message's text last changed, sent now as TEXT, KEPT its message
+as kept (nil: none): KEPT's time if TEXT is its text, else now."
+  (or (and (equal text (plist-get kept :text)) (plist-get kept :changed))
+      (float-time)))
 
 (defun +my/telegram-crew-listing--buttons (listing handle)
   "The buttons of HANDLE's message in its LISTING topic, as a call's
@@ -388,13 +405,15 @@ so, then left as it is (unless RUN's :force)."
                        listing project (+my/telegram-crew-listing--call listing :key handle)))
                 (footer (unless live 'here))
                 (text (and thread (+my/telegram-crew-listing--call listing :member-p handle)
-                           (+my/telegram-crew-listing--call listing :body handle chat))))
+                           (+my/telegram-crew-listing--call listing :body handle chat)))
+                (changed (+my/telegram-crew-listing--changed kept text)))
            (cond ((not text) (+my/telegram-crew-listing--done listing handle run))
                  ((not (plist-get kept :id))
-                  (+my/telegram-crew-listing--post listing handle run chat thread text footer))
+                  (+my/telegram-crew-listing--post listing handle run chat thread text footer changed))
                  ((and (equal text (plist-get kept :text)) (eq footer (plist-get kept :footer)))
                   (+my/telegram-crew-listing--done listing handle run))
-                 (t (+my/telegram-crew-listing--edit listing handle run chat (plist-get kept :id) text footer)))))))))
+                 (t (+my/telegram-crew-listing--edit listing handle run chat (plist-get kept :id)
+                                                     text footer changed)))))))))
 
 (defun +my/telegram-crew-listing--sending (run)
   "RUN's call on its way."
@@ -410,15 +429,16 @@ meanwhile, looked at again."
     (when (eq run (gethash handle (+my/telegram-crew-listing--get listing :runs)))
       (+my/telegram-crew-listing-update listing handle (eq again 'now)))))
 
-(defun +my/telegram-crew-listing--post (listing handle run chat thread text footer)
+(defun +my/telegram-crew-listing--post (listing handle run chat thread text footer changed)
   "HANDLE's message posted in its LISTING topic THREAD of CHAT, TEXT and
-FOOTER's line with its buttons, no notification; kept. Its item gone
-meanwhile, or the topic another: deleted. The topic refused (deleted in
-Telegram): forgotten, made again at once."
+FOOTER's line with its buttons, no notification; kept, its text CHANGED
+then (a `float-time'). Its item gone meanwhile, or the topic another:
+deleted. The topic refused (deleted in Telegram): forgotten, made again
+at once."
   (+my/telegram-bot--enqueue
    "sendMessage"
    (append (list :chat_id chat :message_thread_id thread
-                 :text (concat text (+my/telegram-crew-listing--footer listing footer)) :parse_mode "HTML"
+                 :text (concat text (+my/telegram-crew-listing--footer listing footer changed)) :parse_mode "HTML"
                  :disable_notification t :link_preview_options '(:is_disabled t))
            (+my/telegram-crew-listing--buttons listing handle))
    (lambda (answer)
@@ -428,22 +448,22 @@ Telegram): forgotten, made again at once."
                    (equal (+my/telegram-group project) chat)
                    (equal (plist-get (+my/telegram-crew-listing-kept listing project) :thread) thread))
               (+my/telegram-crew-listing-put listing project (+my/telegram-crew-listing--call listing :key handle)
-                                             (list :id id :text text :footer footer)))
+                                             (list :id id :text text :footer footer :changed changed)))
              (id (+my/telegram-bot--enqueue "deleteMessage" (list :chat_id chat :message_id id) #'ignore))
              ((+my/telegram-bot--thread-refused-p answer)
               (plist-put run :again 'now)
               (+my/telegram-crew-listing--topic-gone listing project thread))))
      (+my/telegram-crew-listing--done listing handle run))))
 
-(defun +my/telegram-crew-listing--edit (listing handle run chat id text footer)
+(defun +my/telegram-crew-listing--edit (listing handle run chat id text footer changed)
   "HANDLE's message ID in CHAT edited to TEXT and FOOTER's line, its
-buttons as they are now; kept. Not found (deleted in Telegram):
-forgotten, posted again at once; another error: tried again with the next
-change."
+buttons as they are now; kept, its text CHANGED then (a `float-time').
+Not found (deleted in Telegram): forgotten, posted again at once; another
+error: tried again with the next change."
   (+my/telegram-bot--enqueue
    "editMessageText"
    (append (list :chat_id chat :message_id id
-                 :text (concat text (+my/telegram-crew-listing--footer listing footer)) :parse_mode "HTML"
+                 :text (concat text (+my/telegram-crew-listing--footer listing footer changed)) :parse_mode "HTML"
                  :link_preview_options '(:is_disabled t))
            (+my/telegram-crew-listing--buttons listing handle))
    (lambda (answer)
@@ -451,7 +471,8 @@ change."
            (key (+my/telegram-crew-listing--call listing :key handle)))
        (cond ((not (equal (plist-get (+my/telegram-crew-listing-message listing project key) :id) id)))
              ((or (plist-get answer :ok) (+my/telegram-crew-listing--error answer "not modified"))
-              (+my/telegram-crew-listing-put listing project key (list :id id :text text :footer footer)))
+              (+my/telegram-crew-listing-put listing project key
+                                             (list :id id :text text :footer footer :changed changed)))
              ((+my/telegram-crew-listing--error answer "not found\\|can't be edited\\|message_id_invalid")
               (+my/telegram-crew-listing-put listing project key nil)
               (plist-put run :again 'now))))
@@ -485,10 +506,12 @@ longer edited; the topic closed."
          (id (plist-get kept :id)))
     (when (and chat id)
       (let ((text (or (+my/telegram-crew-listing--call listing :body handle chat) (plist-get kept :text))))
-        (+my/telegram-crew-listing-put listing project key (list :id id :text text :footer 'closed))
+        (+my/telegram-crew-listing-put listing project key
+                                       (list :id id :text text :footer 'closed
+                                             :changed (+my/telegram-crew-listing--changed kept text)))
         (+my/telegram-bot--enqueue "editMessageText"
                                    (list :chat_id chat :message_id id :parse_mode "HTML"
-                                         :text (concat text (+my/telegram-crew-listing--footer listing 'closed))
+                                         :text (concat text (+my/telegram-crew-listing--footer listing 'closed nil))
                                          :link_preview_options '(:is_disabled t))
                                    #'ignore)))
     (+my/telegram-crew-listing--close listing project)))
