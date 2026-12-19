@@ -161,7 +161,7 @@ cmd/agent-workspace loop linus on                       # as L; off turns it off
   `{"ok":true,"project":"/home/you/.config/doom",...}`. DIR is any folder of the project, an agent's worktree too.
 - `crew` lists the agents it couldn't make in `"failed":[{"role":"reviewer","error":...}]`. For an unknown crew, it
   names the crews there are.
-- `give`, `wake`, `sleep` and `loop` are said in the room, with who did them (`shell gave doom-a1b to grace`).
+- `give`, `wake`, `sleep` and `loop` are said in the Activity panel, with who did them (`shell gave doom-a1b to grace`).
 - From an agent's session, `give`, `wake`, `sleep`, `loop`, `new` and `crew` are refused unless the agent's role leads
   ([The lead](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#the-lead)). This holds whatever its `AGENT_WORKSPACE_AGENT` says. `status` works from
   any session.

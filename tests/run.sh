@@ -38,7 +38,11 @@
 # niceness, so the rest of the machine goes first. Each test Emacs has a
 # folder of its own for Emacs servers' sockets (XDG_RUNTIME_DIR), never
 # yours; the run fails if your Emacs's socket was deleted or made again
-# while it ran (`sockets_check'). Exits 1 if a test failed.
+# while it ran (`sockets_check'). An end-to-end Emacs that crashed: what
+# crashed shown under its file's result, from macOS's crash report of it
+# (CRASH_REPORTS, default ~/Library/Logs/DiagnosticReports; none on Linux);
+# a crash of WebKit's display link (CoreVideo's, not the config's) runs it
+# once more (`run_file'). Exits 1 if a test failed.
 
 
 TESTS=$(cd "$(dirname "$0")" && pwd)
@@ -59,6 +63,8 @@ E2E_TIMEOUT=${E2E_TIMEOUT:-180}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 E2E_JOBS=${E2E_JOBS:-$((JOBS < 8 ? JOBS : 8))}
 RAM_DISK=${RAM_DISK:-4096}
+# Where macOS's crash reports go (`crash_note').
+CRASH_REPORTS=${CRASH_REPORTS:-$HOME/Library/Logs/DiagnosticReports}
 # The test Emacsen's niceness (and their bd's, git's): the tests keep every
 # CPU busy, your Emacs and apps go first (0: as any other).
 NICE=${NICE:-10}
@@ -163,10 +169,11 @@ ran() {  # ran KIND FILE PARTS: each of FILE's parts done
 
 # Each file (each part of a split one) has a folder for its run: its log
 # (log.txt), its Emacs's pid while it runs (pid: `stop' kills it), its exit
-# status once done (status), from which `report_file' shows its result; and
-# one for its Emacs: its init folder (home), the files its tests make
-# (TEST_TMP), a unit test file's on the RAM disk if there's one, else the
-# same. Its Emacs reads nothing: stdin /dev/null, said, not left to bash
+# status once done (status), from which `report_file' shows its result
+# (an end-to-end Emacs's crash too: crash; again and log.1.txt if it ran
+# again, `crash_note'); and one for its Emacs: its init folder (home), the
+# files its tests make (TEST_TMP), a unit test file's on the RAM disk if
+# there's one, else the same. Its Emacs reads nothing: stdin /dev/null, said, not left to bash
 # (3.2, macOS's, gives a job started after a loop read from <<< or < <(...)
 # the script's stdin: a test asking, y-or-n-p, waited on your terminal).
 #
@@ -198,50 +205,22 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
     status=$?
   else
     [ "$parts" -gt 1 ] && select=(--eval "(setq +test-selector (+test-part-selector $part $parts))")
-    # Its log appended to: what it writes after the TIMED OUT below (its
-    # backtrace, late) can't write over it.
-    : >"$log"
-    TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
-      E2E_SLOT="$slot" E2E_SLOTS="$slots" E2E_HIDDEN="$tmp/hidden" \
-      env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS_GUI" -Q \
-      --init-directory="$work/home" -l "$TESTS/helper.el" -l "$file" "${select[@]}" -f +test-e2e-run \
-      </dev/null >>"$log" 2>&1 &
-    pid=$!
-    echo "$pid" >"$tmp/pid"
-    # Its cap doesn't count the seconds its waits didn't, their page hidden
-    # (tests/helper.el's A PAGE HIDDEN): its Emacs writes them to E2E_HIDDEN
-    # as they pass, read here each round. Stuck, it adds none. Counted by
-    # the clock (SECONDS: more than its seconds, at most one more), not in
-    # rounds: a round's sleep 0.1 is a fork and an exec too, 0.35 s under a
-    # full run's load, a cap of 4 s took 15 (doom-8obd).
-    waited=$SECONDS hidden=0
-    while kill -0 "$pid" 2>/dev/null; do
-      if [ -s "$tmp/hidden" ]; then
-        read -r seconds <"$tmp/hidden"
-        case $seconds in ''|*[!0-9]*) ;; *) hidden=$seconds ;; esac
-      fi
-      [ $((SECONDS - waited)) -le $((E2E_TIMEOUT + hidden)) ] || break
-      sleep 0.1
-    done
-    if kill -0 "$pid" 2>/dev/null; then
-      # Its backtrace first, where it's stuck (tests/helper.el's A FILE
-      # STUCK): SIGUSR2, and it writes it to its log and exits. Killed if
-      # it hasn't within 5 s (by the clock, as its cap).
-      kill -USR2 "$pid" 2>/dev/null
-      waited=$SECONDS
-      while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - waited)) -le 5 ]; do
-        sleep 0.1
-      done
-      kill "$pid" 2>/dev/null
-      if [ "$hidden" -gt 0 ]; then
-        echo "TIMED OUT after ${E2E_TIMEOUT}s, besides ${hidden}s its page was hidden" >>"$log"
-      else
-        echo "TIMED OUT after ${E2E_TIMEOUT}s" >>"$log"
-      fi
-      status=124
-    else
-      wait "$pid"
-      status=$?
+    e2e_once
+    # Crashed in WebKit's display link: a race in Apple's CoreVideo, its
+    # IO thread reading what the main thread released as one WebKit view
+    # was torn down and the next made; likelier under a full run's load,
+    # and nothing the config does (doom-yg4p). Run once more, saying so, its
+    # first log kept as log.1.txt; the second run's result is the file's.
+    # Only that crash: the others have been the config's to fix.
+    if crashed "$status" && crash_note "$pid" "$tmp" "$work" &&
+        grep -q '^crashed: .* (CVDisplayLink)$' "$tmp/crash" && grep -qF 'CVHWTime::reset()' "$tmp/crash"; then
+      echo "run again: WebKit's display link crashed Emacs (CoreVideo), see $(sed -n 's/^crash report: //p' "$tmp/crash")" \
+        >"$tmp/again"
+      mv "$log" "$tmp/log.1.txt"
+      rm -f "$tmp/crash" "$tmp/hidden"
+      began=$SECONDS
+      e2e_once
+      crashed "$status" && crash_note "$pid" "$tmp" "$work"
     fi
   fi
   rm -f "$tmp/pid"
@@ -249,6 +228,92 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
   # How long it took, for the next run's order (`save_times').
   echo $((SECONDS - began)) >"$tmp/seconds"
   echo "$status" >"$tmp/status.part" && mv "$tmp/status.part" "$tmp/status"
+}
+
+# An end-to-end file's Emacs once (`e2e_once', with `run_file''s locals:
+# its folders, its log, its slot), up to its cap: status its exit status,
+# 124 if it was stopped at its cap; pid its Emacs's (env and nice exec it).
+# Its folder's started is made as it starts: the crash reports written
+# since are its run's (`crash_note').
+e2e_once() {
+  touch "$tmp/started"
+  # Its log appended to: what it writes after the TIMED OUT below (its
+  # backtrace, late) can't write over it.
+  : >"$log"
+  TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
+    E2E_SLOT="$slot" E2E_SLOTS="$slots" E2E_HIDDEN="$tmp/hidden" \
+    env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS_GUI" -Q \
+    --init-directory="$work/home" -l "$TESTS/helper.el" -l "$file" "${select[@]}" -f +test-e2e-run \
+    </dev/null >>"$log" 2>&1 &
+  pid=$!
+  echo "$pid" >"$tmp/pid"
+  # Its cap doesn't count the seconds its waits didn't, their page hidden
+  # (tests/helper.el's A PAGE HIDDEN): its Emacs writes them to E2E_HIDDEN
+  # as they pass, read here each round. Stuck, it adds none. Counted by the
+  # clock (SECONDS: more than its seconds, at most one more), not in rounds:
+  # a round's sleep 0.1 is a fork and an exec too, 0.35 s under a full
+  # run's load, a cap of 4 s took 15 (doom-8obd).
+  waited=$SECONDS hidden=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ -s "$tmp/hidden" ]; then
+      read -r seconds <"$tmp/hidden"
+      case $seconds in ''|*[!0-9]*) ;; *) hidden=$seconds ;; esac
+    fi
+    [ $((SECONDS - waited)) -le $((E2E_TIMEOUT + hidden)) ] || break
+    sleep 0.1
+  done
+  if kill -0 "$pid" 2>/dev/null; then
+    # Its backtrace first, where it's stuck (tests/helper.el's A FILE
+    # STUCK): SIGUSR2, and it writes it to its log and exits. Killed if
+    # it hasn't within 5 s (by the clock, as its cap).
+    kill -USR2 "$pid" 2>/dev/null
+    waited=$SECONDS
+    while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - waited)) -le 5 ]; do
+      sleep 0.1
+    done
+    kill "$pid" 2>/dev/null
+    if [ "$hidden" -gt 0 ]; then
+      echo "TIMED OUT after ${E2E_TIMEOUT}s, besides ${hidden}s its page was hidden" >>"$log"
+    else
+      echo "TIMED OUT after ${E2E_TIMEOUT}s" >>"$log"
+    fi
+    status=124
+  else
+    # Bash's notice of a job a signal ended (Killed: 9, its command line)
+    # not shown: its result says it.
+    wait "$pid" 2>/dev/null
+    status=$?
+  fi
+}
+
+crashed() {  # crashed STATUS: an end-to-end Emacs's exit STATUS says it ended by a signal, not run.sh's at its cap
+  [ "$1" -ge 128 ] && [ "$1" -ne 124 ]
+}
+
+# What crashed the Emacs PID of a file (its run's folder TMP, its Emacs's
+# WORK), from macOS's crash report of it: the report in CRASH_REPORTS with
+# its pid, written since it started (by their times, TMP/started's: a
+# report comes seconds after its crash). ReportCrash wrote one 13 s after
+# its crash under a full run's load, so waited for up to 30 s, and read
+# again while it isn't whole. In TMP/crash: the crashed thread and its top
+# frames (tests/crash-report.el), then the report's path. 1 if there's
+# none: no such folder (Linux, CI) at once.
+crash_note() {  # crash_note PID TMP WORK
+  local pid=$1 tmp=$2 work=$3 tries report
+  [ -d "$CRASH_REPORTS" ] || return 1
+  for ((tries = 0; tries < 60; tries++)); do
+    report=$(find "$CRASH_REPORTS" -maxdepth 1 -name '*.ips' -newer "$tmp/started" \
+               -exec grep -lE "^ *\"pid\" : $pid,\$" {} + 2>/dev/null | head -1)
+    if [ -n "$report" ] &&
+        "$EMACS" --batch -Q --init-directory="$work/home" -l "$TESTS/crash-report.el" \
+          -f +test-crash-report-batch "$report" </dev/null >"$tmp/crash" 2>/dev/null; then
+      echo "crash report: $report" >>"$tmp/crash"
+      return 0
+    fi
+    sleep 0.5
+  done
+  rm -f "$tmp/crash"
+  return 1
 }
 
 report_file() {  # report_file KIND FILE PARTS: its result (its parts' together), once it ran
@@ -285,13 +350,20 @@ report_file() {  # report_file KIND FILE PARTS: its result (its parts' together)
   name=$(printf '%-5s %-28s' "$kind" "$base")
   if [ "$status" -eq 0 ]; then
     ui_ok "$name $(ui_dim "$detail")"
-    PASSED=$((PASSED + 1))
-    return
-  fi
-  if [ -n "$any" ]; then
+  elif [ -n "$any" ]; then
     ui_fail "$name $(ui_red FAIL) $(ui_dim "$detail")"
   else
     ui_fail "$name $(ui_red FAIL) $(ui_dim "(exit $status)")"
+  fi
+  # A part run again, its Emacs crashed in WebKit's display link
+  # (`run_file'): said, passed or not.
+  for ((part = 1; part <= parts; part++)); do
+    folder_of tmp "$RUN" "$kind" "$file" "$part" "$parts"
+    [ -e "$tmp/again" ] && sed 's/^/      /' "$tmp/again"
+  done
+  if [ "$status" -eq 0 ]; then
+    PASSED=$((PASSED + 1))
+    return
   fi
   FAILED+=("$kind/$base")
   if [ -n "${TEST_LOGS:-}" ]; then
@@ -324,10 +396,12 @@ report_file() {  # report_file KIND FILE PARTS: its result (its parts' together)
     # A wait failed with its page hidden (tests/helper.el's A PAGE HIDDEN):
     # the screen, not the config, most likely.
     grep -h 'A wait failed, its page hidden' "$log" | sed 's/^/      /'
+    # Its Emacs crashed: where (`crash_note').
+    [ -e "$tmp/crash" ] && sed 's/^/      /' "$tmp/crash"
     # What its tests left, beside its log: the RAM disk goes with the run.
     [ "$work" = "$tmp" ] || cp -R "$work/." "$tmp/" 2>/dev/null
     echo "      full log: $log"
-    [ -n "${TEST_LOGS:-}" ] && cat "$log" >>"$TEST_LOGS/$kind-$base.txt"
+    [ -n "${TEST_LOGS:-}" ] && cat "$log" "$tmp/crash" >>"$TEST_LOGS/$kind-$base.txt" 2>/dev/null
   done
 }
 

@@ -7,7 +7,7 @@
 Several coding agents work on one project at once, as a **crew**. Each has a name, a role and a colour, and works in its
 own git worktree, so agents don't get in each other's way or touch your checkout. They take the project's
 [issues](issues.md), hand work on to each other through them, and ask each other questions, as their roles say. One app
-shows the issues, a stage with a pane per agent, and a room where the crew talks to you.
+shows the issues, a stage with a pane per agent, and an Activity panel: the crew talking to you, and all it does.
 
 ![The crew's app: the issues and the minimap, the stage, the room](../examples/agent-workspace.png)
 
@@ -18,7 +18,7 @@ the inbox, the command line) is in the package's own docs:
 
 - [Getting started](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/getting-started.md)
 - [The app](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md): the issues, the stage, the
-  crew's pulse, every key, the minimap, the room, raised hands, the branches to merge
+  crew's pulse, every key, the minimap, the Activity panel, raised hands, the branches to merge
 - [Agents](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md): making one, its worktree, its
   states, its branches, its panels, the saved crew
 - [Roles and crews](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md)
@@ -48,7 +48,7 @@ The app opens in a workspace of its own, one of Doom's. The package binds its ke
 in evil's normal and motion states too, over evil's own: `c` makes an agent rather than change text, `q` leaves the app
 rather than record a macro, and `j` / `k` go from issue to issue and from agent to agent.
 
-The room's compose line is typed in insert state, and opens in it:
+The Activity panel's compose line is typed in insert state, and opens in it:
 
 | Key | Action |
 |---|---|
@@ -162,8 +162,8 @@ only when you say so, as the starter's does.
 
 - Only a message from the `unstick` monitor about a stalled agent. Not one another agent sends or passes on, not
   another monitor's, not a stall it notices itself.
-- Without asking, it checks the agent (its state, its command and how long it has run against its usual time, the
-  crew's and the room's logs), and nudges it: a message saying what looks wrong and what to do, steered into its turn
+- Without asking, it checks the agent (its state, its command and how long it has run against its usual time, the crew's
+  and the Activity panel's logs), and nudges it: a message saying what looks wrong and what to do, steered into its turn
   when it's in one.
 - It stops the agent's command when it's clearly hung: running more than 3 times its usual time, with no output
   meanwhile. It kills that command's process only, never the agent's session, then tells the agent it was stopped and
@@ -185,10 +185,10 @@ project has two:
 | Monitor | When | What it does |
 |---|---|---|
 | `unstick` | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
-| `prune-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The room says which it deleted; with none, nothing: its firing is only in the crew's log |
+| `prune-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The Activity panel says which it deleted; with none, nothing: its firing is only in the crew's log |
 
 A monitor's file comes from the repository and makes the crew act, so it runs only once you trust it. Until then the
-room says it isn't run.
+Activity panel says it isn't run.
 
 | Command | What it does |
 |---|---|

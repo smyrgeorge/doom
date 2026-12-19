@@ -9,9 +9,9 @@
 ;; features and tasks, two of them in an epic. They're stand-in agents
 ;; (examples/agent-workspace/stand-in.el): they speak ACP as Claude Code does,
 ;; offline, at no cost. Try: j / k on the bars, a then A to answer sam, #ken in
-;; the room, c a new agent, q to leave and the mode line's tally (what needs
-;; you) to come back, Q to close it (every agent exits). The folder is deleted
-;; once it's closed.
+;; the Activity panel, c a new agent, q to leave and the mode line's tally
+;; (what needs you) to come back, Q to close it (every agent exits). The
+;; folder is deleted once it's closed.
 
 ;; ====== VARIABLES ======
 
@@ -137,7 +137,7 @@ folder deleted once it's closed. See examples/agent-workspace.el."
     (let ((app (agent-workspace-open)))
       (agent-workspace-select (car +my/example-agent-workspace--crew))
       (+my/example-delete-when-closed dir (list (agent-workspace--issues-buffer (agent-workspace--app-project app))))
-      (message "Crew example: a then A answers sam, #ken in the room, Q closes it")
+      (message "Crew example: a then A answers sam, #ken in the Activity panel, Q closes it")
       app)))
 
 (provide 'example-agent-workspace)

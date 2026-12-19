@@ -5,8 +5,10 @@
 ;; shell's Beads settings; tests/run.sh keeps a failed file's log in
 ;; TEST_LOGS; a page's question unanswered in a wait is asked again; a wait
 ;; on a hidden page skips its test while the screen is locked (a stand-in
-;; ioreg), and waits while it isn't; a test Emacs's servers' sockets in a
-;; folder of its own, and run.sh failing if your Emacs's changed.
+;; ioreg), and waits while it isn't; a crashed end-to-end Emacs named from
+;; macOS's crash report, run again only for WebKit's display link's crash;
+;; a test Emacs's servers' sockets in a folder of its own, and run.sh
+;; failing if your Emacs's changed.
 
 ;; The screen's lock as presence asks it: its variables special here.
 (+test-load "config/presence/lock")
@@ -302,16 +304,17 @@ written by the debugger, or by ERT, which took the test as a quit."
 text before the run (nil: none), set to its text after (nil: none).")
 
 (defun +test-harness--run-sh-copy (files)
-  "A copy of tests/run.sh in a temp folder of its own (its tests/), FILES its
-unit tests ((NAME . CONTENT) each; NAME \"e2e/test-x.el\": an end-to-end
-one), its helper.el loading this one, `+test-harness--durations' its
-tests/.durations: the folder."
+  "A copy of tests/run.sh (its crash-report.el too) in a temp folder of its
+own (its tests/), FILES its unit tests ((NAME . CONTENT) each; NAME
+\"e2e/test-x.el\": an end-to-end one), its helper.el loading this one,
+`+test-harness--durations' its tests/.durations: the folder."
   (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "run-sh-") t)))
          (tests (expand-file-name "tests/" dir)))
     (make-directory (expand-file-name "unit/" tests) t)
     (make-directory (expand-file-name "e2e/" tests) t)
     (make-directory (expand-file-name "scripts/" dir) t)
     (copy-file (expand-file-name "run.sh" +test-dir) (expand-file-name "run.sh" tests))
+    (copy-file (expand-file-name "crash-report.el" +test-dir) (expand-file-name "crash-report.el" tests))
     (copy-file (expand-file-name "scripts/ui.sh" +test-root) (expand-file-name "scripts/ui.sh" dir))
     (with-temp-file (expand-file-name "helper.el" tests)
       (prin1 `(load ,(expand-file-name "helper.el" +test-dir) nil t) (current-buffer)))
@@ -786,6 +789,189 @@ disk gone once the run ends. RAM_DISK=0: on the disk, beside the log."
       (should (= status 1))
       (should (equal (with-temp-buffer (insert-file-contents (concat folder "where")) (buffer-string))
                      (directory-file-name folder))))))
+
+;; ====== A TEST EMACS CRASHED ======
+
+(load (expand-file-name "crash-report.el" +test-dir) nil t)
+
+(defconst +test-harness--display-link
+  '(("com.apple.main-thread" t "libsystem_kernel.dylib __pthread_kill" "Emacs emacs_abort"
+     "Emacs ns_term_shutdown" "Emacs deliver_fatal_signal" "libsystem_platform.dylib _sigtramp"
+     "libsystem_kernel.dylib mach_msg2_trap" "Emacs -[EmacsApp run]")
+    (nil nil "libsystem_kernel.dylib __workq_kernreturn")
+    ("CVDisplayLink" nil "libsystem_kernel.dylib __sigsuspend" "Emacs deliver_fatal_thread_signal"
+     "Emacs handle_sigsegv" "libsystem_platform.dylib _sigtramp" "CoreVideo CVHWTime::reset()"
+     "CoreVideo CVXTime::reset()" "CoreVideo CVDisplayLink::runIOThread()"
+     "libsystem_pthread.dylib _pthread_start"))
+  "The threads of a crash in WebKit's display link (doom-yg4p), as
+`+test-harness--ips' takes them: a SIGSEGV in CoreVideo's IO thread,
+handled there, the main thread aborting.")
+
+(defconst +test-harness--main-thread
+  '(("com.apple.main-thread" t "libsystem_kernel.dylib __pthread_kill" "Emacs emacs_abort"
+     "Emacs deliver_fatal_thread_signal" "Emacs handle_sigsegv" "libsystem_platform.dylib _sigtramp"
+     "Emacs ns_judge_scroll_bars" "Emacs redisplay_internal"))
+  "The threads of a crash on the main thread: a SIGSEGV in redisplay.")
+
+(defun +test-harness--ips (pid threads)
+  "A crash report as macOS writes it (.ips: a line of JSON, then the
+report's, its pid on a line of its own), of the Emacs PID (a string), its
+exception a SIGABRT. THREADS: (NAME TRIGGERED FRAME...) each, a FRAME
+\"IMAGE SYMBOL\" (or \"IMAGE\": no symbol), innermost first."
+  (let* ((images nil)
+         (threads
+          (mapcar
+           (pcase-lambda (`(,name ,triggered . ,frames))
+             `(,@(and triggered '((triggered . t)))
+               ,@(and name `((name . ,name)))
+               (frames
+                . ,(vconcat
+                    (seq-map-indexed
+                     (lambda (frame i)
+                       (pcase-let ((`(,image ,symbol) (split-string frame " ")))
+                         (unless (member image images)
+                           (setq images (append images (list image))))
+                         `((imageOffset . ,(* 16 (1+ i))) (imageIndex . ,(seq-position images image))
+                           ,@(and symbol `((symbol . ,symbol) (symbolLocation . ,(* 4 i)))))))
+                     frames)))))
+           threads))
+         (rest `((exception (type . "EXC_CRASH") (signal . "SIGABRT"))
+                 (threads . ,(vconcat threads))
+                 (usedImages . ,(vconcat (mapcar (lambda (image) `((name . ,image))) images))))))
+    (concat "{\"app_name\":\"Emacs\",\"name\":\"Emacs\",\"bug_type\":\"309\"}\n"
+            "{\n  \"pid\" : " pid ",\n  " (substring (json-serialize rest) 1) "\n")))
+
+(defun +test-harness--crash-report (threads)
+  "`+test-crash-report' of a crash report of THREADS (`+test-harness--ips')."
+  (let ((file (make-temp-file (+test-tmp-file "crash-") nil ".ips" (+test-harness--ips "7358" threads))))
+    (+test-crash-report file)))
+
+(ert-deftest harness/a-crash-report-names-the-thread-that-crashed ()
+  "A crash report (macOS's .ips) read as run.sh shows it: the thread where
+Emacs's handler ran (deliver_fatal_thread_signal), not the main one it
+passed the signal on to (the report's triggered thread, idle: doom-yg4p's
+description looked there), and its frames below the handler; on the main
+thread, the same."
+  (should (equal (+test-harness--crash-report +test-harness--display-link)
+                 (concat "crashed: SIGSEGV on thread 2 (CVDisplayLink)\n"
+                         "  CoreVideo  CVHWTime::reset() + 16\n"
+                         "  CoreVideo  CVXTime::reset() + 20\n"
+                         "  CoreVideo  CVDisplayLink::runIOThread() + 24\n"
+                         "  libsystem_pthread.dylib  _pthread_start + 28")))
+  (should (equal (+test-harness--crash-report +test-harness--main-thread)
+                 (concat "crashed: SIGSEGV on thread 0 (com.apple.main-thread)\n"
+                         "  Emacs  ns_judge_scroll_bars + 20\n"
+                         "  Emacs  redisplay_internal + 24"))))
+
+(ert-deftest harness/a-crash-report-without-emacs-s-handler ()
+  "A crash Emacs's handler didn't see: the triggered thread (here the
+second), the report's exception, the top frames (8 at most), a frame without
+a symbol by its offset in its image. One not whole yet (ReportCrash still
+writing it): an error, and run.sh's reading of it exits 1."
+  (let ((threads `((nil nil "libsystem_kernel.dylib __workq_kernreturn")
+                   ("com.apple.main-thread" t "libsystem_platform.dylib _os_unfair_lock_recursive_abort" "Emacs"
+                    ,@(mapcar (lambda (i) (format "Emacs frame_%d" i)) (number-sequence 1 10))))))
+    (should (equal (+test-harness--crash-report threads)
+                   (concat "crashed: EXC_CRASH (SIGABRT) on thread 1 (com.apple.main-thread)\n"
+                           "  libsystem_platform.dylib  _os_unfair_lock_recursive_abort + 0\n"
+                           "  Emacs  0x20\n"
+                           (mapconcat (lambda (i) (format "  Emacs  frame_%d + %d" i (* 4 (+ i 1))))
+                                      (number-sequence 1 6) "\n")))))
+  (let* ((whole (+test-harness--ips "7358" +test-harness--display-link))
+         (file (make-temp-file (+test-tmp-file "crash-") nil ".ips" (substring whole 0 (/ (length whole) 2)))))
+    (should-error (+test-crash-report file))
+    (should (= (call-process (expand-file-name invocation-name invocation-directory) nil nil nil
+                             "--batch" "-Q" (concat "--init-directory=" (file-name-directory file))
+                             "-l" (expand-file-name "crash-report.el" +test-dir)
+                             "-f" "+test-crash-report-batch" file)
+               1))))
+
+(ert-deftest harness/run-sh-a-crashed-e2e-file ()
+  "An end-to-end file whose Emacs crashed (ended by a signal): what crashed
+under its result, from macOS's crash report of its pid (CRASH_REPORTS),
+waited for as ReportCrash writes it seconds later (over one here: run.sh
+takes those written since its Emacs started, by their times, whole seconds
+on the RAM disk's HFS+). Crashed in WebKit's display link (CoreVideo's
+race, doom-yg4p): run once more, saying so, its second result the file's;
+a second such crash fails it. Any other crash fails it at once, not run
+again. No crash reports' folder (Linux): it fails as before, not waiting
+for one. Their Emacs a stand-in, killed (SIGKILL: no real crash report of
+it)."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "fake-emacs-") t)))
+         (emacs (expand-file-name "emacs" dir))
+         (reports (expand-file-name "reports/" dir))
+         (+test-harness--kind "e2e")
+         (+test-harness--durations nil)
+         (files '(("e2e/test-display-link.el" . "") ("e2e/test-twice.el" . "") ("e2e/test-main-thread.el" . ""))))
+    (make-directory reports)
+    (write-region (+test-harness--ips "PID" +test-harness--display-link) nil (expand-file-name "display-link.ips" dir))
+    (write-region (+test-harness--ips "PID" +test-harness--main-thread) nil (expand-file-name "main-thread.ips" dir))
+    (with-temp-file emacs
+      (insert "#!/bin/bash\n"
+              "dir=" (shell-quote-argument dir) "\n"
+              "crash() {  # crash KIND SECONDS: killed, its report written SECONDS later\n"
+              "  (sleep $2; sed \"s/PID/$$/\" \"$dir/$1.ips\" >\"$CRASH_REPORTS/Emacs-$$.ips\") &\n"
+              "  kill -KILL $$\n"
+              "}\n"
+              "case \"$*\" in\n"
+              "  *test-display-link.el*) echo run >>\"$dir/display-link.runs\"\n"
+              "    [ -e \"$dir/display-link.crashed\" ] || { touch \"$dir/display-link.crashed\"; echo 'Running 3 tests'; crash display-link 3; } ;;\n"
+              "  *test-twice.el*) echo run >>\"$dir/twice.runs\"; echo 'Running 2 tests'; crash display-link 1.2 ;;\n"
+              "  *test-main-thread.el*) echo run >>\"$dir/main-thread.runs\"; crash main-thread 1.2 ;;\n"
+              "esac\n"
+              "echo 'Ran 1 tests, 1 results as expected, 0 unexpected (2026-12-19 18:00:00+0200, 1.0 sec)'\n"))
+    (set-file-modes emacs #o755)
+    (cl-flet ((runs (name) (with-temp-buffer
+                             (insert-file-contents (expand-file-name (concat name ".runs") dir))
+                             (count-lines (point-min) (point-max)))))
+      (pcase-let ((`(,status ,output)
+                   (+test-harness--run-sh files (list (concat "EMACS_GUI=" emacs) (concat "CRASH_REPORTS=" reports)
+                                                      "JOBS=3"))))
+        (should (= status 1))
+        (let ((report (concat (regexp-quote reports) "Emacs-[0-9]+\\.ips")))
+          ;; Crashed in the display link, then passed.
+          (should (string-match-p (concat "e2e +test-display-link +1 tests · 1\\.0 s\n"
+                                          " +run again: WebKit's display link crashed Emacs (CoreVideo), see "
+                                          report "\n")
+                                  output))
+          (should (= (runs "display-link") 2))
+          (should (string-match "full log: \\(.*/e2e-test-twice\\)/log\\.txt" output))
+          (with-temp-buffer
+            (insert-file-contents (expand-file-name "log.1.txt" (match-string 1 output)))
+            (should (equal (buffer-string) "Running 2 tests\n")))
+          ;; Crashed there twice: failed, run once more only.
+          (should (string-match-p (concat "e2e +test-twice +FAIL (exit 137)\n"
+                                          " +run again: WebKit's display link crashed Emacs (CoreVideo), see "
+                                          report "\n"
+                                          " +Running 2 tests\n"
+                                          " +crashed: SIGSEGV on thread 2 (CVDisplayLink)\n"
+                                          " +CoreVideo  CVHWTime::reset() \\+ 16\n"
+                                          "\\(?: +.*\n\\)\\{3\\}"
+                                          " +crash report: " report "\n"
+                                          " +full log: ")
+                                  output))
+          (should (= (runs "twice") 2))
+          ;; Crashed elsewhere: failed, not run again.
+          (should (string-match-p (concat "e2e +test-main-thread +FAIL (exit 137)\n"
+                                          " +crashed: SIGSEGV on thread 0 (com.apple.main-thread)\n"
+                                          " +Emacs  ns_judge_scroll_bars \\+ 20\n"
+                                          " +Emacs  redisplay_internal \\+ 24\n"
+                                          " +crash report: " report "\n"
+                                          " +full log: ")
+                                  output))
+          (should (= (runs "main-thread") 1))))
+      ;; No crash reports' folder: failed at once, as before.
+      (delete-file (expand-file-name "display-link.crashed" dir))
+      (let ((start (float-time)))
+        (pcase-let ((`(,status ,output)
+                     (+test-harness--run-sh files (list (concat "EMACS_GUI=" emacs)
+                                                        (concat "CRASH_REPORTS=" dir "none/"))
+                                            "display-link")))
+          (should (= status 1))
+          (should (string-match-p "e2e +test-display-link +FAIL (exit 137)\n +Running 3 tests\n +full log: " output))
+          (should-not (string-match-p "crashed:\\|crash report:\\|run again:" output))
+          (should (= (runs "display-link") 3))
+          (should (< (- (float-time) start) 10)))))))
 
 ;; ====== YOUR EMACS'S SERVER ======
 
