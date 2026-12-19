@@ -195,6 +195,25 @@ config-reload.sh allowed; git push refused."
             (ert-info (command) (should-not (eq (funcall verdict command) 'allow)))))
       (remhash +test-root agent-workspace--roles-cache))))
 
+(ert-deftest agent-workspace-config/the-builder-stops-what-it-started ()
+  "The builder's rules (doom-hyao): it follows the suite by its run, not a
+watch that never ends, and stops every background command and watcher it
+started before its turn ends; its other rules there still."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (let ((instructions (plist-get (alist-get "builder" (agent-workspace-roles +test-root) nil nil #'equal)
+                                       :instructions)))
+          (dolist (rule '("its output read once it ends"
+                          "not by watching its log with a command that never ends (tail -f)"
+                          "Before your turn ends (an issue closed, a hand raised, a question asked), stop every background command and watcher you started"
+                          "Check that none is left"
+                          "{main}/scripts/config-reload.sh BRANCH"
+                          "Nothing is merged until the whole suite passes."))
+            (ert-info (rule) (should (string-search rule instructions)))))
+      (remhash +test-root agent-workspace--roles-cache))))
+
 (ert-deftest agent-workspace-config/its-keys ()
   "SPC o w opens the crew, in its own workspace only (no SPC o W: in the
 window you're in); C-c w in an agent's session its keys;
