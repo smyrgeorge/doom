@@ -22,8 +22,8 @@ and delete them from Emacs ([org-gcal](https://github.com/kidd/org-gcal.el)).
 | `q` | Close it, its tab too |
 
 Above the grid, its top bar's buttons, in the theme's colours: `‹` and `›` (Nerd icons' chevrons in a graphic frame)
-go to the month (week, day) before and after, `Today` back to today, and `Day`, `Week`, `Two Weeks` and `Month` change
-the view, the one shown highlighted. In a window too narrow for their names, the views show their keys' letters
+go to the month before and after (the day, week or two weeks, in those views), `Today` back to today, and `Day`,
+`Week`, `Two Weeks` and `Month` change the view, the one shown highlighted. In a window too narrow for their names, the views show their keys' letters
 (`D W T M`).
 
 Under it, its legend: each calendar a square in its colour and its name, in even columns, on as few rows as they need.
