@@ -182,8 +182,9 @@ lose messages to each other.
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
 back: the same topics, after Emacs restarts too. A big crew can open them [on demand](#an-agents-thread-on-demand)
-instead. The group has five more topics: [Agents](#the-agents-topic), [Monitors](#the-monitors-topic),
-[Activity](#the-activity-topic), [Requests](#the-requests-topic) and [Issues](#the-issues-topic).
+instead. The group has six more topics: [Agents](#the-agents-topic), [Monitors](#the-monitors-topic),
+[Activity](#the-activity-topic), [Requests](#the-requests-topic), [Issues](#the-issues-topic) and
+[Pulse](#the-pulse-topic).
 
 | Where | What goes there |
 |---|---|
@@ -194,6 +195,7 @@ instead. The group has five more topics: [Agents](#the-agents-topic), [Monitors]
 | Activity | The crew's feed while you're away: what its agents did, a line each |
 | Requests | What an agent without a topic asks you, a request each, answered there |
 | Issues | The work in progress and next up, if the crew's project tracks its issues with Beads |
+| Pulse | How the crew is doing as a whole: what it closed, what it costs, where work waits, who has stalled |
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
 the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
@@ -283,12 +285,13 @@ without one, the bot asks you to.
 | `/reset` | Start it fresh, its conversation gone. Its worktree, branch and issue stay. While it works, asked first |
 | `/stop` | Stop its turn: its context is kept |
 | `/show ID` | Anywhere in the group: issue `ID` in full, a reply to it (see [the Issues topic](#the-issues-topic)) |
+| `/pulse` | Anywhere in the group: the crew's pulse now, new messages, a reply to it (see [the Pulse topic](#the-pulse-topic)) |
 | `/chat NAME` | [On demand](#an-agents-thread-on-demand): open the agent's thread |
 | `/close` | On demand, in an agent's thread: close it (`/close NAME` elsewhere) |
 
 Telegram gives a group one command menu, shared by General and every topic. A linked group's menu lists `/status`,
-`/sleep`, `/wake`, `/loop`, `/reset`, `/stop`, `/show`, `/chat` and `/close`. A group not linked lists `/link`. `/link`
-and `/unlink` still work when typed.
+`/sleep`, `/wake`, `/loop`, `/reset`, `/stop`, `/show`, `/pulse`, `/chat` and `/close`. A group not linked lists
+`/link`. `/link` and `/unlink` still work when typed.
 
 ### An agent's thread, on demand
 
@@ -299,12 +302,12 @@ A crew's agents get their topics one of two ways:
 | Per agent (the default) | Each agent has a topic of its own, always, as above |
 | On demand | An agent has no topic until you open its thread. Its leads keep their own topics |
 
-On demand, the group shows General, a topic per lead, Agents, Monitors, Activity, Requests and Issues, and nothing else
-until you open an agent's thread: press **💬 Chat** on its message in the [Agents topic](#the-agents-topic) (or on its
-[card](#an-agents-card)), or send `/chat ada`. Its thread is made, named and coloured as a topic is, and says what it's
-for, with a **✕ Close chat** button. From then on, what you write there goes to the agent, and its answers, its
-questions and its [live message](#an-agent-at-work) come there. Its message in Agents links the thread, and its
-**💬 Chat** button becomes **✕ Close chat**:
+On demand, the group shows General, a topic per lead, Agents, Monitors, Activity, Requests, Issues and Pulse, and
+nothing else until you open an agent's thread: press **💬 Chat** on its message in the [Agents topic](#the-agents-topic)
+(or on its [card](#an-agents-card)), or send `/chat ada`. Its thread is made, named and coloured as a topic is, and
+says what it's for, with a **✕ Close chat** button. From then on, what you write there goes to the agent, and its
+answers, its questions and its [live message](#an-agent-at-work) come there. Its message in Agents links the thread,
+and its **💬 Chat** button becomes **✕ Close chat**:
 
 ```text
 🔵 ada · builder
@@ -753,6 +756,96 @@ there without a command gets told how to see an issue; `#ada`, `#builder` or `#a
 
 `(setq +my/telegram-crew-issues nil)` in `config.el`: no Issues topic.
 
+### The Pulse topic
+
+A linked crew has a topic named **Pulse** in its group, its icon 📈: how the crew is doing as a whole, as the crew's
+pulse shows it in Emacs, to see on your phone while you're away. It has three messages:
+
+```text
+📈 Now
+
+✅ 12 closed today · 64 in 7 days · busiest Tue 15: 18
+⏱ Claimed → closed: 25m (p90 2h 10m)
+📥 Filed → closed: 3h (p90 1d 2h)
+
+▶️ 4 working · 💤 1 napping · ✋ 1 with a hand raised
+
+⚠️ Bottleneck · reviewers: 5 waiting, oldest 2h, clears in ~1h 10m, ~35m with 2
+
+🚧 Stalled · 1 agent
+🔵 ada · shop-7 · 22m
+↳ tests/run.sh all · usually 8m
+
+✋ Waiting on you · 1 · longest 12m
+🟣 ken · 12m: wants to run npm install
+```
+
+```text
+🔀 Flow by role · 2 roles
+
+builder · 🔵🟢 1/2 busy · 0 ready · 1 working · 10 done today · median 25m
+
+reviewer ⚠️ · 🟣 1/1 busy · 5 ready · 1 working · 2 done today · median 18m · oldest waiting 2h 2m
+· clears in ~1h 10m, ~35m with 2
+```
+
+```text
+💰 Cost
+
+Today: $12.40 · 3.2M tokens
+
+By role · today · 7 days
+builder 🔵🟢: $8.10 (2.1M) · $40.20 (11.0M)
+reviewer 🟣: $4.30 (1.1M) · $19.80 (4.0M)
+all: $12.40 (3.2M) · $60.00 (15.0M)
+
+Costliest issues · 7 days
+1. shop-7 · $5.20 · 1.2M · 🔵🟣 Fix the parser's last token
+2. no issue · $1.10 · 300k · 🔵
+
+14 days · Mon 7 → Sun 20
+💵 ▁▁▂▃▂▁▁▃▄▃▂▃█▄ $120.00
+✅ ▂▃▃▄▃▁▁▄▅▅▃▄█▅ 140 closed
+
+Sent back · 7 days · 1
+• Sat 14:20 · shop-9 reviewer → builder: Review the lexer
+```
+
+**Now**: the issues closed today and over the last 7 days, the busiest day, and how long issues take from claimed to
+closed and from filed to closed (the median, and the p90 under which 9 in 10 fall). The agents working, napping and
+with a hand raised. The worst bottleneck: the role whose ready issues wait longest with none of its agents free, and
+when they clear at its pace (with one more agent too). Each agent stalled: its issue, for how long, what it's on and
+how long that usually takes. The hands waiting on you, the longest first.
+
+**Flow by role**: a line per role, its agents (their colours) and how many are busy, its issues ready, in progress and
+closed today, its median from claimed to closed, its oldest issue waiting, and when its issues clear.
+
+**Cost**: what the agents' turns cost today, by role today and over 7 days, the issues that cost the most over 7 days
+(their titles whole, cut only if the message would be too long), the cost and the issues closed each day over 14 days
+as a line of bars, and the issues sent back to a role that had them before over 7 days.
+
+A part with nothing in it says so ("No stalls"). The ids are as the crew's issue list shows them, without the
+project's prefix. The pulse's figures need the crew's app open in Emacs: until it is, the topic is empty. The cost and
+what was sent back, which the pulse reads only while its pane is shown, are read for the topic too, in the background,
+so they're there even if you never open the pulse in Emacs.
+
+The messages follow the crew: its issues fetched, an agent changing its state, joining, leaving or renamed. As in the
+[Issues topic](#the-issues-topic), they're edited only while you're [away](presence.md) (or quiet): at most once every
+30 seconds (`+my/telegram-crew-pulse-interval`), only when they changed, never while the bot has many messages waiting
+to go. Back at Emacs, each ends with "not updated since 14:32: you're at Emacs"; away again, they're brought up to date
+at once. While nothing changes, they're looked at every 5 minutes, for how long things have waited. The messages aren't
+pinned, and come without a notification.
+
+`/pulse`, anywhere in the group, sends the pulse as it is now as new messages, the first a reply to your command, even
+while you're at Emacs. In the bot's chat, `/pulse` sends each linked crew's.
+
+The topic is made as the group is linked (a group linked before gets it as the bot starts). It closes with the crew,
+each message saying so, and opens again when the crew is back: the same messages, after Emacs restarts too. A message
+you delete is posted again, and a deleted topic is made again. What you write there without a command gets told how to
+see the pulse; `#ada`, `#builder` or `#all` work as in General.
+
+`(setq +my/telegram-crew-pulse nil)` in `config.el`: no Pulse topic.
+
 ## The bot's commands
 
 From your phone, in the bot's chat (its menu lists them):
@@ -760,6 +853,7 @@ From your phone, in the bot's chat (its menu lists them):
 | Command | What |
 |---|---|
 | `/status` | What waits for you (each sent again, with its buttons), your crews and whether you're away, then each linked crew's board |
+| `/pulse` | Each linked crew's [pulse](#the-pulse-topic), as new messages |
 | `/away [note]` | You're away: your crews' agents answer you in their topics |
 | `/quiet [08:00 or 2h]` | Nothing reaches you until then (08:00 by default) |
 | `/here` | You're back: nothing comes, but answers to what you wrote from Telegram |
