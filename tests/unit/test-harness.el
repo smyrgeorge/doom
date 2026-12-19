@@ -222,6 +222,72 @@ them (DO_NOT_TRACK)."
         (dolist (name crew)
           (should-not (string-match-p (concat "^" name "=") env)))))))
 
+;; A FILE STUCK (tests/helper.el's)
+(defun +test-harness--stuck (tests)
+  "TESTS (forms, `ert-deftest's) run by an Emacs set up by `+test-e2e-run'
+\(its frame left out: batch), sent SIGUSR2 (run.sh's, at its time limit)
+once one of them calls (stuck): (STATUS OUTPUT), it given 5 s to end."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "harness-") t)))
+         (file (expand-file-name "test-run.el" dir))
+         (stuck (expand-file-name "stuck" dir)))
+    (with-temp-file file
+      (insert ";;; -*- lexical-binding: t; -*-\n"
+              (prin1-to-string `(defun stuck () (write-region "" nil ,stuck))) "\n"
+              (mapconcat #'prin1-to-string tests "\n")))
+    (with-temp-buffer
+      (let* ((process-environment (cons (concat "TEST_TMP=" dir) process-environment))
+             (process (make-process
+                       :name "stuck-emacs" :buffer (current-buffer) :noquery t :connection-type 'pipe
+                       :command (list (expand-file-name invocation-name invocation-directory)
+                                      "--batch" "-Q" (concat "--init-directory=" dir "home")
+                                      "-l" (expand-file-name "helper.el" +test-dir) "-l" file
+                                      "--eval" "(cl-letf (((symbol-function 'run-with-idle-timer) #'ignore)) (+test-e2e-run))"
+                                      "-f" "ert-run-tests-batch-and-exit"))))
+        (unwind-protect
+            (progn
+              (should (+test-wait-for (lambda () (file-exists-p stuck)) 30))
+              (+test-sleep 0.3)
+              (signal-process process 'sigusr2)
+              (should (+test-wait-for (lambda () (not (process-live-p process))) 5))
+              (list (process-exit-status process) (buffer-string)))
+          (when (process-live-p process) (delete-process process)))))))
+
+(ert-deftest harness/a-stuck-test-says-where-on-sigusr2 ()
+  "Stuck in a test waiting for a process that never ends, SIGUSR2 (run.sh's,
+at its time limit) has the backtrace written, the wait and the test named,
+and Emacs exit with 124 at once. Killed at once, its log said nothing of
+where it was stuck (doom-u8b6). The tests before it, one failing and one in
+error, report as before. Stuck in a Lisp loop, its backtrace names the loop:
+written by the debugger, or by ERT, which took the test as a quit."
+  (pcase-let ((`(,status ,output)
+               (+test-harness--stuck
+                '((ert-deftest run/a-fails () (should (= (length "three") 0)))
+                  (ert-deftest run/b-errors () (car 1))
+                  (ert-deftest run/c-stuck ()
+                    (stuck)
+                    (let ((process (make-process :name "never-ends" :command '("sleep" "60")
+                                                 :noquery t :connection-type 'pipe)))
+                      (while (accept-process-output process))))))))
+    (should (= status 124))
+    (should (string-search "Test run/a-fails condition:" output))
+    (should (string-match-p "FAILED +1/3 +run/a-fails" output))
+    (should (string-search "(wrong-type-argument listp 1)" output))
+    (should (string-match-p "FAILED +2/3 +run/b-errors" output))
+    (should (string-match-p "^Backtrace (the debugger entered, .*: run.sh's SIGUSR2 at its time limit):$"
+                            output))
+    (should (string-search "  accept-process-output(#<process never-ends>)" output))
+    (should (string-search "ert-run-test(#s(ert-test :name run/c-stuck " output))
+    (should-not (string-search "Ran 3 tests" output)))
+  (pcase-let ((`(,_ ,output)
+               (+test-harness--stuck
+                '((defun walk-up (path)
+                    (while (not (equal path "/never"))
+                      (setq path (directory-file-name (file-name-directory path)))))
+                  (byte-compile 'walk-up)
+                  (ert-deftest run/loops () (stuck) (walk-up "/private/tmp/a/b"))))))
+    (should (string-match-p "^\\(?:Backtrace (the debugger entered\\|Test run/loops backtrace:\\)" output))
+    (should (string-match-p "^[ *] walk-up(\"/" output))))
+
 ;; ====== TESTS/RUN.SH ======
 
 (defvar +test-harness--stdin-open nil
@@ -405,6 +471,86 @@ test's."
       (should (string-match-p "e2e +test-stuck +FAIL" output))
       (should (string-match-p "TIMED OUT after 3s, besides 1s its page was hidden" output))
       (should (< (- (float-time) start) 15)))))
+
+(ert-deftest harness/run-sh-a-stuck-file-s-backtrace ()
+  "An end-to-end file still running at its cap (E2E_TIMEOUT) is sent SIGUSR2
+first (tests/helper.el's A FILE STUCK): one that writes its backtrace and
+exits, the report shows where it was stuck, its log says so before TIMED
+OUT, and it isn't kept 5 s more; one whose stuck test ERT took as a quit,
+the report shows that test's backtrace (not a failure's), and its QUIT;
+one that doesn't answer, killed after 5 s, TIMED OUT all the same. Their
+Emacs a stand-in: the screen isn't the test's."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "fake-emacs-") t)))
+         (emacs (expand-file-name "emacs" dir))
+         (+test-harness--kind "e2e")
+         (+test-harness--durations nil)
+         (quits (expand-file-name "quits.txt" dir))
+         (start (float-time)))
+    (with-temp-file quits
+      (insert "Test run/a-fails backtrace:\n"
+              "  ert-fail(((should (= 1 2)) :form (= 1 2) :value nil))\n"
+              "Test run/a-fails condition:\n"
+              "    (ert-test-failed ((should (= 1 2)) :form (= 1 2) :value nil))\n"
+              "   FAILED  1/2  run/a-fails (0.000107 sec)\n"
+              "Test run/b-loops backtrace:\n"
+              "* file-name-directory(\"/\")\n"
+              "  walk-up(\"/private/tmp/a/b\")\n"
+              "Test run/b-loops condition:\n"
+              "    (quit)\n"
+              "     QUIT  2/2  run/b-loops (3.135832 sec)\n\n"
+              "Ran 2 tests, 0 results as expected, 1 unexpected (2026-12-19 19:10:18+0200, 3.479282 sec)\n\n"
+              "1 unexpected results:\n"
+              "   FAILED  run/a-fails\n"
+              "     QUIT  run/b-loops\n\n"))
+    (with-temp-file emacs
+      (insert "#!/bin/bash\n"
+              "case \"$*\" in\n"
+              "  *test-quits.el*) trap 'cat " (shell-quote-argument quits) "; exit 0' USR2\n"
+              "    while :; do sleep 0.1; done ;;\n"
+              "  *test-answers.el*)\n"
+              "    trap 'echo \"Backtrace (the debugger entered, (lambda): run.sh'\\''s SIGUSR2 at its time limit):\"\n"
+              "          echo \"  accept-process-output(#<process Process Future>)\"; exit 124' USR2\n"
+              "    while :; do sleep 0.1; done ;;\n"
+              "  *test-deaf.el*) trap '' USR2; exec sleep 30 ;;\n"
+              "esac\n"))
+    (set-file-modes emacs #o755)
+    (pcase-let ((`(,status ,output)
+                 (+test-harness--run-sh '(("e2e/test-answers.el" . "") ("e2e/test-deaf.el" . "")
+                                          ("e2e/test-quits.el" . ""))
+                                        (list (concat "EMACS_GUI=" emacs) "E2E_TIMEOUT=2" "JOBS=3"))))
+      (should (= status 1))
+      (should (string-match-p "e2e +test-answers +FAIL" output))
+      (should (string-match-p "e2e +test-quits +FAIL 2 tests, 1 failed" output))
+      (should (string-match-p (concat "^ +Test run/a-fails condition:\n.*\n +FAILED  1/2  run/a-fails .*\n"
+                                      " +Test run/b-loops backtrace:\n"
+                                      " +\\* file-name-directory(\"/\")\n"
+                                      " +  walk-up(\"/private/tmp/a/b\")\n"
+                                      " +Test run/b-loops condition:\n +(quit)\n +QUIT  2/2  run/b-loops .*\n"
+                                      " +FAILED  run/a-fails\n +QUIT  run/b-loops\n"
+                                      " +TIMED OUT after 2s\n")
+                              output))
+      (should-not (string-search "Test run/a-fails backtrace:" output))
+      (should (string-match-p "e2e +test-deaf +FAIL" output))
+      (should (string-match-p (concat "^ +Backtrace (the debugger entered, (lambda): run.sh's SIGUSR2 at its time limit):\n"
+                                      " +  accept-process-output(#<process Process Future>)\n"
+                                      " +TIMED OUT after 2s\n")
+                              output))
+      (cl-flet ((read-file (name file)
+                  (should (string-match (format "full log: \\(.*/e2e-test-%s\\)/log\\.txt" name) output))
+                  (with-temp-buffer
+                    (insert-file-contents (expand-file-name file (match-string 1 output)))
+                    (buffer-string))))
+        (should (string-match-p "\\`Backtrace (the debugger entered.*\n.*accept-process-output.*\nTIMED OUT after 2s\n\\'"
+                                (read-file "answers" "log.txt")))
+        (should (equal (read-file "deaf" "log.txt") "TIMED OUT after 2s\n"))
+        ;; Begun together, the same cap (its 0.1 s sleeps longer under
+        ;; load): the deaf one kept 5 s more, the other not.
+        (let ((answers (string-to-number (read-file "answers" "seconds")))
+              (deaf (string-to-number (read-file "deaf" "seconds"))))
+          (should (>= deaf 6))
+          (should (>= (- deaf answers) 3))))
+      ;; Not left to sleep its 30 s.
+      (should (< (- (float-time) start) 25)))))
 
 (ert-deftest harness/run-sh-a-lane-for-the-shortest ()
   "With 4 slots or more, one takes the shortest file first, the others the

@@ -1016,6 +1016,41 @@ WebKit doesn't draw there: PDF.js renders no page)."
         (setq bottom (min bottom (cdr (frame-position)))))
       (set-frame-position nil left (- bottom (* slot step))))))
 
+;; A FILE STUCK
+;; run.sh ends an end-to-end file still running at its time limit
+;; (E2E_TIMEOUT). Killed at once, its log said only "TIMED OUT", not where it
+;; was stuck: test-treemacs, once, under the whole suite (doom-u8b6). So
+;; run.sh sends it SIGUSR2 first, which Emacs takes as a quit entering the
+;; debugger (`debug-on-event'), wherever it is: a Lisp loop, or idle in a
+;; wait for a process. Its debugger writes the backtrace to the log, then
+;; exits with 124, as run.sh's time limit does (run.sh kills it if it hasn't
+;; within 5 s). Emacs's own debugger waited for keys no one would type.
+;;
+;; A GUI Emacs idle in a wait (macOS's: in its event loop) sees SIGUSR2 only
+;; once something wakes it, a timer, a process's output, an event: its
+;; backtrace came with run.sh's kill 5 s later. A timer each second wakes it
+;; (`+test--e2e-wake'). In a Lisp loop, the quit can come first, the
+;; debugger's own call quitting: ERT records the test as QUIT then, with its
+;; backtrace, and goes on to the next (run.sh's report shows that backtrace
+;; too). A test failing or erroring still reports as before: ERT records
+;; them with `handler-bind', its debugger never entered.
+(defun +test-e2e-debugger (&rest args)
+  "An end-to-end Emacs's `debugger' (see A FILE STUCK): its backtrace on
+stderr, then exit 124. ARGS, the debugger's, say why it was entered."
+  (unwind-protect
+      (+test--stderr
+       (format "Backtrace (the debugger entered, %S: run.sh's SIGUSR2 at its time limit):\n%s\n"
+               args
+               (condition-case err
+                   (let ((print-length 20))
+                     (backtrace-to-string (backtrace-get-frames #'+test-e2e-debugger)))
+                 (error (format "(no backtrace: %s)" (error-message-string err))))))
+    (kill-emacs 124)))
+
+(defun +test--e2e-wake ()
+  "Nothing: run each second, it wakes an end-to-end Emacs idle in a wait (see
+A FILE STUCK).")
+
 (defun +test-e2e-run ()
   "Run this GUI Emacs's tests once it's up, report them on stderr (ERT's batch
 report), and exit with their status. Up: idle in its command loop, as a
@@ -1023,7 +1058,10 @@ user's Emacs is between keys, so the config's idle timers (a preview redrawn
 once typing pauses) run in the tests' waits. Not a clock timer: due before
 the command loop's first read (a start slower than its delay, on a loaded
 machine), Emacs runs it before it counts itself idle, and no idle timer then
-ran for the whole run."
+ran for the whole run. Stuck, run.sh's SIGUSR2 has its backtrace (see A FILE
+STUCK)."
+  (setq debugger #'+test-e2e-debugger)
+  (run-with-timer 1 1 #'+test--e2e-wake)
   (run-with-idle-timer
    0.5 nil
    (lambda ()

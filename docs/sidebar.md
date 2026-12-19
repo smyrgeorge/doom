@@ -26,6 +26,8 @@ file, and follows the current file and its project.
   goes back to the project.
 - The sidebar is 35 columns wide, and at most a quarter of the frame. It follows the frame as it's resized.
 - A width set by hand is kept, also when the sidebar is closed and opened again.
+- The sidebar's checks of a project (which folders show as one, the git status) are stopped after 10 seconds. The
+  tree is drawn without them, and Emacs doesn't wait for a check that never ends.
 - The arrows work in the language server's lists too (`SPC c S`, `SPC c X`, `SPC c y`), which open with the cursor in
   them.
 
@@ -35,3 +37,4 @@ Set these in `config.el`:
 |---|---|---|
 | `+my/treemacs-sticky-title` | `t` | The project's line stays at the top. `nil` turns it off |
 | `+my/treemacs-max-width` | `0.25` | The sidebar's widest, as a share of the frame |
+| `+my/treemacs-process-timeout` | `10` | Seconds the sidebar's checks may take before they're stopped |

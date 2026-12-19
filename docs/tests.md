@@ -36,6 +36,10 @@ run:
 - On Linux without a display, run the end-to-end tests under Xvfb, one at a time:
   `E2E_JOBS=1 xvfb-run -a tests/run.sh e2e`.
 - A failed file's log is in the run's folder: the path after `full log:`.
+- An end-to-end file still running at `E2E_TIMEOUT` is asked where it's stuck before it's stopped. Its backtrace goes
+  in its log and under its result, then `TIMED OUT after 180s`. One stuck in a Lisp loop may have its test reported as
+  `QUIT` instead, with the test's backtrace, and its next tests run. A file that doesn't answer within 5 seconds is
+  killed.
 - `TEST_LOGS` works in `tests/linux/run.sh` too: the folder is mounted in its container.
 - On macOS, the unit tests' folders (their Emacs's init folder, what their tests write) are on a RAM disk made for the
   run. It takes memory only as it's written, and is hidden from the Finder. It's gone once the unit tests end, however

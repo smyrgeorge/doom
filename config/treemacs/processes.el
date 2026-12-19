@@ -18,3 +18,31 @@
   :around #'pfuture-new
   (let ((process-connection-type nil))
     (apply fn command)))
+
+;; A WAIT WITH AN END
+;; treemacs waits for those processes to end (`pfuture-await-to-finish') as
+;; it draws the tree, with no limit: one that never ended, or whose end Emacs
+;; never heard, froze Emacs. An end-to-end test stuck 3 minutes while treemacs
+;; drew its tree most likely was (doom-u8b6). Now it waits
+;; `+my/treemacs-process-timeout' seconds at most, then stops the process:
+;; treemacs takes it as failed, and draws the tree without what it would have
+;; said (its folders not shown as one, no git status), as when python fails.
+;; Innermost of the wait's advice: the follow's (`+my/treemacs-waiting-a')
+;; waits through it.
+(defun +my/treemacs-process-timeout-a (fn process)
+  "`pfuture-await-to-finish' (FN) of PROCESS, `+my/treemacs-process-timeout'
+seconds at most (see above)."
+  ;; As FN does first: no sentinel deletes its stderr's process meanwhile.
+  (set-process-sentinel process nil)
+  (let ((end (+ (float-time) +my/treemacs-process-timeout))
+        (inhibit-quit nil))
+    (while (and (process-live-p process) (< (float-time) end))
+      (accept-process-output process 0.1)))
+  (when (process-live-p process)
+    (delete-process process)
+    (message "treemacs: %s still running after %s s, stopped"
+             (string-join (mapcar #'file-name-nondirectory (seq-take (process-command process) 3)) " ")
+             +my/treemacs-process-timeout))
+  (funcall fn process))
+
+(advice-add 'pfuture-await-to-finish :around #'+my/treemacs-process-timeout-a '((depth . 100)))
