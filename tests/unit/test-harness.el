@@ -852,12 +852,14 @@ writing it): an error, and run.sh's reading of it exits 1."
 (ert-deftest harness/run-sh-a-crashed-e2e-file ()
   "An end-to-end file whose Emacs crashed (ended by a signal): what crashed
 under its result, from macOS's crash report of its pid (CRASH_REPORTS),
-waited for as ReportCrash writes it late. Crashed in WebKit's display link
-(CoreVideo's race, doom-yg4p): run once more, saying so, its second result
-the file's; a second such crash fails it. Any other crash fails it at once,
-not run again. No crash reports' folder (Linux): it fails as before, not
-waiting for one. Their Emacs a stand-in, killed (SIGKILL: no real crash
-report of it)."
+waited for as ReportCrash writes it seconds later (over one here: run.sh
+takes those written since its Emacs started, by their times, whole seconds
+on the RAM disk's HFS+). Crashed in WebKit's display link (CoreVideo's
+race, doom-yg4p): run once more, saying so, its second result the file's;
+a second such crash fails it. Any other crash fails it at once, not run
+again. No crash reports' folder (Linux): it fails as before, not waiting
+for one. Their Emacs a stand-in, killed (SIGKILL: no real crash report of
+it)."
   (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "fake-emacs-") t)))
          (emacs (expand-file-name "emacs" dir))
          (reports (expand-file-name "reports/" dir))
@@ -870,19 +872,15 @@ report of it)."
     (with-temp-file emacs
       (insert "#!/bin/bash\n"
               "dir=" (shell-quote-argument dir) "\n"
-              "crash() {  # crash KIND [late]: its report (2 s late), killed\n"
-              "  if [ -n \"$2\" ]; then\n"
-              "    (sleep 2; sed \"s/PID/$$/\" \"$dir/$1.ips\" >\"$CRASH_REPORTS/Emacs-$$.ips\") &\n"
-              "  else\n"
-              "    sed \"s/PID/$$/\" \"$dir/$1.ips\" >\"$CRASH_REPORTS/Emacs-$$.ips\"\n"
-              "  fi\n"
+              "crash() {  # crash KIND SECONDS: killed, its report written SECONDS later\n"
+              "  (sleep $2; sed \"s/PID/$$/\" \"$dir/$1.ips\" >\"$CRASH_REPORTS/Emacs-$$.ips\") &\n"
               "  kill -KILL $$\n"
               "}\n"
               "case \"$*\" in\n"
               "  *test-display-link.el*) echo run >>\"$dir/display-link.runs\"\n"
-              "    [ -e \"$dir/display-link.crashed\" ] || { touch \"$dir/display-link.crashed\"; echo 'Running 3 tests'; crash display-link late; } ;;\n"
-              "  *test-twice.el*) echo run >>\"$dir/twice.runs\"; echo 'Running 2 tests'; crash display-link ;;\n"
-              "  *test-main-thread.el*) echo run >>\"$dir/main-thread.runs\"; crash main-thread ;;\n"
+              "    [ -e \"$dir/display-link.crashed\" ] || { touch \"$dir/display-link.crashed\"; echo 'Running 3 tests'; crash display-link 3; } ;;\n"
+              "  *test-twice.el*) echo run >>\"$dir/twice.runs\"; echo 'Running 2 tests'; crash display-link 1.2 ;;\n"
+              "  *test-main-thread.el*) echo run >>\"$dir/main-thread.runs\"; crash main-thread 1.2 ;;\n"
               "esac\n"
               "echo 'Ran 1 tests, 1 results as expected, 0 unexpected (2026-12-19 18:00:00+0200, 1.0 sec)'\n"))
     (set-file-modes emacs #o755)

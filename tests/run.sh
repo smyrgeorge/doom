@@ -290,10 +290,11 @@ crashed() {  # crashed STATUS: an end-to-end Emacs's exit STATUS says it ended b
 
 # What crashed the Emacs PID of a file (its run's folder TMP, its Emacs's
 # WORK), from macOS's crash report of it: the report in CRASH_REPORTS with
-# its pid, written since it started (TMP/started); ReportCrash wrote one 13 s
-# after its crash under a full run's load, so waited for up to 30 s, and
-# read again while it isn't whole. In TMP/crash: the crashed thread and its
-# top frames (tests/crash-report.el), then the report's path. 1 if there's
+# its pid, written since it started (by their times, TMP/started's: a
+# report comes seconds after its crash). ReportCrash wrote one 13 s after
+# its crash under a full run's load, so waited for up to 30 s, and read
+# again while it isn't whole. In TMP/crash: the crashed thread and its top
+# frames (tests/crash-report.el), then the report's path. 1 if there's
 # none: no such folder (Linux, CI) at once.
 crash_note() {  # crash_note PID TMP WORK
   local pid=$1 tmp=$2 work=$3 tries report
