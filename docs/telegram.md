@@ -194,8 +194,8 @@ back: the same topics, after Emacs restarts too. The group has four more topics:
 | Requests | What an agent without a topic asks you, a request each, answered there |
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
-the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
-`#all`. A reply to an agent's message goes to that agent, wherever it is.
+the agent works. The Activity panel shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free
+one) or `#all`. A reply to an agent's message goes to that agent, wherever it is.
 
 The agent gets your message starting with `[Telegram]`, so it knows you read its answer on a phone, and keeps it short:
 the answer first, about five lines, no tables, diagrams or canvas. Your answers to its questions go as you wrote them,
