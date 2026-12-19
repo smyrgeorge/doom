@@ -18,7 +18,7 @@ and delete them from Emacs ([org-gcal](https://github.com/kidd/org-gcal.el)).
 | `c` | A new event, on the day selected |
 | `e` | The event at point changed |
 | `x` | The event at point deleted (asked first) |
-| `gr` | Synced with Google Calendar, drawn again |
+| `gr` | Synced with Google Calendar, drawn again, the day selected kept |
 | `q` | Close it, its tab too |
 
 Above the grid, its top bar's buttons, in the theme's colours: `‹` and `›` (Nerd icons' chevrons in a graphic frame)

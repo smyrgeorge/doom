@@ -14,18 +14,21 @@
 ;; its legend in even columns, a square in each calendar's colour, long
 ;; names shortened, RET or a click hiding a calendar, the grid leaving its
 ;; rows room. The grid drawn again to fit its window as that changes size,
-;; once it stops. A batch Emacs runs no window change functions: the tests
-;; run them where Emacs would.
+;; once it stops; drawn again (gr, a sync, a resize), the day selected
+;; kept. A batch Emacs runs no window change functions: the tests run them
+;; where Emacs would.
 
 (defvar doom-disabled-packages nil)     ; Doom's `use-package!' reads it
 
-(+test-load "config/emacs" "config/editor" "config/tiling" "config/calendar")
+(+test-load "config/emacs" "config/editor" "config/tiling")
 (require 'tab-line)                     ; a window's tabs (config/editor/tabs.el)
 
 ;; Doom's module: its commands (autoload.el), then its settings (config.el),
 ;; calfw loaded (its :config run, evil's states and keys in the grid); what
 ;; its :config uses of Doom's (`doom-disable-line-numbers-h', in its UI
-;; library; `set-evil-initial-state!', in its evil module).
+;; library; `set-evil-initial-state!', in its evil module). Then this
+;; config, after Doom's module as Doom loads it: its keys (gr) over the
+;; module's.
 (load (expand-file-name "lib/ui.el" doom-core-dir) nil t)
 (load (seq-find #'file-exists-p
                 (mapcar (lambda (dir) (expand-file-name dir +test-doom-emacs-dir))
@@ -41,6 +44,7 @@
   (+test-load-module :app 'calendar)
   (require 'calfw)
   (require 'calfw-org))
+(+test-load "config/calendar")
 
 ;; doom-one's text and background, as the theme sets them: a batch Emacs has
 ;; none ("unspecified-fg"), and Doom's view gives Org's items the text's
@@ -635,6 +639,57 @@ its height."
       (with-current-buffer calfw-calendar-buffer-name
         (should (<= (count-lines (point-min) (point-max))
                     (cdr (calfw-default-window-dims (selected-window)))))))))
+
+;; ====== DRAWN AGAIN, THE DAY KEPT ======
+
+(defun +test-calendar--day (window)
+  "The calendar's day at WINDOW's point, or nil (not on a day)."
+  (with-current-buffer (window-buffer window)
+    (get-text-property (window-point window) 'cfw:date)))
+
+(ert-deftest calendar/drawn-again-the-day-kept ()
+  "A day selected (not today): the calendar drawn again by gr, by a sync
+\(its window selected or not, its tab behind another then shown again),
+its window resized: point still on that day, RET there a day's items, not
+the legend's toggle."
+  (+test-calendar-tab
+    (let* ((here (selected-window))
+           (other (split-window here nil 'right))
+           (today (calendar-current-date))
+           (day (list (calendar-extract-month today)
+                      (if (= (calendar-extract-day today) 15) 16 15)
+                      (calendar-extract-year today))))
+      (select-window here)
+      (=calendar)
+      (let ((calendar (get-buffer calfw-calendar-buffer-name)))
+        (calfw-navi-goto-date day)
+        (should (equal (+test-calendar--day here) day))
+        ;; gr: drawn again, then synced (not here).
+        (should (eq (key-binding "gr") #'+my/calendar-refresh))
+        (cl-letf (((symbol-function '+my/calendar-sync) #'ignore))
+          (execute-kbd-macro "gr"))
+        (should (equal (+test-calendar--day here) day))
+        (should (eq (key-binding (kbd "RET")) #'calfw-show-details-command))
+        ;; A sync's, another window selected: its point where it was.
+        (select-window other)
+        (goto-char (point-max))
+        (+my/calendar-redraw)
+        (should (equal (+test-calendar--day here) day))
+        (should (= (window-point other) (point-max)))
+        ;; A sync's, its tab behind another; its tab shown again (as
+        ;; `+my/tabs-select' shows it).
+        (select-window here)
+        (switch-to-buffer notes)
+        (+my/calendar-redraw)
+        (switch-to-buffer calendar nil t)
+        (should (equal (+test-calendar--day here) day))
+        ;; Its window narrower: drawn to it, the day kept.
+        (delete-window other)
+        (split-window here 80 'right)
+        (+my/calendar-fit here)
+        (should (= (+test-calendar--width) (window-max-chars-per-line here)))
+        (should (equal (+test-calendar--day here) day))
+        (should (eq (key-binding (kbd "RET")) #'calfw-show-details-command))))))
 
 ;; ====== THE GRID FITTED TO ITS WINDOW ======
 
