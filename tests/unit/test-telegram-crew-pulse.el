@@ -508,7 +508,8 @@ pulse's kept. The project's prefix with them. No pulse: nil, and why."
   "bd's histories the pulse reads for its pane, read for the topic while
 its pane isn't: those not read since they last changed, 3 at once, kept
 with the pulse's (one no longer to read forgotten); all in, the messages
-brought up to date. Its pane shown, or one reading already: none."
+brought up to date, unless none came in (bd failing). Its pane shown, or
+one reading already: none. The crew closing: stopped."
   (+test-telegram-crew
     (let ((pane (generate-new-buffer " *pulse*"))
           (+test-crew-pulse-bd nil)
@@ -571,9 +572,22 @@ brought up to date. Its pane shown, or one reading already: none."
                 (should (equal (gethash "doom-r1" table) '(:updated "t1")))
                 ;; bd failing: not kept, read again next time.
                 (should-not (gethash "doom-c1" table)))
+              ;; Read again: bd failing again, the messages left as they
+              ;; are (else each update would read it again).
               (+my/telegram-crew-pulse--read "/proj/")
               (should (equal (car (car +test-crew-pulse-bd)) "doom-c1"))
-              (should (= (length +test-crew-pulse-bd) 5))))
+              (should (= (length +test-crew-pulse-bd) 5))
+              (delete-process (nth 2 (car +test-crew-pulse-bd)))
+              (funcall (nth 1 (car +test-crew-pulse-bd)) 'error)
+              (should-not (+my/telegram-crew-pulse--reading-p "/proj/"))
+              (should (equal updated '("/proj/")))
+              ;; The crew closing: its reading stopped, its bd too.
+              (+my/telegram-crew-pulse--read "/proj/")
+              (let ((process (nth 2 (car +test-crew-pulse-bd))))
+                (should (process-live-p process))
+                (+my/telegram-crew-pulse--closing-h "/proj/")
+                (should-not (+my/telegram-crew-pulse--reading-p "/proj/"))
+                (should-not (process-live-p process)))))
         (+my/telegram-crew-pulse--stop-reading)
         (dolist (run +test-crew-pulse-bd)
           (when (process-live-p (nth 2 run)) (delete-process (nth 2 run))))

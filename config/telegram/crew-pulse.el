@@ -116,8 +116,8 @@ its timer.")
 
 (defvar +my/telegram-crew-pulse--reading (make-hash-table :test #'equal)
   "Each crew's bd histories being read for its Pulse topic: PROJECT →
-\(:pane BUFFER :queue ((ID . UPDATED)...) :running PROCESSES), BUFFER its
-pulse's pane's, where they're kept.")
+\(:pane BUFFER :queue ((ID . UPDATED)...) :running PROCESSES :read N),
+BUFFER its pulse's pane's, where they're kept, N how many came in.")
 
 ;; ITS MESSAGES
 (defun +my/telegram-crew-pulse--handles (project)
@@ -189,14 +189,15 @@ shown (it reads them itself), while a reading runs, or without its app."
         (when-let* ((queue (seq-remove (lambda (issue)
                                          (equal (plist-get (gethash (car issue) table) :updated) (cdr issue)))
                                        issues)))
-          (puthash project (list :pane pane :queue queue :running nil) +my/telegram-crew-pulse--reading)
+          (puthash project (list :pane pane :queue queue :running nil :read 0) +my/telegram-crew-pulse--reading)
           (+my/telegram-crew-pulse--read-next project))))))
 
 (defun +my/telegram-crew-pulse--read-next (project)
   "The next histories in PROJECT's queue read, as many at once as its
 pulse reads (`agent-workspace--pulse-at-once'): one its pulse reads
 meanwhile, or read since, skipped. None left: done, the messages brought
-up to date. Its pane gone: given up."
+up to date if one was read (bd failing for all: left as they are). Its
+pane gone: given up."
   (when-let* ((reading (gethash project +my/telegram-crew-pulse--reading)))
     (let ((pane (plist-get reading :pane))
           (queue (plist-get reading :queue))
@@ -220,14 +221,19 @@ up to date. Its pane gone: given up."
                                     (puthash id (list :updated updated
                                                       :returns (agent-workspace--pulse-returns project json)
                                                       :ready (agent-workspace--pulse-readiness json))
-                                             (buffer-local-value 'agent-workspace--pulse-history pane)))
+                                             (buffer-local-value 'agent-workspace--pulse-history pane))
+                                    (when (eq (gethash project +my/telegram-crew-pulse--reading) reading)
+                                      (plist-put reading :read (1+ (plist-get reading :read)))))
                                   (+my/telegram-crew-pulse--read-next project))))))
                   (push process running)))))
           (plist-put reading :queue queue)
           (plist-put reading :running running)
           (unless (or queue running)
             (remhash project +my/telegram-crew-pulse--reading)
-            (+my/telegram-crew-pulse--update project)))))))
+            ;; None read (bd failing each time): not again until the
+            ;; next change, else each update would read them again.
+            (when (> (plist-get reading :read) 0)
+              (+my/telegram-crew-pulse--update project))))))))
 
 (defun +my/telegram-crew-pulse--reading-p (project)
   "Non-nil while bd's histories are read for PROJECT's Pulse topic."
@@ -704,10 +710,15 @@ brought up to date."
 histories no longer read; each of its messages saying so, the topic
 closed. An error only said: the crew closes all the same."
   (with-demoted-errors "Telegram's Pulse topic: %S"
-    (+my/telegram-crew-pulse--stop-reading project)
-    (when (+my/telegram-crew-listing-on-p 'pulse)
-      (dolist (message (plist-get (+my/telegram-crew-listing-kept 'pulse project) :messages))
-        (+my/telegram-crew-listing-closed 'pulse (cons project (intern (car message))))))))
+    (unwind-protect
+        (when (+my/telegram-crew-listing-on-p 'pulse)
+          (dolist (message (plist-get (+my/telegram-crew-listing-kept 'pulse project) :messages))
+            (+my/telegram-crew-listing-closed 'pulse (cons project (intern (car message))))))
+      ;; After them: working their text out may have started a reading.
+      (+my/telegram-crew-pulse--stop-reading project)
+      (when (timerp (gethash project +my/telegram-crew-pulse--again))
+        (cancel-timer (gethash project +my/telegram-crew-pulse--again)))
+      (remhash project +my/telegram-crew-pulse--again))))
 
 (defun +my/telegram-crew-pulse--forgotten-h ()
   "The bot forgotten: no history read for it any more, no look to come."
