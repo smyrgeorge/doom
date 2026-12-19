@@ -8,9 +8,11 @@
 ;; written short, config/telegram/agent.el; a command for it, /compact, as
 ;; it is), the room saying it's from Telegram, unmarked; a 👀 on your
 ;; message says it went, else the bot says why not (the agent asleep, gone
-;; from the crew, the crew not open in Emacs). In General, the room's own
-;; rules: #ada, #builder (the first free one), #all (those awake). A reply
-;; to an agent's message anywhere in the group: to that agent. Heard
+;; from the crew, the crew not open in Emacs). In General (and the Agents
+;; topic, config/telegram/crew-agents.el), the room's own rules: #ada,
+;; #builder (the first free one), #all (those awake). A reply to an
+;; agent's message anywhere in the group (its message in the Agents topic
+;; too): to that agent. Heard
 ;; whatever your presence: linking the group was your consent. Only text:
 ;; anything else said so. `+my/telegram-crew-sent-functions' told of each
 ;; message that went.
@@ -55,6 +57,8 @@
 (declare-function agent-workspace-room-post "agent-workspace-room")
 (declare-function agent-workspace-buffer-agent "agent-workspace-core")
 (declare-function agent-workspace-agent-buffer "agent-workspace-core")
+(declare-function +my/telegram-crew-agents-topic-p "crew-agents")
+(declare-function +my/telegram-crew-agents-about "crew-agents")
 (declare-function agent-shell-subscribe-to "agent-shell")
 
 (defvar +my/telegram-crew-sent-functions nil
@@ -159,7 +163,10 @@ theirs."
   (when-let* ((chat (plist-get (plist-get message :chat) :id))
               (project (+my/telegram-group-crew chat)))
     (let* ((thread (plist-get message :message_thread_id))
-           (about (or about (and thread (+my/telegram-crew-talk--about chat thread))))
+           (about (or about
+                      (and thread (+my/telegram-crew-talk--about chat thread))
+                      ;; A reply to an agent's message in the Agents topic.
+                      (+my/telegram-crew-agents-about chat (+my/telegram-bot--replied message))))
            (text (string-trim (or (plist-get message :text) "")))
            (crew (+my/telegram-crew-name project)))
       (unless (or (plist-member about :agent-ask) (plist-member about :question)
@@ -177,7 +184,7 @@ theirs."
             (+my/telegram-bot-say why)))
          ((plist-get about :agent)
           (+my/telegram-crew-talk--to message project (list (plist-get about :agent)) text))
-         ((and (not thread) (string-prefix-p "#" text))
+         ((and (or (not thread) (+my/telegram-crew-agents-topic-p chat thread)) (string-prefix-p "#" text))
           (pcase-let ((`(,agents . ,rest) (agent-workspace--recipients project text)))
             (cond ((not agents) (+my/telegram-bot-say (format "%s." rest)))
                   ((string-empty-p (string-trim rest)) (+my/telegram-bot-say "Say what, after the name."))
