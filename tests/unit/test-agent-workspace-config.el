@@ -7,7 +7,8 @@
 ;; permissions answered by its role's rules; this config's own roles (the
 ;; lead the package's starter, extended to act on the unstick monitor's
 ;; reports; the maintainer pushing with lib-push.sh, git
-;; push denied it); a terminal for git init, Beads'
+;; push denied it); this config's unstick monitor, checked and on a
+;; stand-in stall, reporting it to the lead; a terminal for git init, Beads'
 ;; issue view and its types' look; what this config asks without loading it
 ;; (a frame the app's, a tab's avatar);
 ;; the app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
@@ -582,3 +583,117 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
             (should-not (eq (key-binding "s") #'agent-workspace-sleep-here))
             (when snipe
               (should (eq (key-binding "s") #'evil-snipe-s)))))))))
+
+;; ====== THIS PROJECT'S MONITORS ======
+
+(defconst +test-awcfg--unstick (expand-file-name ".agent-workspace/monitors/unstick.el" +test-root)
+  "This project's unstick monitor (doom-7nkl.8).")
+
+(ert-deftest agent-workspace-config/the-unstick-monitor-checked ()
+  "This project's unstick monitor (doom-7nkl.8), as the monitors' check reads
+it: nothing wrong, nothing that waits, no warning. A stall of 20 minutes
+reported to ada, its text naming the monitor first (the lead acts only on
+a message that does) and asking what the lead's role allows; 3 tries 15
+minutes apart, then the user told. Its project's monitors: it alone, not
+refused, not run until it's trusted."
+  (let ((monitor (agent-workspace--monitor-read +test-awcfg--unstick)))
+    (should-not (plist-get monitor :problem))
+    (should-not (plist-get monitor :warnings))
+    (should (equal (plist-get monitor :when) '(:stalled 20)))
+    (pcase-let ((`(:send ,text :to ,to) (plist-get monitor :do)))
+      (should (equal to "ada"))
+      (should (string-prefix-p "Monitor unstick: " text))
+      (dolist (words '("has stalled" "Check it" "nudge it or stop its hung command" "as your role allows"
+                       "tell the user what you found and what you did"))
+        (ert-info (words) (should (string-search words text)))))
+    (should (= (plist-get monitor :tries) 3))
+    (should (= (plist-get monitor :cooldown) 15))
+    (should (equal (plist-get monitor :then) '(:tell-user))))
+  (let ((agent-ui-trust-file (+test-tmp-file "awcfg-monitors/no-trust.eld")))
+    (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :status)))
+                           (agent-workspace-monitors +test-root))
+                   '(("unstick" untrusted))))))
+
+(ert-deftest agent-workspace-config/the-unstick-monitor-reports-to-the-lead ()
+  "The unstick monitor on a stand-in stall (doom-7nkl.8): nothing until it's
+trusted (M-x agent-workspace-trust-monitor, y), then linus, holding an
+issue with no progress for 25 minutes, reported to ada: its text, then who
+stalled, its issue, the stall and the try. Again each 15 minutes while it
+stays stalled, 3 times in all, never sent to linus itself; then the user
+told, once."
+  (+test-with-reset
+    (let* ((project (+test-awcfg--project "unstick"))
+           (default-directory project)
+           (file (expand-file-name ".agent-workspace/monitors/unstick.el" project))
+           (agent-ui-trust-file (let ((trust (+test-tmp-file "awcfg-monitors/trust.eld")))
+                                  (when (file-exists-p trust) (delete-file trust))
+                                  trust))
+           (agent-workspace--crews (make-hash-table :test #'equal))
+           (agent-workspace--apps (make-hash-table :test #'equal))
+           (agent-workspace--monitors (make-hash-table :test #'equal))
+           (agent-workspace--monitors-paused (make-hash-table :test #'equal))
+           (agent-workspace--monitors-said (make-hash-table :test #'equal))
+           (agent-workspace--monitor-hands (make-hash-table :test #'eq :weakness 'key))
+           (agent-workspace--stalls-progress (make-hash-table :test #'eq :weakness 'key))
+           (agent-workspace--logs (make-hash-table :test #'equal))
+           (t0 (float-time))
+           (sent nil) (said nil) (told nil)
+           (agent-workspace-room-post-functions (list (lambda (_project entry) (push entry said))))
+           (agent-workspace-monitor-tell-functions (list (lambda (_project text _monitor) (push text told) t)))
+           (agent-workspace-monitor-functions nil)
+           (linus (agent-workspace--make-agent :name "linus" :role "builder" :colour "blue" :state 'working
+                                               :issue "doom-x" :issue-title "Fix the lexer" :project project))
+           (ada (agent-workspace--make-agent :name "ada" :role "lead" :colour "magenta" :state 'desk
+                                             :project project))
+           (text (cadr (plist-get (agent-workspace--monitor-read +test-awcfg--unstick) :do))))
+      (make-directory (file-name-directory file) t)
+      (copy-file +test-awcfg--unstick file)
+      (puthash project (list linus ada) agent-workspace--crews)
+      (puthash linus (list :heard (- t0 (* 25 60)) :last "tests/run.sh all") agent-workspace--stalls-progress)
+      (cl-flet ((at (minutes)
+                  (agent-workspace--monitors-run project (+ t0 (* 60 minutes)))
+                  ;; The test says when they look: no timer of theirs left.
+                  (when-let* ((state (agent-workspace--monitors-state project)))
+                    (dolist (key '(:timer :soon :reread))
+                      (when (timerp (plist-get state key))
+                        (cancel-timer (plist-get state key))
+                        (plist-put state key nil)))))
+                (report (minutes try)
+                  (cons "ada" (format "%s
+
+Monitor unstick, about linus (builder):
+- Its issue: doom-x (Fix the lexer)
+- Stalled %s: no tool call, no change of state, no commit (on: tests/run.sh all)
+- Try %d of 3" text (agent-workspace--pulse-duration (* 60 minutes)) try))))
+        (cl-letf (((symbol-function 'agent-workspace-send)
+                   (lambda (agent text &rest _)
+                     (push (cons (agent-workspace-agent-name agent) text) sent)
+                     'sent)))
+          (unwind-protect
+              (progn
+                (agent-workspace--monitors-start project)
+                ;; Not trusted: not run, said once.
+                (at 0)
+                (should-not sent)
+                (should (seq-find (lambda (entry) (equal (plist-get entry :text)
+                                                         "not run: not trusted yet (M-x agent-workspace-trust-monitor)"))
+                                  said))
+                (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?y "run it"))))
+                  (agent-workspace-trust-monitor project "unstick"))
+                (at 0)
+                (should (equal sent (list (report 25 1))))
+                (at 10)
+                (should (= (length sent) 1))
+                (at 15)
+                (should (equal sent (list (report 40 2) (report 25 1))))
+                (at 30)
+                (should (equal sent (list (report 55 3) (report 40 2) (report 25 1))))
+                (should-not told)
+                (at 45)
+                (should (= (length sent) 3))
+                (should (equal told '("Monitor unstick: linus stalled 1h 10m, after 3 tries")))
+                (at 60)
+                (should (= (length sent) 3))
+                (should (= (length told) 1))
+                (should (equal (mapcar #'car sent) '("ada" "ada" "ada"))))
+            (agent-workspace--monitors-stop project)))))))
