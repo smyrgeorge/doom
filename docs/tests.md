@@ -42,6 +42,13 @@ run:
   the run ends (`Ctrl+C`, killed, even with `kill -9`); a failed file's folder is copied beside its log first. A disk
   an earlier run left is detached as the next one starts.
 - The end-to-end tests' folders stay on the disk, as WebKit reads no page from another volume.
+- Each test Emacs has a folder of its own for Emacs servers' sockets (`XDG_RUNTIME_DIR`), and so do the Emacsen,
+  daemons and `emacsclient` it starts: no test reaches your Emacs's server or deletes its socket. Your
+  `EMACS_SOCKET_NAME` isn't passed on.
+- After the run, `tests/run.sh` checks your Emacs's server sockets (in `$TMPDIR/emacsUID`, and `$XDG_RUNTIME_DIR/emacs`
+  if you have one). If one was deleted while its Emacs still serves it, or made again, the run fails and says which,
+  even when every test passed. Restarting Emacs or its server while the tests run does that too. `M-x server-start`
+  brings a deleted socket back.
 - Each run writes how long each file took to `tests/.durations` (kept out of git), and the next run starts the longest
   first: the run ends once its longest file does, the short ones filling in beside it. With 4 or more at once, one of
   them takes the shortest first for the first 30 seconds, so results show from the start.
@@ -85,6 +92,9 @@ page in a covered frame.
 - `test-keys.el` checks the keys of both systems. `+test-on-macos` and `+test-on-linux`, in `tests/helper.el`, run code
   as on either.
 - No test opens another app: the apps of `config/emacs/os.el` are recorded instead.
+- A test of `emacsclient` (`cmd/calendar`, `cmd/telegram`) serves it from its own Emacs with `+test-with-server`
+  (`tests/helper.el`): its server gets a socket folder of its own, and is stopped after. Don't call `server-start`
+  yourself: a test Emacs that ran a server can delete your Emacs's socket as it exits.
 - A test needing a `bd` project calls `+test-bd-init` (`tests/helper.el`). `bd init` runs once per test file, and its
   project is copied after.
 - That project's repository commits as a test user (`+test-git-user`), and the tests read no `~/.gitconfig`. A `bd init`
