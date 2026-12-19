@@ -95,6 +95,24 @@ in a window already, that window (see above)."
 
 (advice-add '=calendar :override #'+my/calendar-open-a '((depth . 100)))
 
+;; EACH CALENDAR'S COLOUR
+;; The theme's (`+my/calendar-colours'), as it is when they're drawn: a
+;; theme loaded since, its colours the next time. In their files' order, not
+;; the order they're known in (a sync puts an account's last).
+
+(defun +my/calendar--colours (calendars)
+  "CALENDARS' colours: an alist (FILE . COLOUR), FILE a calendar's file
+\(expanded); in their files' order, each the next of `+my/calendar-colours'
+\(an ANSI face's foreground, the theme's), from the first again after the
+last."
+  (require 'ansi-color)                 ; its faces: loaded when first used
+  (seq-map-indexed
+   (lambda (file index)
+     (let ((name (nth (% index (length +my/calendar-colours)) +my/calendar-colours)))
+       (cons file (face-foreground (intern (concat "ansi-color-" name)) nil 'default))))
+   (sort (mapcar (lambda (calendar) (expand-file-name (plist-get calendar :file))) calendars)
+         #'string<)))
+
 ;; ITS SOURCES: ORG'S AGENDA, EACH CALENDAR
 ;; Each calendar's file a source of its own, in its colour; Org's agenda
 ;; (those files left out of it) one more, in the text's colour (Doom's look).
@@ -112,16 +130,16 @@ exist (FILES a list, or a function returning one)."
   "The calendar's sources: Org's agenda, then each calendar (its files
 read again with REREAD)."
   (let* ((calendars (+my/calendar-calendars reread))
-         (theirs (mapcar (lambda (calendar) (expand-file-name (plist-get calendar :file))) calendars)))
+         (colours (+my/calendar--colours calendars)))
     (cons (make-calfw-source
            :name "org-agenda" :color (face-foreground 'default nil t)
            :data (+my/calendar--draw-files
                   (lambda ()
-                    (seq-remove (lambda (file) (member (expand-file-name file) theirs))
+                    (seq-remove (lambda (file) (assoc (expand-file-name file) colours))
                                 (+my/calendar--agenda-files)))))
           (mapcar (lambda (calendar)
                     (make-calfw-source :name (plist-get calendar :name)
-                                       :color (plist-get calendar :color)
+                                       :color (cdr (assoc (expand-file-name (plist-get calendar :file)) colours))
                                        :data (+my/calendar--draw-files (list (plist-get calendar :file)))))
                   calendars))))
 
@@ -155,10 +173,7 @@ again once it is."
 
 (defun +my/calendar-agenda-colours-h ()
   "In Org's agenda: each calendar's events in its colour."
-  (let ((colours (mapcar (lambda (calendar)
-                           (cons (expand-file-name (plist-get calendar :file))
-                                 (plist-get calendar :color)))
-                         (+my/calendar-calendars))))
+  (let ((colours (+my/calendar--colours (+my/calendar-calendars))))
     (when colours
       (save-excursion
         (goto-char (point-min))

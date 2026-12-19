@@ -52,6 +52,11 @@ in `~/dev/org/calendar/`: their events from a month back to two months ahead, ea
 agenda files, so the events are in Org's agenda too (`SPC o A`), each calendar's in its colour, as in the calendar. A
 calendar both accounts show is there once.
 
+Each calendar's colour is the theme's, not Google's: its ANSI colours (doom-one's blue, magenta, green, yellow, cyan,
+red), as the crew's agents get theirs, clear on its background and easy to tell apart. The calendars take them in their
+files' order, the first blue, the next magenta, and so on, again from blue after red: the same every time, in the grid,
+its legend and Org's agenda. Your own agenda's items keep the text's colour. Another set: `+my/calendar-colours`.
+
 They're synced with Google in the background, Emacs never waiting for it:
 
 - as the calendar opens;
@@ -118,6 +123,7 @@ What it reads goes to its model's provider, as everything it reads does.
 | `+my/calendar-directory` | `"calendar/"` | Where the calendars' files are, in `org-directory` |
 | `+my/calendar-sync-interval` | `900` | Seconds between syncs; `nil`: none |
 | `+my/calendar-default-duration` | `"1:00"` | A new event's length, offered |
+| `+my/calendar-colours` | `("blue" "magenta" "green" "yellow" "cyan" "red")` | The calendars' colours, in order: the theme's ANSI faces' (`ansi-color-blue`...) |
 
 A calendar you stop showing in Google Calendar keeps its file, which is no longer synced: delete it if you don't want
 its events any more.

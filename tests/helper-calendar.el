@@ -34,6 +34,13 @@
   (require 'calfw-org))
 (set-face-attribute 'default nil :foreground "#bbc2cf" :background "#282c34")
 
+;; doom-one's ANSI colours (the calendars'), as the theme sets them: a batch
+;; Emacs has Emacs's own (blue2...).
+(require 'ansi-color)
+(dolist (colour '(("red" . "#ff6c6b") ("green" . "#98be65") ("yellow" . "#ECBE7B")
+                  ("blue" . "#51afef") ("magenta" . "#c678dd") ("cyan" . "#46D9FF")))
+  (set-face-attribute (intern (concat "ansi-color-" (car colour))) nil :foreground (cdr colour)))
+
 (require 'org)
 (require 'org-agenda)
 (require 'org-gcal)

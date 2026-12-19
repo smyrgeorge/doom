@@ -20,6 +20,7 @@
 ;; ====== THE CALENDARS, AS THEIR FILES SAY ======
 ;; A calendar's file starts with what it is, as Org keywords: its name
 ;; (#+title, #+category: what Org's agenda shows of it), id, account, colour
+;; (Google's: the calendar draws it in the theme's, config/calendar/view.el)
 ;; and your access to it (owner, writer, reader...). Named by its id, which
 ;; stays when it's renamed.
 
