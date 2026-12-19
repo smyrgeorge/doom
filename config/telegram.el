@@ -171,7 +171,7 @@ more wait their turn.")
 (defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
   "The crews' groups (no secret): the bot's id, each crew's project, its
 group's id and title, its agents' topics, its Agents and Monitors topics'
-messages, its Activity and Requests topics.")
+messages, its Activity, Requests and Issues topics.")
 
 ;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el),
 ;; "ada · builder", the colour nearest its own: made as the group is linked
@@ -312,6 +312,30 @@ at least.")
   "Non-nil: a linked crew's group has a Requests topic, what an agent
 without a thread asks of you.")
 
+;; THE ISSUES TOPIC (config/telegram/crew-issues.el)
+;; A linked crew whose project tracks its issues with Beads has a topic
+;; named Issues in its group, its icon 📝: two messages, never pinned, no
+;; notification. In progress: each issue in progress, its id and title,
+;; the agent holding it (its colour and name) and for how long. Next up:
+;; the ready issues in the order the roles' loops take them (the highest
+;; priority first), each with the role its labels go to, the first 10, how
+;; many more said; then how many were closed today, how many are blocked.
+;; Edited as the crew's app fetches its issues, as the Agents topic's
+;; messages are: while you're away (or quiet), at most once in this many
+;; seconds, nothing changed no edit, none while the bot's queue is long;
+;; back at Emacs, each saying it's not updated since. Each issue a message
+;; lists has a Show button (📄 and its id): the issue in full (its
+;; description, design, acceptance criteria, notes), a reply to that
+;; message; /show ID anywhere in the group, the same. Made as the group is
+;; linked, closed with the crew, reopened when it's back; the same
+;; messages after Emacs restarts (kept with the link).
+(defvar +my/telegram-crew-issues t
+  "Non-nil: a linked crew with Beads has an Issues topic, the work in
+progress and next up.")
+
+(defvar +my/telegram-crew-issues-interval 30
+  "Seconds between two edits of a message in the Issues topic, at least.")
+
 ;; AN AGENT AT WORK (config/telegram/crew-live.el)
 ;; A turn that answers you there (above) gets a live message in its
 ;; agent's topic as it starts, no notification: a reply to your message
@@ -345,8 +369,8 @@ minute, well within Telegram's 20 a minute in a group.")
 ;; what your crews' agents are doing, a linked crew's board; your
 ;; presence), /away [note], /quiet [08:00 or 2h], /here, /help. A linked
 ;; group's menu (its own: Telegram has none per topic): /status, /sleep,
-;; /wake, /loop, /reset, /stop; the groups not linked: /link (/link and
-;; /unlink still work typed).
+;; /wake, /loop, /reset, /stop, /show (an issue in full); the groups not
+;; linked: /link (/link and /unlink still work typed).
 
 ;; FOR YOUR AGENTS (config/telegram/agent.el)
 ;; cmd/telegram, from a crew agent's shell, its crew linked to a group:
@@ -396,6 +420,7 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/crew-monitors")
 (load! "telegram/crew-room")
 (load! "telegram/crew-requests")
+(load! "telegram/crew-issues")
 (load! "telegram/crew-commands")
 (load! "telegram/commands")
 (load! "telegram/agent")

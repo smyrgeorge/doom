@@ -181,8 +181,9 @@ lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
-back: the same topics, after Emacs restarts too. The group has four more topics: [Agents](#the-agents-topic),
-[Monitors](#the-monitors-topic), [Activity](#the-activity-topic) and [Requests](#the-requests-topic).
+back: the same topics, after Emacs restarts too. The group has five more topics: [Agents](#the-agents-topic),
+[Monitors](#the-monitors-topic), [Activity](#the-activity-topic), [Requests](#the-requests-topic) and
+[Issues](#the-issues-topic).
 
 | Where | What goes there |
 |---|---|
@@ -192,6 +193,7 @@ back: the same topics, after Emacs restarts too. The group has four more topics:
 | Monitors | A message per monitor, if the crew has any |
 | Activity | The crew's feed while you're away: what its agents did, a line each |
 | Requests | What an agent without a topic asks you, a request each, answered there |
+| Issues | The work in progress and next up, if the crew's project tracks its issues with Beads |
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
 the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
@@ -280,10 +282,11 @@ without one, the bot asks you to.
 | `/loop on`, `/loop off` | Turn its loop on or off. `/loop` alone says whether it's on, with a button to turn it |
 | `/reset` | Start it fresh, its conversation gone. Its worktree, branch and issue stay. While it works, asked first |
 | `/stop` | Stop its turn: its context is kept |
+| `/show ID` | Anywhere in the group: issue `ID` in full, a reply to it (see [the Issues topic](#the-issues-topic)) |
 
 Telegram gives a group one command menu, shared by General and every topic. A linked group's menu lists `/status`,
-`/sleep`, `/wake`, `/loop`, `/reset` and `/stop`. A group not linked lists `/link`. `/link` and `/unlink` still work
-when typed.
+`/sleep`, `/wake`, `/loop`, `/reset`, `/stop` and `/show`. A group not linked lists `/link`. `/link` and `/unlink`
+still work when typed.
 
 ### The crew's board
 
@@ -604,6 +607,61 @@ to General meanwhile.
 
 `(setq +my/telegram-crew-requests nil)` in `config.el`: no Requests topic. An agent without a topic then asks in
 General, its name on top.
+
+### The Issues topic
+
+A linked crew whose project tracks its issues with [Beads](issues.md) has a topic named **Issues** in its
+group, its icon 📝: what's being done and what comes next, to see on your phone while you're away. It has two messages:
+
+```text
+🛠 In progress · 2
+
+• shop-7 Fix the parser's last token
+🔵 ada · 25m
+• shop-9 Review the lexer
+🟣 ken · 1h 5m
+
+[📄 shop-7] [📄 shop-9]
+```
+
+```text
+⏭ Next up · 14
+
+1. shop-12 · builder: Escapes in strings
+2. shop-15 · reviewer: Review the docs
+3. shop-11 · no role: A label to pick
+...
+… and 4 more
+
+✅ 5 closed today · ⛔ 3 blocked
+
+[📄 shop-12] [📄 shop-15] [📄 shop-11]
+...
+```
+
+**In progress**: each issue in progress, its id and title, the agent holding it (its colour and name; someone not in
+the crew, their name) and for how long. **Next up**: the ready issues in the order the roles' loops take them, the
+highest priority first, each with the role its labels go to; the first 10, then how many more. Under them, how many
+issues were closed today and how many are blocked. The ids are as the crew's issue list shows them, without the
+project's prefix.
+
+Each issue listed has a button, 📄 and its id: pressed, the issue comes in full as a reply to that message: its title,
+type, priority, status and who has it, its labels, its epic, its description, design, acceptance criteria and notes.
+`/show shop-12`, anywhere in the group, does the same as a reply to your command, with the crew closed in Emacs too.
+Both work after Emacs restarts. An id with no issue says so.
+
+The messages follow the issues as the crew's app fetches them (as it opens, after an agent's `bd` command, at the end
+of each turn, as `.beads` changes). As in the [Agents topic](#the-agents-topic), they're edited only while you're
+[away](presence.md) (or quiet): at most once every 30 seconds (`+my/telegram-crew-issues-interval`), only when they
+changed, never while the bot has many messages waiting to go. Back at Emacs, each ends with "not updated since 14:32:
+you're at Emacs"; away again, they're brought up to date at once. While nothing changes, they're looked at every 5
+minutes, for how long each issue has been in progress. The messages aren't pinned, and come without a notification.
+
+The topic is made as the group is linked; its messages come with the crew's first fetch. It closes with the crew, each
+message saying so, and opens again when the crew is back: the same messages, after Emacs restarts too. What you write
+there without a command gets told how to see an issue; `#ada`, `#builder` or `#all` work as in General.
+
+`(setq +my/telegram-crew-issues nil)` in `config.el`: no Issues topic.
 
 ## The bot's commands
 
