@@ -17,7 +17,10 @@
 ;; role at its max, said, nothing done. STOP: while it works (its context
 ;; kept). LOOP: its role without labels, its project without Beads, said.
 ;; Each said where you asked (a question asked first: under it), and in
-;; the crew's room as yours from Telegram.
+;; the crew's room as yours from Telegram. A button pressed in the Agents
+;; topic (config/telegram/crew-agents.el): said in the press's popup, on
+;; your phone, a question asked first going to the agent's topic (the
+;; popup saying so): nothing posted there but the agents' messages.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
@@ -55,14 +58,25 @@ off).")
                              :kind 'you :to (agent-workspace-agent-name agent)
                              :text (format "%s  (from Telegram)" what)))
 
-(defun +my/telegram-crew-commands--ask (question yes no then)
-  "QUESTION asked where you asked, YES and Cancel its buttons: YES
-pressed, THEN called (no argument), what it returns said under it;
-Cancel, NO."
+(defun +my/telegram-crew-commands--ask (agent question yes no then)
+  "QUESTION about AGENT asked where you asked, YES and Cancel its buttons:
+YES pressed, THEN called (no argument), what it returns said under it;
+Cancel, NO. A press answered with a popup (in the Agents topic): asked in
+AGENT's topic instead, the popup saying so."
+  (if (+my/telegram-bot-popup-p)
+      (progn (+my/telegram-crew-topic
+              agent (lambda (chat thread) (+my/telegram-crew-commands--question chat thread question yes no then)))
+             (+my/telegram-crew-commands--say "Asked in %s's topic" (agent-workspace-agent-name agent)))
+    (+my/telegram-crew-commands--question +my/telegram-bot--reply-chat +my/telegram-bot--reply-thread
+                                          question yes no then)))
+
+(defun +my/telegram-crew-commands--question (chat thread question yes no then)
+  "QUESTION sent to CHAT (a group's id; nil: your chat with the bot),
+topic THREAD, as `+my/telegram-crew-commands--ask' says."
   (let (handle)
     (setq handle
           (+my/telegram-bot-send question
-                                 :chat +my/telegram-bot--reply-chat
+                                 :chat chat :thread thread
                                  :buttons `(((,yes . yes) ("Cancel" . cancel)))
                                  :callback (lambda (value _about)
                                              (+my/telegram-bot-settled handle (if (eq value 'yes) (funcall then) no)))))))
@@ -87,7 +101,7 @@ or asks you."
         (busy (cdr (assq (agent-workspace-agent-state agent) +my/telegram-crew-commands--busy))))
     (if busy
         (+my/telegram-crew-commands--ask
-         (format "%s %s: put it to sleep anyway? Its turn is cut; its worktree, branch and issue stay." name busy)
+         agent (format "%s %s: put it to sleep anyway? Its turn is cut; its worktree, branch and issue stay." name busy)
          "Sleep" "Not put to sleep" (lambda () (+my/telegram-crew-commands--sleep-now agent)))
       (+my/telegram-crew-commands--say "%s" (+my/telegram-crew-commands--sleep-now agent)))))
 
@@ -150,8 +164,8 @@ rest; asked first while it works, waits or asks you."
         (busy (cdr (assq (agent-workspace-agent-state agent) +my/telegram-crew-commands--busy))))
     (if busy
         (+my/telegram-crew-commands--ask
-         (format "%s %s: reset it anyway? Its turn is cut, its conversation lost; its worktree, branch and issue stay."
-                 name busy)
+         agent (format "%s %s: reset it anyway? Its turn is cut, its conversation lost; its worktree, branch and issue stay."
+                       name busy)
          "Reset" "Not reset" (lambda () (+my/telegram-crew-commands--reset-now agent)))
       (+my/telegram-crew-commands--say "%s" (+my/telegram-crew-commands--reset-now agent)))))
 
@@ -246,22 +260,33 @@ others)."
 (add-hook '+my/telegram-bot-message-functions #'+my/telegram-crew-commands--command-h -55)
 
 ;; THE CARDS' BUTTONS
+(defun +my/telegram-crew-commands--press (action name project)
+  "ACTION (a card's button's) done to PROJECT's agent NAME; its crew not
+open, or it gone: said."
+  (let ((agent (and (+my/telegram-crew-commands--open-p project) (agent-workspace-agent name project))))
+    (cond ((not (+my/telegram-crew-commands--open-p project))
+           (+my/telegram-crew-commands--say "%s isn't open in Emacs: open it (SPC o w in its project) first"
+                                            (+my/telegram-crew-name project)))
+          ((not agent) (+my/telegram-crew-commands--say "%s is no longer in %s" name (+my/telegram-crew-name project)))
+          (t (+my/telegram-crew-act agent action)))))
+
 (defun +my/telegram-crew-commands--button-h (data chat _message)
   "A card's button pressed (DATA card:ACTION:NAME, in group CHAT;
 `+my/telegram-bot-button-functions'): ACTION done to agent NAME, said
-where the card is. Non-nil if it was a card's."
+where the card is. In the Agents topic (config/telegram/crew-agents.el),
+said in the press's popup instead, a question asked first going to the
+agent's topic: the topic holds the agents' messages alone. The group no
+longer linked: said in the popup (which topic the press was in isn't
+known any more). Non-nil if it was a card's (the popup's text, if any)."
   (when (string-match "\\`card:\\([a-z-]+\\):\\(.+\\)\\'" data)
-    (let* ((action (match-string 1 data))
-           (name (match-string 2 data))
-           (project (+my/telegram-group-crew chat))
-           (agent (and project (+my/telegram-crew-commands--open-p project)
-                       (agent-workspace-agent name project))))
-      (cond ((not project) (+my/telegram-bot-say "This group isn't linked to a crew any more."))
-            ((not (+my/telegram-crew-commands--open-p project))
-             (+my/telegram-bot-say (format "%s isn't open in Emacs: open it (SPC o w in its project) first."
-                                           (+my/telegram-crew-name project))))
-            ((not agent) (+my/telegram-bot-say (format "%s is no longer in %s." name (+my/telegram-crew-name project))))
-            (t (+my/telegram-crew-act agent action))))
-    t))
+    (let ((action (match-string 1 data))
+          (name (match-string 2 data))
+          (project (+my/telegram-group-crew chat)))
+      (cond ((not project)
+             (+my/telegram-bot-popup
+              (lambda () (+my/telegram-crew-commands--say "This group isn't linked to a crew any more"))))
+            ((+my/telegram-crew-listing-topic-p chat +my/telegram-bot--reply-thread 'agents)
+             (+my/telegram-bot-popup (lambda () (+my/telegram-crew-commands--press action name project))))
+            (t (+my/telegram-crew-commands--press action name project) t)))))
 
 (add-hook '+my/telegram-bot-button-functions #'+my/telegram-crew-commands--button-h)

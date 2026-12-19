@@ -235,7 +235,9 @@ waits, then goes together.")
 ;; THE AGENTS TOPIC (config/telegram/crew-agents.el)
 ;; A linked crew's group has a topic named Agents: a message per agent of
 ;; the crew, never pinned, no notification: its colour, name and role, its
-;; card's text and buttons (see THE CREW'S BOARD). An agent joining gets
+;; card's text and buttons (see THE CREW'S BOARD), what a button did shown
+;; in a popup on your phone, a question asked first going to the agent's
+;; topic: nothing posted there but these messages. An agent joining gets
 ;; one, one leaving has its message deleted. While you're away (or quiet:
 ;; an edit never notifies), each is edited as its agent changes, at most
 ;; once in this many seconds, nothing changed no edit, none while the bot's
