@@ -470,8 +470,8 @@ test's."
       (should (string-match-p "e2e +test-hidden +1 tests" output))
       (should (string-match-p "e2e +test-stuck +FAIL" output))
       (should (string-match-p "TIMED OUT after 3s, besides 1s its page was hidden" output))
-      ;; Not left to sleep its 120 s (run.sh's cap counts its 0.1 s
-      ;; sleeps, each longer under load, as in the test below).
+      ;; Not left to sleep its 120 s, with room for a full run's load
+      ;; (as in the test below).
       (should (< (- (float-time) start) 90)))))
 
 (ert-deftest harness/run-sh-a-stuck-file-s-backtrace ()
@@ -545,16 +545,49 @@ Emacs a stand-in: the screen isn't the test's."
         (should (string-match-p "\\`Backtrace (the debugger entered.*\n.*accept-process-output.*\nTIMED OUT after 2s\n\\'"
                                 (read-file "answers" "log.txt")))
         (should (equal (read-file "deaf" "log.txt") "TIMED OUT after 2s\n"))
-        ;; Begun together, the same cap (its 0.1 s sleeps longer under
-        ;; load): the deaf one kept 5 s more, the other not.
+        ;; Begun together, the same cap: the deaf one kept 5 s more, the
+        ;; other not.
         (let ((answers (string-to-number (read-file "answers" "seconds")))
               (deaf (string-to-number (read-file "deaf" "seconds"))))
           (should (>= deaf 6))
           (should (>= (- deaf answers) 3))))
-      ;; Not left to sleep its 120 s (run.sh's cap and its 5 s counting
-      ;; its 0.1 s sleeps, each longer under load: 7 s took 27 in a full
-      ;; run, a load of 92).
+      ;; Not left to sleep its 120 s, with room for a full run's load
+      ;; (run.sh's start and end fork a lot: 8 s once, in a load spike).
       (should (< (- (float-time) start) 90)))))
+
+(ert-deftest harness/run-sh-an-e2e-file-s-cap-by-the-clock ()
+  "An end-to-end file's cap (E2E_TIMEOUT) and its 5 s grace after SIGUSR2
+are counted by the clock, not in run.sh's rounds of `sleep 0.1': a round is
+a fork and an exec too, 0.35 s under a full run's load, and a cap of 4 s
+took 15, the real 180 s 243 (doom-8obd). The load stood in for by a sleep
+that takes 0.5 s for 0.1, the file deaf to SIGUSR2: kept its cap and its
+grace (more than 7 s), not their rounds (35 s at least). Its Emacs a
+stand-in: the screen isn't the test's."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "fake-emacs-") t)))
+         (emacs (expand-file-name "emacs" dir))
+         (sleep (expand-file-name "sleep" dir))
+         (+test-harness--kind "e2e")
+         (+test-harness--durations nil))
+    (with-temp-file sleep
+      (insert "#!/bin/bash\n"
+              "case \"$*\" in 0.1) exec /bin/sleep 0.5 ;; *) exec /bin/sleep \"$@\" ;; esac\n"))
+    (with-temp-file emacs
+      (insert "#!/bin/bash\n"
+              "trap '' USR2; exec sleep 120\n"))
+    (set-file-modes sleep #o755)
+    (set-file-modes emacs #o755)
+    (pcase-let ((`(,status ,output)
+                 (+test-harness--run-sh '(("e2e/test-deaf.el" . ""))
+                                        (list (concat "PATH=" dir ":" (getenv "PATH"))
+                                              (concat "EMACS_GUI=" emacs) "E2E_TIMEOUT=2"))))
+      (should (= status 1))
+      (should (string-match-p "e2e +test-deaf +FAIL" output))
+      (should (string-match "full log: \\(.*/e2e-test-deaf\\)/log\\.txt" output))
+      (let ((seconds (with-temp-buffer
+                       (insert-file-contents (expand-file-name "seconds" (match-string 1 output)))
+                       (string-to-number (buffer-string)))))
+        (should (>= seconds 7))
+        (should (< seconds 20))))))
 
 (ert-deftest harness/run-sh-a-lane-for-the-shortest ()
   "With 4 slots or more, one takes the shortest file first, the others the

@@ -178,7 +178,7 @@ ran() {  # ran KIND FILE PARTS: each of FILE's parts done
 # A SERVER). TEST_USER_SOCKET_DIRS: your folders (`USER_SOCKET_DIRS'), for
 # a test to check it uses none of them.
 run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's frame in SLOT
-  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited tries hidden seconds sock
+  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited hidden seconds sock
   local select=()
   local began=$SECONDS
   tmp=$(folder "$RUN" "$kind" "$file" "$part" "$parts")
@@ -210,24 +210,26 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
     echo "$pid" >"$tmp/pid"
     # Its cap doesn't count the seconds its waits didn't, their page hidden
     # (tests/helper.el's A PAGE HIDDEN): its Emacs writes them to E2E_HIDDEN
-    # as they pass, read here each second. Stuck, it adds none.
-    waited=0 hidden=0
+    # as they pass, read here each round. Stuck, it adds none. Counted by
+    # the clock (SECONDS: more than its seconds, at most one more), not in
+    # rounds: a round's sleep 0.1 is a fork and an exec too, 0.35 s under a
+    # full run's load, a cap of 4 s took 15 (doom-8obd).
+    waited=$SECONDS hidden=0
     while kill -0 "$pid" 2>/dev/null; do
-      if [ $((waited % 10)) -eq 0 ] && [ -s "$tmp/hidden" ]; then
+      if [ -s "$tmp/hidden" ]; then
         read -r seconds <"$tmp/hidden"
         case $seconds in ''|*[!0-9]*) ;; *) hidden=$seconds ;; esac
       fi
-      [ "$waited" -lt $(((E2E_TIMEOUT + hidden) * 10)) ] || break
+      [ $((SECONDS - waited)) -le $((E2E_TIMEOUT + hidden)) ] || break
       sleep 0.1
-      waited=$((waited + 1))
     done
     if kill -0 "$pid" 2>/dev/null; then
       # Its backtrace first, where it's stuck (tests/helper.el's A FILE
       # STUCK): SIGUSR2, and it writes it to its log and exits. Killed if
-      # it hasn't within 5 s.
+      # it hasn't within 5 s (by the clock, as its cap).
       kill -USR2 "$pid" 2>/dev/null
-      for ((tries = 0; tries < 50; tries++)); do
-        kill -0 "$pid" 2>/dev/null || break
+      waited=$SECONDS
+      while kill -0 "$pid" 2>/dev/null && [ $((SECONDS - waited)) -le 5 ]; do
         sleep 0.1
       done
       kill "$pid" 2>/dev/null
