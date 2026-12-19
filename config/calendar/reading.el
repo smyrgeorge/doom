@@ -4,8 +4,9 @@
 ;; file), never from Google; its events in JSON, a date as Org reads it,
 ;; the free slots between two times. Loaded from config/calendar.el.
 
-(require 'parse-time)
-
+(defvar parse-time-weekdays)
+(defvar parse-time-months)
+(declare-function parse-iso8601-time-string "parse-time")
 (defvar org-gcal-entry-id-property)
 (defvar org-gcal-drawer-name)
 (defvar org-gcal-after-update-entry-functions)
@@ -256,6 +257,7 @@ its files' last change), and each account's last failure: an alist."
 
 (defun +my/calendar--when-word-p (word)
   "Non-nil if WORD is one Org reads in a date (see WHEN above)."
+  (require 'parse-time)
   (or (string-match-p (rx bos (or "."
                                   (seq (= 4 digit) "-" (** 1 2 digit) "-" (** 1 2 digit))
                                   (seq (** 1 2 digit) "-" (** 1 2 digit))

@@ -1,17 +1,18 @@
 ;;; $DOOMDIR/config/calendar/drafts.el -*- lexical-binding: t; -*-
-;; Your agent's events, as drafts (see FOR YOUR AGENTS in
-;; config/calendar.el): an event added, changed, deleted or answered, made
-;; without a window, said as its confirm says it, pushed to Google only
-;; once you approve it; guests invited and invitations answered here, Google
-;; telling them. Loaded from config/calendar.el.
+;; Your agent's events as drafts (see FOR YOUR AGENTS in config/calendar.el),
+;; pushed to Google only once you approve them; guests invited, invitations
+;; answered, Google telling them. Loaded from config/calendar.el.
 
 (require 'cl-lib)
-(require 'json)
 
 (defvar org-gcal-entry-id-property)
 (defvar url-request-method)             ; url.el's, maybe not loaded yet:
 (defvar url-request-data)               ; bound dynamically, as it reads them
 (defvar url-request-extra-headers)
+(defvar json-object-type)
+(defvar json-array-type)
+(declare-function json-encode "json")
+(declare-function json-read-from-string "json")
 (declare-function org-gcal-events-url "org-gcal")
 (declare-function org-gcal--update-entry "org-gcal")
 (declare-function org-back-to-heading "org")
@@ -549,6 +550,7 @@ why not."
 (defun +my/calendar--api-response ()
   "The HTTP response in this buffer: (CODE . DATA), DATA its JSON as
 org-gcal reads it (plists, vectors), or nil."
+  (require 'json)
   (save-excursion
     (goto-char (point-min))
     (cons (and (looking-at "HTTP/[0-9.]+ \\([0-9]+\\)") (string-to-number (match-string 1)))
