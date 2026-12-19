@@ -20,9 +20,6 @@
 (+test-load "config/beads/look")
 (require 'agent-workspace-parts)
 
-;; The room under the stage is closed by default (agent-workspace-room.el):
-;; the tests of it open it.
-(defvar agent-workspace-room-shown)
 
 (defun +test-e2e-aw--project ()
   "A git repository with a commit: its folder."
@@ -154,61 +151,63 @@ to what it was."
   "The lines of text WINDOW shows whole, as drawn."
   (/ (window-body-height window t) (window-default-line-height window)))
 
-(ert-deftest e2e-agent-workspace/the-room ()
-  "The room under the stage (opened) in a wide frame, as wide as the open
-pane above it: its feed above its compose line (a line of text, its
-header line above it); the compose line growing as its text needs (5
-lines at most), the app not laid out again for it, the feed following its
-end; a message sent from it said in the feed, the compose line a line
-again."
-  (let ((+test-e2e-frame-size '(230 . 50))
-        (agent-workspace-room-shown t))
+(ert-deftest e2e-agent-workspace/the-activity-panel ()
+  "The Activity panel opened on the stage in a wide frame, below the
+agents' bars, as wide as their stage: its feed above its compose line (a
+line of text, its header line above it); the compose line growing as its
+text needs (5 lines at most), the app not laid out again for it, the
+feed following its end; a message sent from it said in the feed, the
+compose line a line again, the panel still open."
+  (let ((+test-e2e-frame-size '(230 . 50)))
     (+test-e2e-aw
-      (let* ((sent nil)
-             (app (agent-workspace--app project))
-             (feed (get-buffer-window (agent-workspace--room-buffer project)))
-             (compose (get-buffer-window (agent-workspace--compose-buffer project))))
-        (should (window-live-p feed))
-        (should (window-live-p compose))
-        (should (= (+test-e2e-aw--text-lines compose) 1))
-        (let ((pane (get-buffer-window (agent-workspace-agent-buffer (agent-workspace--app-selected app)))))
-          (should (> (window-top-line feed) (window-top-line pane)))
-          (should (= (window-total-width feed) (window-total-width pane))))
-        (cl-letf (((symbol-function 'agent-workspace-send)
-                   (lambda (agent text &rest _) (push (list (agent-workspace-agent-name agent) text) sent) 'sent)))
-          (dotimes (i 40)
-            (agent-workspace-room-post project :kind 'note :text (format "note %d" i)))
-          (+test--pump 0.2)
-          (with-selected-window compose
-            (insert "#sam look at this\n2\n3\n4\n5\n6")
-            (agent-workspace--compose-typed))
-          (+test--pump 0.5)
-          (should (eq (get-buffer-window (agent-workspace--compose-buffer project)) compose))
-          (should (= (+test-e2e-aw--text-lines compose) 5))
-          (should-not (agent-workspace--app-resizes app))
-          (should (= (window-end feed t) (with-current-buffer (window-buffer feed) (point-max))))
-          (with-selected-window compose
-            (agent-workspace-compose-send)
-            (agent-workspace--compose-typed)))
+      (let ((sent nil)
+            (app (agent-workspace--app project)))
+        (agent-workspace--activity-pane-open app)
         (+test--pump 0.2)
-        (should (equal sent '(("sam" "look at this\n2\n3\n4\n5\n6"))))
-        (should (= (+test-e2e-aw--text-lines compose) 1))
-        (should-not (agent-workspace--app-resizes app))
-        (with-current-buffer (window-buffer feed)
-          (should (string-search "→ sam look at this" (buffer-string))))
-        ;; The feed shows its end.
-        (should (= (window-end feed t) (with-current-buffer (window-buffer feed) (point-max))))))))
+        (let ((feed (get-buffer-window (agent-workspace--room-buffer project)))
+              (compose (get-buffer-window (agent-workspace--compose-buffer project)))
+              (bar (get-buffer-window (agent-workspace--bar-buffer (agent-workspace--app-selected app)))))
+          (should (window-live-p feed))
+          (should (window-live-p compose))
+          (should (= (+test-e2e-aw--text-lines compose) 1))
+          (should (> (window-top-line feed) (window-top-line bar)))
+          (should (= (window-total-width feed) (window-total-width bar)))
+          (cl-letf (((symbol-function 'agent-workspace-send)
+                     (lambda (agent text &rest _) (push (list (agent-workspace-agent-name agent) text) sent) 'sent)))
+            (dotimes (i 40)
+              (agent-workspace-room-post project :kind 'note :text (format "note %d" i)))
+            (+test--pump 0.2)
+            (with-selected-window compose
+              (insert "#sam look at this\n2\n3\n4\n5\n6")
+              (agent-workspace--compose-typed))
+            (+test--pump 0.5)
+            (should (eq (get-buffer-window (agent-workspace--compose-buffer project)) compose))
+            (should (= (+test-e2e-aw--text-lines compose) 5))
+            (should-not (agent-workspace--app-resizes app))
+            (should (= (window-end feed t) (with-current-buffer (window-buffer feed) (point-max))))
+            (with-selected-window compose
+              (agent-workspace-compose-send)
+              (agent-workspace--compose-typed)))
+          (+test--pump 0.2)
+          (should (equal sent '(("sam" "look at this\n2\n3\n4\n5\n6"))))
+          (should (= (+test-e2e-aw--text-lines compose) 1))
+          (should-not (agent-workspace--app-resizes app))
+          (with-current-buffer (window-buffer feed)
+            (should (string-search "→ sam look at this" (buffer-string))))
+          (should (agent-workspace--activity-pane-open-p app))
+          ;; The feed shows its end.
+          (should (= (window-end feed t) (with-current-buffer (window-buffer feed) (point-max)))))))))
 
 (ert-deftest e2e-agent-workspace/an-empty-crew-with-window-dividers ()
   "An empty crew opened in a frame with window dividers (Doom's, a pixel):
-laid out whole, the stage's hint in it (no agents yet, c makes one), the
-room shown under it, its compose line a line of text; the frame resized, no error. In whole lines a
-divider made the compose line's least 3 lines, more than its line of text
-needed: its rows never given back (\"No resizable window below this one\"),
-the layout stopped half done, the hint never shown."
+laid out whole, the stage's hint in it (no agents yet, c makes one); #
+shows the Activity panel full size, its compose line a line of text; the
+frame resized, no error.  In whole lines a divider made the compose
+line's least 3 lines, more than its line of text needed: its rows never
+given back (\"No resizable window below this one\"), the layout stopped
+half done, the hint never shown."
   (let* ((project (+test-e2e-aw--project))
          (default-directory project)
-         (agent-workspace-room-shown t)
          (window-divider-default-places t)
          (window-divider-default-bottom-width 1)
          (window-divider-default-right-width 1))
@@ -220,11 +219,14 @@ the layout stopped half done, the hint never shown."
           (progn
             (agent-workspace-open t)
             (+test-sleep 0.5)
-            (let ((hint (get-buffer-window (agent-workspace--hint-buffer project)))
-                  (compose (get-buffer-window (agent-workspace--compose-buffer project))))
+            (let ((hint (get-buffer-window (agent-workspace--hint-buffer project))))
               (should (window-live-p hint))
               (with-current-buffer (window-buffer hint)
-                (should (string-search "No agents yet" (buffer-string))))
+                (should (string-search "No agents yet" (buffer-string)))))
+            (with-current-buffer (agent-workspace--issues-buffer project)
+              (agent-workspace-room-compose))
+            (+test-sleep 0.5)
+            (let ((compose (get-buffer-window (agent-workspace--compose-buffer project))))
               (should (window-live-p compose))
               (should (= (window-bottom-divider-width compose) 1))
               (should (= (window-body-height compose t) (window-default-line-height compose))))
