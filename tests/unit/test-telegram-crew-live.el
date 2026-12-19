@@ -276,7 +276,7 @@ live message; its turn starts: its live message, a reply to it."
       (+test-telegram-settle 0.4)
       (should-not (+test-crew-live--posts "ada"))
       (+test-crew-live--end ada-session "Not for Telegram.")
-      (+test-telegram-session-fire ada-session 'input-submitted :prompt "and the docs")
+      (+test-telegram-session-fire ada-session 'input-submitted :prompt "[Telegram] and the docs")
       (should (equal (plist-get (plist-get (+test-crew-live--post "ada") :reply_parameters) :message_id) yours)))))
 
 (ert-deftest telegram-crew-live/a-turn-it-starts-by-itself ()

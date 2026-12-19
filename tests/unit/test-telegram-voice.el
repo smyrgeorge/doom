@@ -96,7 +96,7 @@ heard back replying to it, Send / Cancel; Send: to ada, said, 👀."
       (should (equal (plist-get (car (plist-get (car (+test-telegram-bot-calls-of "setMessageReaction")) :reaction)) :emoji) "✍"))
       (should-not (+test-voice--sent))
       (+test-voice--press heard "Send")
-      (should (equal (+test-voice--sent) '(("ada" "run the tests"))))
+      (should (equal (+test-voice--sent) '(("ada" "[Telegram] run the tests"))))
       (should (string-search "✓ Sent to ada" (plist-get (car (last (+test-telegram-bot-calls-of "editMessageText"))) :text)))
       (should (equal (plist-get (car (plist-get (car (last (+test-telegram-bot-calls-of "setMessageReaction"))) :reaction)) :emoji)
                      "👀")))))
@@ -114,7 +114,7 @@ heard back replying to it, Send / Cancel; Send: to ada, said, 👀."
     (let ((heard (+test-voice--heard-params)))
       (should (equal (+test-voice--buttons heard) '("ada" "ken" "All" "Cancel")))
       (+test-voice--press heard "ken"))
-    (should (equal (+test-voice--sent) '(("ken" "run the tests"))))))
+    (should (equal (+test-voice--sent) '(("ken" "[Telegram] run the tests"))))))
 
 (ert-deftest telegram-voice/a-reply-to-a-hand-naming-its-option ()
   "A reply to ken's raised hand, \"yes allow it\": Allow offered (and Send
@@ -154,7 +154,7 @@ prompt."
     (let ((+my/telegram-voice-confirm nil))
       (+test-voice--note :thread (+test-telegram-crew-thread "ada"))
       (+test-voice--said "\\`Heard: run the tests\n\n✓ Sent to ada\\'"))
-    (should (equal (+test-voice--sent) '(("ada" "run the tests"))))))
+    (should (equal (+test-voice--sent) '(("ada" "[Telegram] run the tests"))))))
 
 (ert-deftest telegram-voice/refused-or-failing ()
   "Too long: refused before downloading; voice input missing: said; the
