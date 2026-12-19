@@ -830,7 +830,9 @@ Nothing posted in the topic but the messages."
     (should (equal (+test-crew-monitors--room)
                    '((:kind you :to "monitor unstick" :text "fired now  (from Telegram)"))))
     (should (equal (+test-crew-monitors--markups "unstick" 4) (+test-crew-monitors--buttons "unstick")))
-    (should (string-match-p (concat "\nNext: [0-9:]+" +test-crew-monitors--here)
+    ;; Its next run 20 minutes on: tomorrow's, with its date, after 23:40.
+    (should (string-match-p (concat "\nNext: \\(?:[0-9]+ [A-Z][a-z]+ \\)?[0-9][0-9]:[0-9][0-9]"
+                                    +test-crew-monitors--here)
                             (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))
     (should-not (+test-crew-monitors--said))))
 
