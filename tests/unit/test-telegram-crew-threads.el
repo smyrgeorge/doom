@@ -271,6 +271,30 @@ Sleep asked first from its card: in General, the popup saying so."
         (should (= (length (+test-threads--made)) made))
         (should-not (+test-telegram-crew-thread "ada")))))))
 
+(ert-deftest telegram-crew-threads/a-lead-no-longer ()
+  "On demand, its lead no longer one: its topic stays, its thread now
+\(marked, Close chat on its card); a lead now: its own topic made."
+  (+test-threads--crew
+    (let ((+test-threads--leads '("ken")))
+      (setq +test-threads--mode "on-demand")
+      (+test-threads--link)
+      (+test-telegram-wait (lambda () (+test-telegram-crew-thread "ken")) "ken's topic")
+      (let ((ken (+test-telegram-crew-agent "ken"))
+            (ada (+test-telegram-crew-agent "ada"))
+            (thread (+test-telegram-crew-thread "ken")))
+        (setq +test-threads--leads '("ada"))
+        (plist-put ken :role "tester")
+        (run-hook-with-args 'agent-workspace-change-functions ken 'role)
+        (should (equal (+test-telegram-crew-thread "ken") thread))
+        (should (plist-get (cdr (assoc "ken" (+my/telegram-group-topics "/proj/"))) :chat))
+        (should (+my/telegram-crew-thread-open-p ken))
+        (plist-put ada :role "lead")
+        (run-hook-with-args 'agent-workspace-change-functions ada 'role)
+        (+test-telegram-wait (lambda () (+test-telegram-crew-thread "ada")) "ada's own topic")
+        (should-not (plist-get (cdr (assoc "ada" (+my/telegram-group-topics "/proj/"))) :chat))
+        (+test-threads--said "\\`Write here to talk to ada (lead)\\.\\'" (+test-telegram-crew-thread "ada"))
+        (+test-threads--card-shows "ken" '(("✕ Close chat" . "card:close:ken")))))))
+
 ;; ====== THE MODE CHANGING ======
 
 (ert-deftest telegram-crew-threads/switching-modes ()

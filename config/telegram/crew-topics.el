@@ -282,16 +282,20 @@ nil if THREAD is no agent's."
   "AGENT changed (WHAT, `agent-workspace-change-functions'): joined (its
 crew back too), its topic laid out (`+my/telegram-crew-topics-lay-out':
 made or reopened; on demand, only a lead's, or its thread); a new role,
-renamed (made, a lead's now); its crew closed, closed; gone, closed (on
-demand, its thread deleted)."
+renamed (made, a lead's now; on demand, a lead's no longer, its thread
+until you close it); its crew closed, closed; gone, closed (on demand,
+its thread deleted)."
   (let ((project (agent-workspace-agent-project agent))
         (name (agent-workspace-agent-name agent)))
     (pcase what
       ('created (+my/telegram-crew-topics-lay-out agent))
-      ('role (if (+my/telegram-crew-topics--get project name)
-                 (+my/telegram-crew-topics--rename agent)
-               (when (+my/telegram-crew-own-topic-p agent)
-                 (+my/telegram-crew-topic agent #'ignore))))
+      ('role (cond ((not (+my/telegram-crew-topics--get project name))
+                    (when (+my/telegram-crew-own-topic-p agent)
+                      (+my/telegram-crew-topic agent #'ignore)))
+                   (t (+my/telegram-crew-topics--rename agent)
+                      ;; A lead no longer, on demand: its topic its thread.
+                      (unless (+my/telegram-crew-own-topic-p agent)
+                        (+my/telegram-crew-topics--set project name :chat t)))))
       ('forgotten (if (+my/telegram-crew-own-topic-p agent)
                       (+my/telegram-crew-topics--close project name)
                     (+my/telegram-crew-topics--delete project name)))
