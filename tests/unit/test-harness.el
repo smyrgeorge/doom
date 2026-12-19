@@ -628,6 +628,26 @@ a server deleted your Emacs's socket as it exited (doom-30bw)."
                      (buffer-string))
                    server-socket-dir))))
 
+(ert-deftest harness/a-test-s-server-leaves-nothing ()
+  "`+test-with-server': this Emacs serving at SOCKET, in a folder of its
+own, not the global one; after, the server stopped, its folder gone, and
+`server-force-stop' off `kill-emacs-hook': at exit, it would probe the
+global server's socket (\"server\", in your folder outside run.sh) and
+delete it if refused (doom-30bw)."
+  (require 'server)
+  (let ((global server-socket-dir)
+        dir)
+    (+test-with-server socket
+      (setq dir (file-name-directory socket))
+      (should-not (equal (directory-file-name dir) (directory-file-name global)))
+      (should (file-exists-p socket))
+      (should (process-live-p server-process))
+      (should (eq (server-running-p) t)))
+    (should-not server-process)
+    (should-not (file-exists-p dir))
+    (should (equal server-name "server"))
+    (should-not (memq #'server-force-stop kill-emacs-hook))))
+
 (ert-deftest harness/run-sh-fails-if-your-emacs-s-socket-changed ()
   "tests/run.sh lists your Emacs's server sockets (TMPDIR's emacsUID)
 before its tests and checks them after: one deleted while a process still
