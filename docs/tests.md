@@ -56,6 +56,9 @@ page in a covered frame.
   so does another Space shown (a video full screen, a desktop of its own).
 - While WebKit says a frame's page is hidden, its tests' waits stop their clock, for 2 minutes at most. The file's
   `E2E_TIMEOUT` doesn't count those seconds either; a file stuck still ends at it.
+- With the screen locked, no page draws at all. A test that waits on one is skipped at once, saying "The screen is
+  locked", and the file's line counts it: `34 tests, 33 skipped (the screen locked)`. The run still passes; run them
+  again with the screen unlocked to test them.
 - The PDF tests' log says how long each page took, and how long it was hidden.
 - `E2E_WINDOW=front` shows the frames whole instead.
 
