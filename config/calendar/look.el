@@ -238,7 +238,8 @@ in order, each a second line (see A TITLE CUT ON TO A SECOND LINE)."
                             (progn (cl-decf spare)
                                    (+my/calendar--two-lines line cell-width))
                           (list line))
-             ;; calfw's line under each event but the last, Doom's none.
+             ;; calfw's line under each event but the last (no colour in
+             ;; Doom's look: none shown).
              when more do (calfw--render-add-item-separator-sign rows)
              append rows)))
 
