@@ -111,6 +111,7 @@ what happened, the issue's id and title when there is one."
          (text (if (> (length text) 300) (concat (substring text 0 299) "…") text))
          (words (+my/telegram-crew-room--words text))
          (issue (+my/telegram-crew-room--issue project entry words))
+         (title (and (cdr issue) (+my/telegram-crew-board--escape (+my/telegram-crew-board--cut (cdr issue) 60))))
          (mark (if (eq (plist-get entry :kind) 'stuck) "⚠ " ""))
          (name (lambda (name) (format "<b>%s</b>" (+my/telegram-crew-board--escape name))))
          (who (and agent (concat (+my/telegram-crew-room--colour project agent) " " (funcall name agent)))))
@@ -121,15 +122,10 @@ what happened, the issue's id and title when there is one."
             (concat who (+my/telegram-crew-board--escape (substring text (length agent)))))
            (agent (format "%s: %s%s" who mark (+my/telegram-crew-board--escape text)))
            (t (concat "• " (+my/telegram-crew-board--escape text))))
-     (pcase issue
-       ('nil "")
-       ;; "claimed proj-7": its title after it.
-       ((guard (member (car issue) words))
-        (if (cdr issue) (concat " · " (+my/telegram-crew-board--escape (+my/telegram-crew-board--cut (cdr issue) 60))) ""))
-       (_ (format " · 📋 %s%s" (+my/telegram-crew-board--escape (car issue))
-                  (if (cdr issue)
-                      (concat " " (+my/telegram-crew-board--escape (+my/telegram-crew-board--cut (cdr issue) 60)))
-                    "")))))))
+     (cond ((null issue) "")
+           ;; "claimed proj-7": its title after it.
+           ((member (car issue) words) (if title (concat " · " title) ""))
+           (t (format " · 📋 %s%s" (+my/telegram-crew-board--escape (car issue)) (if title (concat " " title) "")))))))
 
 ;; WHEN AND WHERE
 (defun +my/telegram-crew-room--live-p (project)

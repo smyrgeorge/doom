@@ -507,8 +507,8 @@ The lines come without a notification. The first goes at once. Those of the next
 (`+my/telegram-crew-room-batch`) come together, in one message, and so do all of them while the bot has many messages
 waiting to go (`+my/telegram-crew-backlog`).
 
-The topic is made as the group is linked. It closes with the crew, after its last lines, and opens again when the crew
-is back: the same topic, after Emacs restarts too. A deleted topic is made again with its next line. While the bot
+The topic is made as the group is linked (a group linked before gets it as the bot starts). It closes with the crew,
+after its last lines, and opens again when the crew is back: the same topic, after Emacs restarts too. A deleted topic is made again with its next line. While the bot
 can't make it (not an admin with **Manage Topics**), the lines go to General.
 
 In the Activity topic, `#ada`, `#builder` or `#all` work as in General.

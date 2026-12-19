@@ -79,8 +79,9 @@ package there, its variable on); :interval, a function: the seconds
 between two edits of a message, at least; :tick, the seconds between two
 looks at each message while you're away, nil for none; :test, its
 handles' (`eq' by default); :handles, a function of a project: its
-items' handles, in order (none: the topic alone, the rest not needed); :key, a function of a handle: its item's name
-in the topic, a string; :project, a function of a handle: its project;
+items' handles, in order (none ever: the topic alone, what follows not
+needed); :key, a function of a handle: its item's name in the topic, a
+string; :project, a function of a handle: its project;
 :member-p, a function of a handle: non-nil if its item is still in its
 crew; :body, a function of a handle and the group's chat: its message's
 text (Telegram's HTML), nil if it's gone; :keyboard, nil or a function of
