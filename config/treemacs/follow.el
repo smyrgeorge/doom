@@ -116,7 +116,7 @@ selected window since the last time (see above)."
 ;; last one followed, so it wasn't shown in its project's tree drawn again:
 ;; its folders closed, the highlight on the hidden project line. Now drawing
 ;; another project's tree forgets the last one followed.
-(defun +my/treemacs--shown-projects ()
+(defun +my/treemacs--workspace-projects ()
   "The paths of the projects in the sidebar's workspace."
   (ignore-errors
     (mapcar #'treemacs-project->path
@@ -124,9 +124,9 @@ selected window since the last time (see above)."
 
 (defadvice! +my/treemacs-follow-project-redrawn-a (fn &rest args)
   :around #'treemacs--do-follow-project
-  (let ((before (+my/treemacs--shown-projects)))
+  (let ((before (+my/treemacs--workspace-projects)))
     (prog1 (apply fn args)
-      (unless (equal before (+my/treemacs--shown-projects))
+      (unless (equal before (+my/treemacs--workspace-projects))
         (set-frame-parameter nil '+my/treemacs-followed nil)))))
 
 ;; Treemacs's own project follow, 1.5 s idle after a switch, came after the

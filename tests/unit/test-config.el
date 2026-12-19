@@ -219,6 +219,26 @@ header says what loads it: config.el, or for a part its file (config/merge.el)."
     (insert-file-contents (expand-file-name "config.el" +test-root))
     (should (looking-at-p ";;; \\$DOOMDIR/config\\.el -\\*- lexical-binding: t; -\\*-"))))
 
+(ert-deftest config/no-function-defined-twice ()
+  "No function or macro is defined in two of the config's files, nor twice
+in one: the one loaded last replaces the other for its callers too. The
+sidebar's follow (config/treemacs/follow.el) compared the projects its git
+poll means, those of a tree on screen, not its workspace's (doom-u8b6)."
+  (let ((seen (make-hash-table :test #'equal))
+        (twice nil))
+    (dolist (file (cons (expand-file-name "config.el" +test-root) (+test-config--all-el-files)))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (goto-char (point-min))
+        (while (re-search-forward "^(\\(?:cl-\\)?\\(?:defun\\|defmacro\\|defsubst\\)\\*? +\\([^ ()\n]+\\)" nil t)
+          (let ((name (match-string 1)))
+            (when-let* ((other (gethash name seen)))
+              (push (list name (file-relative-name other +test-root) (file-relative-name file +test-root))
+                    twice))
+            (puthash name file seen)))))
+    (should (> (hash-table-count seen) 500))
+    (should-not twice)))
+
 (ert-deftest config/nothing-from-tests ()
   "The config never loads anything under tests/ (only tests/run.sh does)."
   (let ((tests (file-name-as-directory (expand-file-name "tests" +test-root))))
