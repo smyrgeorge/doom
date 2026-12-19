@@ -15,7 +15,9 @@
 ;; longer an admin, the group's topics off): said once, there and in Emacs.
 ;;
 ;; `+my/telegram-crew-topic' gives an agent's (made or reopened first);
-;; `+my/telegram-crew-topic-agent' the agent a topic is.
+;; `+my/telegram-crew-topic-agent' the agent a topic is;
+;; `+my/telegram-crew-thread-open-p' whether an agent has its thread open
+;; (else what it asks goes to the Requests topic: crew-requests.el).
 
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
@@ -146,6 +148,13 @@ open."
                                  (list :chat_id chat :message_thread_id (plist-get topic :thread)
                                        :name (+my/telegram-crew-topics--title agent))
                                  #'ignore))))
+
+(defun +my/telegram-crew-thread-open-p (_agent)
+  "Non-nil if AGENT has a thread open in its crew's group: what it asks
+you goes there, else to the crew's Requests topic (config/telegram/crew-
+requests.el). Each agent has a topic of its own, made or reopened as it's
+needed (`+my/telegram-crew-topic'): always."
+  t)
 
 (defun +my/telegram-crew-topic-agent (chat thread)
   "The agent whose topic THREAD is in group CHAT: its crew's agent, or its
