@@ -15,8 +15,9 @@
 ;; tiling's applications (chosen in config.el): in a pane of its own instead
 ;; (config/tiling/apps.el). In it Doom's keys: h / j / k / l a day / a week,
 ;; < / > a month, t today, D / W / T / M a day / week / two weeks / month,
-;; RET a day's items; q closes it, its tab. Its own: gr synced, drawn again;
-;; c / e / x an event (below).
+;; RET a day's items; q closes it, its tab. Its own: gr synced, drawn again
+;; (the day selected kept, as by a sync, its window resized); c / e / x an
+;; event (below).
 
 ;; ORG'S AGENDA FILES (config/calendar/view.el)
 ;; Those that don't exist (`org-directory' not made yet) left out, said, not

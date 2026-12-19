@@ -143,9 +143,33 @@ read again with REREAD)."
                                        :data (+my/calendar--draw-files (list (plist-get calendar :file)))))
                   calendars))))
 
+;; THE DAY KEPT
+;; calfw draws its grid again clearing it (`calfw-refresh-calendar-buffer'),
+;; point left at its end, on the legend (RET there hides a calendar); calfw's
+;; own going back to a day (`calfw-cp-goto-date') moves point in the
+;; selected window's buffer when no window shows the calendar. The day
+;; selected before is selected after: in the window it's drawn in, and in
+;; those that showed it last, where it's shown again (its tab behind
+;; another).
+(declare-function calfw-cursor-to-nearest-date "calfw")
+(declare-function calfw--find-by-date "calfw")
+
+(defun +my/calendar--draw (&optional no-resize)
+  "The calendar's grid, the current buffer, drawn again
+\(`calfw-refresh-calendar-buffer', NO-RESIZE its): the day at point before
+\(the selected window's, if it shows it), at point after."
+  (let ((day (calfw-cursor-to-nearest-date))
+        (component (calfw-cp-get-component)))
+    (calfw-refresh-calendar-buffer no-resize)
+    (when-let* ((position (and day (calfw--find-by-date (calfw-component-dest component) day))))
+      (goto-char position)
+      (dolist (window (window-list-1 nil nil t))
+        (when-let* ((shown (assq (current-buffer) (window-prev-buffers window))))
+          (set-marker (nth 2 shown) position))))))
+
 ;; DRAWN AGAIN
 ;; After a sync (its events changed), and on gr: its sources again (a
-;; calendar added), the grid drawn again, where it is.
+;; calendar added), the grid drawn again, where it is, the day kept.
 
 (defun +my/calendar-redraw ()
   "The calendar drawn again, if it's open: its sources, then its grid (in
@@ -158,8 +182,8 @@ its window, if it's shown)."
         (let ((org-agenda-skip-unavailable-files t))
           (if-let* ((window (get-buffer-window buffer t)))
               (with-selected-window window
-                (calfw-refresh-calendar-buffer))
-            (calfw-refresh-calendar-buffer t)))))))
+                (+my/calendar--draw))
+            (+my/calendar--draw t)))))))
 
 (defun +my/calendar-refresh ()
   "gr in the calendar: drawn again now, then synced with Google, drawn
@@ -237,12 +261,13 @@ turns it on in any buffer (its exclusions kept)."
          (eql (calfw-dest-height dest) (cdr dims)))))
 
 (defun +my/calendar-fit (window)
-  "The calendar's grid in WINDOW drawn again to WINDOW's size, unless it is."
+  "The calendar's grid in WINDOW drawn again to WINDOW's size, unless it is;
+the day selected kept."
   (when (and (window-live-p window)
              (local-variable-p 'calfw-component (window-buffer window))
              (not (+my/calendar--fits-p window)))
     (with-selected-window window
-      (calfw-refresh-calendar-buffer))))
+      (+my/calendar--draw))))
 
 (defun +my/calendar-fit-h (window)
   "WINDOW, showing the calendar, changed size (`window-size-change-functions'):
