@@ -374,13 +374,16 @@ calendar added by that sync drawn there once it's done."
                                                   (+my/calendar-calendars)))))
         (should (equal (mapcar #'calfw-source-color sources)
                        '("#bbc2cf" "#51afef" "#c678dd" "#98be65" "#ECBE7B"))))
-      ;; Its legend: each calendar's name, in its colour.
+      ;; Its legend: each calendar's name after a square in its colour (its
+      ;; events' in the grid).
       (dolist (expected '(("Holidays in Greece" . "#51afef") ("Home" . "#c678dd")
                           ("me@example.com" . "#98be65") ("me@work.example" . "#ECBE7B")))
         (goto-char (point-min))
-        (should (re-search-forward (concat "\\[(==) " (regexp-quote (car expected)) "\\]") nil t))
-        (should (equal (calfw-source-color (get-text-property (+ (match-beginning 0) 1) 'cfw:source))
-                       (cdr expected)))))))
+        (should (re-search-forward (concat "■ " (regexp-quote (car expected)) "\\_>") nil t))
+        (should (equal (calfw-source-color (get-text-property (match-beginning 0) 'cfw:source))
+                       (cdr expected)))
+        (should (equal (get-text-property (match-beginning 0) 'face)
+                       (list :foreground (calfw-make-fg-color (cdr expected) (cdr expected)))))))))
 
 (ert-deftest calendar-events/colours-the-theme-s-in-order ()
   "The calendars' colours: the theme's ANSI colours, in their files' order

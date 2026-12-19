@@ -31,6 +31,36 @@
 ;; calfw's old name for it (`calfw-face-item-separator-color'), not its own.
 (setq calfw-item-separator-color-face nil)
 
+;; ITS TOP BAR (config/calendar/look.el)
+;; calfw's buttons ([ < ] [ > ] [Today], [Day] ... [Month]) were bracketed
+;; text on a band of its own blue: each a button of the theme's instead, its
+;; label in the text's colour on the selection's grey (doom-one's), the view
+;; shown in the theme's highlight (its blue), the one under the mouse too.
+;; Before / after Nerd's chevrons (‹ / › in a terminal, or without Nerd
+;; icons); the views on the right, their right edge the grid's. In a window
+;; too narrow for them, the views by their keys' letters (D W T M). A click
+;; does what calfw's did; the keys are the calendar's (above).
+(defface +my/calendar-button '((t :inherit secondary-selection))
+  "A button of the calendar's top bar.")
+
+(defface +my/calendar-button-on '((t :inherit highlight :weight bold))
+  "The calendar's top bar: the view shown.")
+
+;; ITS LEGEND (config/calendar/look.el)
+;; Under the grid, each calendar a square in its colour (its events' in the
+;; grid) and its name, in even columns: on one row if they fit, else on as
+;; few rows as they need, as many on each. A name longer than
+;; `+my/calendar-legend-width' shortened (…), whole in its tooltip. A click
+;; on one (RET on it) hides its events, its square then empty and its name
+;; struck through; again, shows them. The grid drawn to leave its rows room:
+;; the calendar fits its window, its legend too.
+(defvar +my/calendar-legend-width 32
+  "The widest a calendar's name is in the calendar's legend, in columns:
+a longer one shortened.")
+
+(defface +my/calendar-legend-hidden '((t :inherit shadow :strike-through t))
+  "The calendar's legend: a calendar whose events are hidden.")
+
 ;; EACH CALENDAR'S COLOUR (config/calendar/view.el)
 ;; The theme's, as the crew's agents get theirs (agent-workspace): its ANSI
 ;; faces' foregrounds (doom-one's blue, magenta, green...), clear on its
@@ -160,6 +190,7 @@ starts); nil: none.")
 ;; ====== CODE ======
 
 (load! "calendar/view")
+(load! "calendar/look")
 (load! "calendar/google")
 (load! "calendar/sync")
 (load! "calendar/events")

@@ -9,10 +9,13 @@
 ;; of its own, again: that pane; q closes it, its pane too; failing to draw,
 ;; no empty pane. Evil's motion state in its buffers, Doom's keys there.
 ;; Org's agenda files that don't exist left out, said, never asked about;
-;; TODO keywords in their colours; no line under a day's items. The grid
-;; drawn again to fit its window as that changes size, once it stops. A
-;; batch Emacs runs no window change functions: the tests run them where
-;; Emacs would.
+;; TODO keywords in their colours; no line under a day's items. Its top bar
+;; the theme's buttons, the view shown chosen, each doing what calfw's did;
+;; its legend in even columns, a square in each calendar's colour, long
+;; names shortened, RET or a click hiding a calendar, the grid leaving its
+;; rows room. The grid drawn again to fit its window as that changes size,
+;; once it stops. A batch Emacs runs no window change functions: the tests
+;; run them where Emacs would.
 
 (defvar doom-disabled-packages nil)     ; Doom's `use-package!' reads it
 
@@ -420,6 +423,218 @@ Org's agenda never opened; calfw's warning to open it first not said."
     (goto-char (point-min))
     (should (search-forward "11:00 TODO" nil t))
     (should (memq 'org-todo (ensure-list (get-text-property (- (point) 4) 'face))))))
+
+;; ====== ITS TOP BAR ======
+
+(defun +test-calendar--line (n)
+  "The calendar's line N (from 1), its properties too."
+  (with-current-buffer calfw-calendar-buffer-name
+    (save-excursion
+      (goto-char (point-min))
+      (forward-line (1- n))
+      (buffer-substring (point) (line-end-position)))))
+
+(defun +test-calendar--faces (string text)
+  "The faces of TEXT's first character in STRING: a list."
+  (let ((face (get-text-property (string-search text string) 'face string)))
+    (if (and (consp face) (not (keywordp (car face)))) face (list face))))
+
+(ert-deftest calendar/top-bar-the-theme-s-buttons ()
+  "Under the month's title, its top bar: before / after (‹ ›) and Today,
+then the views, no brackets; as wide as the grid, the views' right edge its
+\(a space aligned to it). Each the theme's button, the view shown (Month)
+its highlight, no hand's highlight over it; calfw's blue band gone. Before
+/ after's tooltips say what they go to. In a graphic frame, Nerd icons
+loaded: Nerd's chevrons, in their own font."
+  (+test-calendar-tab
+    (=calendar)
+    (let* ((width (+test-calendar--width))
+           (bar (+test-calendar--line 2))
+           (right " Day   Week   Two Weeks   Month "))
+      (should (equal (+test-calendar--line 1) (calfw-render-title-month (calendar-current-date))))
+      (should (string-match-p "\\`  ‹  ›   Today  +Day   Week   Two Weeks   Month \\'" bar))
+      (should (= (string-width bar) width))
+      (should (equal (get-text-property (+ (string-search "Today" bar) 6) 'display bar)
+                     `(space :align-to ,(- width (length right)))))
+      (dolist (label '("‹" "›" "Today" "Day" "Week" "Two Weeks"))
+        (should (memq '+my/calendar-button (+test-calendar--faces bar label)))
+        (should (equal (get-text-property (string-search label bar) 'mouse-face bar) '(highlight))))
+      (should (memq '+my/calendar-button-on (+test-calendar--faces bar "Month")))
+      (should-not (memq '+my/calendar-button (+test-calendar--faces bar "Month")))
+      (should-not (get-text-property (string-search "Month" bar) 'mouse-face bar))
+      (dotimes (i (length bar))
+        (should-not (memq 'calfw-toolbar-face (ensure-list (get-text-property i 'face bar)))))
+      (should (equal (get-text-property (string-search "‹" bar) 'help-echo bar) "The month before"))
+      (should (equal (get-text-property (string-search "›" bar) 'help-echo bar) "The month after"))
+      ;; A graphic frame, Nerd icons loaded.
+      (cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+                ((symbol-function 'nerd-icons-mdicon)
+                 (lambda (name &rest _) (propertize "N" 'face '(:family "Symbols Nerd Font Mono") 'icon name))))
+        (let ((bar (+my/calendar-toolbar-a width 'week)))
+          (should (string-match-p "\\`  N  N   Today " bar))
+          (should (equal (get-text-property 2 'icon bar) "nf-md-chevron_left"))
+          (should (equal (get-text-property 5 'icon bar) "nf-md-chevron_right"))
+          (should (member '(:family "Symbols Nerd Font Mono") (get-text-property 2 'face bar)))
+          (should (memq '+my/calendar-button (get-text-property 2 'face bar)))
+          (should (equal (get-text-property 2 'help-echo bar) "The week before"))
+          (should (memq '+my/calendar-button-on (+test-calendar--faces bar "Week"))))))))
+
+(ert-deftest calendar/top-bar-buttons-work ()
+  "A click on a button does what calfw's did: Week the week's view (it the
+one chosen in the bar), › the week after, ‹ back, Today today, Month the
+month's again."
+  (+test-calendar-tab
+    (=calendar)
+    (with-current-buffer calfw-calendar-buffer-name
+      (cl-flet ((click (label)
+                  (let* ((bar (+test-calendar--line 2))
+                         (command (lookup-key (get-text-property (string-search label bar) 'keymap bar)
+                                              [mouse-1])))
+                    (should (commandp command))
+                    (call-interactively command)))
+                (view () (calfw-component-view (calfw-cp-get-component)))
+                (begin () (calendar-absolute-from-gregorian
+                           (calfw--k 'begin-date (calfw-component-model (calfw-cp-get-component))))))
+        (click "Week")
+        (should (eq (view) 'week))
+        (should (memq '+my/calendar-button-on (+test-calendar--faces (+test-calendar--line 2) "Week")))
+        (should-not (memq '+my/calendar-button-on (+test-calendar--faces (+test-calendar--line 2) "Month")))
+        (let ((week (begin)))
+          (click "›")
+          (should (= (begin) (+ week 7)))
+          (click "‹")
+          (should (= (begin) week))
+          (click "›")
+          (click "›")
+          (click "Today")
+          (should (= (begin) week))
+          (should (equal (calfw-cursor-to-nearest-date) (calendar-current-date))))
+        (click "Month")
+        (should (eq (view) 'month))))))
+
+(ert-deftest calendar/top-bar-narrow-views-by-their-keys ()
+  "A window too narrow for the views' names: each by its first letter, its
+key (D W T M), its name in its tooltip; the bar no wider than it."
+  (+test-calendar-tab
+    (=calendar)
+    (let ((bar (+my/calendar-toolbar-a 44 'two-weeks)))
+      (should (string-match-p "\\`  ‹  ›   Today  +D   W   T   M \\'" bar))
+      (should (= (string-width bar) 44))
+      (should (memq '+my/calendar-button-on (+test-calendar--faces bar "T ")))
+      (should (equal (get-text-property (string-search "D" bar) 'help-echo bar) "Day"))
+      (should (equal (get-text-property (string-search "T " bar) 'help-echo bar) "Two Weeks")))
+    (should (<= (string-width (+my/calendar-toolbar-a 20 'month)) 20))))
+
+;; ====== ITS LEGEND ======
+
+(defun +test-calendar--set-sources (names)
+  "The calendar's sources: Org's agenda's (the first), then a calendar named
+each of NAMES, each a colour of doom-one's, no events; drawn again."
+  (with-current-buffer calfw-calendar-buffer-name
+    (let ((component (calfw-cp-get-component))
+          (colours '("#51afef" "#c678dd" "#98be65" "#ECBE7B" "#46D9FF" "#ff6c6b")))
+      (calfw-cp-set-contents-sources
+       component
+       (cons (car (calfw-cp-get-contents-sources component))
+             (seq-map-indexed (lambda (name index)
+                                (make-calfw-source :name name :color (nth (% index 6) colours)
+                                                   :data (lambda (_begin _end) nil)))
+                              names)))
+      (calfw-refresh-calendar-buffer))))
+
+(defun +test-calendar--legend ()
+  "The calendar's legend: its lines under the grid's last, their
+properties too."
+  (with-current-buffer calfw-calendar-buffer-name
+    (save-excursion
+      (goto-char (point-max))
+      (re-search-backward "^┣")
+      (forward-line 1)
+      (split-string (buffer-substring (point) (point-max)) "\n"))))
+
+(defun +test-calendar--marks (line)
+  "Where the legend's LINE has a calendar's square: their columns."
+  (let ((start 0) columns)
+    (while (string-match "[■□]" line start)
+      (push (string-width (substring line 0 (match-beginning 0))) columns)
+      (setq start (match-end 0)))
+    (nreverse columns)))
+
+(defconst +test-calendar--long-name "A Very Long Calendar Name That Goes On For Ever")
+
+(ert-deftest calendar/legend-even-columns ()
+  "The legend under the grid: each calendar a square in its colour (its
+events' in the grid) and its name, in the text's; no calfw's [(==) ...].
+In even columns: as many on a row as fit, the rows as even (3 and 2, not 4
+and 1); a name longer than `+my/calendar-legend-width' shortened (…), whole
+in its tooltip. Wide enough: on one row."
+  (+test-calendar-tab
+    (set-frame-size (selected-frame) 150 60)
+    (=calendar)
+    (+test-calendar--set-sources (list +test-calendar--long-name "Holidays" "work@example.com"
+                                       "home@example.com"))
+    (let ((legend (+test-calendar--legend))
+          (column (+ 2 +my/calendar-legend-width 3)))
+      (should (= (length legend) 2))
+      (should (equal (mapcar #'+test-calendar--marks legend)
+                     (list (list 1 (+ 1 column) (+ 1 column column)) (list 1 (+ 1 column)))))
+      (should (string-match-p "\\` ■ org-agenda +■ A Very Long Calendar Name That … +■ Holidays\\'"
+                              (car legend)))
+      (should (string-match-p "\\` ■ work@example\\.com +■ home@example\\.com\\'" (cadr legend)))
+      (should-not (string-search "(==)" (with-current-buffer calfw-calendar-buffer-name (buffer-string))))
+      (let ((row (car legend)))
+        (should (equal (get-text-property (string-search "A Very" row) 'help-echo row)
+                       (format "%s: click (RET) to hide its events" +test-calendar--long-name)))
+        (should (equal (get-text-property (string-search "■ Holidays" row) 'face row)
+                       (list :foreground (calfw-make-fg-color "#c678dd" "#c678dd"))))
+        (should (eq (get-text-property (string-search "Holidays" row) 'face row) 'calfw-default-content-face))
+        (should (equal (get-text-property (string-search "Holidays" row) 'mouse-face row) '(highlight)))))
+    ;; Wider: one row.
+    (set-frame-size (selected-frame) 240 60)
+    (+my/calendar-fit (selected-window))
+    (let ((legend (+test-calendar--legend)))
+      (should (= (length legend) 1))
+      (should (= (length (+test-calendar--marks (car legend))) 5)))))
+
+(ert-deftest calendar/legend-click-hides-a-calendar ()
+  "RET on a calendar in the legend (or a click): its events hidden, its
+square empty, its name struck through; again: shown."
+  (+test-calendar-tab
+    (=calendar)
+    (with-current-buffer calfw-calendar-buffer-name
+      (cl-flet ((agenda () (save-excursion
+                             (goto-char (point-max))
+                             (search-backward "org-agenda"))))
+        (should (string-search "Dentist" (buffer-string)))
+        (goto-char (agenda))
+        (should (eq (key-binding (kbd "RET")) #'calfw-event-toggle-calendar))
+        (execute-kbd-macro (kbd "RET"))
+        (should-not (string-search "Dentist" (buffer-string)))
+        (should (equal (buffer-substring-no-properties (- (agenda) 2) (agenda)) "□ "))
+        (should (eq (get-text-property (agenda) 'face) '+my/calendar-legend-hidden))
+        ;; A click: shown again.
+        (let ((command (lookup-key (get-text-property (agenda) 'keymap) [mouse-1])))
+          (should (eq command #'calfw-event-mouse-click-toggle-calendar))
+          (funcall command (list 'mouse-1 (list (selected-window) (agenda) '(0 . 0) 0))))
+        (should (string-search "Dentist" (buffer-string)))
+        (should (equal (buffer-substring-no-properties (- (agenda) 2) (agenda)) "■ "))))))
+
+(ert-deftest calendar/legend-rows-room-in-its-window ()
+  "Many calendars in a narrow window: the legend on many rows, the grid
+drawn shorter for them, the calendar no taller than its window, whatever
+its height."
+  (+test-calendar-tab
+    (set-frame-size (selected-frame) 50 40)
+    (=calendar)
+    (+test-calendar--set-sources (mapcar (lambda (n) (format "Calendar number %d of ours" n))
+                                         (number-sequence 1 7)))
+    (dolist (lines '(40 41 42 43 44 45))
+      (set-frame-size (selected-frame) 50 lines)
+      (+my/calendar-fit (selected-window))
+      (should (= (length (+test-calendar--legend)) 8))
+      (with-current-buffer calfw-calendar-buffer-name
+        (should (<= (count-lines (point-min) (point-max))
+                    (cdr (calfw-default-window-dims (selected-window)))))))))
 
 ;; ====== THE GRID FITTED TO ITS WINDOW ======
 
