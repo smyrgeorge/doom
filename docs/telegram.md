@@ -350,6 +350,7 @@ Each crew says its mode in its `crew.json`
 
 Switched on demand in a linked crew, each agent's topic is deleted but a lead's, and but one where something waits for
 you (a raised hand, a question, a turn you started from Telegram): that one stays as its thread, until you close it.
+The closed topics of agents no longer in the crew go too.
 Switched back per agent, each agent gets its topic again. General says which. A crew switched while it was closed is
 laid out as it opens.
 
