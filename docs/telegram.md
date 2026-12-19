@@ -181,7 +181,8 @@ lose messages to each other.
 
 Each agent of the crew gets a topic of its own, named by its name and role (`ada · builder`), in its colour. An agent
 renamed renames its topic. One that leaves the crew, or a crew closed, closes its topics, and they open again when it's
-back: the same topics, after Emacs restarts too.
+back: the same topics, after Emacs restarts too. One more topic, [Agents](#the-agents-topic), shows the whole crew at
+a glance.
 
 What you write in an agent's topic goes to it, as from the crew's room: a 👀 on your message says it went, queued while
 the agent works. The room shows it, from Telegram. In General, start with `#ada`, `#builder` (its first free one) or
@@ -333,6 +334,44 @@ delete it, it's no longer edited, and isn't posted again for that turn. When Ema
 agent's session ends mid-turn, it says so and stays.
 
 `(setq +my/telegram-crew-live nil)` in `config.el`: no live messages.
+
+### The Agents topic
+
+A linked crew's group has a topic named **Agents**, with one message per agent of the crew: the whole crew at a glance
+on your phone. Each message is the agent's [card](#an-agents-card) under its name, with the card's buttons:
+
+```text
+🔵 ada · builder
+⚙️ working · 12m
+📋 shop-7 Fix the parser's last token
+⑂ feat/shop-7-parser
+📍 src/lexer.rs:120
+🔁 loop on
+
+[💤 Sleep] [⏸ Loop off]
+[↺ Reset] [⏹ Stop]
+```
+
+The buttons work as on a card. A raised hand links to the agent's topic. The messages aren't pinned, and come without a
+notification. An agent that joins the crew gets a message; one that leaves has its message deleted.
+
+While you're [away](presence.md) (or quiet), each message is edited in place as its agent changes: its state, its
+issue, where it is, its loop. Telegram never notifies for an edit. When you're back at Emacs, each message is edited
+once more to end with "not updated since 14:32: you're at Emacs", and stays so. When you're away again, they're
+brought up to date at once.
+
+A message is edited at most once every 30 seconds (`+my/telegram-crew-agents-interval`), only when it changed, and not
+at all while the bot has messages waiting to go (`+my/telegram-crew-backlog`). While nothing happens, it's looked at
+every 5 minutes, for how long the agent has been in its state.
+
+When the crew closes, each message says so, its buttons gone, and the topic closes. When the crew is back, the topic
+opens again and the same messages are brought up to date, after Emacs restarts too. A message you delete there is
+posted again; a deleted topic is made again.
+
+In the Agents topic, a reply to an agent's message goes to that agent, and `#ada`, `#builder` or `#all` work as in
+General.
+
+`(setq +my/telegram-crew-agents nil)` in `config.el`: no Agents topic.
 
 ## The bot's commands
 
