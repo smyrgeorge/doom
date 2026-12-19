@@ -21,6 +21,15 @@ and delete them from Emacs ([org-gcal](https://github.com/kidd/org-gcal.el)).
 | `gr` | Synced with Google Calendar, drawn again |
 | `q` | Close it, its tab too |
 
+Above the grid, its top bar's buttons, in the theme's colours: `‹` and `›` (Nerd icons' chevrons in a graphic frame)
+go to the month (week, day) before and after, `Today` back to today, and `Day`, `Week`, `Two Weeks` and `Month` change
+the view, the one shown highlighted. In a window too narrow for their names, the views show their keys' letters
+(`D W T M`).
+
+Under it, its legend: each calendar a square in its colour and its name, in even columns, on as few rows as they need.
+A name longer than 32 columns is shortened, whole in its tooltip (`+my/calendar-legend-width`). Click a calendar there,
+or press `RET` on it, to hide its events: its square turns empty and its name struck through. Again, to show them.
+
 ## Google Calendar
 
 ### Setting up
@@ -124,6 +133,7 @@ What it reads goes to its model's provider, as everything it reads does.
 | `+my/calendar-sync-interval` | `900` | Seconds between syncs; `nil`: none |
 | `+my/calendar-default-duration` | `"1:00"` | A new event's length, offered |
 | `+my/calendar-colours` | `("blue" "magenta" "green" "yellow" "cyan" "red")` | The calendars' colours, in order: the theme's ANSI faces' (`ansi-color-blue`...) |
+| `+my/calendar-legend-width` | `32` | The widest a calendar's name is in the legend, in columns |
 
 A calendar you stop showing in Google Calendar keeps its file, which is no longer synced: delete it if you don't want
 its events any more.
