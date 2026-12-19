@@ -784,14 +784,27 @@ way."
 
 (defun +test-screen-locked-p ()
   "Non-nil if the screen is locked, asked as config/presence asks (its
-lock.el, loaded alone the first time) and waited for (some 30 ms); not
-known (no command, it failed): nil."
+lock.el, loaded alone the first time) and waited for (ioreg: some 30 ms),
+2 s at most (loginctl asks logind over D-Bus, which can take 25 s to fail);
+not known (no command, it failed, no answer in time): nil."
   (unless (fboundp '+my/presence--lock-command)
     (+test-load "config/presence/lock"))
   (when-let* ((command (+my/presence--lock-command)))
     (with-temp-buffer
-      (ignore-errors (apply #'call-process (car command) nil '(t nil) nil (cdr command)))
-      (+my/presence--locked-p (buffer-string)))))
+      (let ((process (ignore-errors
+                       ;; Its sentinel the tests' (not the default one: its
+                       ;; "Process ... finished" would be in its output).
+                       (make-process :name "test-lock" :buffer (current-buffer) :command command
+                                     :connection-type 'pipe :noquery t
+                                     :sentinel #'+test-process-sentinel)))
+            (end (+ (float-time) 2)))
+        (while (and process (not (+test-process-ended-p process)) (< (float-time) end))
+          (accept-process-output process 0.02))
+        (and process
+             (if (+test-process-ended-p process)
+                 (+my/presence--locked-p (buffer-string))
+               (delete-process process)
+               nil))))))
 
 (defconst +test-screen-locked "The screen is locked: WebKit draws no page"
   "Why a test waiting on a page is skipped while the screen is locked.")

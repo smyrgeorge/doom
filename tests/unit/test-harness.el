@@ -10,11 +10,13 @@
 ;; The screen's lock as presence asks it: its variables special here.
 (+test-load "config/presence/lock")
 
-(defun +test-harness--ioreg (locked)
-  "A stand-in ioreg saying the screen is LOCKED (Yes or No): its file."
+(defun +test-harness--ioreg (locked &optional first)
+  "A stand-in ioreg saying the screen is LOCKED (Yes or No), after running
+FIRST (sh), if given: its file."
   (let ((file (expand-file-name "ioreg" (make-temp-file (+test-tmp-file "ioreg-") t))))
     (with-temp-file file
-      (insert (format "#!/bin/sh\necho '    | |   \"IOConsoleUsers\" = ({\"IOConsoleLocked\" = %s})'\n" locked)))
+      (insert (format "#!/bin/sh\n%s\necho '    | |   \"IOConsoleUsers\" = ({\"IOConsoleLocked\" = %s})'\n"
+                      (or first "") locked)))
     (set-file-modes file #o755)
     file))
 
@@ -134,15 +136,23 @@ waits, its clock stopped, as ever; no skip."
       (should (> +test-hidden 1)))))
 
 (ert-deftest harness/the-screen-locked-asked-as-presence-asks ()
-  "ioreg's answer read as presence reads it; no command, or one failing:
-not locked."
+  "ioreg's answer read as presence reads it, all of it (its last line read
+after it exited); no command, one failing or not answering in 2 s (logind
+over D-Bus can take 25 s): not locked, the one not answering stopped."
   (+test-on-macos
     (let ((+my/presence-ioreg-program (+test-harness--ioreg "Yes")))
       (should (+test-screen-locked-p)))
     (let ((+my/presence-ioreg-program (+test-harness--ioreg "No")))
       (should-not (+test-screen-locked-p)))
     (let ((+my/presence-ioreg-program "/nonexistent/ioreg"))
-      (should-not (+test-screen-locked-p)))))
+      (should-not (+test-screen-locked-p)))
+    (let ((+my/presence-ioreg-program (+test-harness--ioreg "Yes" "exit 1")))
+      (should-not (+test-screen-locked-p)))
+    (let ((+my/presence-ioreg-program (+test-harness--ioreg "Yes" "sleep 10"))
+          (began (float-time)))
+      (should-not (+test-screen-locked-p))
+      (should (< (- (float-time) began) 4))
+      (should-not (seq-find (lambda (p) (string-prefix-p "test-lock" (process-name p))) (process-list))))))
 
 (ert-deftest harness/a-failure-reported-the-run-goes-on ()
   "A batch run (as tests/run.sh runs a file) whose failing test's backtrace
