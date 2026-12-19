@@ -178,7 +178,7 @@ ran() {  # ran KIND FILE PARTS: each of FILE's parts done
 # A SERVER). TEST_USER_SOCKET_DIRS: your folders (`USER_SOCKET_DIRS'), for
 # a test to check it uses none of them.
 run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's frame in SLOT
-  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited hidden seconds sock
+  local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited tries hidden seconds sock
   local select=()
   local began=$SECONDS
   tmp=$(folder "$RUN" "$kind" "$file" "$part" "$parts")
@@ -198,11 +198,14 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
     status=$?
   else
     [ "$parts" -gt 1 ] && select=(--eval "(setq +test-selector (+test-part-selector $part $parts))")
+    # Its log appended to: what it writes after the TIMED OUT below (its
+    # backtrace, late) can't write over it.
+    : >"$log"
     TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
       E2E_SLOT="$slot" E2E_SLOTS="$slots" E2E_HIDDEN="$tmp/hidden" \
       env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS_GUI" -Q \
       --init-directory="$work/home" -l "$TESTS/helper.el" -l "$file" "${select[@]}" -f +test-e2e-run \
-      </dev/null >"$log" 2>&1 &
+      </dev/null >>"$log" 2>&1 &
     pid=$!
     echo "$pid" >"$tmp/pid"
     # Its cap doesn't count the seconds its waits didn't, their page hidden
@@ -219,6 +222,14 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
       waited=$((waited + 1))
     done
     if kill -0 "$pid" 2>/dev/null; then
+      # Its backtrace first, where it's stuck (tests/helper.el's A FILE
+      # STUCK): SIGUSR2, and it writes it to its log and exits. Killed if
+      # it hasn't within 5 s.
+      kill -USR2 "$pid" 2>/dev/null
+      for ((tries = 0; tries < 50; tries++)); do
+        kill -0 "$pid" 2>/dev/null || break
+        sleep 0.1
+      done
       kill "$pid" 2>/dev/null
       if [ "$hidden" -gt 0 ]; then
         echo "TIMED OUT after ${E2E_TIMEOUT}s, besides ${hidden}s its page was hidden" >>"$log"
@@ -289,12 +300,21 @@ report_file() {  # report_file KIND FILE PARTS: its result (its parts' together)
     work=$(folder "$(work_root "$kind")" "$kind" "$file" "$part" "$parts")
     log="$tmp/log.txt"
     [ "$(cat "$tmp/status")" -ne 0 ] || continue
-    # Each failure's condition and the list of them; or, if the file didn't
-    # get as far as running its tests (it failed to load), the log's end.
-    if grep -qE '^Ran [0-9]+ tests?,' "$log"; then
-      awk '/^Test .* condition:/ {p = 1} p {print} /^ *FAILED / {p = 0}
-           /unexpected results:/ {q = 1} q && /^ *(FAILED|SKIPPED|PASSED)/ {print}' "$log" |
+    # Each failure's condition and the list of them. Stuck, sent SIGUSR2
+    # (`run_file'): where, a test's backtrace if ERT took it as a quit, else
+    # its debugger's (tests/helper.el's A FILE STUCK), their innermost
+    # frames. Or, if the file didn't get as far as running its tests (it
+    # failed to load), the log's end.
+    if grep -qE '^Ran [0-9]+ tests?,|^Backtrace \(the debugger entered|^ *QUIT +[0-9]+/' "$log"; then
+      awk '/^Test .* backtrace:$/ {b = 1; n = 0}
+           b && /^Test .* condition:/ {b = 0; c = 1; head = $0; next}
+           b {if (n < 12) bt[n++] = $0; next}
+           c {c = 0; if ($0 ~ /^ *\(quit\)$/) for (i = 0; i < n; i++) print bt[i]; print head; p = 1}
+           p {print} /^ *(FAILED|QUIT) / {p = 0}
+           /unexpected results:/ {q = 1} q && /^ *(FAILED|SKIPPED|PASSED|QUIT)/ {print}' "$log" |
         head -100 | sed 's/^/      /'
+      awk '/^Backtrace \(the debugger entered/ {p = 1} p && !/TIMED OUT/' "$log" |
+        head -40 | sed 's/^/      /'
     else
       tail -20 "$log" | sed 's/^/      /'
     fi

@@ -1,7 +1,7 @@
 ;;; tests/e2e/test-harness.el -*- lexical-binding: t; -*-
 ;; The end-to-end harness itself: a GUI Emacs, on screen, timers running while
-;; a test waits, a wait's clock stopped while its page is hidden, the browser
-;; stubbed.
+;; a test waits, a wait's clock stopped while its page is hidden, a file stuck
+;; saying where, the browser stubbed.
 (ert-deftest e2e-harness/gui-frame ()
   (should (display-graphic-p))
   (should (frame-visible-p (selected-frame))))
@@ -24,6 +24,17 @@ shown all along, the clock runs."
       (should (> +test-hidden 1.5))
       (should-not (+test-wait-for #'ignore 1))
       (should (= +test-hidden 0)))))
+
+(ert-deftest e2e-harness/stuck-it-says-where ()
+  "Its debugger writes a backtrace and exits (tests/helper.el's A FILE
+STUCK), and a timer wakes it each second, in its waits too: idle in a wait
+for a process, a GUI Emacs (macOS's) saw run.sh's SIGUSR2 only once
+something else woke it, run.sh's kill 5 s later; its backtrace came then."
+  (should (eq debugger #'+test-e2e-debugger))
+  (should (seq-find (lambda (timer)
+                      (and (eq (timer--function timer) #'+test--e2e-wake)
+                           (equal (timer--repeat-delay timer) 1)))
+                    timer-list)))
 
 (ert-deftest e2e-harness/the-browser-never-opens ()
   (setq +test-browsed nil)
