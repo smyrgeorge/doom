@@ -979,8 +979,12 @@ Nothing posted in the topic but the messages."
     (should (equal (+test-crew-monitors--room)
                    '((:kind you :to "monitor unstick" :text "fired now  (from Telegram)"))))
     (should (equal (+test-crew-monitors--markups "unstick" 4) (+test-crew-monitors--buttons "unstick")))
-    (should (string-match-p (concat "\nNext: [0-9:]+" +test-crew-monitors--here)
-                            (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))
+    ;; Its next try 15m on: a time, its date first after midnight.
+    (let ((next (plist-get (seq-find (lambda (status) (equal (plist-get status :name) "unstick")) +test-crew-monitors)
+                           :next)))
+      (should (string-match-p (concat "\nNext: " (regexp-quote (+my/telegram-crew-monitors--time next))
+                                      +test-crew-monitors--here)
+                              (plist-get (+test-crew-monitors--edited "unstick" 1) :text))))
     (should-not (+test-crew-monitors--said))))
 
 (ert-deftest telegram-crew-monitors/run-now-not-on-or-refused ()
