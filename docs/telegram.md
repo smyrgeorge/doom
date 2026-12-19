@@ -188,7 +188,7 @@ back: the same topics, after Emacs restarts too. The group has three more topics
 |---|---|
 | General | Talking to the crew: `#ada`, `#all`, voice notes, replies. `/status` sends the [crew's board](#the-crews-board) |
 | An agent's topic | What you write it, its answers, its raised hands, its [live message](#an-agent-at-work), its [card](#an-agents-card) |
-| Agents | A message per agent: the whole crew at a glance |
+| Agents | A message per agent: the whole crew at a glance, and the last answer of one without a topic |
 | Monitors | A message per monitor, if the crew has any |
 | Activity | The crew's feed while you're away: what its agents did, a line each |
 
@@ -202,7 +202,8 @@ and so does a command for it (`#ada /compact` in General).
 
 While you're [away](presence.md), each agent answers you in its topic after each turn, whoever started it: what it
 said after its last tool call. Its raised hands come there with their buttons, and what it sends you with
-`cmd/telegram`. A turn you started from Telegram answers you there even while you're at Emacs, in full, its answer a
+`cmd/telegram`. An agent without a topic of its own answers on its message in the [Agents topic](#the-agents-topic)
+instead. A turn you started from Telegram answers you there even while you're at Emacs, in full, its answer a
 reply to your message. If it ends with the agent waiting on its background work ("I'll pick it up when it finishes"),
 the turn the agent starts by itself when that work ends answers you there too, in full, a reply to the same message:
 the result you asked for reaches you. So on, until a turn ends with nothing left running, or you write to the agent
@@ -395,6 +396,25 @@ brought up to date at once.
 A message is edited at most once every 30 seconds (`+my/telegram-crew-agents-interval`), only when it changed, and not
 at all while the bot has messages waiting to go (`+my/telegram-crew-backlog`). While nothing happens, it's looked at
 every 5 minutes, for how long the agent has been in its state.
+
+An agent without a topic of its own has nowhere else to answer you, so its message here ends with its last answer,
+in short as in a topic: its first paragraph, cut at a sentence's end, and whether it was cancelled or stopped on an
+error. The message is edited as soon as the turn ends, without a notification:
+
+```text
+🔵 ada · builder
+🪑 at the desk · just now
+📋 shop-7 Fix the parser's last token
+loop off
+
+💬 Fixed the parser test: the lexer dropped its last token.
+```
+
+It's the answer of the agent's last turn you didn't start from Telegram (an issue's report, a loop's turn), even one
+that ended while you were at Emacs: you see it once you're away. A turn you started from Telegram answers you where
+you wrote, and leaves the message as it was. When the
+agent's topic opens, the answer comes there in full, so nothing is lost, and the message no longer shows it. Emacs
+keeps it until it restarts.
 
 When the crew closes, each message says so, its buttons gone, and the topic closes. When the crew is back, the topic
 opens again and the same messages are brought up to date, after Emacs restarts too. A message you delete there is

@@ -259,7 +259,11 @@ during which more waits, then goes together.")
 ;; away again, brought up to date at once. Closed with the crew, reopened
 ;; when it's back; the same messages after Emacs restarts (kept with the
 ;; link). There, a reply to an agent's message goes to it, #name to that
-;; agent, as in General.
+;; agent, as in General. An agent without a topic of its own answers you
+;; on its message instead: after each turn not started from Telegram, its
+;; message ends with that answer in short (as in a topic), edited at once,
+;; whatever your presence; its topic opened, the answer comes there in
+;; full, gone from its message.
 (defvar +my/telegram-crew-agents t
   "Non-nil: a linked crew's group has an Agents topic, a message per agent.")
 

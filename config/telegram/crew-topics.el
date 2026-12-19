@@ -15,7 +15,9 @@
 ;; longer an admin, the group's topics off): said once, there and in Emacs.
 ;;
 ;; `+my/telegram-crew-topic' gives an agent's (made or reopened first);
-;; `+my/telegram-crew-topic-agent' the agent a topic is.
+;; `+my/telegram-crew-topic-agent' the agent a topic is;
+;; `+my/telegram-crew-thread-p' whether an agent has one to talk in (one
+;; without: its answers on its message in the Agents topic, crew-agents.el).
 
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent "agent-workspace-core")
@@ -41,6 +43,11 @@ functions waiting for it.")
   "Functions called with (AGENT CHAT THREAD) once AGENT's topic THREAD is
 made in group CHAT.")
 
+(defvar +my/telegram-crew-topic-opened-functions nil
+  "Functions called with (AGENT CHAT THREAD) once AGENT's topic THREAD in
+group CHAT is open to talk in: made (after
+`+my/telegram-crew-topic-made-functions'), or reopened.")
+
 (defun +my/telegram-crew-topics--title (agent)
   "AGENT's topic's name: its name and role."
   (format "%s · %s" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
@@ -55,6 +62,12 @@ made in group CHAT.")
     (+my/telegram-group-set-topics project (if topic (cons (cons name topic) topics) topics))))
 
 ;; AN AGENT'S TOPIC
+(defun +my/telegram-crew-thread-p (_agent)
+  "Non-nil if AGENT has a thread of its own in its crew's group, where it
+talks with you (what you write it, its answers, its questions): each agent
+has its topic, made or reopened as it's needed."
+  t)
+
 (defun +my/telegram-crew-topic (agent then)
   "AGENT's topic in its crew's group, to THEN as (CHAT THREAD): its own,
 made first if it has none, reopened if closed; THREAD nil when Telegram
@@ -75,10 +88,18 @@ refused (its group's General then). Its crew not linked: nothing."
                (+my/telegram-crew-topics--make agent chat))))))
 
 (defun +my/telegram-crew-topics--ready (agent chat thread)
-  "AGENT's topic THREAD in CHAT ready (nil: refused): those waiting told."
-  (let* ((key (cons (agent-workspace-agent-project agent) (agent-workspace-agent-name agent)))
-         (waiting (reverse (gethash key +my/telegram-crew-topics--waiting))))
+  "AGENT's topic THREAD in CHAT ready (nil: refused): open as AGENT's (not
+refused, its group not linked again meanwhile),
+`+my/telegram-crew-topic-opened-functions' first (what they send before
+what was waiting); then those waiting told."
+  (let* ((project (agent-workspace-agent-project agent))
+         (key (cons project (agent-workspace-agent-name agent)))
+         (waiting (reverse (gethash key +my/telegram-crew-topics--waiting)))
+         (topic (+my/telegram-crew-topics--get project (agent-workspace-agent-name agent))))
     (remhash key +my/telegram-crew-topics--waiting)
+    (when (and thread (equal (+my/telegram-group project) chat)
+               (eql (plist-get topic :thread) thread) (not (plist-get topic :closed)))
+      (run-hook-with-args '+my/telegram-crew-topic-opened-functions agent chat thread))
     (dolist (then waiting)
       (funcall then chat thread))))
 
