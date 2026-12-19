@@ -30,6 +30,17 @@
 ;; calfw's old name for it (`calfw-face-item-separator-color'), not its own.
 (setq calfw-item-separator-color-face nil)
 
+;; EACH CALENDAR'S COLOUR (config/calendar/view.el)
+;; The theme's, as the crew's agents get theirs (agent-workspace): its ANSI
+;; faces' foregrounds (doom-one's blue, magenta, green...), clear on its
+;; background and far apart; not Google's, pale and alike. The calendars in
+;; their files' order (by their ids), each the next colour, from the first
+;; again after the last: the same every time. In the grid, its legend and
+;; Org's agenda; Org's agenda's own items in the text's colour.
+(defvar +my/calendar-colours '("blue" "magenta" "green" "yellow" "cyan" "red")
+  "The calendars' colours, in the order they're given: the theme's ANSI
+faces (`ansi-color-blue'...), their foreground.")
+
 ;; THE GRID (config/calendar/view.el)
 ;; calfw draws its grid to the size of its window as it opens: its window
 ;; changing size after (a pane opened beside it, SPC w ] / [), drawn again to
@@ -63,7 +74,7 @@ and changed.")
 ;; Each account's calendars, those you show in Google Calendar (checked in
 ;; its list), each in an Org file of its own in `+my/calendar-directory', its
 ;; events there (org-gcal's: a month back, two ahead), in Org's agenda and
-;; the calendar, each calendar in its colour (Google's). Synced in the
+;; the calendar, each calendar in its colour (above). Synced in the
 ;; background: as the calendar opens, on gr there, and every
 ;; `+my/calendar-sync-interval' seconds; Emacs never waits for Google (each
 ;; account's token got first, then each calendar's events). A failure said:

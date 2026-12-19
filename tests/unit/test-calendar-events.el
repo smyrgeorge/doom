@@ -327,7 +327,8 @@ timer."
 
 (ert-deftest calendar-events/in-org-s-agenda ()
   "The calendars' folder in Org's agenda files; each calendar's events in
-Org's agenda in its colour."
+Org's agenda in its colour, the theme's, in their files' order (not the
+order a sync left them in: me@example.com's first)."
   (+test-cal
     (let ((org-agenda-files (list (+test-tmp-file "cal/notes.org"))))
       ;; Not there yet (no sync yet): not in them (Org's agenda would ask).
@@ -341,9 +342,10 @@ Org's agenda in its colour."
     (+test-cal--add "me@example.com" "Dentist" (+test-cal--at 0 10) (+test-cal--at 0 11))
     (+test-cal--add "me@work.example" "Standup" (+test-cal--at 0 9) (+test-cal--at 0 10))
     (should (+test-cal--sync))
+    (should (equal (plist-get (car (+my/calendar-calendars)) :id) "me@example.com"))
     (org-agenda-list nil nil 'day)
     (with-current-buffer org-agenda-buffer-name
-      (dolist (expected '(("Dentist" . "#9fe1e7") ("Standup" . "#4986e7")))
+      (dolist (expected '(("Dentist" . "#98be65") ("Standup" . "#ECBE7B")))
         (goto-char (point-min))
         (should (search-forward (car expected) nil t))
         (should (member (list :foreground (cdr expected))
@@ -352,22 +354,51 @@ Org's agenda in its colour."
 ;; ====== THE CALENDAR'S VIEW ======
 
 (ert-deftest calendar-events/view-each-calendar-its-colour ()
-  "The calendar: Org's agenda (the calendars' files left out of it) and
-each calendar a source of its own, in its colour; opened, synced; a
+  "The calendar: Org's agenda (the calendars' files left out of it) in the
+text's colour and each calendar a source of its own, in its colour, the
+theme's (not Google's), in the grid and its legend; opened, synced; a
 calendar added by that sync drawn there once it's done."
   (+test-cal
     (+test-cal--add "me@example.com" "Dentist" (+test-cal--at 0 10) (+test-cal--at 0 11))
     (+test-cal--add "family@group.calendar.google.com" "Picnic" (+test-cal--at 0 12) (+test-cal--at 0 14))
     (should (+test-cal--open))
     (with-current-buffer calfw-calendar-buffer-name
-      (dolist (expected '(("Dentist" . "#9fe1e7") ("Picnic" . "#f83a22")))
+      (dolist (expected '(("Dentist" . "#98be65") ("Picnic" . "#c678dd")))
         (goto-char (point-min))
         (should (search-forward (car expected) nil t))
         (should (equal (calfw-source-color (get-text-property (match-beginning 0) 'cfw:source))
                        (cdr expected))))
-      (should (equal (mapcar #'calfw-source-name (calfw-cp-get-contents-sources (calfw-cp-get-component)))
-                     (cons "org-agenda" (mapcar (lambda (calendar) (plist-get calendar :name))
-                                                (+my/calendar-calendars))))))))
+      (let ((sources (calfw-cp-get-contents-sources (calfw-cp-get-component))))
+        (should (equal (mapcar #'calfw-source-name sources)
+                       (cons "org-agenda" (mapcar (lambda (calendar) (plist-get calendar :name))
+                                                  (+my/calendar-calendars)))))
+        (should (equal (mapcar #'calfw-source-color sources)
+                       '("#bbc2cf" "#51afef" "#c678dd" "#98be65" "#ECBE7B"))))
+      ;; Its legend: each calendar's name, in its colour.
+      (dolist (expected '(("Holidays in Greece" . "#51afef") ("Home" . "#c678dd")
+                          ("me@example.com" . "#98be65") ("me@work.example" . "#ECBE7B")))
+        (goto-char (point-min))
+        (should (re-search-forward (concat "\\[(==) " (regexp-quote (car expected)) "\\]") nil t))
+        (should (equal (calfw-source-color (get-text-property (+ (match-beginning 0) 1) 'cfw:source))
+                       (cdr expected)))))))
+
+(ert-deftest calendar-events/colours-the-theme-s-in-order ()
+  "The calendars' colours: the theme's ANSI colours, in their files' order
+whatever order they're given in, from the first again after the last; the
+theme's as they are now (a theme loaded since, its colours)."
+  (let* ((calendars (mapcar (lambda (name) (list :name name :file (format "/cal/%s.org" name)))
+                            '("h" "g" "f" "e" "d" "c" "b" "a")))
+         (+my/calendar-colours '("blue" "magenta" "green" "yellow" "cyan" "red")))
+    (should (equal (+my/calendar--colours calendars)
+                   '(("/cal/a.org" . "#51afef") ("/cal/b.org" . "#c678dd") ("/cal/c.org" . "#98be65")
+                     ("/cal/d.org" . "#ECBE7B") ("/cal/e.org" . "#46D9FF") ("/cal/f.org" . "#ff6c6b")
+                     ("/cal/g.org" . "#51afef") ("/cal/h.org" . "#c678dd"))))
+    (let ((blue (face-foreground 'ansi-color-blue)))
+      (unwind-protect
+          (progn
+            (set-face-attribute 'ansi-color-blue nil :foreground "#0000ff")
+            (should (equal (cdar (+my/calendar--colours calendars)) "#0000ff")))
+        (set-face-attribute 'ansi-color-blue nil :foreground blue)))))
 
 (ert-deftest calendar-events/gr-syncs-and-draws ()
   "gr in the calendar: synced (said), drawn again with what changed."
