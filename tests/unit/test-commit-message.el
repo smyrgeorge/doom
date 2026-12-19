@@ -239,6 +239,24 @@ don't take it), then what's staged again; failed, so a moment."
       (with-current-buffer (window-buffer (+test-commit-message-box))
         (should (equal (+test-commit-message-left) "✗ Commit failed"))))))
 
+(ert-deftest commit-message/the-moment-from-when-the-bar-says-it ()
+  "The bar's moment once a commit or a push ended starts when the bar says
+it; in a box no window shows (the panel closed meanwhile), at once: not
+kept for when the panel opens again."
+  (+test-commit-message
+    (with-current-buffer (window-buffer (+test-commit-message-box))
+      (let ((+my/commit-done-seconds 0.3))
+        (+my/commit--flash '("✓ Committed"))
+        (should-not (cdr +my/commit--flash))
+        (should (equal (+test-commit-message-left) "✓ Committed"))
+        (should (timerp (cdr +my/commit--flash)))
+        (should (+test-wait-for (lambda () (null +my/commit--flash)) 5))
+        (should-not (equal (+test-commit-message-left) "✓ Committed"))))
+    (with-temp-buffer
+      (+my/commit--flash '("✓ Committed"))
+      (should (timerp (cdr +my/commit--flash)))
+      (+my/commit--unflash))))
+
 (ert-deftest commit-message/c-in-the-tree-goes-there ()
   (+test-commit-message
     (+my/commit-message-focus)

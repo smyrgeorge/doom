@@ -155,7 +155,7 @@ text high, whatever its face's size); none where images can't show."
 (defvar-local +my/commit--flash nil
   "(TEXTS . TIMER): what the bar's left says a moment once a commit or a
 push ended, TEXTS the longest first; TIMER ends it `+my/commit-done-seconds'
-after the bar first said it (nil until then, see `+my/commit--flash-shown').")
+after the bar first said it (nil until then, see `+my/commit--flash-start').")
 
 (defvar +my/commit-message-bar-map
   (let ((map (make-sparse-keymap)))
@@ -248,7 +248,7 @@ REPO (the tree's changes), the conflicts or what's staged."
     (list (concat (+my/commit--spinner) " "
                   (propertize (if +my/commit--running "Committing…" "Pushing…") 'face '+my/commit-busy))))
    (+my/commit--flash
-    (+my/commit--flash-shown)
+    (+my/commit--flash-start)
     (car +my/commit--flash))
    ((null repo) nil)
    ((when-let* ((conflicts (length (+my/commit-group-files repo 'conflicted)))
@@ -268,13 +268,17 @@ REPO (the tree's changes), the conflicts or what's staged."
 
 (defun +my/commit--flash (texts)
   "The bar's left says TEXTS (the longest first) a moment: for
-`+my/commit-done-seconds' once the bar said it (`+my/commit--flash-shown')."
+`+my/commit-done-seconds' from when the bar says it (`+my/commit--flash-start')."
   (+my/commit--unflash)
   (setq +my/commit--flash (list texts))
+  ;; A box no window shows (the panel closed meanwhile): the moment now, as
+  ;; nobody's to see it; not kept for when the panel opens again.
+  (unless (get-buffer-window nil t)
+    (+my/commit--flash-start))
   (force-mode-line-update))
 
-(defun +my/commit--flash-shown ()
-  "The bar says its moment's texts: the moment starts, if it hadn't yet.
+(defun +my/commit--flash-start ()
+  "The moment starts, if it hadn't yet: called as the bar says its texts.
 Not as the commit or the push ended: Emacs busy after it (the tree's git
 on a loaded machine, the redraw Magit's refresh asks for, on a timer), the
 timers due run one after the other before anything is drawn, the moment's
@@ -499,7 +503,7 @@ turned); none left, the timer stops."
 emptied, the bar saying the commit's hash a moment (and pushed, if it was
 to be); failed, the message kept, the bar saying so, Magit's log shown.
 The tree drawn again either way, then the bar's moment, which starts once
-the bar says it (`+my/commit--flash-shown': a slow redraw doesn't take it)."
+the bar says it (`+my/commit--flash-start': a slow redraw doesn't take it)."
   (ignore-errors (delete-file file))
   (when (buffer-live-p buffer)
     (let* ((root (buffer-local-value '+my/commit--message-root buffer))
