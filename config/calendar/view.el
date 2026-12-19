@@ -1,9 +1,8 @@
 ;;; $DOOMDIR/config/calendar/view.el -*- lexical-binding: t; -*-
 ;; The calendar's view: a tab in the window you're in; Org's agenda files
-;; that exist, their TODO keywords known; Google Calendar's calendars, each in
-;; its colour, there and in Org's agenda; evil and the tab line in its
-;; buffers, the grid fitted to its window (see config/calendar.el). Loaded
-;; from config/calendar.el.
+;; that exist, their TODO keywords known; each calendar in its colour, there
+;; and in Org's agenda; evil and the tab line in its buffers, the grid fitted
+;; to its window (see config/calendar.el). Loaded from config/calendar.el.
 
 (defvar calfw-component)
 (defvar calfw-calendar-buffer-name)
