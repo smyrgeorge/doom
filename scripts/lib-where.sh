@@ -44,6 +44,7 @@ lib_branch() { git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null </dev/null |
 #
 # Two worktrees of it for the agent (its name the end of another's: their
 # folders ROLE-NAME): said, 2.
+# shellcheck disable=SC2034 # its LIB_ variables, read by the scripts sourcing it
 lib_where() {
   local name=$1 script=$2 agent=${AGENT_WORKSPACE_AGENT:-} repos dir found='' ui=''
   LIB_COPY=$LIBS_DIR/$name
