@@ -76,13 +76,14 @@ asked about. A command: Doom calls it so."
   "Doom's =calendar: the calendar in the selected window, a tab there; shown
 in a window already, that window (see above)."
   (require 'calfw)
-  (let ((buffer (get-buffer-create calfw-calendar-buffer-name)))
+  (let* ((buffer (get-buffer-create calfw-calendar-buffer-name))
+         (open (with-current-buffer buffer (derived-mode-p 'calfw-calendar-mode))))
     (cond
-     ((get-buffer-window buffer)
+     ((and open (get-buffer-window buffer))
       (select-window (get-buffer-window buffer)))
-     ((with-current-buffer buffer (derived-mode-p 'calfw-calendar-mode))
+     (open
       (pop-to-buffer-same-window buffer)
-      (+my/calendar-fit (get-buffer-window buffer)))
+      (+my/calendar-fit (selected-window)))
      (t
       (pop-to-buffer-same-window buffer)
       (let ((drawn nil))
