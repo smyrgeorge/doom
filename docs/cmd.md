@@ -132,8 +132,8 @@ The agent-ui package's `agent-ui-mcp.el` serves the same operations as MCP tools
 
 ## cmd/agent-workspace
 
-`cmd/agent-workspace` works with the crew of this folder's project, for your scripts
-([Agent workspace](agent-workspace.md)). It makes agents, sends them events, shows the crew and runs it.
+`cmd/agent-workspace` works with the crew of this folder's project, or of another folder's with `--project DIR`, for
+your scripts ([Agent workspace](agent-workspace.md)). It makes agents, sends them events, shows the crew and runs it.
 
 ```sh
 cmd/agent-workspace new --role builder                  # a name made for it
@@ -141,6 +141,7 @@ cmd/agent-workspace new --role investigator --name sam --prompt "Look into doom-
 cmd/agent-workspace crew full                           # the crew file full's agents the crew lacks
 cmd/agent-workspace send --to ada --from ci "The build broke on main"
 cmd/agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's first free agent; - reads stdin
+cmd/agent-workspace send --project ~/.config/doom --to ada --from cron "Nightly run failed"   # from any folder
 cmd/agent-workspace status                              # the crew as it is
 cmd/agent-workspace give doom-a1b --to grace            # as t: claimed as grace, sent now or after her turn
 cmd/agent-workspace sleep linus                         # as Z
@@ -156,6 +157,8 @@ cmd/agent-workspace loop linus on                       # as L; off turns it off
 | `status` | `{"ok":true,"agents":[...],"conflicts":[...],"offers":[...],"talk":"ask"}` |
 | `give`, `wake`, `sleep`, `loop` | The agent, as `new` has it. `give` adds `"prompt":"sent"` or `"queued"`, and `loop` adds `"loop":true` |
 
+- With `--project DIR` (every command takes it; `send` before its text), the reply says the project it used:
+  `{"ok":true,"project":"/home/you/.config/doom",...}`. DIR is any folder of the project, an agent's worktree too.
 - `crew` lists the agents it couldn't make in `"failed":[{"role":"reviewer","error":...}]`. For an unknown crew, it
   names the crews there are.
 - `give`, `wake`, `sleep` and `loop` are said in the room, with who did them (`shell gave doom-a1b to grace`).
