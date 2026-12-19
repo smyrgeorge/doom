@@ -3,13 +3,18 @@
 ;; (tests/helper-telegram.el), its monitors stood in for, its group linked:
 ;; a Monitors topic only with monitors, a message per monitor (its name and
 ;; status, when, do, its last firing, next), posted without a notification,
-;; no buttons, never pinned. Its text for each status and outcome. At
-;; Emacs: saying so, not edited. Away: a firing or a pause edits its
+;; its buttons with it, never pinned. Its text for each status and outcome.
+;; At Emacs: saying so, not edited. Away: a firing or a pause edits its
 ;; message, stamped; nothing changed no edit; batched. Back: each edited
 ;; once, saying you're at Emacs; away again, brought up to date. A monitor
 ;; added: its message; removed, deleted. Emacs restarted: the same
 ;; messages edited, those of monitors gone deleted. The crew closed: said,
 ;; the topic closed; back, reopened. Written there: #name to that agent.
+;; Its buttons: Pause and Resume (its message edited at once, at Emacs
+;; too), Run now (Run or Cancel first; not on, why), Firings (a new
+;; message: pending and logged, the newest first, at most 10); each in the
+;; room from Telegram; after Emacs restarted too; a monitor gone or its
+;; crew closed, said.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -17,6 +22,17 @@
 (defconst +test-crew-monitors--group (plist-get +test-telegram-group :id))
 
 (defvar +test-crew-monitors nil "The stand-in crew's monitors' statuses, in order.")
+
+(defvar +test-crew-monitors-log nil
+  "The stand-in crew's log's entries, the newest first.")
+
+(defvar +test-crew-monitors-pending nil
+  "The stand-in monitors' firings waiting for their outcome: (NAME
+FIRING...) each.")
+
+(defvar +test-crew-monitors-refuse nil
+  "Non-nil: firing a monitor that's on refused with this, as when no agent
+is in its event.")
 
 (defun +test-crew-monitors--status (name &rest props)
   "A monitor NAME's status, as `agent-workspace-monitors' gives it: on,
@@ -49,7 +65,25 @@ linked yet."
        (+my/presence-set 'here)
        (cl-letf (((symbol-function 'agent-workspace-monitors)
                   (lambda (&optional project)
-                    (and (equal project "/proj/") (mapcar #'copy-sequence +test-crew-monitors)))))
+                    (and (equal project "/proj/") (mapcar #'copy-sequence +test-crew-monitors))))
+                 ((symbol-function 'agent-workspace-monitor-pause)
+                  (lambda (project name) (+test-crew-monitors--pause project name t)))
+                 ((symbol-function 'agent-workspace-monitor-resume)
+                  (lambda (project name) (+test-crew-monitors--pause project name nil)))
+                 ((symbol-function 'agent-workspace-monitor-fire) #'+test-crew-monitors--fire)
+                 ((symbol-function 'agent-workspace-log-entries)
+                  (lambda (project) (and (equal project "/proj/") +test-crew-monitors-log)))
+                 ((symbol-function 'agent-workspace--monitor-get)
+                  (lambda (project name)
+                    (and (equal project "/proj/")
+                         (seq-find (lambda (status) (equal (plist-get status :name) name)) +test-crew-monitors)
+                         name)))
+                 ((symbol-function 'agent-workspace--monitors-pending)
+                  (lambda (name) (cdr (assoc name +test-crew-monitors-pending)))))
+         (setq +test-crew-monitors-log nil
+               +test-crew-monitors-pending nil
+               +test-crew-monitors-refuse nil
+               +my/telegram-crew-monitors--asking nil)
          (unwind-protect (progn ,@body)
            (let ((+my/presence-change-functions nil))
              (+my/presence-set 'here)))))))
@@ -103,6 +137,90 @@ params, oldest first."
     (while props
       (plist-put status (pop props) (pop props)))
     (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status))))
+
+(defun +test-crew-monitors--pause (project name pause)
+  "Monitor NAME of PROJECT paused (PAUSE) or resumed, as agent-workspace
+does: kept, its change told. Its file gone: refused."
+  (unless (seq-find (lambda (status) (equal (plist-get status :name) name)) +test-crew-monitors)
+    (user-error "No monitor %s in .agent-workspace/monitors/" name))
+  (push (list (if pause 'pause 'resume) project name) +test-telegram-crew-done)
+  (+test-crew-monitors--set name :paused (and pause t) :status (if pause 'paused 'on)))
+
+(defun +test-crew-monitors--fire (project name)
+  "Monitor NAME of PROJECT fired now, as agent-workspace does: not on, or
+`+test-crew-monitors-refuse', refused; else ada sent a message, its
+outcome waiting, its next try in 15m, its change told. How many times."
+  (let ((status (seq-find (lambda (status) (equal (plist-get status :name) name)) +test-crew-monitors)))
+    (unless (eq (plist-get status :status) 'on)
+      (user-error "Monitor %s doesn't run" name))
+    (when +test-crew-monitors-refuse
+      (user-error "%s" +test-crew-monitors-refuse))
+    (push (list 'fire project name) +test-telegram-crew-done)
+    (push (list :time (float-time) :agent "ada" :try 1 :did "sent ada: Say why." :outcome nil :by-you t)
+          (alist-get name +test-crew-monitors-pending nil nil #'equal))
+    (+test-crew-monitors--set name :next (+ (float-time) 900))
+    1))
+
+(defun +test-crew-monitors--done (what)
+  "What the stand-in crew was asked of its monitors, WHAT (pause, resume,
+fire): (PROJECT NAME) each, oldest first."
+  (reverse (mapcar #'cdr (seq-filter (lambda (done) (eq (car done) what)) +test-telegram-crew-done))))
+
+(defun +test-crew-monitors--room ()
+  "The entries posted in the stand-in crew's room, oldest first."
+  (reverse (mapcar #'cdr (seq-filter (lambda (done) (eq (car done) 'room)) +test-telegram-crew-done))))
+
+(defun +test-crew-monitors--press (name action &optional data)
+  "Press ACTION's button (mon:ACTION:NAME, or DATA) on monitor NAME's
+message, in the Monitors topic; then a moment."
+  (+test-telegram-bot-press (or data (format "mon:%s:%s" action name)) (+test-crew-monitors--id name)
+                            :chat +test-telegram-group :thread (+test-crew-monitors--thread))
+  (+test-telegram-settle 0.1))
+
+(defun +test-crew-monitors--said ()
+  "What the bot said in the Monitors topic besides the monitors' messages:
+their texts, oldest first."
+  (let ((ids (mapcar (lambda (message) (plist-get (cdr message) :id))
+                     (plist-get (+my/telegram-group-monitors "/proj/") :messages))))
+    (mapcar (lambda (params) (plist-get params :text))
+            (seq-remove (lambda (params) (member (plist-get params :message_id) ids))
+                        (+test-crew-monitors--posts)))))
+
+(defun +test-crew-monitors--wait-said (regexp)
+  "Wait until the bot said what REGEXP matches in the Monitors topic: its
+text."
+  (+test-telegram-wait (lambda () (seq-find (lambda (said) (string-match-p regexp said)) (+test-crew-monitors--said)))
+                       regexp))
+
+(defun +test-crew-monitors--labels (markup)
+  "MARKUP's buttons, row after row: (LABEL . DATA) each."
+  (mapcar (lambda (button) (cons (plist-get button :text) (plist-get button :callback_data)))
+          (apply #'append (plist-get markup :inline_keyboard))))
+
+(defun +test-crew-monitors--buttons (name &optional paused)
+  "Monitor NAME's message's buttons, as `+test-crew-monitors--labels' says
+them: PAUSED, Resume; else Pause."
+  (list (if paused
+            (cons "▶️ Resume" (format "mon:resume:%s" name))
+          (cons "⏸ Pause" (format "mon:pause:%s" name)))
+        (cons "⚡ Run now" (format "mon:fire:%s" name))
+        (cons "🕘 Firings" (format "mon:firings:%s" name))))
+
+(defun +test-crew-monitors--markups (name count)
+  "Wait until monitor NAME's message's buttons were set COUNT times alone
+\(editMessageReplyMarkup): the last one's, as `+test-crew-monitors--
+labels' says them."
+  (let ((id (+test-crew-monitors--id name)))
+    (+test-telegram-wait (lambda () (>= (length (+test-crew-monitors--markup-calls id)) count))
+                         (format "%s's buttons set %d times" name count))
+    (+test-crew-monitors--labels (plist-get (car (last (+test-crew-monitors--markup-calls id))) :reply_markup))))
+
+(defun +test-crew-monitors--markup-calls (id)
+  "The editMessageReplyMarkup calls on message ID: their params, oldest
+first."
+  (seq-filter (lambda (params) (and (equal (plist-get params :chat_id) +test-crew-monitors--group)
+                                    (equal (plist-get params :message_id) id)))
+              (+test-telegram-bot-calls-of "editMessageReplyMarkup")))
 
 (defun +test-crew-monitors--topic-made ()
   "How many times the Monitors topic was asked for."
@@ -176,9 +294,9 @@ what it does (its tries), its last firing with its outcome, next."
 
 (ert-deftest telegram-crew-monitors/linked-a-topic-a-message-per-monitor ()
   "Linked, you at Emacs: a Monitors topic, kept with the link; in it a
-message per monitor, in the crew's order, saying you're at Emacs; no
-buttons, no notification, nothing pinned. A monitor changing meanwhile:
-no edit."
+message per monitor, in the crew's order, saying you're at Emacs; its
+buttons (Pause, Run now, Firings), no notification, nothing pinned. A
+monitor changing meanwhile: no edit."
   (+test-crew-monitors
     (should (= (+test-crew-monitors--topic-made) 1))
     (should (integerp (+test-crew-monitors--thread)))
@@ -193,7 +311,8 @@ no edit."
                                 (plist-get unstick :text)))
         (should (equal (plist-get unstick :parse_mode) "HTML"))
         (should (plist-get unstick :disable_notification))
-        (should-not (plist-member unstick :reply_markup)))
+        (should (equal (+test-crew-monitors--labels (plist-get unstick :reply_markup))
+                       (+test-crew-monitors--buttons "unstick"))))
       (should (string-prefix-p "⏲ <b>standup</b> · on\nWhen: daily at 09:00 · Do: message #all\n"
                                (plist-get (cadr posts) :text))))
     (should-not (+test-telegram-bot-calls-of "pinChatMessage"))
@@ -237,13 +356,17 @@ too; told again unchanged, no edit."
       (should (string-match-p (concat "\nLast: 08:52 → linus, try 1 of 3: linus moved ✓\nNext: 09:10"
                                       +test-crew-monitors--stamp)
                               (plist-get unstick :text)))
-      (should-not (plist-member unstick :reply_markup))
+      (should (equal (+test-crew-monitors--labels (plist-get unstick :reply_markup))
+                     (+test-crew-monitors--buttons "unstick")))
       (should-not (plist-get unstick :disable_notification)))
     (+test-crew-monitors--set "unstick")
     (+test-telegram-settle 0.6)
     (should (= (length (+test-crew-monitors--edits "unstick")) 2))
     (+test-crew-monitors--set "unstick" :status 'paused :paused t :next nil)
-    (should (string-prefix-p "⏸ <b>unstick</b> · paused\n" (plist-get (+test-crew-monitors--edited "unstick" 3) :text)))
+    (let ((paused (+test-crew-monitors--edited "unstick" 3)))
+      (should (string-prefix-p "⏸ <b>unstick</b> · paused\n" (plist-get paused :text)))
+      (should (equal (+test-crew-monitors--labels (plist-get paused :reply_markup))
+                     (+test-crew-monitors--buttons "unstick" t))))
     (should (= (length (+test-crew-monitors--edits "standup")) 1))
     (should (= (length (+test-crew-monitors--posts)) 2))))
 
@@ -412,3 +535,202 @@ Monitors topic made, a message per monitor at once, though none changed."
     (+test-telegram-wait (lambda () (seq-some (lambda (params) (string-prefix-p "To reach an agent" (plist-get params :text)))
                                               (+test-crew-monitors--posts)))
                          "how, said")))
+
+;; ====== ITS BUTTONS ======
+
+(ert-deftest telegram-crew-monitors/firings-text ()
+  "A firing in Firings: when, to whom, its try, by you, what it did and its
+outcome; waiting for it, so; failed, done or told, its outcome alone.
+None: so. A monitor's name too long for a button's data: no buttons."
+  (let ((at (+test-crew-monitors--at 8 52)))
+    (should (equal (+my/telegram-crew-monitors--firing
+                    (list :time at :agent "linus" :try 1 :did "sent linus: You've shown no progress" :outcome 'moved)
+                    3)
+                   "08:52 → linus, try 1 of 3: sent linus: You've shown no progress · linus moved ✓"))
+    (should (equal (+my/telegram-crew-monitors--firing
+                    (list :time at :agent "ada" :try 1 :did "sent ada: <why>" :by-you t) 1)
+                   "08:52 → ada (by you): sent ada: &lt;why&gt; · ⏳ waiting for ada to move"))
+    (should (equal (+my/telegram-crew-monitors--firing
+                    (list :time at :agent "ken" :try 2 :did "sent ken: hm" :outcome 'still) 3)
+                   "08:52 → ken, try 2 of 3: sent ken: hm · ken didn't move ✗"))
+    (should (equal (+my/telegram-crew-monitors--firing
+                    (list :time at :did "not started: refused" :outcome 'failed :error "not started: refused") 1)
+                   "08:52: failed: not started: refused ✗"))
+    (should (equal (+my/telegram-crew-monitors--firing (list :time at :did "started review-12" :outcome 'done) 1)
+                   "08:52: started review-12 ✓"))
+    (should (equal (+my/telegram-crew-monitors--firing (list :time at :agent "ada" :did "told you" :outcome 'told) 3)
+                   "08:52 → ada: told you"))
+    (should (string-match-p "\\`08:52: sent #all: [^\n]\\{60,80\\}… · ⏳ waiting\\'"
+                            (+my/telegram-crew-monitors--firing
+                             (list :time at :did (concat "sent #all: " (make-string 100 ?x))) 1))))
+  (should (equal (+my/telegram-crew-monitors-firings-text "<u>" nil 3) "🕘 <b>&lt;u&gt;</b> hasn't fired yet."))
+  (should (equal (+my/telegram-crew-monitors-firings-text
+                  "unstick" (list (list :time (+test-crew-monitors--at 8 52) :did "told you" :outcome 'told)) 3)
+                 "🕘 <b>unstick</b> · its last firing, the newest first\n08:52: told you"))
+  (let ((+my/telegram-crew-monitors--asking nil))
+    (should (+my/telegram-crew-monitors--keyboard (cons "/proj/" (make-string 49 ?a))))
+    (should-not (+my/telegram-crew-monitors--keyboard (cons "/proj/" (make-string 60 ?a))))))
+
+(ert-deftest telegram-crew-monitors/pause-and-resume ()
+  "At Emacs: Pause pauses it as p does, said in the room from Telegram;
+its message edited at once, at Emacs too: paused, its button Resume. Again
+on it: said, not paused twice. Resume the same way. Nothing said in the
+topic but the messages."
+  (+test-crew-monitors
+    (+test-crew-monitors--press "unstick" "pause")
+    (should (equal (+test-crew-monitors--done 'pause) '(("/proj/" "unstick"))))
+    (should (equal (+test-crew-monitors--room)
+                   '((:kind you :to "monitor unstick" :text "paused  (from Telegram)"))))
+    (let ((edit (+test-crew-monitors--edited "unstick" 1)))
+      (should (string-match-p (concat "\\`⏸ <b>unstick</b> · paused\nWhen: [^\n]+" +test-crew-monitors--here)
+                              (plist-get edit :text)))
+      (should (equal (+test-crew-monitors--labels (plist-get edit :reply_markup))
+                     (+test-crew-monitors--buttons "unstick" t))))
+    (should (equal (+test-crew-monitors--markups "unstick" 1) (+test-crew-monitors--buttons "unstick" t)))
+    (should-not (+test-crew-monitors--said))
+    (+test-crew-monitors--press "unstick" "pause")
+    (+test-crew-monitors--wait-said "\\`Monitor unstick is paused already\\.\\'")
+    (should (= (length (+test-crew-monitors--done 'pause)) 1))
+    (+test-crew-monitors--press "unstick" "resume")
+    (should (equal (+test-crew-monitors--done 'resume) '(("/proj/" "unstick"))))
+    (should (equal (car (last (+test-crew-monitors--room)))
+                   '(:kind you :to "monitor unstick" :text "resumed  (from Telegram)")))
+    (let ((edit (+test-crew-monitors--edited "unstick" 2)))
+      (should (string-prefix-p "⏲ <b>unstick</b> · on\n" (plist-get edit :text)))
+      (should (equal (+test-crew-monitors--labels (plist-get edit :reply_markup))
+                     (+test-crew-monitors--buttons "unstick"))))
+    (+test-crew-monitors--press "unstick" "resume")
+    (+test-crew-monitors--wait-said "\\`Monitor unstick isn't paused\\.\\'")
+    (should (= (length (+test-crew-monitors--done 'resume)) 1))
+    (should-not (+test-crew-monitors--edits "standup"))))
+
+(ert-deftest telegram-crew-monitors/a-refused-monitor-paused-its-button-follows ()
+  "A refused monitor paused: its text unchanged (refused all the same),
+its button Resume all the same."
+  (+test-crew-monitors
+    (+test-crew-monitors--set "unstick" :status 'refused :why "it calls what waits: sleep-for")
+    (+test-crew-monitors--press "unstick" "pause")
+    (should (equal (+test-crew-monitors--done 'pause) '(("/proj/" "unstick"))))
+    (should (equal (+test-crew-monitors--markups "unstick" 1) (+test-crew-monitors--buttons "unstick" t)))))
+
+(ert-deftest telegram-crew-monitors/run-now-asks-first ()
+  "Run now: its message's buttons Run and Cancel, nothing fired. Cancel:
+its buttons back, nothing fired nor said. Run: fired once, as x does,
+said in the room from Telegram, what it did said in the topic; its
+buttons back, its message edited at once, at Emacs too."
+  (+test-crew-monitors
+    (+test-crew-monitors--press "unstick" "fire")
+    (should (equal (+test-crew-monitors--markups "unstick" 1)
+                   '(("⚡ Run" . "mon:run:unstick") ("Cancel" . "mon:cancel:unstick"))))
+    (should-not (+test-crew-monitors--done 'fire))
+    (+test-crew-monitors--press "unstick" "cancel")
+    (should (equal (+test-crew-monitors--markups "unstick" 2) (+test-crew-monitors--buttons "unstick")))
+    (+test-telegram-settle 0.2)
+    (should-not (+test-crew-monitors--done 'fire))
+    (should-not (+test-crew-monitors--room))
+    (should-not (+test-crew-monitors--said))
+    (should-not (+test-crew-monitors--edits "unstick"))
+    (+test-crew-monitors--press "unstick" "fire")
+    (+test-crew-monitors--markups "unstick" 3)
+    (+test-crew-monitors--press "unstick" "run")
+    (should (equal (+test-crew-monitors--done 'fire) '(("/proj/" "unstick"))))
+    (should (equal (+test-crew-monitors--room)
+                   '((:kind you :to "monitor unstick" :text "fired now  (from Telegram)"))))
+    (should (string-match-p (concat "\\`⚡ Ran <b>unstick</b> now:\n"
+                                    "[0-9:]+ → ada, try 1 of 3 (by you): sent ada: Say why\\. · ⏳ waiting for ada to move\\'")
+                            (+test-crew-monitors--wait-said "\\`⚡ Ran")))
+    (should (equal (+test-crew-monitors--markups "unstick" 4) (+test-crew-monitors--buttons "unstick")))
+    (should (string-match-p (concat "\nNext: [0-9:]+" +test-crew-monitors--here)
+                            (plist-get (+test-crew-monitors--edited "unstick" 1) :text)))))
+
+(ert-deftest telegram-crew-monitors/run-now-not-on-or-refused ()
+  "Run now on a monitor paused, or not trusted: why said, nothing asked
+nor fired. Run refused (no agent in its event): said, not in the room."
+  (+test-crew-monitors
+    (+test-crew-monitors--set "unstick" :status 'paused :paused t)
+    (+test-crew-monitors--press "unstick" "fire")
+    (+test-crew-monitors--wait-said "\\`Monitor unstick is paused: resume it first\\.\\'")
+    (+test-crew-monitors--set "standup" :status 'untrusted
+                              :why "not trusted yet: M-x agent-workspace-trust-monitor lets it run")
+    (+test-crew-monitors--press "standup" "fire")
+    (+test-crew-monitors--wait-said
+     "\\`Monitor standup doesn't run: not trusted yet: M-x agent-workspace-trust-monitor lets it run\\.\\'")
+    (+test-telegram-settle 0.2)
+    (should-not (+test-telegram-bot-calls-of "editMessageReplyMarkup"))
+    (should-not (+test-crew-monitors--done 'fire))
+    (+test-crew-monitors--set "unstick" :status 'on :paused nil)
+    (setq +test-crew-monitors-refuse "Monitor unstick: no agent has stalled for 20m, nothing to run it on")
+    (+test-crew-monitors--press "unstick" "fire")
+    (+test-crew-monitors--markups "unstick" 1)
+    (+test-crew-monitors--press "unstick" "run")
+    (+test-crew-monitors--wait-said
+     "\\`Not run: Monitor unstick: no agent has stalled for 20m, nothing to run it on\\.\\'")
+    (should (equal (+test-crew-monitors--markups "unstick" 2) (+test-crew-monitors--buttons "unstick")))
+    (should-not (+test-crew-monitors--done 'fire))
+    (should-not (+test-crew-monitors--room))))
+
+(ert-deftest telegram-crew-monitors/firings-a-new-message ()
+  "Firings: the monitor's recent firings, a new message in the topic:
+those waiting for their outcome and its crew's log's (read back: its
+outcome a string), the newest first, 10 at most, no other monitor's. None:
+so."
+  (+test-crew-monitors
+    (setq +test-crew-monitors-log
+          (append (list (list :time 1 :kind 'monitor :monitor "unstick" :fired (round (+test-crew-monitors--at 8 52))
+                              :agent "ken" :try 2 :did "sent ken: Say why." :outcome "still")
+                        (list :time 1 :kind 'state :agent "ken" :state 'working)
+                        (list :time 1 :kind 'monitor :monitor "standup" :fired (round (+test-crew-monitors--at 8 51))
+                              :agent "ada" :did "sent ada, ken: Say what you did." :outcome 'moved)
+                        (list :time 1 :kind 'monitor :monitor "unstick" :fired (round (+test-crew-monitors--at 8 30))
+                              :agent "ada" :try 1 :did "sent ada: Say why." :outcome 'moved :by-you t))
+                  (cl-loop for minute from 20 downto 10
+                           collect (list :time 1 :kind 'monitor :monitor "unstick"
+                                         :fired (round (+test-crew-monitors--at 7 minute))
+                                         :agent "ken" :try 1 :did "sent ken: Say why." :outcome 'moved))))
+    (setq +test-crew-monitors-pending
+          (list (list "unstick" (list :time (+test-crew-monitors--at 9 0) :agent "ada" :try 1
+                                      :did "sent ada: Say why." :outcome nil))))
+    (+test-crew-monitors--press "unstick" "firings")
+    (should (equal (+test-crew-monitors--wait-said "\\`🕘 <b>unstick</b>")
+                   (concat "🕘 <b>unstick</b> · its last 10 firings, the newest first\n"
+                           "09:00 → ada, try 1 of 3: sent ada: Say why. · ⏳ waiting for ada to move\n"
+                           "08:52 → ken, try 2 of 3: sent ken: Say why. · ken didn't move ✗\n"
+                           "08:30 → ada, try 1 of 3 (by you): sent ada: Say why. · ada moved ✓\n"
+                           (mapconcat (lambda (minute)
+                                        (format "07:%d → ken, try 1 of 3: sent ken: Say why. · ken moved ✓" minute))
+                                      (number-sequence 20 14 -1) "\n"))))
+    (+test-crew-monitors--press "standup" "firings")
+    (should (equal (+test-crew-monitors--wait-said "\\`🕘 <b>standup</b>")
+                   (concat "🕘 <b>standup</b> · its last firing, the newest first\n"
+                           "08:51 → ada: sent ada, ken: Say what you did. · ada moved ✓")))
+    (setq +test-crew-monitors-log nil +test-crew-monitors-pending nil)
+    (+test-crew-monitors--press "unstick" "firings")
+    (+test-crew-monitors--wait-said "\\`🕘 <b>unstick</b> hasn't fired yet\\.\\'")
+    (should-not (+test-crew-monitors--room))
+    (should-not (+test-crew-monitors--edits "unstick"))))
+
+(ert-deftest telegram-crew-monitors/buttons-after-a-restart-a-monitor-gone-its-crew-closed ()
+  "The buttons need nothing kept in Emacs: after a restart (the bot's
+messages forgotten, nothing asked), Pause pauses, Run (left on its
+message) fires. A monitor gone: said, nothing done. Its crew closed:
+said."
+  (+test-crew-monitors
+    (clrhash +my/telegram-bot--handles)
+    (clrhash +my/telegram-bot--by-message)
+    (+test-crew-monitors--press "standup" "pause")
+    (should (equal (+test-crew-monitors--done 'pause) '(("/proj/" "standup"))))
+    (+test-crew-monitors--press "unstick" "run")
+    (should (equal (+test-crew-monitors--done 'fire) '(("/proj/" "unstick"))))
+    (+test-crew-monitors--wait-said "\\`⚡ Ran <b>unstick</b> now:")
+    (should (equal (+test-crew-monitors--markups "unstick" 1) (+test-crew-monitors--buttons "unstick")))
+    (setq +test-crew-monitors (list (car +test-crew-monitors)))
+    (+test-crew-monitors--press "standup" "resume")
+    (+test-crew-monitors--wait-said "\\`Monitor standup is no longer in crew · proj\\.\\'")
+    (should-not (+test-crew-monitors--done 'resume))
+    (cl-letf (((symbol-function 'agent-workspace-crews) #'ignore))
+      (+test-crew-monitors--press "unstick" "pause")
+      (+test-crew-monitors--wait-said "\\`crew · proj isn't open in Emacs: open it (SPC o w in its project) first\\.\\'"))
+    (should (= (length (+test-crew-monitors--done 'pause)) 1))
+    (+test-crew-monitors--press "unstick" "pause" "mon:pause")
+    (+test-telegram-settle 0.1)
+    (should (= (length (+test-crew-monitors--done 'pause)) 1))))

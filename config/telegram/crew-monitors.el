@@ -9,8 +9,7 @@
 ;; statuses, `agent-workspace-monitor-functions' each change). In a linked
 ;; group (config/telegram/groups.el), a topic named Monitors, made with
 ;; the first monitor's message: none while the crew has no monitor. In it,
-;; a message per monitor, in the crew's order, no buttons (pausing stays
-;; in the app):
+;; a message per monitor, in the crew's order, with its buttons:
 ;;
 ;;   ⏲ unstick · on
 ;;   When: an agent stalled 20m · Do: message it (3 tries)
@@ -18,6 +17,7 @@
 ;;   Next: 09:10
 ;;
 ;;   updated 08:53
+;;   [⏸ Pause] [⚡ Run now] [🕘 Firings]
 ;;
 ;; Its name and status (on, paused, not trusted or refused, and why), when
 ;; it fires and what it does, its last firing with its outcome (once
@@ -28,13 +28,42 @@
 ;; deleted. Messages of monitors removed while Emacs wasn't running:
 ;; deleted as their crew opens (or the bot starts).
 ;;
+;; ITS BUTTONS (`+my/telegram-bot-button-functions'), their data naming
+;; the monitor (mon:ACTION:NAME), its crew the group's: they work after
+;; Emacs restarts too. PAUSE (RESUME, paused): as p in the app (crew.json
+;; keeps it); its message edited at once, at Emacs too. RUN NOW: asks
+;; first, its buttons Run and Cancel; Run fires it once, as x in the app,
+;; what it did said under it; Cancel, nothing. Not on (paused, not
+;; trusted, refused): why said, nothing asked. FIRINGS: its recent
+;; firings, a new message (when, to whom, what it did, its outcome). Each
+;; action in the crew's room as yours, from Telegram. A monitor gone, or
+;; its crew closed: said. Trusting one stays in Emacs, where its file can
+;; be read.
+;;
 ;; THE CREW CLOSED (`agent-workspace-closing-functions'): each message says
-;; so, the topic closed; back, its monitors read again bring theirs up to
-;; date, the topic reopened.
+;; so, its buttons gone, the topic closed; back, its monitors read again
+;; bring theirs up to date, the topic reopened.
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core")
 (declare-function agent-workspace-monitors "agent-workspace-monitors")
+(declare-function agent-workspace-monitor-pause "agent-workspace-monitors")
+(declare-function agent-workspace-monitor-resume "agent-workspace-monitors")
+(declare-function agent-workspace-monitor-fire "agent-workspace-monitors")
+(declare-function agent-workspace-log-entries "agent-workspace-log")
+(declare-function agent-workspace-room-post "agent-workspace-room")
+;; Its firings waiting for their outcome: agent-workspace's own, used
+;; when they're there.
+(declare-function agent-workspace--monitor-get "agent-workspace-monitors")
+(declare-function agent-workspace--monitors-pending "agent-workspace-monitors-pane")
+(defvar +my/telegram-bot--reply-thread)
+
+(defconst +my/telegram-crew-monitors--firings 10
+  "The recent firings Firings shows at most.")
+
+(defvar +my/telegram-crew-monitors--asking nil
+  "The monitors whose message asks Run or Cancel now (Run now pressed):
+\(PROJECT . NAME) each.")
 
 (defconst +my/telegram-crew-monitors--looks
   '((on "⏲" "on") (paused "⏸" "paused") (untrusted "🔒" "not trusted") (refused "⛔" "refused"))
@@ -68,9 +97,9 @@ each, in order."
                         "%-d %b %H:%M")
                       time))
 
-(defun +my/telegram-crew-monitors--cut (text)
-  "TEXT's first line, cut to 120 characters."
-  (truncate-string-to-width (car (split-string (string-trim text) "\n")) 120 nil nil "…"))
+(defun +my/telegram-crew-monitors--cut (text &optional width)
+  "TEXT's first line, cut to WIDTH characters (120)."
+  (truncate-string-to-width (car (split-string (string-trim text) "\n")) (or width 120) nil nil "…"))
 
 (defun +my/telegram-crew-monitors--when (status)
   "When STATUS's monitor fires, in words: \"an agent stalled 20m\"."
@@ -88,27 +117,64 @@ each, in order."
     ('function "run its function")
     (_ (or (plist-get status :do-text) ""))))
 
+(defun +my/telegram-crew-monitors--head (firing tries)
+  "FIRING (a monitor's, as its status's :last) in words (HTML): when, its
+agent, its try of TRIES. \"08:52 → linus, try 1 of 3\"."
+  (let ((agent (plist-get firing :agent))
+        (try (plist-get firing :try))
+        (time (plist-get firing :time)))
+    (concat (if time (+my/telegram-crew-monitors--time time) "?")
+            (if agent (concat " → " (+my/telegram-crew-board--escape agent)) "")
+            (if (and (numberp try) (numberp tries) (> tries 1)) (format ", try %d of %d" try tries) ""))))
+
+(defun +my/telegram-crew-monitors--outcome (firing)
+  "FIRING's outcome in words (HTML): its agent moved or not, it failed
+\(why), you told; else what it did, done."
+  (let ((escape #'+my/telegram-crew-board--escape)
+        (agent (plist-get firing :agent)))
+    (pcase (plist-get firing :outcome)
+      ('moved (format "%s moved ✓" (funcall escape (or agent "it"))))
+      ('still (format "%s didn't move ✗" (funcall escape (or agent "it"))))
+      ('gone (format "%s left the crew" (funcall escape (or agent "it"))))
+      ('failed (format "failed%s ✗" (if-let* ((why (plist-get firing :error)))
+                                         (concat ": " (funcall escape (+my/telegram-crew-monitors--cut why)))
+                                       "")))
+      ('told "told you")
+      ('unknown "not known, its crew closed first")
+      (_ (concat (funcall escape (+my/telegram-crew-monitors--cut (or (plist-get firing :did) "done"))) " ✓")))))
+
 (defun +my/telegram-crew-monitors--last (last tries)
   "LAST, a monitor's last firing (its status's :last), in a line (HTML):
 when, its agent, its try of TRIES, its outcome."
-  (let ((escape #'+my/telegram-crew-board--escape)
-        (agent (plist-get last :agent))
-        (try (plist-get last :try))
-        (time (plist-get last :time)))
-    (concat "Last: " (if time (+my/telegram-crew-monitors--time time) "?")
-            (if agent (concat " → " (funcall escape agent)) "")
-            (if (and (numberp try) (numberp tries) (> tries 1)) (format ", try %d of %d" try tries) "")
+  (concat "Last: " (+my/telegram-crew-monitors--head last tries) ": " (+my/telegram-crew-monitors--outcome last)))
+
+(defun +my/telegram-crew-monitors--firing (firing tries)
+  "FIRING, of a monitor of TRIES, a line of its Firings (HTML): when, its
+agent, its try, by you or not, what it did and its outcome (one waiting
+for it: so). Failed, done or told: its outcome alone says what it did."
+  (let ((outcome (plist-get firing :outcome))
+        (agent (plist-get firing :agent)))
+    (concat (+my/telegram-crew-monitors--head firing tries)
+            (if (plist-get firing :by-you) " (by you)" "")
             ": "
-            (pcase (plist-get last :outcome)
-              ('moved (format "%s moved ✓" (funcall escape (or agent "it"))))
-              ('still (format "%s didn't move ✗" (funcall escape (or agent "it"))))
-              ('gone (format "%s left the crew" (funcall escape (or agent "it"))))
-              ('failed (format "failed%s ✗" (if-let* ((why (plist-get last :error)))
-                                                 (concat ": " (funcall escape (+my/telegram-crew-monitors--cut why)))
-                                               "")))
-              ('told "told you")
-              ('unknown "not known, its crew closed first")
-              (_ (concat (funcall escape (+my/telegram-crew-monitors--cut (or (plist-get last :did) "done"))) " ✓"))))))
+            (if (memq outcome '(moved still gone unknown nil))
+                (concat (+my/telegram-crew-board--escape
+                         (+my/telegram-crew-monitors--cut (or (plist-get firing :did) "…") 80))
+                        " · "
+                        (cond (outcome (+my/telegram-crew-monitors--outcome firing))
+                              (agent (format "⏳ waiting for %s to move" (+my/telegram-crew-board--escape agent)))
+                              (t "⏳ waiting")))
+              (+my/telegram-crew-monitors--outcome firing)))))
+
+(defun +my/telegram-crew-monitors-firings-text (name firings tries)
+  "Monitor NAME's FIRINGS (the newest first), of a monitor of TRIES, as
+Firings says them (Telegram's HTML): a line each; none, so."
+  (let ((name (+my/telegram-crew-board--escape name)))
+    (if (not firings)
+        (format "🕘 <b>%s</b> hasn't fired yet." name)
+      (concat (format "🕘 <b>%s</b> · %s, the newest first\n" name
+                      (if (cdr firings) (format "its last %d firings" (length firings)) "its last firing"))
+              (mapconcat (lambda (firing) (+my/telegram-crew-monitors--firing firing tries)) firings "\n")))))
 
 (defun +my/telegram-crew-monitors-text (status)
   "A monitor's message (Telegram's HTML), from its STATUS (as
@@ -139,6 +205,32 @@ and what it does; its last firing; when it fires next."
   (when-let* ((status (+my/telegram-crew-monitors--status handle)))
     (+my/telegram-crew-monitors-text status)))
 
+;; ITS BUTTONS
+(defun +my/telegram-crew-monitors--buttons (handle)
+  "HANDLE's monitor's buttons: rows of (LABEL . ACTION). Asking (Run now
+pressed): Run and Cancel; else Pause (Resume, paused), Run now, Firings."
+  (if (member handle +my/telegram-crew-monitors--asking)
+      '((("⚡ Run" . "run") ("Cancel" . "cancel")))
+    (list (list (if (plist-get (+my/telegram-crew-monitors--status handle) :paused)
+                    '("▶️ Resume" . "resume")
+                  '("⏸ Pause" . "pause"))
+                '("⚡ Run now" . "fire")
+                '("🕘 Firings" . "firings")))))
+
+(defun +my/telegram-crew-monitors--keyboard (handle)
+  "HANDLE's monitor's buttons as an inline keyboard, each one's data
+mon:ACTION:NAME; nil (none) if that's longer than Telegram takes (64
+bytes: a monitor's name of 50 or so)."
+  (let ((rows (mapcar (lambda (row)
+                        (mapcar (lambda (button)
+                                  (list :text (car button)
+                                        :callback_data (format "mon:%s:%s" (cdr button) (cdr handle))))
+                                row))
+                      (+my/telegram-crew-monitors--buttons handle))))
+    (unless (seq-some (lambda (button) (> (string-bytes (plist-get button :callback_data)) 64))
+                      (apply #'append rows))
+      (list :inline_keyboard rows))))
+
 (+my/telegram-crew-listing-define
  'monitors
  :title "Monitors"
@@ -151,8 +243,175 @@ and what it does; its last firing; when it fires next."
  :project #'car
  :member-p #'+my/telegram-crew-monitors--status
  :body #'+my/telegram-crew-monitors--body
+ :keyboard #'+my/telegram-crew-monitors--keyboard
  :stamp t
  :prune t)
+
+;; ITS FIRINGS
+(defun +my/telegram-crew-monitors--logged (entry)
+  "ENTRY, a monitor's in its crew's log (agent-workspace's), as its
+firing: a plist as a status's :last, its outcome a symbol (as read back
+from the log's file too)."
+  (let ((outcome (plist-get entry :outcome)))
+    (list :time (plist-get entry :fired) :agent (plist-get entry :agent) :try (plist-get entry :try)
+          :did (plist-get entry :did) :outcome (and outcome (intern (format "%s" outcome)))
+          :error (plist-get entry :error) :by-you (and (plist-get entry :by-you) t))))
+
+(defun +my/telegram-crew-monitors-firings (project name)
+  "PROJECT's monitor NAME's recent firings, the newest first, at most
+`+my/telegram-crew-monitors--firings': those waiting for their outcome
+\(its :outcome nil), and those of its crew's log."
+  (let ((pending (and (fboundp 'agent-workspace--monitor-get) (fboundp 'agent-workspace--monitors-pending)
+                      (when-let* ((monitor (agent-workspace--monitor-get project name)))
+                        (agent-workspace--monitors-pending monitor))))
+        (logged (and (fboundp 'agent-workspace-log-entries)
+                     (cl-loop for entry in (agent-workspace-log-entries project)
+                              when (and (eq (plist-get entry :kind) 'monitor)
+                                        (equal (plist-get entry :monitor) name))
+                              collect (+my/telegram-crew-monitors--logged entry)))))
+    (seq-take (seq-sort-by (lambda (firing) (or (plist-get firing :time) 0)) #'> (append pending logged))
+              +my/telegram-crew-monitors--firings)))
+
+;; WHAT ITS BUTTONS DO
+(defun +my/telegram-crew-monitors--say (format-string &rest args)
+  "FORMAT-STRING with ARGS said where the button was pressed, a sentence."
+  (+my/telegram-bot-say (concat (apply #'format format-string args) ".")))
+
+(defun +my/telegram-crew-monitors--send (chat html)
+  "HTML (Telegram's) a new message in group CHAT, in the topic the button
+was pressed in."
+  (+my/telegram-bot--enqueue
+   "sendMessage"
+   (append (list :chat_id chat :text html :parse_mode "HTML" :link_preview_options '(:is_disabled t))
+           (and +my/telegram-bot--reply-thread (list :message_thread_id +my/telegram-bot--reply-thread)))
+   #'ignore))
+
+(defun +my/telegram-crew-monitors--did (project name what)
+  "WHAT done to PROJECT's monitor NAME from Telegram: in its crew's room,
+as yours."
+  (agent-workspace-room-post project :kind 'you :to (format "monitor %s" name)
+                             :text (format "%s  (from Telegram)" what)))
+
+(defun +my/telegram-crew-monitors--refresh (handle)
+  "HANDLE's monitor's message edited at once to show it as it is now, at
+Emacs too."
+  (+my/telegram-crew-listing-update 'monitors handle t t))
+
+(defun +my/telegram-crew-monitors--markup (handle chat message)
+  "HANDLE's monitor's MESSAGE (its id) in CHAT: its buttons as they are
+now, its text as it is."
+  (+my/telegram-bot--enqueue
+   "editMessageReplyMarkup"
+   (append (list :chat_id chat :message_id message)
+           (when-let* ((keyboard (+my/telegram-crew-monitors--keyboard handle)))
+             (list :reply_markup keyboard)))
+   #'ignore))
+
+(defun +my/telegram-crew-monitors--pause (handle pause chat message)
+  "HANDLE's monitor paused (PAUSE non-nil) or resumed, as p in the app:
+said in the crew's room. Already so (its message as it was before): said.
+Its MESSAGE in CHAT edited at once either way: its buttons (Resume or
+Pause, its text maybe the same: a refused monitor's), its text."
+  (let ((project (car handle))
+        (name (cdr handle)))
+    (if (eq (and (plist-get (+my/telegram-crew-monitors--status handle) :paused) t) (and pause t))
+        (+my/telegram-crew-monitors--say (if pause "Monitor %s is paused already" "Monitor %s isn't paused") name)
+      (condition-case err
+          (progn (if pause
+                     (agent-workspace-monitor-pause project name)
+                   (agent-workspace-monitor-resume project name))
+                 (+my/telegram-crew-monitors--did project name (if pause "paused" "resumed")))
+        (user-error (+my/telegram-crew-monitors--say "Not %s: %s" (if pause "paused" "resumed")
+                                                     (error-message-string err)))))
+    (+my/telegram-crew-monitors--markup handle chat message)
+    (+my/telegram-crew-monitors--refresh handle)))
+
+(defun +my/telegram-crew-monitors--not-run (status)
+  "Why STATUS's monitor doesn't run now, a sentence; nil if it's on."
+  (let ((name (plist-get status :name)))
+    (pcase (plist-get status :status)
+      ('on nil)
+      ('paused (format "Monitor %s is paused: resume it first" name))
+      (_ (format "Monitor %s doesn't run: %s" name (or (plist-get status :why) (plist-get status :status)))))))
+
+(defun +my/telegram-crew-monitors--ask (handle chat message)
+  "Run now pressed on HANDLE's monitor's MESSAGE in CHAT: its buttons Run
+and Cancel. Not on: why said, nothing asked."
+  (if-let* ((why (+my/telegram-crew-monitors--not-run (+my/telegram-crew-monitors--status handle))))
+      (progn (+my/telegram-crew-monitors--say "%s" why)
+             (+my/telegram-crew-monitors--refresh handle))
+    (cl-pushnew handle +my/telegram-crew-monitors--asking :test #'equal)
+    (+my/telegram-crew-monitors--markup handle chat message)))
+
+(defun +my/telegram-crew-monitors--answered (handle chat message)
+  "Run or Cancel pressed on HANDLE's monitor's MESSAGE in CHAT: its
+buttons as before."
+  (setq +my/telegram-crew-monitors--asking (remove handle +my/telegram-crew-monitors--asking))
+  (+my/telegram-crew-monitors--markup handle chat message))
+
+(defun +my/telegram-crew-monitors--run (handle chat)
+  "HANDLE's monitor fired once now, as x in the app: said in the crew's
+room; what it did said in CHAT, under it; not run, why. Its message
+edited at once."
+  (let ((project (car handle))
+        (name (cdr handle))
+        (since (floor (float-time))))
+    (condition-case err
+        (progn
+          (agent-workspace-monitor-fire project name)
+          (+my/telegram-crew-monitors--did project name "fired now")
+          (let ((firings (seq-filter (lambda (firing) (and (plist-get firing :by-you)
+                                                           (>= (or (plist-get firing :time) 0) since)))
+                                     (+my/telegram-crew-monitors-firings project name)))
+                (tries (plist-get (+my/telegram-crew-monitors--status handle) :tries)))
+            (+my/telegram-crew-monitors--send
+             chat (concat (format "⚡ Ran <b>%s</b> now" (+my/telegram-crew-board--escape name))
+                          (if firings
+                              (concat ":\n" (mapconcat (lambda (firing) (+my/telegram-crew-monitors--firing firing tries))
+                                                       firings "\n"))
+                            ".")))))
+      (user-error (+my/telegram-crew-monitors--say "Not run: %s" (error-message-string err))))
+    (+my/telegram-crew-monitors--refresh handle)))
+
+(defun +my/telegram-crew-monitors--show-firings (handle chat)
+  "HANDLE's monitor's recent firings, a new message in CHAT."
+  (+my/telegram-crew-monitors--send
+   chat (+my/telegram-crew-monitors-firings-text
+         (cdr handle) (+my/telegram-crew-monitors-firings (car handle) (cdr handle))
+         (plist-get (+my/telegram-crew-monitors--status handle) :tries))))
+
+(defun +my/telegram-crew-monitors-act (handle action chat message)
+  "ACTION (a monitor's button's: pause, resume, fire, run, cancel,
+firings) done to HANDLE's monitor, pressed on MESSAGE (its id) in CHAT."
+  (pcase action
+    ("pause" (+my/telegram-crew-monitors--pause handle t chat message))
+    ("resume" (+my/telegram-crew-monitors--pause handle nil chat message))
+    ("fire" (+my/telegram-crew-monitors--ask handle chat message))
+    ("run" (+my/telegram-crew-monitors--answered handle chat message)
+           (+my/telegram-crew-monitors--run handle chat))
+    ("cancel" (+my/telegram-crew-monitors--answered handle chat message))
+    ("firings" (+my/telegram-crew-monitors--show-firings handle chat))))
+
+(defun +my/telegram-crew-monitors--button-h (data chat message)
+  "A monitor's button pressed (DATA mon:ACTION:NAME, on MESSAGE in group
+CHAT; `+my/telegram-bot-button-functions'): ACTION done to the group's
+crew's monitor NAME. Its crew closed, or it gone: said. Non-nil if it
+was a monitor's."
+  (when (string-match "\\`mon:\\([a-z-]+\\):\\(.+\\)\\'" data)
+    (let* ((action (match-string 1 data))
+           (name (match-string 2 data))
+           (project (+my/telegram-group-crew chat))
+           (handle (cons project name)))
+      (cond ((not project) (+my/telegram-crew-monitors--say "This group isn't linked to a crew any more"))
+            ((not (and (fboundp 'agent-workspace-crews) (member project (agent-workspace-crews))))
+             (+my/telegram-crew-monitors--say "%s isn't open in Emacs: open it (SPC o w in its project) first"
+                                              (+my/telegram-crew-name project)))
+            ((not (+my/telegram-crew-monitors--status handle))
+             (+my/telegram-crew-monitors--say "Monitor %s is no longer in %s" name (+my/telegram-crew-name project)))
+            (t (+my/telegram-crew-monitors-act handle action chat message))))
+    t))
+
+(add-hook '+my/telegram-bot-button-functions #'+my/telegram-crew-monitors--button-h)
 
 ;; WHEN IT CHANGES
 (defun +my/telegram-crew-monitors--changed-h (project status)
@@ -162,7 +421,8 @@ else brought up to date (posted, if it has none)."
   (when (+my/telegram-crew-listing-on-p 'monitors)
     (let ((handle (cons project (plist-get status :name))))
       (if (eq (plist-get status :status) 'removed)
-          (+my/telegram-crew-listing-remove 'monitors handle)
+          (progn (setq +my/telegram-crew-monitors--asking (remove handle +my/telegram-crew-monitors--asking))
+                 (+my/telegram-crew-listing-remove 'monitors handle))
         (+my/telegram-crew-listing-update 'monitors handle)))))
 
 (defun +my/telegram-crew-monitors--crew-h (agent what)
