@@ -501,7 +501,7 @@ line of padding above its lanes and half a line under its last line
       ;; no name; nothing under them; as tall as they are, and their
       ;; padding.
       (with-current-buffer (window-buffer window)
-        (let ((none (with-selected-frame (window-frame window) (agent-workspace--minimap-glyph 'none))))
+        (let ((none (car (with-selected-frame (window-frame window) (agent-workspace--minimap-glyph 'none)))))
           (should (= 2 (how-many (concat (regexp-quote (apply #'concat (make-list agent-workspace-activity-minutes none)))
                                          " │ ")
                                  (point-min) (point-max)))))
@@ -623,11 +623,11 @@ its bottom)."
 (ert-deftest e2e-agent-workspace/the-minimap-s-bars-line-up ()
   "Lanes of different minutes (an edit every minute, none, mixed), each
 its role's icon after its avatar (a project's role without one: ▶): every
-lane's │ at the same x, its cells a column each, an edit's glyph one too;
-no line past the window's edge (no $), a file named with
-glyphs drawn wider cut, else whole. In JetBrains Mono if it's here: it has
-no ✎, drawn from another font, 12 px for a column of 8 (not there, as on
-Linux: a column)."
+lane's │ at the same x, its cells a column each, an edit's glyph (a nerd
+icon, drawn smaller) one at most too; no line past the window's edge (no
+$), a file named with glyphs drawn wider cut, else whole. In JetBrains
+Mono if it's here: it has no ✎, drawn from another font, 12 px for a
+column of 8 (not there, as on Linux: a column)."
   (let ((font (frame-parameter nil 'font)))
     (when (find-font (font-spec :family "JetBrains Mono"))
       (set-frame-font (font-spec :family "JetBrains Mono" :size 13) nil t))
@@ -680,11 +680,11 @@ Linux: a column)."
                 (if (> (with-selected-window window (string-pixel-width "✎")) (frame-char-width))
                     (should (string-suffix-p "…" (buffer-substring (point) (line-end-position))))
                   (should (string-suffix-p ".md:1" (buffer-substring (point) (line-end-position)))))
-                (should (= (string-pixel-width edit) (frame-char-width)))
+                (should (<= (string-pixel-width (propertize (car edit) 'face (cdr edit))) (frame-char-width)))
                 ;; ada's cells, before its │: its edits that glyph.
                 (goto-char (point-min))
                 (should (search-forward "▌A" nil t))
-                (should (string-search edit (buffer-substring (point) (search-forward "│"))))))))
+                (should (string-search (car edit) (buffer-substring (point) (search-forward "│"))))))))
       (set-frame-font font nil t))))
 
 (ert-deftest e2e-agent-workspace/a-napping-loop-wakes-on-its-issues-changing ()
