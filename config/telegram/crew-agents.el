@@ -12,8 +12,10 @@
 ;; long, a raised hand's link to its topic, its issue, branch, file and
 ;; line, changed files, loop, events waiting), and its card's buttons (Sleep
 ;; or Wake, Loop on or off, Reset, Stop while it works), which
-;; crew-commands.el does as on any card. An agent joining: its message, at
-;; the end; renamed or a new role: edited, at Emacs too; leaving the crew:
+;; crew-commands.el does as on any card, saying what it did in the press's
+;; popup (a question asked first: in the agent's own topic), never in a
+;; message here. An agent joining: its message, at the end; renamed or a
+;; new role: edited, at Emacs too; leaving the crew:
 ;; deleted. While you're away, every `+my/telegram-crew-agents--tick'
 ;; seconds too (for how long).
 ;;
