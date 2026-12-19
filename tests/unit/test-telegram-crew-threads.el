@@ -325,6 +325,12 @@ marks gone, said."
       (+test-threads--switch "per-agent")
       (+test-telegram-wait (lambda () (+test-telegram-crew-thread "eve")) "eve's topic made again")
       (+test-threads--said "\\`Every agent has its own topic again\\.")
+      ;; Said again, the same mode: nothing said.
+      (+test-threads--switch "per-agent")
+      (+test-telegram-settle 0.1)
+      (should (= (seq-count (lambda (params) (string-search "own topic again" (plist-get params :text)))
+                            (+test-telegram-bot-sent-to +test-threads--group))
+                 1))
       (should-not (plist-get (cdr (assoc "ada" (+my/telegram-group-topics "/proj/"))) :chat))
       (+test-threads--card-shows "eve" '(("💤 Sleep" . "card:sleep:eve") ("🔁 Loop on" . "card:loop-on:eve")))
       (should (= (length (+test-threads--made)) 4)))))

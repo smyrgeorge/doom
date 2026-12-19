@@ -32,7 +32,7 @@
 ;; then gR, or `agent-workspace-crew-setting-set':
 ;; agent-workspace-crew-setting-functions), each of its agents' topics laid
 ;; out again (`+my/telegram-crew-topics-lay-out'), its card's buttons with
-;; it, said in General. As the bot starts (and this file is loaded into a
+;; it, said in General when its mode is another. As the bot starts (and this file is loaded into a
 ;; running Emacs), each linked crew's laid out: `+my/telegram-crew-threads'
 ;; changed meanwhile.
 
@@ -44,6 +44,10 @@
 (declare-function agent-workspace-agent-project "agent-workspace-core")
 (defvar +my/telegram-bot--reply-chat)
 (defvar +my/telegram-bot--reply-thread)
+
+(defvar +my/telegram-crew-threads--laid-out (make-hash-table :test #'equal)
+  "Each linked crew's mode its topics were last laid out in: PROJECT →
+`per-agent' or `on-demand'.")
 
 (defconst +my/telegram-crew-threads--regexp
   "\\`/\\(chat\\|close\\)\\(?:@[A-Za-z0-9_]+\\)?\\(?:\\s-+#?\\([^ \t\n]+\\)\\)?\\s-*\\'"
@@ -174,30 +178,49 @@ Non-nil if it took it (`+my/telegram-bot-message-functions')."
 ;; THE MODE CHANGING
 (defun +my/telegram-crew-threads--lay-out (project)
   "PROJECT's crew's agents' topics laid out as its mode says, their cards'
-buttons with them (it linked, open in Emacs)."
+buttons with them (it linked, open in Emacs). The mode it was laid out
+in before, or nil (none yet)."
   (when (and (+my/telegram-group project) (featurep 'agent-workspace-core) (fboundp 'agent-workspace-agents))
     (dolist (agent (agent-workspace-agents project))
       (+my/telegram-crew-topics-lay-out agent)
-      (+my/telegram-crew-threads--card agent))))
+      (+my/telegram-crew-threads--card agent))
+    (prog1 (gethash project +my/telegram-crew-threads--laid-out)
+      (puthash project (+my/telegram-crew-threads-of project) +my/telegram-crew-threads--laid-out))))
 
 (defun +my/telegram-crew-threads--setting-h (project package key)
   "PROJECT's crew's setting KEY of PACKAGE changed
 \(`agent-workspace-crew-setting-functions'): Telegram's threads, its
-agents' topics laid out again, said in its group's General."
+agents' topics laid out again, said in its group's General if its mode
+is another now."
   (when-let* (((and (eq package 'telegram) (eq key 'threads)))
               (project (seq-find (lambda (crew) (equal (file-name-as-directory (expand-file-name crew))
                                                        (file-name-as-directory (expand-file-name project))))
                                  (mapcar #'car (+my/telegram-groups--read))))
               (chat (+my/telegram-group project)))
-    (+my/telegram-crew-threads--lay-out project)
-    (when (+my/telegram-bot-paired-p)
-      (+my/telegram-bot-send
-       (if (eq (+my/telegram-crew-threads-of project) 'on-demand)
-           "Your agents' chats are on demand now: press 💬 Chat on an agent's card in Agents (or /chat NAME) to talk to it; its leads keep their own topics."
-         "Every agent has its own topic again.")
-       :chat chat))))
+    (let ((was (+my/telegram-crew-threads--lay-out project))
+          (mode (+my/telegram-crew-threads-of project)))
+      (when (and (+my/telegram-bot-paired-p) (not (eq was mode)))
+        (+my/telegram-bot-send
+         (if (eq mode 'on-demand)
+             "Your agents' chats are on demand now: press 💬 Chat on an agent's message in Agents (or send /chat NAME) to open its thread. Leads keep their own topics."
+           "Every agent has its own topic again.")
+         :chat chat)))))
 
 (add-hook 'agent-workspace-crew-setting-functions #'+my/telegram-crew-threads--setting-h)
+
+(defun +my/telegram-crew-threads--linked-h (project _chat)
+  "PROJECT's crew just linked (`+my/telegram-group-linked-functions'): its
+topics laid out in its mode (crew-topics.el), kept."
+  (puthash project (+my/telegram-crew-threads-of project) +my/telegram-crew-threads--laid-out))
+
+(add-hook '+my/telegram-group-linked-functions #'+my/telegram-crew-threads--linked-h)
+
+(defun +my/telegram-crew-threads--forget (project _chat)
+  "PROJECT's crew no longer linked (`+my/telegram-group-unlinked-functions'):
+how it was laid out forgotten."
+  (remhash project +my/telegram-crew-threads--laid-out))
+
+(add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-crew-threads--forget)
 
 (defun +my/telegram-crew-threads--started-h ()
   "The bot started: each linked crew open in Emacs laid out (its mode
