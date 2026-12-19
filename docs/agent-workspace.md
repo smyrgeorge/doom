@@ -175,8 +175,8 @@ While you're in another app, a [notification](notifications.md) names the agent.
 hand ("ada (builder) wants to run npm install"), finishes a turn, gets stuck, naps (its loop found nothing left), or
 sends a message of its own. A click opens its crew with that agent selected. A crew's
 [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) telling you something (after its
-last try) comes as one too, or, while you're away, in the crew's Telegram group. The same agent's notification of one kind
-doesn't come again within 10 seconds, and agent-shell's own notifications leave a crew's sessions to these.
+last try) comes as one too, or, while you're away, in the crew's Telegram group. The same agent's notification of one
+kind doesn't come again within 10 seconds, and agent-shell's own notifications leave a crew's sessions to these.
 
 | Key | Action |
 |---|---|

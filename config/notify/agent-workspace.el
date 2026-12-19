@@ -6,8 +6,8 @@
 ;; loops and found nothing left), or sends you a message of its own; each
 ;; named by the agent ("ada (builder)"), a click opening its crew's app with
 ;; it selected, its pane open. A crew's monitor tells you something (after its
-;; last try, or its (:tell-user)), a click opening its crew. agent-shell's own kinds leave a crew's
-;; sessions to these (no notification twice).
+;; last try, or its (:tell-user)), a click opening its crew. agent-shell's own
+;; kinds leave a crew's sessions to these (no notification twice).
 ;; Once per change of state, and not again for the same agent and kind
 ;; within `+my/notify-crew-quiet' seconds. Its hooks set before its parts
 ;; load (the first time it's used); asked of every agent-shell session, nil
