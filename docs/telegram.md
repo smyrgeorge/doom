@@ -357,8 +357,8 @@ agent's session ends mid-turn, it says so and stays.
 
 ### The Agents topic
 
-A linked crew's group has a topic named **Agents**, with one message per agent of the crew: the whole crew at a glance
-on your phone. Each message is the agent's [card](#an-agents-card) under its name, with the card's buttons:
+A linked crew's group has a topic named **Agents**, its icon 🤖, with one message per agent of the crew: the whole crew
+at a glance on your phone. Each message is the agent's [card](#an-agents-card) under its name, with the card's buttons:
 
 ```text
 🔵 ada · builder
@@ -396,9 +396,9 @@ General.
 ### The Monitors topic
 
 A linked crew that has [monitors](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) gets a topic
-named **Monitors** in its group, with one message per monitor, so you can see on your phone what they did while you were
-away. A crew without monitors has no such topic. Each message has the monitor's name and whether it's on, then when it
-fires and what it does, its last firing and its outcome, and when it fires next:
+named **Monitors** in its group, its icon 👀, with one message per monitor, so you can see on your phone what they did
+while you were away. A crew without monitors has no such topic. Each message has the monitor's name and whether it's on,
+then when it fires and what it does, its last firing and its outcome, and when it fires next:
 
 ```text
 ⏲ unstick · on
