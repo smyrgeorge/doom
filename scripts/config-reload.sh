@@ -19,7 +19,9 @@
 #    evil's state maps aren't bound into themselves (doom-0buf).
 # 2. What only a restart brings, said, not loaded: packages.el, init.el
 #    (scripts/sync.sh, then scripts/restart.sh), a file gone (what it defined
-#    stays), a default kept. It never restarts Emacs nor runs doom sync: a
+#    stays), a default kept, a key bound to a command not defined until a
+#    restart (a module init.el just turned on: the key says so, not
+#    commandp's error). It never restarts Emacs nor runs doom sync: a
 #    restart ends every agent's session, the one running this too.
 #
 # Its files are read from this checkout, the one your Emacs loads its config
