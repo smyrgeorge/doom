@@ -457,26 +457,34 @@ at once."
 
 (defun +my/telegram-crew-listing--edit (listing handle run chat id text footer changed)
   "HANDLE's message ID in CHAT edited to TEXT and FOOTER's line, its
-buttons as they are now; kept, its text CHANGED then (a `float-time').
-Not found (deleted in Telegram): forgotten, posted again at once; another
-error: tried again with the next change."
-  (+my/telegram-bot--enqueue
-   "editMessageText"
-   (append (list :chat_id chat :message_id id
-                 :text (concat text (+my/telegram-crew-listing--footer listing footer changed)) :parse_mode "HTML"
-                 :link_preview_options '(:is_disabled t))
-           (+my/telegram-crew-listing--buttons listing handle))
-   (lambda (answer)
-     (let ((project (+my/telegram-crew-listing--call listing :project handle))
-           (key (+my/telegram-crew-listing--call listing :key handle)))
-       (cond ((not (equal (plist-get (+my/telegram-crew-listing-message listing project key) :id) id)))
-             ((or (plist-get answer :ok) (+my/telegram-crew-listing--error answer "not modified"))
-              (+my/telegram-crew-listing-put listing project key
-                                             (list :id id :text text :footer footer :changed changed)))
-             ((+my/telegram-crew-listing--error answer "not found\\|can't be edited\\|message_id_invalid")
-              (+my/telegram-crew-listing-put listing project key nil)
-              (plist-put run :again 'now))))
-     (+my/telegram-crew-listing--done listing handle run))))
+buttons as they are now; kept, its text CHANGED then (a `float-time'),
+unless its crew closed meanwhile (kept as closed, edited back once it's
+back). Not found (deleted in Telegram): forgotten, posted again at once;
+another error: tried again with the next change."
+  (let ((closed (eq (plist-get (+my/telegram-crew-listing-message
+                                listing (+my/telegram-crew-listing--call listing :project handle)
+                                (+my/telegram-crew-listing--call listing :key handle))
+                               :footer)
+                    'closed)))
+    (+my/telegram-bot--enqueue
+     "editMessageText"
+     (append (list :chat_id chat :message_id id
+                   :text (concat text (+my/telegram-crew-listing--footer listing footer changed)) :parse_mode "HTML"
+                   :link_preview_options '(:is_disabled t))
+             (+my/telegram-crew-listing--buttons listing handle))
+     (lambda (answer)
+       (let* ((project (+my/telegram-crew-listing--call listing :project handle))
+              (key (+my/telegram-crew-listing--call listing :key handle))
+              (kept (+my/telegram-crew-listing-message listing project key)))
+         (cond ((not (equal (plist-get kept :id) id)))
+               ((and (eq (plist-get kept :footer) 'closed) (not closed)))
+               ((or (plist-get answer :ok) (+my/telegram-crew-listing--error answer "not modified"))
+                (+my/telegram-crew-listing-put listing project key
+                                               (list :id id :text text :footer footer :changed changed)))
+               ((+my/telegram-crew-listing--error answer "not found\\|can't be edited\\|message_id_invalid")
+                (+my/telegram-crew-listing-put listing project key nil)
+                (plist-put run :again 'now))))
+       (+my/telegram-crew-listing--done listing handle run)))))
 
 (defun +my/telegram-crew-listing--delete (listing project key)
   "The message of PROJECT's item KEY in its LISTING topic deleted,

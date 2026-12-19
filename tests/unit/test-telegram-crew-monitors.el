@@ -11,15 +11,15 @@
 ;; its text last changed (its day if not today), kept as you come and go
 ;; and its crew closes and is back. A monitor added: its message;
 ;; removed, deleted. Emacs restarted: the same messages edited, those of
-;; monitors gone deleted. The crew closed: said, the topic closed; back,
-;; reopened. Written there: #name to that agent. Its buttons, what each
-;; did in the press's popup, nothing posted in the topic: Pause and Resume
-;; (its message edited at once, at Emacs too), Run now (Run or Cancel first
-;; on its message; not on, why), Firings (in its message: pending and
-;; logged, the newest first, at most 10; hidden by a second press, or its
-;; first update minutes later); each in the room from Telegram; after Emacs
-;; restarted too; a monitor gone, its crew closed or its group unlinked,
-;; said.
+;; monitors gone deleted. The crew closed (an edit on its way too): said,
+;; the topic closed; back, reopened. Written there: #name to that agent.
+;; Its buttons, what each did in the press's popup, nothing posted in the
+;; topic: Pause and Resume (its message edited at once, at Emacs too), Run
+;; now (Run or Cancel first on its message; not on, why), Firings (in its
+;; message: pending and logged, the newest first, at most 10; hidden by a
+;; second press, or its first update minutes later); each in the room from
+;; Telegram; after Emacs restarted too; a monitor gone, its crew closed or
+;; its group unlinked, said.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -631,6 +631,27 @@ as before."
       (should-not (plist-get (+my/telegram-group-monitors "/proj/") :closed))
       (should (equal (list (+test-crew-monitors--id "unstick") (+test-crew-monitors--id "standup")) ids))
       (should (= (length (+test-crew-monitors--posts)) 2)))))
+
+(ert-deftest telegram-crew-monitors/crew-closed-as-an-edit-is-on-its-way ()
+  "Away, the crew closing as an edit of a message is on its way: its
+answer doesn't undo the message kept as closed; back, edited back."
+  (+test-crew-monitors
+    (let* ((closing t)
+           (+test-telegram-bot-replies
+            (list (cons "editMessageText"
+                        (lambda (params)
+                          (when (and closing (equal (plist-get params :message_id) (+test-crew-monitors--id "unstick")))
+                            (setq closing nil)
+                            (run-hook-with-args 'agent-workspace-closing-functions "/proj/"))
+                          (+test-telegram-bot--answer "editMessageText" params))))))
+      (+my/presence-set 'away)
+      (should (string-match-p "its crew is closed in Emacs</i>\\'"
+                              (plist-get (+test-crew-monitors--edited "unstick" 2) :text)))
+      (+test-telegram-settle 0.2)
+      (should (eq (plist-get (+test-crew-monitors--kept "unstick") :footer) 'closed))
+      (dolist (status +test-crew-monitors)
+        (run-hook-with-args 'agent-workspace-monitor-functions "/proj/" (copy-sequence status)))
+      (should (string-match-p +test-crew-monitors--stamp (plist-get (+test-crew-monitors--edited "unstick" 3) :text))))))
 
 ;; ====== LOADED INTO A RUNNING EMACS ======
 
