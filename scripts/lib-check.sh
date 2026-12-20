@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The checks of one of the agent libraries this config loads from its working
-# copy (agent-ui, agent-workflow, agent-workspace, in ~/dev), as its CI runs
-# them: all of them pass before its commits are pushed
-# (skills/agent-libraries/SKILL.md).
+# copy (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
+# in ~/dev), as its CI runs them: all of them pass before its commits are
+# pushed (skills/agent-libraries/SKILL.md).
 #
 #   scripts/lib-check.sh agent-workflow              every check
 #   scripts/lib-check.sh agent-workflow --no-update  its dependencies as they are
@@ -25,8 +25,8 @@
 #              UI's working copy, straight's repository of a package), left
 #              as it is. An agent's worktree's .deps/ (git ignores it: a new
 #              worktree has none) first gets what it lacks of the working
-#              copy's linked, not cloned again, and agent-ui linked to the
-#              checkout it's checked against
+#              copy's linked, not cloned again, and agent-ui (and
+#              agent-workspace) linked to the checkout it's checked against
 #   compile    make compile: the package and its tests, a warning an error
 #   alone      each file of the package compiled alone, as melpazoid does: a
 #              function of another file called without its declare-function
@@ -36,10 +36,11 @@
 #              section "with ..." (its forward declarations, package and
 #              layout are information)
 #
-# agent-workflow and agent-workspace are checked against Agent UI's working
-# copy (AGENT_UI: agent-ui beside them), as this config uses them with it;
-# from an agent's worktree, against its own worktree of agent-ui when that's
-# on the same branch (its issue changes agent-ui too).
+# agent-workflow, agent-workspace and agent-workspace-telegram are checked
+# against Agent UI's working copy (AGENT_UI: agent-ui beside them), as this
+# config uses them with it, and agent-workspace-telegram against Agent
+# workspace's too (AGENT_WORKSPACE); from an agent's worktree, against its own
+# worktree of each when that's on the same branch (its issue changes it too).
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
 # the crew's maintainers): the libraries' tests time their agents, and a
@@ -75,7 +76,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/lib-where.sh
 . "$ROOT/scripts/lib-where.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
 STEPS="deps compile alone lint test melpazoid"
 
 name='' update=1 from=deps wait=1
@@ -115,13 +116,19 @@ LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name}
 mkdir -p "$LOG_DIR"
 EMACS=${EMACS:-emacs}
 
-# make's variables: Agent UI's checkout for those built on it (its working
-# copy, or the agent's worktree of it).
+# make's variables: Agent UI's checkout for those built on it, Agent
+# workspace's for agent-workspace-telegram (their working copies, or the
+# agent's worktrees of them).
 MAKE_ARGS=("EMACS=$EMACS")
 AGENT_UI_DIR=''
 if [ "$name" != agent-ui ] && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
   AGENT_UI_DIR=$LIB_AGENT_UI
   MAKE_ARGS+=("AGENT_UI=$AGENT_UI_DIR")
+fi
+AGENT_WORKSPACE_DIR=''
+if [ "$name" = agent-workspace-telegram ] && [ -f "$LIB_AGENT_WORKSPACE/agent-workspace.el" ]; then
+  AGENT_WORKSPACE_DIR=$LIB_AGENT_WORKSPACE
+  MAKE_ARGS+=("AGENT_WORKSPACE=$AGENT_WORKSPACE_DIR")
 fi
 
 # ====== ONE AT A TIME ======
@@ -179,8 +186,8 @@ take_lock() {
 # An agent's worktree's .deps/: what it lacks of the working copy's linked
 # (their checkouts, links resolved: a clone in a .deps/ is brought to its
 # latest below, as the working copy's check does), not cloned again; its
-# agent-ui a link to the checkout it's checked against (one there left as
-# it is, unless a link).
+# agent-ui (and agent-workspace) a link to the checkout it's checked against
+# (one there left as it is, unless a link).
 link_deps() {
   local dep base real
   mkdir -p .deps || return 1
@@ -188,6 +195,7 @@ link_deps() {
     [ -e "$dep" ] || continue
     base=${dep##*/}
     [ "$base" != agent-ui ] || continue
+    [ "$base" != agent-workspace ] || [ -z "$AGENT_WORKSPACE_DIR" ] || continue
     if [ -e ".deps/$base" ] || [ -L ".deps/$base" ]; then
       continue
     fi
@@ -195,12 +203,20 @@ link_deps() {
     ln -s "$real" ".deps/$base" || return 1
     echo ".deps/$base: linked to $real"
   done
-  [ -n "$AGENT_UI_DIR" ] || return 0
-  if [ -e .deps/agent-ui ] && [ ! -L .deps/agent-ui ]; then
-    echo ".deps/agent-ui: a checkout of its own, left as it is (checked against $AGENT_UI_DIR)"
-  elif [ "$(readlink .deps/agent-ui 2>/dev/null)" != "$AGENT_UI_DIR" ]; then
-    ln -sfn "$AGENT_UI_DIR" .deps/agent-ui || return 1
-    echo ".deps/agent-ui: linked to $AGENT_UI_DIR"
+  link_checked agent-ui "$AGENT_UI_DIR" || return 1
+  link_checked agent-workspace "$AGENT_WORKSPACE_DIR"
+}
+
+# .deps/NAME a link to CHECKOUT, the one it's checked against (none: left
+# as it is); a checkout of its own there left as it is.
+link_checked() {
+  local name=$1 checkout=$2
+  [ -n "$checkout" ] || return 0
+  if [ -e ".deps/$name" ] && [ ! -L ".deps/$name" ]; then
+    echo ".deps/$name: a checkout of its own, left as it is (checked against $checkout)"
+  elif [ "$(readlink ".deps/$name" 2>/dev/null)" != "$checkout" ]; then
+    ln -sfn "$checkout" ".deps/$name" || return 1
+    echo ".deps/$name: linked to $checkout"
   fi
 }
 
@@ -217,10 +233,10 @@ check_deps() {
     [ -e "$dep/.git" ] || continue
     # A link to a checkout that isn't a clone in a .deps/ (agent-ui's
     # working copy, ~/dev/agent-ui, or an agent's worktree of it;
-    # straight's repository of a package Doom pins): someone's own, left
-    # as it is. Fetched shallow and reset,
-    # its history was cut there (git log said grafted), its work not
-    # committed or pushed lost, a package moved off its pin.
+    # agent-workspace's likewise; straight's repository of a package Doom
+    # pins): someone's own, left as it is. Fetched shallow and reset, its
+    # history was cut there (git log said grafted), its work not committed
+    # or pushed lost, a package moved off its pin.
     if [ -L "$dep" ]; then
       real=$(cd "$dep" && pwd -P)
       if [ "$(basename "$(dirname "$real")")" != .deps ]; then

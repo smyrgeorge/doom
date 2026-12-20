@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One of the agent libraries this config loads from its working copy
-# (agent-ui, agent-workflow, agent-workspace, in ~/dev) brought into your
-# running Emacs as it is there now (skills/agent-libraries/SKILL.md):
+# (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, in
+# ~/dev) brought into your running Emacs as it is there now
+# (skills/agent-libraries/SKILL.md):
 #
 #   scripts/lib-reload.sh agent-workflow         your Emacs runs its new code
 #   scripts/lib-reload.sh agent-workflow --sync  then doom sync too
@@ -48,7 +49,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
 
 name='' sync=0
 while [ $# -gt 0 ]; do
