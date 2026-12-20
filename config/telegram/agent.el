@@ -18,6 +18,11 @@
 
 (declare-function agent-workspace-agent-project "agent-workspace-core")
 
+(defvar +my/telegram-agent-command nil
+  "cmd/telegram's path, the command a crew's agent runs to reach you, as
+its session is told it (`+my/telegram-agent-context'). nil: it's told
+only how to answer a message from Telegram.")
+
 (defvar +my/telegram--agent-sent nil
   "When cmd/telegram sent its last messages (`float-time'), the latest first.")
 
@@ -75,10 +80,10 @@ crew's agent), or nil."
          "The user's Telegram bot isn't set up (M-x +my/telegram-bot-setup)")
         ((and (memq op '(send ask)) (not agent))
          "Only a crew's agents reach the user on Telegram, in their crew's group: this isn't one, or its crew has no group")
-        ((and (fboundp '+my/presence) (eq (+my/presence) 'quiet) (memq op '(send ask)))
+        ((and (eq (+my/telegram-presence) 'quiet) (memq op '(send ask)))
          (format "The user is quiet until %s: nothing reaches them till then"
-                 (format-time-string "%H:%M" (plist-get (+my/presence-info) :until))))
-        ((and (eq op 'ask) (fboundp '+my/presence) (eq (+my/presence) 'here))
+                 (format-time-string "%H:%M" (plist-get (+my/telegram-presence-info) :until))))
+        ((and (eq op 'ask) (eq (+my/telegram-presence) 'here))
          "The user is at Emacs: ask them the usual way (AskUserQuestion, or a question on your canvas)")
         ((and (memq op '(send ask))
               (>= (length (seq-filter (lambda (time) (> time (- (float-time) 60))) +my/telegram--agent-sent))
@@ -99,7 +104,7 @@ user's answer. Returns at once."
                    (refusal (+my/telegram--agent-refusal op agent)))
         (cond
          ((eq op 'presence)
-          (let ((info (and (fboundp '+my/presence-info) (+my/presence-info))))
+          (let ((info (+my/telegram-presence-info)))
             (+my/telegram--agent-done
              dir 0 (concat (symbol-name (or (plist-get info :state) 'here))
                            (if (plist-get info :note) (format " (%s)" (plist-get info :note)) "")
@@ -139,7 +144,7 @@ user's answer. Returns at once."
 ;; ASK
 (defun +my/telegram--agent-ask (dir question options multiple timeout from)
   "Ask QUESTION with OPTIONS (several with MULTIPLE), or for your reply's
-text, FROM who asks (`+my/telegram--agent-from'): the answer into DIR once
+text, FROM who asks (`+my/telegram--agent-where'): the answer into DIR once
 given; none in TIMEOUT seconds, the message says so."
   (let* ((picked nil)
          (answered nil)
@@ -188,18 +193,21 @@ Non-nil if taken (`+my/telegram-bot-message-functions')."
 
 ;; WHAT A CREW'S AGENT IS TOLD
 (defun +my/telegram-agent-context (agent)
-  "With the bot set up and AGENT's crew linked to a group: cmd/telegram, for
-AGENT's session (`agent-workspace-context-functions'), else nil."
+  "With the bot set up and AGENT's crew linked to a group: how to answer a
+message from Telegram, and cmd/telegram (`+my/telegram-agent-command'),
+for AGENT's session (`agent-workspace-context-functions'), else nil."
   (when (and (+my/telegram-bot-paired-p) (+my/telegram-group (agent-workspace-agent-project agent)))
-    (let ((cmd (abbreviate-file-name (expand-file-name "cmd/telegram" doom-user-dir))))
-      (format "Your crew has a Telegram group, a topic of yours in it: what the user writes there comes to you as \
+    (concat
+     (format "Your crew has a Telegram group, a topic of yours in it: what the user writes there comes to you as \
 their prompt. A message that starts with %s came from there, and your reply goes there too: the user reads it on a \
 phone. Lead with the answer in a sentence or two, keep the whole reply to about five short lines, and use no tables, \
 diagrams or canvas (the writing style's section Replies read in Telegram). \
-While they're away, your answers and raised hands reach them there by themselves: ask the usual way. \
-To reach them there on purpose, when they asked you to, or with a file worth their seeing (a screenshot, a chart, a \
-log): %s send TEXT [--file PATH | --photo PATH]; %s ask QUESTION [--option A]... [--multiple] [--timeout SECONDS] \
-while they're away (it waits, then prints their answer); %s presence."
-              (string-trim +my/telegram-crew-talk-mark) cmd cmd cmd))))
+While they're away, your answers and raised hands reach them there by themselves: ask the usual way."
+             (string-trim +my/telegram-crew-talk-mark))
+     (when-let* ((cmd (and +my/telegram-agent-command (abbreviate-file-name +my/telegram-agent-command))))
+       (format " To reach them there on purpose, when they asked you to, or with a file worth their seeing (a \
+screenshot, a chart, a log): %s send TEXT [--file PATH | --photo PATH]; %s ask QUESTION [--option A]... [--multiple] \
+[--timeout SECONDS] while they're away (it waits, then prints their answer); %s presence."
+               cmd cmd cmd)))))
 
 (add-hook 'agent-workspace-context-functions #'+my/telegram-agent-context)

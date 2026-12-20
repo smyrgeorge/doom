@@ -60,6 +60,50 @@ there (no \"While you were away\")."
           (+test-telegram-settle 0.05)
           (should-not notices))))))
 
+(ert-deftest telegram-commands/presence-not-kept ()
+  "Your presence not kept here (`+my/telegram-presence-function' and
+`+my/telegram-presence-set-function' nil, as bot.el leaves them): /away,
+/quiet and /here say so, nothing set; /status says nothing of you. This
+config keeps it: config/presence.el's."
+  (+test-telegram-commands
+    (should (eq +my/telegram-presence-function #'+my/presence-info))
+    (should (eq +my/telegram-presence-set-function #'+my/presence-set))
+    (let ((+my/telegram-presence-function nil)
+          (+my/telegram-presence-set-function nil))
+      (dolist (command '("/away back at 15:00" "/quiet 2h" "/here"))
+        (should (equal (+test-telegram-commands--say command) "Your presence isn't kept in this Emacs.")))
+      (should (eq (+my/presence) 'here))
+      (should-not (string-search "You:" (+my/telegram-status-text nil))))))
+
+(ert-deftest telegram-commands/presence-changes-told ()
+  "config/presence.el tells the crew's side of each change
+\(`+my/telegram-presence-changed'): each of
+`+my/telegram-presence-change-functions' called with (OLD NEW), one failing
+said, the others told still."
+  (should (memq #'+my/telegram-presence-changed +my/presence-change-functions))
+  (let ((told nil))
+    (+test-telegram-commands
+      (let ((+my/presence-change-functions (list #'+my/telegram-presence-changed))
+            (+my/telegram-presence-change-functions
+             (list (lambda (_old _new) (error "Broken"))
+                   (lambda (old new) (push (list old new) told))))
+            (inhibit-message t))
+        (+my/presence-set 'away)
+        (+my/presence-set 'quiet :until (time-add nil 3600))
+        (+my/presence-set 'here)))
+    (should (equal (reverse told) '((here away) (away quiet) (quiet here))))))
+
+(ert-deftest telegram-commands/quiet-until ()
+  "/quiet's end: a while (2h, 30m) from now, or a time's next (08:00);
+anything else, none."
+  (let ((now (float-time)))
+    (should (< (abs (- (float-time (+my/telegram--quiet-until "2h")) (+ now 7200))) 5))
+    (should (< (abs (- (float-time (+my/telegram--quiet-until " 30m ")) (+ now 1800))) 5))
+    (let ((then (+my/telegram--quiet-until "08:00")))
+      (should (equal (format-time-string "%H:%M" then) "08:00"))
+      (should (< now (float-time then) (+ now 86401))))
+    (should-not (+my/telegram--quiet-until "someday"))))
+
 ;; ====== /STATUS ======
 
 (ert-deftest telegram-commands/status ()

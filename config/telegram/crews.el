@@ -118,7 +118,7 @@ question asked as a permission (Qwen Code's). An agent workspace before
   "Non-nil if AGENT's raised hands go to Telegram now (see above)."
   (and (+my/telegram-bot-paired-p)
        (+my/telegram--crew-linked-p agent)
-       (or (and (fboundp '+my/presence) (eq (+my/presence) 'away))
+       (or (eq (+my/telegram-presence) 'away)
            (+my/telegram-crew-from-telegram-p agent))))
 
 (defun +my/telegram--hand-buttons (labels)

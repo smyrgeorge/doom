@@ -307,7 +307,7 @@ agent with a thread of its own (`+my/telegram-crew-thread-open-p')."
   (when-let* ((agent (+my/telegram-crew--agent-of buffer)))
     (and (+my/telegram-bot-paired-p)
          (or (buffer-local-value '+my/telegram-crew--from-telegram buffer)
-             (and (fboundp '+my/presence) (eq (+my/presence) 'away)
+             (and (eq (+my/telegram-presence) 'away)
                   (+my/telegram-crew-thread-open-p agent))))))
 
 (defun +my/telegram-crew-talk--reply-to (prompt chat thread)

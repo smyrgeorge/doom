@@ -131,7 +131,7 @@ what happened, the issue's id and title when there is one."
 (defun +my/telegram-crew-room--live-p (project)
   "Non-nil if PROJECT's room goes to its group now: you away, the bot set
 up, the crew open in Emacs and linked."
-  (and (fboundp '+my/presence) (eq (+my/presence) 'away)
+  (and (eq (+my/telegram-presence) 'away)
        (+my/telegram-bot-paired-p)
        (+my/telegram-group project)
        (featurep 'agent-workspace-core) (member project (agent-workspace-crews))))

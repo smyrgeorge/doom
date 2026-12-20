@@ -176,6 +176,20 @@ transcription failing: said, the file deleted; nothing heard: said."
       (+test-voice--said "\\`Nothing heard\\.\\'"))
     (should-not (+test-voice--sent))))
 
+(ert-deftest telegram-voice/no-transcription-set ()
+  "No transcription set (`+my/telegram-voice-transcribe-function' nil, as
+voice.el leaves it): said, nothing downloaded. Set, this config's voice
+input does it."
+  (+test-voice
+    (should (eq +my/telegram-voice-transcribe-function #'+my/voice-transcribe-file))
+    (should (eq +my/telegram-voice-missing-function #'+my/voice-missing))
+    (let ((+my/telegram-voice-transcribe-function nil)
+          (+my/telegram-voice-missing-function nil))
+      (+test-voice--note :thread (+test-telegram-crew-thread "ada"))
+      (+test-voice--said "\\`Voice notes aren't transcribed in this Emacs: type it instead\\.\\'")
+      (should-not (+test-telegram-bot-calls-of "getFile"))
+      (should-not +test-voice--transcribed))))
+
 (ert-deftest telegram-voice/in-your-chat-with-the-bot ()
   (+test-voice
     (+test-telegram-bot-message nil :voice 5)

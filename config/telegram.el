@@ -149,6 +149,14 @@ more wait their turn.")
 (defvar +my/telegram-bot-rate-window 60
   "Seconds `+my/telegram-bot-rate' counts over.")
 
+;; Its token in the system's keyring (config/emacs/keyring.el), asked for
+;; as the keyring asks (what's pasted leaves no copy): the bot's own
+;; default is auth-source, which can write only to a file.
+(setq +my/telegram-bot-token-get-function #'+my/keyring-get
+      +my/telegram-bot-token-save-function #'+my/keyring-save
+      +my/telegram-bot-token-delete-function #'+my/keyring-delete
+      +my/telegram-bot-token-read-function #'+my/keyring-read-secret)
+
 ;; A CREW'S GROUP (config/telegram/groups.el, config/telegram/crew-link.el)
 ;; Your agents reach you through the bot in their crew's group: a crew of
 ;; agents (config/agent-workspace.el) in a Telegram group of yours, each
@@ -218,14 +226,20 @@ none until you press Chat on its card (a lead's always).")
 ;; Each turn of an agent answers you in its topic, whoever started it: what
 ;; it said after its last tool call; its raised hands come there too, with
 ;; their buttons (config/telegram/crews.el; several questions, each with
-;; its own: crew-questions.el), and what it sends with cmd/telegram. A turn you started from Telegram answers you there
-;; whatever your presence, a reply to your message, in full. While the
-;; bot's queue holds more than this many messages, an agent's answers wait
-;; and go together, and its live message isn't edited (see AN AGENT AT
-;; WORK).
+;; its own: crew-questions.el), and what it sends with cmd/telegram. A turn
+;; you started from Telegram answers you there whatever your presence, a
+;; reply to your message, in full. While the bot's queue holds more than
+;; this many messages, an agent's answers wait and go together, and its
+;; live message isn't edited (see AN AGENT AT WORK).
 (defvar +my/telegram-crew-backlog 3
   "Messages waiting in the bot's queue beyond which a crew agent's answers
 wait, then go together.")
+
+;; Your presence is config/presence.el's: the crew's side reads it, sets it
+;; (/away, /quiet, /here from your phone) and is told when it changes.
+(setq +my/telegram-presence-function #'+my/presence-info
+      +my/telegram-presence-set-function #'+my/presence-set)
+(add-hook '+my/presence-change-functions #'+my/telegram-presence-changed)
 
 ;; A turn you didn't start from Telegram (an issue's report, a loop's turn)
 ;; answers you in short: its first paragraph (up to its first blank line),
@@ -424,6 +438,11 @@ minute, well within Telegram's 20 a minute in a group.")
 (defvar +my/telegram-voice-max-seconds 300
   "The longest voice note transcribed, in seconds: longer ones refused.")
 
+;; Transcribed by voice input (config/voice/engine.el), which says what it
+;; lacks (whisper.cpp, its model: scripts/whisper.sh).
+(setq +my/telegram-voice-transcribe-function #'+my/voice-transcribe-file
+      +my/telegram-voice-missing-function #'+my/voice-missing)
+
 ;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
 ;; chat's menu: /status (what waits for you, sent again with its buttons;
 ;; what your crews' agents are doing, a linked crew's board; your
@@ -443,6 +462,10 @@ minute, well within Telegram's 20 a minute in a group.")
 ;; message from Telegram (it starts with [Telegram]): short, for a phone.
 (defvar +my/telegram-agent-rate 5
   "Messages cmd/telegram sends at most in a minute.")
+
+;; cmd/telegram is this config's (cmd/telegram), the path its agents are
+;; told.
+(setq +my/telegram-agent-command (expand-file-name "cmd/telegram" doom-user-dir))
 
 ;; ====== KEY BINDINGS ======
 

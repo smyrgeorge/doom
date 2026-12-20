@@ -2,10 +2,11 @@
 ;; The bot: Emacs's line to you on Telegram (config/telegram.el, THE BOT).
 ;; Loaded from config/telegram.el.
 ;;
-;; WHO IT TALKS TO: the bot you made (its token in the keyring: host
-;; api.telegram.org, user its name) and you, paired once: your Telegram user
-;; and chat ids, with the bot's name and id, in `+my/telegram-bot-file' (no
-;; secret). Anyone else writing to it is ignored, never answered.
+;; WHO IT TALKS TO: the bot you made (its token kept: host api.telegram.org,
+;; user its name; `+my/telegram-bot-token-get-function') and you, paired
+;; once: your Telegram user and chat ids, with the bot's name and id, in
+;; `+my/telegram-bot-file' (no secret). Anyone else writing to it is
+;; ignored, never answered.
 ;;
 ;; RECEIVING: long polling (getUpdates, `+my/telegram-bot-poll-timeout'), a
 ;; call at a time, again as soon as one answers; the network down: again
@@ -144,6 +145,45 @@ basic group's topics on does it).")
   "Functions called with no argument when the bot starts polling, set up
 and paired (its commands registered: config/telegram/commands.el).")
 
+;; WHAT IT TAKES FROM WHAT'S AROUND IT: your presence, where its token is
+;; kept. Options, set by whoever loads it (config/telegram.el).
+(defvar +my/telegram-presence-function nil
+  "Function called with no argument: your presence, a plist (:state STATE
+:since TIME :note NOTE :until TIME), STATE here, away or quiet; when it
+began, away's note (\"back at 15:00\"), quiet's end. nil: not known,
+taken as neither here nor away: no answer or hand forwarded by itself,
+the topics' messages kept up to date.")
+
+(defvar +my/telegram-presence-set-function nil
+  "Function setting your presence, called with (STATE &key NOTE UNTIL BY):
+STATE here, away or quiet, away's NOTE, quiet's UNTIL (a time), BY
+`telegram' (/away, /quiet, /here from your phone). nil: those commands
+say your presence isn't kept here.")
+
+(defvar +my/telegram-presence-change-functions nil
+  "Functions called with (OLD NEW) when your presence changes (here, away,
+quiet), once told by `+my/telegram-presence-changed'.")
+
+(defvar +my/telegram-bot-token-get-function #'+my/telegram-bot-auth-source-get
+  "Function called with (:host HOST :user USER), returning the secret kept
+for them, or nil: the bot's token (HOST api.telegram.org, USER the bot's
+name). Its default reads auth-source (`auth-sources').")
+
+(defvar +my/telegram-bot-token-save-function #'+my/telegram-bot-auth-source-save
+  "Function called with (:host HOST :user USER :secret SECRET): SECRET kept
+for them, replacing one kept; an error if it couldn't. Its default,
+auth-source's first source that can write (a file, the Secret Service),
+which can't replace one: said.")
+
+(defvar +my/telegram-bot-token-delete-function #'+my/telegram-bot-auth-source-delete
+  "Function called with (:host HOST :user USER): their secret no longer
+kept. Its default, auth-source's (few of its sources can delete: then
+said, to do by hand).")
+
+(defvar +my/telegram-bot-token-read-function #'read-passwd
+  "Function called with (PROMPT CONFIRM) asking you for the bot's token,
+unseen as it's typed (`read-passwd''s arguments).")
+
 ;; WHO IT TALKS TO
 (defun +my/telegram-bot-pairing ()
   "Who the bot talks to (see `+my/telegram-bot--pairing'), or nil."
@@ -176,10 +216,11 @@ and paired (its commands registered: config/telegram/commands.el).")
   (and (plist-get (+my/telegram-bot-pairing) :user-id) t))
 
 (defun +my/telegram-bot--token-get ()
-  "The bot's token: from memory, else from the keyring (then held)."
+  "The bot's token: from memory, else where it's kept (then held)."
   (or +my/telegram-bot--token
       (when-let* ((bot (plist-get (+my/telegram-bot-pairing) :bot)))
-        (setq +my/telegram-bot--token (+my/keyring-get :host "api.telegram.org" :user bot)))))
+        (setq +my/telegram-bot--token
+              (funcall +my/telegram-bot-token-get-function :host "api.telegram.org" :user bot)))))
 
 (defun +my/telegram-bot--you-p (user)
   "Non-nil if USER (Telegram's, a plist) is you."
@@ -199,6 +240,85 @@ and paired (its commands registered: config/telegram/commands.el).")
   "Message ID of CHAT (nil: yours with the bot), as
 `+my/telegram-bot--by-message' keys it: an id is its chat's own."
   (cons (or chat (+my/telegram-bot-chat)) id))
+
+;; ITS TOKEN, KEPT: by default in auth-source, host api.telegram.org, user
+;; the bot's name, port 443 (a file of auth-source's asks for one). Read in
+;; any of `auth-sources'; saved in the first that can write (a file there
+;; already, the Secret Service); deleted where it can (neither its files
+;; nor macOS's Keychain nor the Secret Service can: said, to do by hand).
+(defvar auth-sources)
+(defvar auth-source-netrc-cache)
+(declare-function auth-source-search "auth-source")
+(declare-function auth-source-delete "auth-source")
+(declare-function auth-source-forget+ "auth-source")
+
+(cl-defun +my/telegram-bot-auth-source-get (&key host user)
+  "The secret auth-source keeps for USER at HOST (`auth-sources'), or nil."
+  (require 'auth-source)
+  (let ((secret (plist-get (car (auth-source-search :host host :user user :max 1 :require '(:secret)))
+                           :secret)))
+    (if (functionp secret) (funcall secret) secret)))
+
+(cl-defun +my/telegram-bot-auth-source-save (&key host user secret)
+  "SECRET kept for USER at HOST by auth-source: in the first of
+`auth-sources' that can write (a file there already, the Secret Service;
+not macOS's Keychain, which auth-source can't write), asked first as
+`auth-source-save-behavior' says. A user error if it didn't take (read
+back to check): none could write, or one kept for them already stays
+\(auth-source can't replace it)."
+  (require 'auth-source)
+  (auth-source-forget+ :host host :user user)
+  (dlet ((auth-sources (seq-remove (lambda (source) (string-search "macos-keychain" (format "%s" source)))
+                                   auth-sources)))
+    (let* ((found (car (auth-source-search :host host :user user :port "443" :secret secret
+                                           :max 1 :create t)))
+           (save (plist-get found :save-function)))
+      (when (functionp save)
+        (funcall save))))
+  (auth-source-forget+ :host host :user user)
+  ;; Its files' contents are kept by their modification time: the file
+  ;; just written, on a disk counting whole seconds (HFS), would read as
+  ;; it was.
+  (setq auth-source-netrc-cache nil)
+  (unless (equal (+my/telegram-bot-auth-source-get :host host :user user) secret)
+    (user-error "Not kept: none of auth-source's sources could write it (a file there already can), or one kept for %s at %s stays (delete it first)"
+                user host))
+  t)
+
+(cl-defun +my/telegram-bot-auth-source-delete (&key host user)
+  "The secret auth-source keeps for USER at HOST deleted, where its source
+can; non-nil if it's gone. Still there: said, a warning, to delete by
+hand."
+  (require 'auth-source)
+  ;; A source that can't delete fails an assertion.
+  (ignore-errors (auth-source-delete :host host :user user))
+  (auth-source-forget+ :host host :user user)
+  (if (not (+my/telegram-bot-auth-source-get :host host :user user))
+      t
+    (display-warning 'telegram (format "The secret for %s at %s is still in auth-source (%s): delete it there by hand"
+                                       user host (string-join (mapcar (lambda (source) (format "%s" source)) auth-sources) ", ")))
+    nil))
+
+;; YOUR PRESENCE: `+my/telegram-presence-function''s.
+(defun +my/telegram-presence-info ()
+  "Your presence: (:state STATE :since TIME :note NOTE :until TIME), or nil
+when it isn't known (see `+my/telegram-presence-function')."
+  (and +my/telegram-presence-function (funcall +my/telegram-presence-function)))
+
+(defun +my/telegram-presence ()
+  "Where you are: here, away or quiet; nil when it isn't known."
+  (plist-get (+my/telegram-presence-info) :state))
+
+(defun +my/telegram-presence-changed (old new)
+  "Your presence changed from OLD to NEW (here, away, quiet): each of
+`+my/telegram-presence-change-functions' told, one failing said, the others
+told still. Whoever keeps your presence calls it."
+  (run-hook-wrapped '+my/telegram-presence-change-functions
+                    (lambda (function)
+                      (condition-case err
+                          (funcall function old new)
+                        (error (message "Telegram: %s failed: %s" function (error-message-string err))))
+                      nil)))
 
 ;; RECEIVING
 (defun +my/telegram-bot-polling-p ()
@@ -1082,11 +1202,11 @@ retry_after; another error: said."
 ;; SETTING IT UP
 (defun +my/telegram-bot-setup (token)
   "Set up the bot (Emacs's line to you, see config/telegram.el): its TOKEN
-\(from @BotFather in Telegram: /newbot) checked and kept in the keyring;
-then a link to open (or its QR code to scan) and Start in Telegram, which
-pairs you."
-  (interactive (list (+my/keyring-read-secret
-                      "Your bot's token (in Telegram, @BotFather: /newbot, then its token): ")))
+\(from @BotFather in Telegram: /newbot) checked and kept
+\(`+my/telegram-bot-token-save-function'); then a link to open (or its QR
+code to scan) and Start in Telegram, which pairs you."
+  (interactive (list (funcall +my/telegram-bot-token-read-function
+                              "Your bot's token (in Telegram, @BotFather: /newbot, then its token): " nil)))
   (let ((token (string-trim token)))
     (unless (string-match-p "\\`[0-9]+:[A-Za-z0-9_-]\\{30,\\}\\'" token)
       (user-error "Not a bot's token (digits, a colon, then letters): @BotFather gives it"))
@@ -1103,7 +1223,18 @@ pairs you."
 (defun +my/telegram-bot--new-code ()
   "A new pairing code: 24 random bytes (the system's) as 32 of base64url's
 characters, those a Telegram link's /start carries."
-  (base64url-encode-string (+my/telegram--random-bytes 24) t))
+  (base64url-encode-string (+my/telegram-bot--random-bytes 24) t))
+
+(defun +my/telegram-bot--random-bytes (n)
+  "N random bytes, the system's (/dev/urandom), as a unibyte string: for
+secrets (Emacs's `random' isn't made for them)."
+  (with-temp-buffer
+    (set-buffer-multibyte nil)
+    (let ((coding-system-for-read 'binary))
+      (call-process "head" nil t nil "-c" (number-to-string n) "/dev/urandom"))
+    (unless (= (buffer-size) n)
+      (error "No random bytes from /dev/urandom"))
+    (buffer-string)))
 
 (defun +my/telegram-bot--qr (text)
   "TEXT as a QR code to insert (qrencode, TEXT on its stdin, not on its
@@ -1130,7 +1261,7 @@ QR code: opened, Telegram sends the bot /start CODE."
          (code (+my/telegram-bot--new-code))
          (link (format "https://t.me/%s?start=%s" name code))
          (qr (+my/telegram-bot--qr link)))
-    (+my/keyring-save :host "api.telegram.org" :user name :secret token)
+    (funcall +my/telegram-bot-token-save-function :host "api.telegram.org" :user name :secret token)
     (setq +my/telegram-bot--token token
           +my/telegram-bot--code (list :code code :until (time-add nil (* 60 10)) :wrong nil))
     (+my/telegram-bot--save-pairing (list :bot name :bot-id (plist-get bot :id)))
@@ -1139,7 +1270,7 @@ QR code: opened, Telegram sends the bot /start CODE."
       (let ((inhibit-read-only t))
         (erase-buffer)
         (insert (propertize "The Telegram bot\n\n" 'face 'bold)
-                (format "Its token is in the keyring. Now pair @%s with your Telegram account, within 10 minutes:\n" name)
+                (format "Its token is kept. Now pair @%s with your Telegram account, within 10 minutes:\n" name)
                 (if qr "scan this with your phone, or open the link, then press Start in Telegram.\n\n"
                   "open the link, then press Start in Telegram.\n\n"))
         (cond ((stringp qr) (insert qr "\n"))
@@ -1155,14 +1286,14 @@ QR code: opened, Telegram sends the bot /start CODE."
       (pop-to-buffer (current-buffer)))))
 
 (defun +my/telegram-bot-forget ()
-  "Forget the bot: its token out of the keyring, who it talks to deleted,
+  "Forget the bot: its token no longer kept, who it talks to deleted,
 polling stopped. Revoke the token in Telegram too (@BotFather: /revoke)."
   (interactive)
   (when (y-or-n-p "Forget the Telegram bot (its token, who it talks to)? ")
     (+my/telegram-bot-stop)
     (+my/telegram-bot--clear-queue)
     (when-let* ((bot (plist-get (+my/telegram-bot-pairing) :bot)))
-      (+my/keyring-delete :host "api.telegram.org" :user bot))
+      (funcall +my/telegram-bot-token-delete-function :host "api.telegram.org" :user bot))
     (when (file-exists-p +my/telegram-bot-file)
       (delete-file +my/telegram-bot-file))
     (run-hooks '+my/telegram-bot-forgotten-functions)
