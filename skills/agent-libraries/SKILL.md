@@ -275,6 +275,9 @@ this config lists it wherever the others are:
 - This skill, `AGENTS.md`, `README.md` and `docs/` where they name the libraries; their tests.
 
 Its first push goes through `lib-push.sh` too, once `lib-check.sh` passed: an empty GitHub gets every commit of `main`.
+melpazoid asks GitHub's API for the license, which sees none before that push: `lib-check.sh` takes its "Add a LICENSE
+file" as information, and says so, while the GitHub is empty, the LICENSE committed, and it's melpazoid's only error or
+warning.
 
 ## Shell traps
 
