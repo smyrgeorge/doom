@@ -247,6 +247,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/monitors/unstick.el` | [This project's monitors](#this-projects-monitors): a stalled agent reported to the lead |
 | `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
 | `.agent-workspace/monitors/refresh-idle.el` | [This project's monitors](#this-projects-monitors): the lead and the scribe started again, fresh, after 10 minutes at rest |
+| `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the agents a fresh clone starts, their roles, colours and loops, the layout and settings; each machine's own crew.json read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |
