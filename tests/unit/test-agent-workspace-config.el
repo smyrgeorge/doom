@@ -122,8 +122,8 @@ no layout's selected or open."
             (ert-info ((plist-get agent :name))
               (should (assoc (plist-get agent :role) roles)))))
       (remhash +test-root agent-workspace--roles-cache))
-    (cl-loop for key in data by #'cddr
-             do (should (memq key '(:version :agents :favourites :layout :settings))))
+    (should-not (seq-difference (cl-loop for key in data by #'cddr collect key)
+                                '(:version :agents :favourites :layout :settings)))
     (dolist (agent (plist-get data :agents))
       (ert-info ((plist-get agent :name))
         (should-not (plist-member agent :asleep))
