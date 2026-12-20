@@ -225,6 +225,16 @@ refused, exit 1 with Telegram's reason."
         (should (search-forward "(it starts with `[Telegram]`)" nil t)))
       (cl-letf (((symbol-function '+my/telegram-group) #'ignore))
         (should-not (+my/telegram-agent-context ada))))
+    ;; cmd/telegram's path, this config's (`+my/telegram-agent-command');
+    ;; none (agent.el's default), the agent told only how to answer.
+    (let ((ada (+test-telegram-crew-agent "ada")))
+      (should (equal +my/telegram-agent-command (expand-file-name "cmd/telegram" doom-user-dir)))
+      (should (string-search (concat (abbreviate-file-name +my/telegram-agent-command) " ask QUESTION")
+                             (+my/telegram-agent-context ada)))
+      (let ((+my/telegram-agent-command nil))
+        (let ((context (+my/telegram-agent-context ada)))
+          (should (string-suffix-p "ask the usual way." context))
+          (should-not (string-search "cmd/telegram" context)))))
     (cl-letf (((symbol-function '+my/telegram-bot-paired-p) #'ignore))
       (should-not (+my/telegram-agent-context (+test-telegram-crew-agent "ada")))
       (let ((dir (+test-telegram-agent--request "send" :text "hi")))

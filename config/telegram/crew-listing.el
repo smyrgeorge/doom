@@ -62,7 +62,6 @@
 
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core")
-(declare-function +my/presence "presence")
 
 (defvar +my/telegram-crew-listings nil
   "The listing topics, in the order they were defined: (NAME . PLIST)...
@@ -218,7 +217,7 @@ keyboard, or nil if it has none."
 
 (defun +my/telegram-crew-listing--live-p ()
   "Non-nil if the messages are kept up to date: you're away (or quiet)."
-  (not (and (fboundp '+my/presence) (eq (+my/presence) 'here))))
+  (not (eq (+my/telegram-presence) 'here)))
 
 (defun +my/telegram-crew-listing--handles (listing &optional project)
   "LISTING's handles in PROJECT's crew (default: every crew open in Emacs),
@@ -725,8 +724,9 @@ it). With :prune, those of items gone deleted."
 
 ;; WHEN IT CHANGES
 (defun +my/telegram-crew-listing--presence-h (old new)
-  "You back at Emacs, or away from it (`+my/presence-change-functions'):
-each message brought up to date at once (back: saying you're at Emacs)."
+  "You back at Emacs, or away from it
+\(`+my/telegram-presence-change-functions'): each message brought up to
+date at once (back: saying you're at Emacs)."
   (when (or (eq old 'here) (eq new 'here))
     (dolist (each +my/telegram-crew-listings)
       (+my/telegram-crew-listing-catch-up (car each)))))
@@ -771,7 +771,7 @@ asked again)."
     (+my/telegram-crew-listing--set (car each) :iconing nil)
     (+my/telegram-crew-listing-catch-up (car each))))
 
-(add-hook '+my/presence-change-functions #'+my/telegram-crew-listing--presence-h)
+(add-hook '+my/telegram-presence-change-functions #'+my/telegram-crew-listing--presence-h)
 (add-hook '+my/telegram-group-linked-functions #'+my/telegram-crew-listing--linked-h)
 (add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-crew-listing--unlinked-h)
 (add-hook '+my/telegram-crew-topic-made-functions #'+my/telegram-crew-listing--topic-made-h)

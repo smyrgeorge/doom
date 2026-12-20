@@ -17,7 +17,7 @@
   "The curl run for the bot's calls (the tests use a stand-in).")
 
 (defvar +my/telegram-bot--token nil
-  "The bot's token, read from the keyring once, held in memory only.")
+  "The bot's token, read where it's kept once, held in memory only.")
 
 (defvar +my/telegram-bot-http-function #'+my/telegram-bot--curl
   "How the bot calls the Bot API: a function of (METHOD PARAMS CALLBACK),

@@ -170,6 +170,23 @@ nothing."
     (+test-telegram-settle 0.1)
     (should-not (seq-some (lambda (params) (string-search " wants " (plist-get params :text))) +test-telegram-bot-sent))))
 
+(ert-deftest telegram-crews/your-presence-as-its-function-says ()
+  "Your presence read through `+my/telegram-presence-function' (this
+config's: config/presence.el): none (bot.el's default), not known, nothing
+goes, though config/presence.el says away; another, its word taken."
+  (+test-telegram-crews
+    (should (eq +my/telegram-presence-function #'+my/presence-info))
+    (let ((+my/telegram-presence-function nil))
+      (should-not (+my/telegram-presence))
+      (+test-telegram-crew-raise "ada" "req-1" "wants to run npm install")
+      (+test-telegram-settle 0.1)
+      (should-not (seq-some (lambda (params) (string-search " wants " (plist-get params :text))) +test-telegram-bot-sent)))
+    (+my/presence-set 'here)
+    (let ((+my/telegram-presence-function (lambda () (list :state 'away))))
+      (should (eq (+my/telegram-presence) 'away))
+      (+test-telegram-crew-raise "ken" "req-2" "wants to run npm test")
+      (should (equal (plist-get (+test-telegram-crews--hand "ken") :text) "ken (reviewer) wants to run npm test")))))
+
 ;; SEVERAL QUESTIONS (config/telegram/crew-questions.el)
 (defconst +test-telegram-crews--questions
   (list (list :key "question_0" :title "Next" :question "Restore or rebuild?" :type 'single-select

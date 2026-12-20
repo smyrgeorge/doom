@@ -16,6 +16,13 @@
 (defvar +my/telegram-bot-rate-window)
 (defvar +my/telegram-bot--code)
 (defvar +my/telegram-bot-qrencode-program)
+(defvar +my/telegram-bot-token-get-function)
+(defvar +my/telegram-bot-token-save-function)
+(defvar +my/telegram-bot-token-delete-function)
+(defvar +my/telegram-bot-token-read-function)
+(defvar auth-sources)
+(defvar auth-source-save-behavior)
+(defvar auth-source-netrc-use-gpg-tokens)
 
 (defun +test-telegram-bot--sent-texts ()
   "The texts the bot sent, the oldest first."
@@ -502,6 +509,77 @@ Telegram's 429: again after its retry_after."
     (should-not (+test-telegram--keyring-get :host "api.telegram.org" :user "stand_in_emacs_bot"))
     (should-not (file-exists-p +my/telegram-bot-file))
     (should-not (+my/telegram-bot-paired-p))))
+
+(ert-deftest telegram-bot/its-token-kept-where-its-options-say ()
+  "This config keeps the token in its keyring, asked for as the keyring
+asks; other functions given, the bot asks, keeps, reads and deletes it
+through them alone, the keyring untouched."
+  (+test-telegram-with
+    (should (eq +my/telegram-bot-token-get-function #'+my/keyring-get))
+    (should (eq +my/telegram-bot-token-save-function #'+my/keyring-save))
+    (should (eq +my/telegram-bot-token-delete-function #'+my/keyring-delete))
+    (should (eq +my/telegram-bot-token-read-function #'+my/keyring-read-secret))
+    (let* ((kept nil)
+           (asked nil)
+           (+my/telegram-bot-token-get-function
+            (cl-function (lambda (&key host user) (cdr (assoc (list host user) kept)))))
+           (+my/telegram-bot-token-save-function
+            (cl-function (lambda (&key host user secret) (push (cons (list host user) secret) kept) t)))
+           (+my/telegram-bot-token-delete-function
+            (cl-function (lambda (&key host user) (setq kept (assoc-delete-all (list host user) kept)))))
+           (+my/telegram-bot-token-read-function
+            (lambda (prompt confirm) (push (list prompt confirm) asked) +test-telegram-bot-token)))
+      (should (equal (eval (cadr (interactive-form #'+my/telegram-bot-setup)) t) (list +test-telegram-bot-token)))
+      (should (string-prefix-p "Your bot's token" (car (car asked))))
+      (+test-telegram-bot-setup-code)
+      (should (equal kept (list (cons '("api.telegram.org" "stand_in_emacs_bot") +test-telegram-bot-token))))
+      (should-not +test-telegram-keyring)
+      (setq +my/telegram-bot--token nil)
+      (should (equal (+my/telegram-bot--token-get) +test-telegram-bot-token))
+      (cl-letf (((symbol-function 'y-or-n-p) (lambda (&rest _) t))
+                ((symbol-function 'message) #'ignore))
+        (+my/telegram-bot-forget))
+      (should-not kept))))
+
+(ert-deftest telegram-bot/its-token-in-auth-source-by-default ()
+  "bot.el's own keeping (its options' defaults): auth-source, the token
+saved in a file of `auth-sources' (port 443), read from it; one kept
+already stays, said; deleting it, which a file can't, said."
+  (require 'auth-source)
+  (let* ((file (make-temp-file (+test-tmp-file "telegram/authinfo-")))
+         (auth-sources (list file))
+         (auth-source-save-behavior t)
+         (auth-source-netrc-use-gpg-tokens 'never)
+         (inhibit-message t)
+         (warned nil))
+    (cl-letf (((symbol-function 'display-warning) (lambda (_type text &rest _) (push text warned))))
+      (should (+my/telegram-bot-auth-source-save :host "api.telegram.org" :user "my_bot" :secret "123:abc"))
+      (should (string-search "machine api.telegram.org login my_bot port 443 password 123:abc"
+                             (with-temp-buffer (insert-file-contents file) (buffer-string))))
+      (should (equal (+my/telegram-bot-auth-source-get :host "api.telegram.org" :user "my_bot") "123:abc"))
+      (should-not (+my/telegram-bot-auth-source-get :host "api.telegram.org" :user "other_bot"))
+      (should-error (+my/telegram-bot-auth-source-save :host "api.telegram.org" :user "my_bot" :secret "456:def")
+                    :type 'user-error)
+      (should (equal (+my/telegram-bot-auth-source-get :host "api.telegram.org" :user "my_bot") "123:abc"))
+      (should-not warned)
+      (should-not (+my/telegram-bot-auth-source-delete :host "api.telegram.org" :user "my_bot"))
+      (should (string-search file (car warned))))))
+
+(ert-deftest telegram-bot/its-token-never-saved-in-macos-keychain ()
+  "auth-source can't write macOS's Keychain (its create is a TODO calling
+`debug'): left out of `auth-sources' when saving; none left that can
+write, not kept, said."
+  (require 'auth-source)
+  (let ((auth-sources '(macos-keychain-internet macos-keychain-generic "~/no-such-authinfo"))
+        (created nil))
+    (cl-letf (((symbol-function 'auth-source-search)
+               (lambda (&rest spec)
+                 (when (plist-get spec :create)
+                   (push auth-sources created))
+                 nil)))
+      (should-error (+my/telegram-bot-auth-source-save :host "api.telegram.org" :user "my_bot" :secret "123:abc")
+                    :type 'user-error))
+    (should (equal created '(("~/no-such-authinfo"))))))
 
 (ert-deftest telegram-bot/started-with-emacs-if-set-up ()
   (+test-telegram-with

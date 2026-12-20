@@ -339,8 +339,8 @@ message too."
       (+my/telegram-crew-live-start buffer))))
 
 (defun +my/telegram-crew-live--presence-h (_old new)
-  "You away now (`+my/presence-change-functions'): each linked crew's
-agent at work gets its turn's live message."
+  "You away now (`+my/telegram-presence-change-functions'): each linked
+crew's agent at work gets its turn's live message."
   (when (and (eq new 'away) (featurep 'agent-workspace-core))
     (dolist (link (+my/telegram-groups--read))
       (dolist (agent (agent-workspace-agents (car link)))
@@ -382,7 +382,7 @@ then forgotten."
 
 (add-hook 'agent-workspace-change-functions #'+my/telegram-crew-live--change-h)
 (add-hook 'agent-workspace-state-change-functions #'+my/telegram-crew-live--state-h)
-(add-hook '+my/presence-change-functions #'+my/telegram-crew-live--presence-h)
+(add-hook '+my/telegram-presence-change-functions #'+my/telegram-crew-live--presence-h)
 (add-hook '+my/telegram-group-unlinked-functions #'+my/telegram-crew-live--unlinked-h)
 (add-hook '+my/telegram-bot-forgotten-functions #'+my/telegram-crew-live--forget)
 ;; Before the crews close (agent-workspace's own, as Emacs quits): their

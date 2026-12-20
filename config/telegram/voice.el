@@ -4,12 +4,12 @@
 ;; them. Loaded from config/telegram.el.
 ;;
 ;; A voice note (or an audio file) from you in a linked group: refused at
-;; once when longer than `+my/telegram-voice-max-seconds', or voice input
-;; isn't set up here (config/voice.el: run scripts/whisper.sh); else a ✍ on
-;; it, downloaded (bot-http.el: the token on no command line), transcribed
-;; by voice input (`+my/voice-transcribe-file': the same model, language
-;; and words as SPC i v, the agent's project's names), the file deleted
-;; whatever happened. Then "Heard: ..." replying to it, with what to do:
+;; once when longer than `+my/telegram-voice-max-seconds', or there's no
+;; transcription here (`+my/telegram-voice-transcribe-function' none, or
+;; `+my/telegram-voice-missing-function' saying what it lacks); else a ✍
+;; on it, downloaded (bot-http.el: the token on no command line),
+;; transcribed (in the agent's session's buffer: its project's names), the
+;; file deleted whatever happened. Then "Heard: ..." replying to it, with what to do:
 ;; - in an agent's topic, or a reply to its message: Send (to it; its
 ;;   question's answer, while it asks you in its session, as typed there:
 ;;   config/telegram/crew-talk.el; a reply to one of its several
@@ -25,13 +25,21 @@
 ;; Telegram's servers): transcribed here. Elsewhere (your chat with the
 ;; bot), where voice notes go said.
 
-(declare-function +my/voice-transcribe-file "../voice/engine")
-(declare-function +my/voice-missing "../voice/engine")
 (declare-function agent-workspace-crews "agent-workspace-core")
 (declare-function agent-workspace-agents "agent-workspace-core")
 (declare-function agent-workspace-agent-name "agent-workspace-core")
 (declare-function agent-workspace-agent-buffer "agent-workspace-core")
 (declare-function agent-workspace-live-p "agent-workspace-core")
+
+(defvar +my/telegram-voice-transcribe-function nil
+  "Function transcribing a voice note, called with (FILE CALLBACK) in the
+agent's session's buffer (its project naming the words): CALLBACK called
+with (TEXT nil) once done, or (nil ERROR), ERROR a message; FILE left as
+it is. nil: voice notes aren't heard here, said.")
+
+(defvar +my/telegram-voice-missing-function nil
+  "Function called with no argument: what transcription lacks here (a
+sentence, with how to get it), or nil when it has all it needs.")
 
 (defun +my/telegram-voice--note (message)
   "MESSAGE's voice note or audio file (Telegram's: :file_id :duration
@@ -148,11 +156,11 @@ offered (see above), or why nothing can be said there."
 
 ;; A VOICE NOTE
 (defun +my/telegram-voice--transcribe (file agent then)
-  "FILE transcribed by voice input, AGENT's project naming its words; THEN
-called with (TEXT ERROR)."
+  "FILE transcribed (`+my/telegram-voice-transcribe-function'), AGENT's
+project naming its words; THEN called with (TEXT ERROR)."
   (let ((buffer (and agent (agent-workspace-agent-buffer agent))))
     (with-current-buffer (if (buffer-live-p buffer) buffer (current-buffer))
-      (+my/voice-transcribe-file file then))))
+      (funcall +my/telegram-voice-transcribe-function file then))))
 
 (defun +my/telegram-voice--message-h (message about)
   "Your MESSAGE, a voice note (ABOUT what it replies to, or its topic): in a
@@ -166,14 +174,15 @@ functions', before the crew's text)."
            (replied (+my/telegram-bot--replied message))
            (handle (and replied (gethash (+my/telegram-bot--message-key chat replied) +my/telegram-bot--by-message)))
            (about (or about (and project thread (+my/telegram-crew-talk--about chat thread))))
-           (missing (and (fboundp '+my/voice-missing) (+my/voice-missing))))
+           (missing (and (functionp +my/telegram-voice-missing-function)
+                         (funcall +my/telegram-voice-missing-function))))
       (cond
        ((not project)
         (+my/telegram-bot-say "Voice notes go to a crew's agent: send it in its topic, in the crew's group."))
        ((> (or (plist-get note :duration) 0) +my/telegram-voice-max-seconds)
         (+my/telegram-bot-say (format "Too long: at most %d minutes." (/ +my/telegram-voice-max-seconds 60))))
-       ((not (fboundp '+my/voice-transcribe-file))
-        (+my/telegram-bot-say "Voice input isn't on in this Emacs (config/voice.el)."))
+       ((not (functionp +my/telegram-voice-transcribe-function))
+        (+my/telegram-bot-say "Voice notes aren't transcribed in this Emacs: type it instead."))
        (missing (+my/telegram-bot-say (format "%s." missing)))
        (t
         (let ((file (make-temp-file "telegram-voice-" nil ".oga"))
