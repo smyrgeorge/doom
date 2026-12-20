@@ -124,15 +124,19 @@ until it has said it."
 ;; the top. It starts with the place the page is at: scrolled before (a key
 ;; pressed at once, the scroll a reload puts back), there was no scroll after
 ;; it to say it. Kept at each scroll, not at the next animation frame: WebKit
-;; holds those back for a view it doesn't show whole (a second and more), and
-;; a resize meanwhile put back the place before. A page scrolled in an element
-;; of its own (PDF.js) or not at all (a drawing) isn't concerned. A page whose
-;; place is something else (the Markdown preview's: the cursor's line) puts it
-;; back itself: window.emacsKeepPlace, a function, is called instead.
+;; holds those back for a view it doesn't show whole (a second and more), and a
+;; resize meanwhile put back the place before. A scroll once its view is
+;; another width, before the resize is said, isn't the reader's: WebKit's, its
+;; scroll clamped (past the page's end, laid out shorter) or moved as the text
+;; is laid out anew, said first under load. It puts the place back then, rather
+;; than taking the new top for it. A page scrolled in an element of its own
+;; (PDF.js) or not at all (a drawing) isn't concerned. A page whose place is
+;; something else (the Markdown preview's: the cursor's line) puts it back
+;; itself: window.emacsKeepPlace, a function, is called instead.
 (defconst +my/webkit--place-js
   "(function () {
   if (window.emacsPlace) return;
-  var anchor = null;
+  var anchor = null, width = innerWidth;
   function block(element) {
     var style = getComputedStyle(element);
     return style.position !== 'fixed' && style.position !== 'sticky' && !/^inline/.test(style.display);
@@ -154,12 +158,14 @@ until it has said it."
     return found;
   }
   function record() {
+    if (innerWidth !== width) return restore();
     var element = window.scrollY > 0 ? top() : null;
     if (!element) { anchor = null; return; }
     var box = element.getBoundingClientRect();
     anchor = {element: element, top: box.top, part: box.top < 0 ? -box.top / box.height : 0};
   }
   function restore() {
+    width = innerWidth;
     if (typeof window.emacsKeepPlace === 'function') return window.emacsKeepPlace();
     if (!anchor || !anchor.element.isConnected) return;
     var box = anchor.element.getBoundingClientRect();

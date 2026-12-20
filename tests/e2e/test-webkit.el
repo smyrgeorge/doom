@@ -575,6 +575,39 @@ text laid out anew, the scroll in pixels other); at the very top, the top."
           (should (eql (plist-get (+test-webkit--top xwidget) :y) 0))
           (delete-window other))))))
 
+(ert-deftest e2e-webkit/the-reading-place-kept-when-scrolled-before-resized ()
+  "The pane widened back from 40 columns, a paragraph at its top: its scroll in
+pixels past the page's end, WebKit clamps it, and says that scroll before it
+says the resize (as it does under load). The same paragraph at its top: the
+place is put back at that scroll, not taken. The resize is held back from the
+page's place here (a listener before it stopping it), then let through."
+  (+test-webkit
+    (let ((+test-webkit--file +test-webkit--long))
+      (+test-webkit--open)
+      (let* ((pane (selected-window))
+             (wide (window-body-width pane t))
+             (xwidget (+my/webkit-xwidget pane)))
+        (+test-webkit--scrolled xwidget "(() => { const p = document.getElementById('p60');
+  scrollTo(0, p.offsetTop); return 'ok'; })()" "p60")
+        (let ((other (split-window pane 40 'right)))
+          (+test-webkit--resized xwidget (window-body-width pane t) "p60")
+          (should (equal (plist-get (+test-webkit--top xwidget) :id) "p60"))
+          (+test-js xwidget (format "(() => {
+  window.held = 0; window.clamped = false;
+  window.hold = (event) => { held++; event.stopImmediatePropagation(); };
+  addEventListener('resize', hold, true);
+  addEventListener('scroll', () => { if (innerWidth === %d) clamped = true; });
+  return 'ok'; })()" wide))
+          (delete-window other))
+        ;; Its resize held back, and its scroll clamped as it's laid out anew.
+        (should (+test-wait-for (lambda () (equal (+test-js xwidget "String(held > 0 && clamped)") "true")) 5))
+        (+test-js xwidget "(() => { removeEventListener('resize', hold, true);
+  dispatchEvent(new Event('resize')); return 'ok'; })()")
+        (+test-webkit--resized xwidget wide "p60")
+        (let ((top (+test-webkit--top xwidget)))
+          (should (equal (list "p60" (plist-get top :id)) '("p60" "p60")))
+          (should (< (abs (plist-get top :part)) 0.1)))))))
+
 (ert-deftest e2e-webkit/point-stays-at-the-start ()
   (+test-webkit
     (+test-webkit--open)
