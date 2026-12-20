@@ -34,7 +34,11 @@
 #   test       make test
 #   melpazoid  make melpazoid (Docker), and no finding in its report: a
 #              section "with ..." (its forward declarations, package and
-#              layout are information)
+#              layout are information). A new library's GitHub empty, its
+#              LICENSE committed: "Add a LICENSE file" taken as information
+#              when it's melpazoid's only error or warning (GitHub's API,
+#              which it asks for the license, sees none before the first
+#              push), and said
 #
 # agent-workflow, agent-workspace and agent-workspace-telegram are checked
 # against Agent UI's working copy (AGENT_UI: agent-ui beside them), as this
@@ -281,11 +285,37 @@ check_lint() { make lint "${MAKE_ARGS[@]}"; }
 
 check_test() { make test "${MAKE_ARGS[@]}"; }
 
+# Said in its log, and by the run, when melpazoid's license finding is
+# taken as information (license_before_first_push).
+FIRST_PUSH_LICENSE="its GitHub empty, its LICENSE committed: melpazoid's \"Add a LICENSE file\" taken as information (GitHub's API sees no license before the first push)"
+
+# REPORT's one error or warning, melpazoid's "Add a LICENSE file to the
+# repository", while the library's GitHub is empty (no branch: a new
+# library's, before its first push) and its checkout has a LICENSE (or
+# COPYING) committed: GitHub's API, which melpazoid asks for the license,
+# sees none there yet. Any other error or warning beside it: not so.
+# melpazoid marks each in colour (red, yellow), whatever its text.
+license_before_first_push() {
+  local marked heads
+  marked=$(grep -E $'\033\\[3[13]m' "$1") || return 1
+  [ "$(printf '%s\n' "$marked" | wc -l | tr -d ' ')" = 1 ] || return 1
+  case $marked in *'Add a LICENSE file to the repository'*) ;; *) return 1 ;; esac
+  [ -n "$(git ls-files -- 'LICENSE*' 'COPYING*')" ] || return 1
+  heads=$(GIT_TERMINAL_PROMPT=0 git ls-remote --heads origin </dev/null 2>/dev/null) || return 1
+  [ -z "$heads" ]
+}
+
 # Its exit status doesn't say a finding: a section "━ `FILE` with ..." each.
+# Run without NO_COLOR: melpazoid marks its errors and warnings in colour,
+# which tells them apart.
 check_melpazoid() {
   local report="$LOG_DIR/melpazoid-report.txt" status=0
-  make melpazoid "${MAKE_ARGS[@]}" >"$report" 2>&1 || status=$?
+  env -u NO_COLOR make melpazoid "${MAKE_ARGS[@]}" >"$report" 2>&1 || status=$?
   cat "$report"
+  if [ "$status" != 0 ] && license_before_first_push "$report"; then
+    printf '\n%s\n' "$FIRST_PUSH_LICENSE"
+    status=0
+  fi
   [ "$status" = 0 ] || return "$status"
   if grep -q '^━ .* with ' "$report"; then
     printf '\nFindings:\n'
@@ -378,6 +408,9 @@ ended() {
   local check=$1 status=$2 seconds=$3 log="$LOG_DIR/$1.log"
   if [ "$status" = 0 ]; then
     ui_ok "$check ($seconds s)"
+    if [ "$check" = melpazoid ] && grep -qF "$FIRST_PUSH_LICENSE" "$log"; then
+      ui_warn "melpazoid: $FIRST_PUSH_LICENSE"
+    fi
     record "$check"
     return 0
   fi
