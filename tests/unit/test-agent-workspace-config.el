@@ -7,7 +7,9 @@
 ;; permissions answered by its role's rules; this config's own roles (the
 ;; lead the package's starter, extended to act on the unstick monitor's
 ;; reports; the maintainer pushing with lib-push.sh, git
-;; push denied it); this config's unstick monitor, checked and on a
+;; push denied it); this project's crew (.agent-workspace/crew.json), read
+;; as a fresh clone reads it, the project's keys only; this config's
+;; unstick monitor, checked and on a
 ;; stand-in stall, reporting it to the lead; its prune-branches monitor,
 ;; checked and on a scratch repository, deleting the crew's merged branches
 ;; only; its refresh-idle monitor, checked and on a stand-in crew, starting
@@ -92,6 +94,42 @@ none of them left out, no problem."
           (should-not (agent-workspace-roles-left-out +test-root))
           (should-not (agent-workspace-role-problems +test-root)))
       (remhash +test-root agent-workspace--roles-cache))))
+
+(ert-deftest agent-workspace-config/this-project-s-crew ()
+  "This project's crew (.agent-workspace/crew.json, doom-4qbd), read alone,
+as on a fresh clone (no local crew.json): a crew, no problem, its agents
+each of a role this project has; the project's keys only, as the save
+command writes them: no agent's asleep or panels, no monitors or removed,
+no layout's selected or open."
+  (let* ((file (expand-file-name ".agent-workspace/crew.json" +test-root))
+         (data (json-parse-string (with-temp-buffer (insert-file-contents file) (buffer-string))
+                                  :object-type 'plist :array-type 'list))
+         (agent-workspace-crew-file "no-local-crew/crew.json")
+         (agent-workspace-local-roles-directory "no-local-roles/")
+         (agent-workspace--roles-quiet t))
+    (should (equal agent-workspace-project-crew-file ".agent-workspace/crew.json"))
+    (should-not (file-exists-p (expand-file-name agent-workspace-crew-file +test-root)))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (pcase-let ((`(,crew . ,problems) (agent-workspace-crew-read +test-root t))
+                    (roles (agent-workspace-roles +test-root)))
+          (should crew)
+          (should-not problems)
+          (should-not (plist-get crew :left-out))
+          (should (equal (mapcar (lambda (agent) (plist-get agent :name)) (plist-get crew :agents))
+                         (mapcar (lambda (agent) (plist-get agent :name)) (plist-get data :agents))))
+          (dolist (agent (plist-get crew :agents))
+            (ert-info ((plist-get agent :name))
+              (should (assoc (plist-get agent :role) roles)))))
+      (remhash +test-root agent-workspace--roles-cache))
+    (cl-loop for key in data by #'cddr
+             do (should (memq key '(:version :agents :favourites :layout :settings))))
+    (dolist (agent (plist-get data :agents))
+      (ert-info ((plist-get agent :name))
+        (should-not (plist-member agent :asleep))
+        (should-not (plist-member agent :panels))))
+    (should-not (plist-member (plist-get data :layout) :selected))
+    (should-not (plist-member (plist-get data :layout) :open))))
 
 (ert-deftest agent-workspace-config/the-lead-is-the-starter-s-extended ()
   "This config's lead is the package's starter lead, extended (doom-7nkl.7):
