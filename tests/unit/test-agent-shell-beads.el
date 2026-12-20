@@ -438,4 +438,4 @@ from the text cut too."
     (cl-letf (((symbol-function 'beads-list--get-issue-at-point) (lambda () '((id . "t-1") (title . "T"))))
               ((symbol-function 'agent-shell--shell-buffer) #'ignore))
       (let ((err (should-error (+my/agent-shell-beads-send) :type 'user-error)))
-        (should (string-match-p "SPC o C" (cadr err)))))))
+        (should (string-match-p "SPC o c" (cadr err)))))))

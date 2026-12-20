@@ -52,7 +52,7 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `h` / `l` (Mermaid preview) | the same | Scroll sideways |
 | `+` / `-` / `0`, `W`, `g r` (HTML page) | the same | Zoom in / out / its own size, as wide as the pane, reload |
 | `Cmd+C` (HTML page) | `Ctrl+Shift+C` | Copy the selection |
-| `SPC o c` / `SPC o C` | `SPC o c` / `SPC o C` | Your agent (Claude Code) in a new pane / in the window you're in |
+| `SPC o c` | the same | Your agent (Claude Code) in the window you're in |
 | `RET` (a session, normal state) | the same | Send the prompt |
 | `n` / `p`, `y`, `RET` (the agent's diffs) | the same | The next / previous hunk, accept, open the file |
 | `C-c C-d`, `SPC m d` (a session) | the same | Draw for the agent |

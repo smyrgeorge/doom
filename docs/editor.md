@@ -47,7 +47,7 @@ current pane, and a pane closes with its last tab.
 | `SPC w e` | Choose another strategy for the session (`M-x +my/tiling-choose-strategy`) |
 | `SPC w TAB` / `SPC w S-TAB` | The next / previous strategy (`TAB` / `S-TAB` again go on) |
 | `SPC w w` / `SPC w W` | The next / previous window |
-| `SPC o C` / `SPC o T` | Your agent / a terminal in the window you're in, not in a new pane |
+| `SPC o c` / `SPC o T` | Your agent / a terminal in the window you're in, not in a new pane |
 | `M-x +my/example-tiling` | Try it |
 
 ![Tiled panes: the main one on the left, the others stacked on the right](../examples/tiling.png)

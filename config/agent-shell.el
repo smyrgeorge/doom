@@ -189,12 +189,10 @@ KEYS above.")
 ;; YOUR AGENT HERE (config/agent-shell/here.el): SPC o c starts a session with
 ;; your agent (`agent-shell-preferred-agent-config', chosen in config.el;
 ;; none: agent-shell asks which), agent-shell asking which session (a new
-;; one, one to resume), shown where agent-shell shows it (with tiling,
-;; config/tiling.el: a new pane); SPC o C the same, shown in the window
-;; you're in, what it showed kept as a tab.
+;; one, one to resume), shown in the window you're in, what it showed kept as
+;; a tab.
 (map! :leader
-      :desc "Agent (agent-shell)" "o c" #'+my/agent-shell-start
-      :desc "Agent, here"         "o C" #'+my/agent-shell-here)
+      :desc "Agent (agent-shell)" "o c" #'+my/agent-shell-here)
 
 ;; DRAWINGS FOR THE AGENT (see above): C-c C-d next to agent-shell's own C-c keys.
 (map! :after agent-shell

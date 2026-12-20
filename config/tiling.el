@@ -162,7 +162,7 @@ which they call, returning its value (see WINDOWS ATTACHED TO A PANE above).")
 ;; not added to the workspace). A name unknown: a warning at startup; an old
 ;; one (claude: agent-shell) is still its application's (`+my/tiling-renamed-apps').
 (defvar +my/tiling-known-apps
-  '((agent-shell agent-shell-mode)                  ; your agent's sessions (SPC o c, SPC o C)
+  '((agent-shell agent-shell-mode)                  ; your agent's sessions (SPC o c)
     (terminal ghostel-mode)                         ; the terminal (SPC o t)
     (drawings +my/excalidraw-mode)                  ; drawings (Option+Enter, C-c C-d)
     (agent-ui agent-ui-canvas-mode                  ; Agent UI's canvas (config/agent-ui.el)

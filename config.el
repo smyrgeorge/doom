@@ -116,11 +116,11 @@
 ;; in, as Beads' issues are (SPC o i).
 (setq +my/tiling-apps '(agent-shell terminal drawings agent-ui html database telegram))
 
-;; Your agent: Claude Code. SPC o c / SPC o C start it, as new shells (the
-;; Option+Enter actions') do, without asking which: another of agent-shell's
-;; (codex, gemini, opencode...: M-x agent-shell lists them) here, or nil to be
-;; asked each time. Claude Code logs in with the claude CLI's login
-;; (agent-shell's default: run `claude' once in a terminal to log in).
+;; Your agent: Claude Code. SPC o c starts it, as new shells (the Option+Enter
+;; actions') do, without asking which: another of agent-shell's (codex, gemini,
+;; opencode...: M-x agent-shell lists them) here, or nil to be asked each time.
+;; Claude Code logs in with the claude CLI's login (agent-shell's default: run
+;; `claude' once in a terminal to log in).
 (setq agent-shell-preferred-agent-config 'claude-code)
 
 ;; An agent's questions (Claude Code's AskUserQuestion tool) as forms in the
@@ -129,11 +129,10 @@
 ;; off (the agent then asks in its replies, or on its canvas: Agent UI's choice).
 (setq agent-shell-elicitation--experimental-feature-enabled t)
 
-;; What SPC o c / SPC o C carry into a new session's prompt
-;; (agent-shell's context): only what you chose, the selection, dired's marked
-;; files, the image you're on. Add `error' and `line' for the error at point,
-;; or else the line you're on (agent-shell's default: every new prompt started
-;; with that line).
+;; What SPC o c carries into a new session's prompt (agent-shell's context):
+;; only what you chose, the selection, dired's marked files, the image you're
+;; on. Add `error' and `line' for the error at point, or else the line you're on
+;; (agent-shell's default: every new prompt started with that line).
 (setq agent-shell-context-sources '(files region))
 
 ;; PDFs: dark pages (inverted to dark greys, the colours' hues kept) in the
@@ -204,7 +203,7 @@
 ;; functions and line numbers)
 (load! "config/lsp")
 
-;; AGENT-SHELL (your coding agent via ACP; SPC o c / SPC o C)
+;; AGENT-SHELL (your coding agent via ACP; SPC o c)
 (load! "config/agent-shell")
 
 ;; AGENT UI (what the agent shows beyond its replies: progress, tables, charts)
