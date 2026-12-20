@@ -2,11 +2,11 @@
 name: agent-libraries
 description: >-
   Develop and maintain agent-ui, agent-workflow, agent-workspace and agent-workspace-telegram, the Emacs packages this
-  Doom config loads from their working copies in ~/dev, from a session in this config: where a change goes (the library or this config),
-  each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid clean), committing and pushing
-  what they passed on (scripts/lib-push.sh), its Beads issue, bringing the change into the running Emacs
-  (scripts/lib-reload.sh). Use when a task changes or fixes one of them, or something of this config that is really
-  theirs.
+  Doom config loads from their working copies in ~/dev, from a session in this config: where a change goes (the
+  library or this config), each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid
+  clean), committing and pushing what they passed on (scripts/lib-push.sh), its Beads issue, bringing the change into
+  the running Emacs (scripts/lib-reload.sh). Use when a task changes or fixes one of them, or something of this config
+  that is really theirs.
 ---
 
 # The agent libraries
