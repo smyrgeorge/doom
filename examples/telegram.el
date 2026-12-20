@@ -78,7 +78,7 @@
                                       "crew · shop (crew · shop): its board below.\n\nYou: away since 10:12."
                                       20)
                              ;; The crew's board, as /status sends it
-                             ;; (config/telegram/crew-board.el).
+                             ;; (Agent workspace Telegram's crew board).
                              (funcall from-bot +my/example-telegram--bot-id
                                       (concat (format "crew · shop · updated %s\n\n"
                                                       (format-time-string "%H:%M" (- now 20)))

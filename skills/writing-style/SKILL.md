@@ -69,7 +69,7 @@ When a message comes from Telegram (it starts with `[Telegram]`), the user reads
 
 ## Code and technical text
 
-- Put anything the user would type or see in code font: file names, paths, functions, variables, keys, flags, values, and commands — `config/telegram/crew-board.el`, `agent-workspace-pulse-open`, `SPC o w`, `--json`, `nil`.
+- Put anything the user would type or see in code font: file names, paths, functions, variables, keys, flags, values, and commands — `config/telegram/chats.el`, `agent-workspace-pulse-open`, `SPC o w`, `--json`, `nil`.
 - Reference locations as `path/to/file.el:120` so they're clickable.
 - Put the names of buttons and other UI elements in bold: press **Send**.
 - Use placeholders in a consistent, obvious form: `<ISSUE_ID>`, not `foo`.

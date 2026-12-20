@@ -208,11 +208,13 @@ cmd/agent-workflow check draft.yml                # one file: a workflow (.yml) 
 ## cmd/telegram
 
 `cmd/telegram` lets a [crew](agent-workspace.md)'s agent reach you on [Telegram](telegram.md#a-crew-in-a-group),
-in its topic of its crew's group, through your bot. Its token stays in Emacs.
+in its topic of its crew's group, through your bot: Agent workspace Telegram's
+[agent command](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/the-bot.md#the-agent-command).
+Its token stays in Emacs.
 
 ```sh
 cmd/telegram send "The deploy is done"
-cmd/telegram send "What I see" --photo /tmp/shot.png     # a file of the project or the temp folder
+cmd/telegram send "What I see" --photo /tmp/shot.png     # a file of the project, the temp folder or /tmp
 cmd/telegram ask "Deploy now?" --option yes --option later   # waits, prints your answer
 cmd/telegram ask "Which checks?" --option lint --option tests --multiple
 cmd/telegram ask "What should the release be called?"   # your reply's text

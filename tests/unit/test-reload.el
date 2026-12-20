@@ -123,8 +123,8 @@ parts after it, before the next entry; a part loaded in an after! too."
     (should (equal (seq-take order 3) '("config.el" "config/emacs.el" "config/emacs/libraries.el")))
     (should (< (funcall at "config/emacs/reload.el") (funcall at "config/tiling.el")))
     (should (< (funcall at "config/commit.el") (funcall at "config/commit/git.el") (funcall at "config/examples.el")))
-    (should (< (funcall at "config/telegram.el") (funcall at "config/telegram/crew-board.el")
-               (funcall at "config/telegram/crew-cards.el") (funcall at "config/email.el")))
+    (should (< (funcall at "config/telegram.el") (funcall at "config/telegram/chats.el")
+               (funcall at "config/telegram/modeline.el") (funcall at "config/email.el")))
     (should (= (length order) (length (delete-dups (copy-sequence order)))))))
 
 ;; ====== ERRORS ======
