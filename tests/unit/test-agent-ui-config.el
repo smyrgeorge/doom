@@ -52,7 +52,8 @@
     (should (eq (lookup-key review "a") #'agent-ui-review-keep)))
   ;; A form typed into: Emacs's keys.
   (should (eq (evil-initial-state 'agent-ui-form-mode) 'emacs))
-  ;; SPC o u: a project's dashboard, in the window you're in; no SPC o U.
+  ;; SPC o u: a project's dashboard, in the window you're in (its capital,
+  ;; which did that before, unbound).
   (should (eq (lookup-key doom-leader-map "ou") #'agent-ui-open-dashboard-here))
   (should-not (lookup-key doom-leader-map "oU"))
   ;; C-c C-q in a session: the question waiting.
