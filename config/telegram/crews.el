@@ -9,7 +9,7 @@
 ;; the Requests topic: NO THREAD OPEN below), its options as buttons
 ;; (`agent-workspace-hand-options'), as many a row as a phone shows uncut,
 ;; one too long for a button cut there, whole in the message above them
-;; (config/telegram/bot.el's); a press answers it as its app would
+;; (config/telegram/bot.el's rule); a press answers it as its app would
 ;; (`agent-workspace-hand-answer', with the hand's key: changed meanwhile,
 ;; nothing answered). One whose only option is "Go to it": in Emacs.
 ;; Answered in Emacs first: said there. A crew not linked: nothing reaches
