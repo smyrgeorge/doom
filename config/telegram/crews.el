@@ -45,8 +45,7 @@
 (declare-function agent-workspace-hand-answer "agent-workspace-hands")
 (declare-function agent-workspace-hand-answer-text "agent-workspace-hands")
 (declare-function agent-workspace-hand-takes-text-p "agent-workspace-hands")
-(declare-function agent-workspace--session-text-values "agent-workspace-hands")
-(declare-function agent-workspace--ask-key "agent-workspace-hands")
+(declare-function agent-workspace-hand-key "agent-workspace-hands")
 
 (defvar +my/telegram--hands (make-hash-table :test #'eq)
   "Each raised hand sent: AGENT → (:handle :key).")
@@ -100,13 +99,9 @@ canvas (whose answer is a prompt): your words go to it as its answer."
 (defun +my/telegram--hand-takes-text-p (agent)
   "Non-nil if AGENT's question in its session takes your own words: one
 question with a free answer (its \"Other\"), a text field alone, or one
-question asked as a permission (Qwen Code's). An agent workspace before
-`agent-workspace-hand-takes-text-p': its form's alone."
+question asked as a permission (Qwen Code's)."
   (and (+my/telegram--hand-question-p agent)
-       (cond ((fboundp 'agent-workspace-hand-takes-text-p)
-              (agent-workspace-hand-takes-text-p agent))
-             ((fboundp 'agent-workspace--session-text-values)
-              (agent-workspace--session-text-values agent "")))
+       (agent-workspace-hand-takes-text-p agent)
        t))
 
 (defun +my/telegram--hand-buttons-p (agent)
@@ -159,7 +154,7 @@ topic); lowered (answered in Emacs, or the agent gone on), said."
            (labels (unless questions
                      (seq-remove (lambda (label) (equal label "Go to it"))
                                  (mapcar #'car (agent-workspace-hand-options agent)))))
-           (key (agent-workspace--ask-key (agent-workspace-agent-ask agent)))
+           (key (agent-workspace-hand-key agent))
            (words (and (not questions) (+my/telegram--hand-takes-text-p agent)))
            (asked (agent-workspace-state-text agent))
            ;; As many a row as a phone shows uncut; those cut whole above.
@@ -168,7 +163,7 @@ topic); lowered (answered in Emacs, or the agent gone on), said."
            ;; Its key: a reply to it answers this hand alone.
            (about (list :agent agent :hand key))
            (still (lambda () (and (eq (agent-workspace-agent-state agent) 'hand)
-                                  (equal (agent-workspace--ask-key (agent-workspace-agent-ask agent)) key))))
+                                  (equal (agent-workspace-hand-key agent) key))))
            (callback (lambda (label _about) (+my/telegram--hand-press agent label))))
       ;; Kept at once (its handle once sent): lowered meanwhile, not sent.
       (puthash agent (list :key key) +my/telegram--hands)

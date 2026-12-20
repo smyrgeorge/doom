@@ -74,10 +74,8 @@
 (declare-function agent-workspace-monitor-fire "agent-workspace-monitors")
 (declare-function agent-workspace-log-entries "agent-workspace-log")
 (declare-function agent-workspace-room-post "agent-workspace-room")
-;; Its firings waiting for their outcome: agent-workspace's own, used
-;; when they're there.
-(declare-function agent-workspace--monitor-get "agent-workspace-monitors")
-(declare-function agent-workspace--monitors-pending "agent-workspace-monitors-pane")
+;; Its firings waiting for their outcome, used when they're there.
+(declare-function agent-workspace-monitor-pending "agent-workspace-monitors-pane")
 
 (defconst +my/telegram-crew-monitors--firings 10
   "The recent firings Firings shows at most.")
@@ -339,9 +337,8 @@ from the log's file too)."
   "PROJECT's monitor NAME's recent firings, the newest first, at most
 `+my/telegram-crew-monitors--firings': those waiting for their outcome
 \(its :outcome nil), and those of its crew's log."
-  (let ((pending (and (fboundp 'agent-workspace--monitor-get) (fboundp 'agent-workspace--monitors-pending)
-                      (when-let* ((monitor (agent-workspace--monitor-get project name)))
-                        (agent-workspace--monitors-pending monitor))))
+  (let ((pending (and (fboundp 'agent-workspace-monitor-pending)
+                      (agent-workspace-monitor-pending project name)))
         (logged (and (fboundp 'agent-workspace-log-entries)
                      (cl-loop for entry in (agent-workspace-log-entries project)
                               when (and (eq (plist-get entry :kind) 'monitor)

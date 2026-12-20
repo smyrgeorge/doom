@@ -43,15 +43,13 @@
 ;; days as a line of bars each, the work sent back over 7 days. An empty
 ;; part says so in a line. Ids as the crew's issue list shows them.
 ;;
-;; WHERE IT COMES FROM: the pulse's own figures (`agent-workspace--pulse-
-;; figures'), worked out as each message is (its app open, the pulse on:
-;; else no message yet). Two the pulse has only while its pane is shown,
-;; got here too: the crew's log's figures (the cost, what was sent back's
-;; turns; quick, kept a minute by agent-workspace), and bd's histories of
-;; the issues it reads for its pane (what was sent back, the oldest
-;; waiting), read in the background, a few at a time, kept with the
-;; pulse's (its pane shows them too), each read again only once it changed;
-;; all in, the messages brought up to date.
+;; WHERE IT COMES FROM: the pulse's own figures, worked out as each message
+;; is, its pane shown or not (`agent-workspace-pulse-figures': its app
+;; open, the pulse on, else no message yet). bd's histories it reads for
+;; its pane (what was sent back, the oldest waiting) read for the topic too
+;; (`agent-workspace-pulse-read': in the background, a few at a time, kept
+;; with the pulse's, each read again only once it changed); all in, the
+;; messages brought up to date.
 ;;
 ;; EDITED as the crew changes (its issues fetched, an agent's state, one
 ;; joining, leaving, renamed), as the Issues topic's are: while you're away
@@ -75,26 +73,11 @@
 (declare-function agent-workspace-agent-colour "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core")
 (declare-function agent-workspace-state-text "agent-workspace-core")
-;; agent-workspace's internals, its pulse's (doom-70nx.1: a public API for
-;; this code to come).
-(declare-function agent-workspace--app "agent-workspace-app")
-(declare-function agent-workspace--issues-data "agent-workspace-handover")
-(declare-function agent-workspace--bd "agent-workspace-issues")
-(declare-function agent-workspace--log-figures-of "agent-workspace-log")
-(declare-function agent-workspace--pulse-figures "agent-workspace-pulse")
-(declare-function agent-workspace--pulse-inputs "agent-workspace-pulse")
-(declare-function agent-workspace--pulse-buffer "agent-workspace-pulse")
-(declare-function agent-workspace--pulse-shown "agent-workspace-pulse")
-(declare-function agent-workspace--pulse-to-read "agent-workspace-pulse")
-(declare-function agent-workspace--pulse-returns "agent-workspace-pulse")
-(declare-function agent-workspace--pulse-readiness "agent-workspace-pulse")
-(defvar agent-workspace-pulse)
+(declare-function agent-workspace-issues-data "agent-workspace-issues")
+(declare-function agent-workspace-pulse-figures "agent-workspace-pulse")
+(declare-function agent-workspace-pulse-read "agent-workspace-pulse")
+(declare-function agent-workspace-no-pulse-reason "agent-workspace-pulse")
 (defvar agent-workspace-stall-minutes)
-(defvar agent-workspace--pulse-closed)
-(defvar agent-workspace--pulse-history)
-(defvar agent-workspace--pulse-reading)
-(defvar agent-workspace--pulse-week)
-(defvar agent-workspace--pulse-at-once)
 
 (defconst +my/telegram-crew-pulse--tick 300
   "Seconds between two looks at the messages while you're away, nothing
@@ -115,16 +98,16 @@ log is still read.")
 its timer.")
 
 (defvar +my/telegram-crew-pulse--reading (make-hash-table :test #'equal)
-  "Each crew's bd histories being read for its Pulse topic: PROJECT →
-\(:pane BUFFER :queue ((ID . UPDATED)...) :running PROCESSES :read N),
-BUFFER its pulse's pane's, where they're kept, N how many came in.")
+  "Each crew's bd histories being read for its Pulse topic, waited for:
+PROJECT → a token of its own, the reading's (`+my/telegram-crew-pulse--
+read').")
 
 ;; ITS MESSAGES
 (defun +my/telegram-crew-pulse--handles (project)
   "PROJECT's messages in its Pulse topic, in order: (PROJECT . now),
 \(PROJECT . flow), (PROJECT . cost); none if its crew isn't open in
 Emacs, or agent-workspace has no pulse."
-  (and (fboundp 'agent-workspace--pulse-figures)
+  (and (fboundp 'agent-workspace-pulse-figures)
        (member project (agent-workspace-crews))
        (list (cons project 'now) (cons project 'flow) (cons project 'cost))))
 
@@ -134,119 +117,53 @@ Emacs, or agent-workspace has no pulse."
 
 ;; ITS FIGURES
 (defun +my/telegram-crew-pulse--missing (project)
-  "Why PROJECT has no pulse now, in words, or nil if it has one."
-  (cond ((not (fboundp 'agent-workspace--pulse-figures)) "agent-workspace has no pulse")
-        ((not (member project (agent-workspace-crews))) "its crew isn't open in Emacs")
-        ((not (agent-workspace--app project)) "its app isn't open in Emacs")
-        ((not (bound-and-true-p agent-workspace-pulse)) "the pulse is off in Emacs (agent-workspace-pulse)")
-        ((not (agent-workspace-agents project)) "its crew has no agents")))
+  "Why PROJECT has no pulse now, in words, or nil if it has one
+\(`agent-workspace-no-pulse-reason')."
+  (if (fboundp 'agent-workspace-no-pulse-reason)
+      (agent-workspace-no-pulse-reason project)
+    "agent-workspace has no pulse"))
 
 (defun +my/telegram-crew-pulse--figures (project)
-  "PROJECT's pulse's figures as its app works them out now: what its bar
-and pane show (`agent-workspace--pulse-figures'), its log's figures too
-while its pane isn't shown (the pulse has them only for its pane: the
-cost, the hands), and :prefix, the project's issue prefix. nil without a
-pulse (`+my/telegram-crew-pulse--missing')."
+  "PROJECT's pulse's figures as its app works them out now, its pane shown
+or not (`agent-workspace-pulse-figures'), and :prefix, the project's
+issue prefix. nil without a pulse (`+my/telegram-crew-pulse--missing')."
   (unless (+my/telegram-crew-pulse--missing project)
-    (let ((inputs (agent-workspace--pulse-inputs project)))
-      (unless (plist-get inputs :log)
-        (setq inputs (plist-put inputs :log (agent-workspace--log-figures-of
-                                             project (plist-get inputs :now)
-                                             (mapcar #'agent-workspace-agent-name (plist-get inputs :agents))))))
-      (append (list :prefix (plist-get (plist-get inputs :data) :prefix))
-              (agent-workspace--pulse-figures project inputs)))))
+    (append (list :prefix (plist-get (agent-workspace-issues-data project) :prefix))
+            (agent-workspace-pulse-figures project))))
 
 ;; BD'S HISTORIES
-(defun +my/telegram-crew-pulse--week-start ()
-  "When the pulse's week began: the start of its first day, 6 days before
-today."
-  (let ((now (decode-time)))
-    (float-time (encode-time (list 0 0 0 (- (decoded-time-day now) (1- (or (bound-and-true-p agent-workspace--pulse-week) 7)))
-                                   (decoded-time-month now) (decoded-time-year now) nil -1 nil)))))
-
 (defun +my/telegram-crew-pulse--read (project)
   "The bd histories PROJECT's pulse lacks read for its Pulse topic, in the
-background: those its pane reads while it's shown (the ready issues of a
-role, those closed or changed in the last 7 days with a role's label:
-`agent-workspace--pulse-to-read'), each not read since it last changed;
-kept with the pulse's (gone from that list, forgotten, as it does). Once
-all are in, the messages brought up to date. Nothing while its pane is
-shown (it reads them itself), while a reading runs, or without its app."
-  (when-let* (((fboundp 'agent-workspace--pulse-to-read))
-              ((not (gethash project +my/telegram-crew-pulse--reading)))
-              ((not (+my/telegram-crew-pulse--missing project)))
-              ((not (agent-workspace--pulse-shown project)))
-              (data (agent-workspace--issues-data project))
-              ((not (plist-get data :error)))
-              (pane (agent-workspace--pulse-buffer project)))
-    (with-current-buffer pane
-      (let ((issues (agent-workspace--pulse-to-read project agent-workspace--pulse-closed data
-                                                    (+my/telegram-crew-pulse--week-start)))
-            (table agent-workspace--pulse-history))
-        (dolist (id (hash-table-keys table))
-          (unless (assoc id issues)
-            (remhash id table)))
-        (when-let* ((queue (seq-remove (lambda (issue)
-                                         (equal (plist-get (gethash (car issue) table) :updated) (cdr issue)))
-                                       issues)))
-          (puthash project (list :pane pane :queue queue :running nil :read 0) +my/telegram-crew-pulse--reading)
-          (+my/telegram-crew-pulse--read-next project))))))
-
-(defun +my/telegram-crew-pulse--read-next (project)
-  "The next histories in PROJECT's queue read, as many at once as its
-pulse reads (`agent-workspace--pulse-at-once'): one its pulse reads
-meanwhile, or read since, skipped. None left: done, the messages brought
-up to date if one was read (bd failing for all: left as they are). Its
-pane gone: given up."
-  (when-let* ((reading (gethash project +my/telegram-crew-pulse--reading)))
-    (let ((pane (plist-get reading :pane))
-          (queue (plist-get reading :queue))
-          (running (seq-filter #'process-live-p (plist-get reading :running))))
-      (if (not (buffer-live-p pane))
-          (+my/telegram-crew-pulse--stop-reading project)
-        (let ((table (buffer-local-value 'agent-workspace--pulse-history pane))
-              (theirs (mapcar (lambda (process) (process-get process 'agent-workspace-pulse-issue))
-                              (seq-filter #'process-live-p (buffer-local-value 'agent-workspace--pulse-reading pane)))))
-          (while (and queue (< (length running) (or (bound-and-true-p agent-workspace--pulse-at-once) 3)))
-            (pcase-let ((`(,id . ,updated) (pop queue)))
-              (unless (or (member id theirs) (equal (plist-get (gethash id table) :updated) updated))
-                (when-let* ((process
-                             (ignore-errors
-                               (agent-workspace--bd
-                                project (list "history" id "--events" "--json")
-                                (lambda (json)
-                                  ;; bd failing (its database locked): read
-                                  ;; again next time.
-                                  (when (and (buffer-live-p pane) (not (eq json 'error)))
-                                    (puthash id (list :updated updated
-                                                      :returns (agent-workspace--pulse-returns project json)
-                                                      :ready (agent-workspace--pulse-readiness json))
-                                             (buffer-local-value 'agent-workspace--pulse-history pane))
-                                    (when (eq (gethash project +my/telegram-crew-pulse--reading) reading)
-                                      (plist-put reading :read (1+ (plist-get reading :read)))))
-                                  (+my/telegram-crew-pulse--read-next project))))))
-                  (push process running)))))
-          (plist-put reading :queue queue)
-          (plist-put reading :running running)
-          (unless (or queue running)
-            (remhash project +my/telegram-crew-pulse--reading)
-            ;; None read (bd failing each time): not again until the
-            ;; next change, else each update would read them again.
-            (when (> (plist-get reading :read) 0)
-              (+my/telegram-crew-pulse--update project))))))))
+background, as its pane reads them, its app shown or not (`agent-
+workspace-pulse-read'). All in, the messages brought up to date if one
+came in (bd failing for all: left as they are, else each update would
+read them again). Waited for once while a reading runs; none running (all
+read meanwhile, its pane closed), no longer waited for."
+  (when (fboundp 'agent-workspace-pulse-read)
+    (let* ((waited (gethash project +my/telegram-crew-pulse--reading))
+           (token (or waited (list project)))
+           (running (agent-workspace-pulse-read
+                     project
+                     (unless waited
+                       (lambda (read)
+                         (when (eq (gethash project +my/telegram-crew-pulse--reading) token)
+                           (remhash project +my/telegram-crew-pulse--reading)
+                           (when (> read 0)
+                             (+my/telegram-crew-pulse--update project))))))))
+      (if running
+          (puthash project token +my/telegram-crew-pulse--reading)
+        (remhash project +my/telegram-crew-pulse--reading)))))
 
 (defun +my/telegram-crew-pulse--reading-p (project)
   "Non-nil while bd's histories are read for PROJECT's Pulse topic."
   (and (gethash project +my/telegram-crew-pulse--reading) t))
 
 (defun +my/telegram-crew-pulse--stop-reading (&optional project)
-  "The histories read for PROJECT's Pulse topic (default: every crew's)
-no longer read, their bd stopped."
-  (dolist (each (if project (list project) (hash-table-keys +my/telegram-crew-pulse--reading)))
-    (when-let* ((reading (gethash each +my/telegram-crew-pulse--reading)))
-      (remhash each +my/telegram-crew-pulse--reading)
-      (dolist (process (plist-get reading :running))
-        (when (process-live-p process) (delete-process process))))))
+  "The histories read for PROJECT's Pulse topic (default: every crew's) no
+longer waited for: once they're in, nothing done for the topic."
+  (if project
+      (remhash project +my/telegram-crew-pulse--reading)
+    (clrhash +my/telegram-crew-pulse--reading)))
 
 ;; ITS WORDS
 (defun +my/telegram-crew-pulse--duration (seconds &optional coarse)
