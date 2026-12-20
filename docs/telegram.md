@@ -230,6 +230,23 @@ Emacs.
 | `+my/telegram-crew-forward-brief` | `t` | Answer in short the turns you didn't start from Telegram. `nil`: every answer in full |
 | `+my/telegram-crew-forward-brief-max` | `600` | Characters of a first paragraph beyond which it's cut at a sentence's end |
 
+A raised hand's buttons go as many in a row as a phone shows them uncut: three when each is 7 characters at most, two
+when 14, else one. An option too long for a button of its own (Claude Code's "don't ask again" ones, with the command
+or folder in it) is cut there, and comes whole in the message, above the buttons:
+
+```text
+ada (builder) wants to run git log
+
+• Yes, and don't ask again for…: Yes, and don't ask again for git log commands (!)
+
+[Yes (y)]
+[No (C-c C-c)]
+[Yes, and don't ask again for…]
+```
+
+Its button answers with the whole option. Two options cut alike are numbered first (`2. Yes, and always allow acce…`).
+The same in the [Requests topic](#the-requests-topic) and in General.
+
 While an agent asks you something in its session (Claude Code's questions, Qwen Code's), what you write in its topic is
 its answer, in your own words, not a new message queued behind it. Its question comes with its options as buttons, and
 says when your own words answer it. A 👀 on your message says it went, its question's message shows what you answered,
