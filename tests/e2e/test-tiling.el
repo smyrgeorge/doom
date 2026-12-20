@@ -209,8 +209,8 @@ killed): the two left at equal heights once Emacs redisplays (its
 
 (ert-deftest e2e-tiling/claude-code-in-a-new-pane-its-links-as-its-tabs ()
   "agent-shell shows a session (M-x agent-shell) in a new pane; shown, it's
-selected there. Its links to files open them as tabs in its pane, the session one too,
-a file shown in another pane too."
+selected there. Its links to files open them as tabs in its pane, the
+session one too, a file shown in another pane too."
   (+test-tiling
     (let* ((left (selected-window))
            (session (+test-tiling--session))
