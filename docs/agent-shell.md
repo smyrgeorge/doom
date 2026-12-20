@@ -10,8 +10,7 @@ Code, GitHub Copilot's CLI, Goose, Cursor's agent...
 
 | Key | Action |
 |---|---|
-| `SPC o c` | A session with your agent, in a new [tiled](editor.md#tiling) pane. It asks for a new one or one to resume |
-| `SPC o C` | The same, in the window you're in. The file there stays as a tab |
+| `SPC o c` | A session with your agent, in the window you're in. It asks for a new one or one to resume. The file there stays as a tab |
 | `RET` | Send the prompt, in insert and normal state |
 | `S-RET` | A newline in the prompt |
 | `Option+Enter` (Linux: `Alt+Enter`) | Send the error at point or the selection to the agent |

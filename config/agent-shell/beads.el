@@ -307,5 +307,5 @@ ISSUES FOR THE AGENT in config/agent-shell.el)."
                     (user-error "No issue here")))
          (shell (progn (require 'agent-shell)
                        (or (agent-shell--shell-buffer :no-create t :no-error t)
-                           (user-error "No Claude Code session in this project: SPC o C starts one")))))
+                           (user-error "No Claude Code session in this project: SPC o c starts one")))))
     (agent-shell-insert :text (+my/agent-shell-beads--text issue) :shell-buffer shell)))

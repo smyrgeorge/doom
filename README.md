@@ -62,7 +62,7 @@ progress, charts. Each view is updated in place as the agent works, whichever ag
 
 | Key | Action |
 |---|---|
-| `SPC o c` | Start your agent in a new pane |
+| `SPC o c` | Start your agent in the current window |
 | `SPC m u` | Hide or show Agent UI under the session |
 | `C-c C-q` | Go to the question the agent is waiting on |
 | `q` (in a view) | Close the view |

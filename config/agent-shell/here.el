@@ -1,5 +1,5 @@
 ;;; $DOOMDIR/config/agent-shell/here.el -*- lexical-binding: t; -*-
-;; Your agent in the window you're in (SPC o C; see YOUR AGENT HERE in
+;; Your agent in the window you're in (SPC o c; see YOUR AGENT HERE in
 ;; config/agent-shell.el). Loaded from config/agent-shell.el.
 
 (declare-function agent-shell--dwim "agent-shell")
@@ -15,7 +15,7 @@
 
 (defun +my/agent-shell-here-display (buffer alist)
   "A `display-buffer' action: BUFFER, a session of agent-shell's, in the
-window SPC o C was pressed in (ALIST's `+my/agent-shell-here-window'), what
+window SPC o c was pressed in (ALIST's `+my/agent-shell-here-window'), what
 it showed kept, its tab under it; that window gone (or none), the selected
 one. Nil for any other buffer, or when that window can't show it (the
 minibuffer's, one dedicated to its buffer): the next action then."
@@ -35,16 +35,19 @@ minibuffer's, one dedicated to its buffer): the next action then."
           (cons (cons '+my/agent-shell-here-window window) (cdr action)))))
 
 (defun +my/agent-shell-start ()
-  "Start a session with your agent (SPC o c): `agent-shell-preferred-agent-config'
+  "Start a session with your agent: `agent-shell-preferred-agent-config'
 \(chosen in config.el; none: agent-shell asks which), agent-shell asking
-which session (a new one, or one to resume), shown where it shows one."
+which session (a new one, or one to resume), shown where it shows one (with
+tiling, a new pane). SPC o c shows it in the window you're in instead
+\(`+my/agent-shell-here')."
   (interactive)
   (require 'agent-shell)
   (agent-shell--dwim :new-shell t))
 
 (defun +my/agent-shell-here ()
-  "Start a session with your agent as SPC o c does, shown in the window
-you're in instead of where agent-shell shows it (SPC o C)."
+  "Start a session with your agent as `+my/agent-shell-start' does, shown
+in the window you're in instead of where agent-shell shows it (SPC o c),
+what it showed kept as a tab."
   (interactive)
   (let ((display-buffer-overriding-action
          (+my/agent-shell--here-action display-buffer-overriding-action (selected-window))))

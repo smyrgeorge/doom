@@ -208,8 +208,8 @@ killed): the two left at equal heights once Emacs redisplays (its
 ;; ====== CLAUDE CODE ======
 
 (ert-deftest e2e-tiling/claude-code-in-a-new-pane-its-links-as-its-tabs ()
-  "agent-shell shows a session (SPC o c) in a new pane; shown, it's selected
-there. Its links to files open them as tabs in its pane, the session one too,
+  "agent-shell shows a session (M-x agent-shell) in a new pane; shown, it's
+selected there. Its links to files open them as tabs in its pane, the session one too,
 a file shown in another pane too."
   (+test-tiling
     (let* ((left (selected-window))
@@ -289,15 +289,14 @@ says so, its subscribers show it."
   (with-current-buffer session
     (agent-shell--emit-event :event 'session-selected)))
 
-(ert-deftest e2e-tiling/spc-o-C-claude-code-here-once-a-session-is-picked ()
-  "SPC o C: your agent started as SPC o c starts it, shown once a session
-is picked (after the command, agent-shell's prompt answered): in the pane
-you were in, the file there a tab under it, no new pane. SPC o c then: in a
-new pane."
+(ert-deftest e2e-tiling/spc-o-c-claude-code-here-once-a-session-is-picked ()
+  "SPC o c: your agent, shown once a session is picked (after the command,
+agent-shell's prompt answered): in the pane you were in, the file there a
+tab under it, no new pane."
   (+test-tiling
     (+test-tiling--starting-sessions
       (let ((here (selected-window)))
-        (+my/agent-shell-here)
+        (call-interactively (lookup-key doom-leader-map (kbd "o c")))
         (should (= (length sessions) 1))
         ;; Not shown before a session's picked.
         (should (equal (+test-tiling--layout) '("a.txt")))
@@ -305,12 +304,7 @@ new pane."
         (let ((name (buffer-name (car sessions))))
           (should (eq (selected-window) here))
           (should (equal (+test-tiling--layout) (list name)))
-          (should (equal (+test-tiling--tabs here) (list "a.txt" name))))
-        ;; SPC o c: a new pane.
-        (+my/agent-shell-start)
-        (+test-tiling--session-picked (car sessions))
-        (should-not (eq (selected-window) here))
-        (should (equal (+test-tiling--layout) (reverse (mapcar #'buffer-name sessions))))))))
+          (should (equal (+test-tiling--tabs here) (list "a.txt" name))))))))
 
 ;; ====== THE MARKDOWN PREVIEW ======
 

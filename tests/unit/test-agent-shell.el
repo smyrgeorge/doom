@@ -1,8 +1,8 @@
 ;;; tests/unit/test-agent-shell.el -*- lexical-binding: t; -*-
 ;; config/agent-shell.el: a coding agent in Emacs (agent-shell): no agent
-;; chosen (config.el chooses), SPC o c / SPC o C (here) starting yours, what
-;; every session is told about Emacs (its system prompt, or before its first
-;; message), image width.
+;; chosen (config.el chooses), SPC o c starting yours in the window you're in,
+;; what every session is told about Emacs (its system prompt, or before its
+;; first message), image width.
 ;; No agent ever starts: agent-shell's starting points are mocked, and any
 ;; process started fails the test.
 
@@ -137,17 +137,18 @@ folder in the temp folder. `calls' collects (FUNCTION . ARGS) in order;
 ;; ====== KEYS ======
 
 (ert-deftest agent-shell/keys ()
-  (should (eq (lookup-key doom-leader-map (kbd "o c")) #'+my/agent-shell-start))
-  (should (eq (lookup-key doom-leader-map (kbd "o C")) #'+my/agent-shell-here)))
+  "SPC o c: your agent, in the window you're in (its capital, which did that
+before, unbound)."
+  (should (eq (lookup-key doom-leader-map (kbd "o c")) #'+my/agent-shell-here))
+  (should-not (lookup-key doom-leader-map (kbd "o C"))))
 
 (ert-deftest agent-shell/keys-described-for-which-key ()
   (let ((o (lookup-key doom-leader-map (kbd "o"))))
-    (should (equal (alist-get ?c (cdr o)) '("Agent (agent-shell)" . +my/agent-shell-start)))
-    (should (equal (alist-get ?C (cdr o)) '("Agent, here" . +my/agent-shell-here)))))
+    (should (equal (alist-get ?c (cdr o)) '("Agent (agent-shell)" . +my/agent-shell-here)))
+    (should-not (alist-get ?C (cdr o)))))
 
 (ert-deftest agent-shell/keys-are-commands ()
-  (should (commandp (lookup-key doom-leader-map (kbd "o c"))))
-  (should (commandp (lookup-key doom-leader-map (kbd "o C")))))
+  (should (commandp (lookup-key doom-leader-map (kbd "o c")))))
 
 ;; ====== LOADING ======
 
@@ -644,29 +645,28 @@ no error (dired took the line for a file's), no files."
       (should-not (agent-shell--context)))))
 
 (ert-deftest agent-shell/a-new-session-s-prompt-starts-empty ()
-  "SPC o c and SPC o C from a file, nothing selected: nothing carried into
-the new prompt (agent-shell's default sources took the line you were on); a
+  "SPC o c from a file, nothing selected: nothing carried into the new
+prompt (agent-shell's default sources took the line you were on); a
 selection still is. With config.el's sources (test-config.el checks them)."
   (let ((context (symbol-function 'agent-shell--context))
         (agent-shell-context-sources '(files region))
         (transient-mark-mode t))
-    (dolist (key '("o c" "o C"))
-      (+test-agent-shell--mocked
-        (cl-letf (((symbol-function 'agent-shell--context) context))
-          (setq buffer-file-name (expand-file-name "code.el" dir))
-          (goto-char (point-min))
-          (+test-agent-shell--press key)
-          (should (equal (+test-agent-shell--calls calls 'display)
-                         (list (list 'display started nil))))
-          ;; A selection.
-          (setq calls nil)
-          (set-mark (point))
-          (end-of-line)
-          (activate-mark)
-          (+test-agent-shell--press key)
-          (let ((text (nth 2 (car (+test-agent-shell--calls calls 'display)))))
-            (should (stringp text))
-            (should (string-match-p "(foo)" text))))))))
+    (+test-agent-shell--mocked
+      (cl-letf (((symbol-function 'agent-shell--context) context))
+        (setq buffer-file-name (expand-file-name "code.el" dir))
+        (goto-char (point-min))
+        (+test-agent-shell--press "o c")
+        (should (equal (+test-agent-shell--calls calls 'display)
+                       (list (list 'display started nil))))
+        ;; A selection.
+        (setq calls nil)
+        (set-mark (point))
+        (end-of-line)
+        (activate-mark)
+        (+test-agent-shell--press "o c")
+        (let ((text (nth 2 (car (+test-agent-shell--calls calls 'display)))))
+          (should (stringp text))
+          (should (string-match-p "(foo)" text)))))))
 
 (ert-deftest agent-shell/context-dired-s-files-in-dired ()
   "In dired, a session's files (SPC o c): the marked ones, those of the
@@ -844,6 +844,8 @@ ACP's systemPrompt (append) when it starts, resumes or loads a session."
 ;; ====== SPC o c ======
 
 (ert-deftest agent-shell/spc-o-c-starts-a-new-claude-code-session ()
+  "A new Claude Code session, agent-shell asking which (the project's
+sessions to resume or a new one), though the project has one."
   (+test-agent-shell--mocked
     (setq existing (list (+test-buffer "Claude Agent @ old")))
     (+test-agent-shell--press "o c")
@@ -871,28 +873,10 @@ ACP's systemPrompt (append) when it starts, resumes or loads a session."
       (should (+test-agent-shell--calls calls 'picker))
       (should-not (+test-agent-shell--calls calls 'start)))))
 
-;; ====== SPC o C ======
-
-(ert-deftest agent-shell/spc-o-C-starts-claude-code-as-spc-o-c ()
-  "As SPC o c: a new Claude Code session, agent-shell asking which (the
-project's sessions to resume or a new one), though the project has one."
-  (+test-agent-shell--mocked
-    (setq existing (list (+test-buffer "Claude Agent @ old")))
-    (+test-agent-shell--press "o C")
-    (let ((starts (+test-agent-shell--calls calls 'start)))
-      (should (= (length starts) 1))
-      (let ((args (cdar starts)))
-        (should (eq (map-elt (plist-get args :config) :identifier) 'claude-code))
-        (should (plist-get args :new-session))))
-    (should (equal (+test-agent-shell--calls calls 'display)
-                   (list (list 'display started nil))))
-    (should-not (+test-agent-shell--calls calls 'picker))
-    (should-not (+test-agent-shell--calls calls 'read-shell))))
-
-(ert-deftest agent-shell/spc-o-C-shows-it-here ()
-  "While SPC o C shows the session (agent-shell keeping the override for
+(ert-deftest agent-shell/spc-o-c-shows-it-here ()
+  "While SPC o c shows the session (agent-shell keeping the override for
 when a session is picked), the here action comes first, the override there
-was after it, the window SPC o C was pressed in in its alist; then the
+was after it, the window SPC o c was pressed in in its alist; then the
 override is as it was."
   (+test-agent-shell--mocked
     (let ((display-buffer-overriding-action '((+test-agent-shell--other) (some . thing)))
@@ -900,7 +884,7 @@ override is as it was."
           seen)
       (cl-letf (((symbol-function 'agent-shell--display-and-insert-context)
                  (lambda (&rest _) (setq seen (copy-sequence display-buffer-overriding-action)))))
-        (+test-agent-shell--press "o C"))
+        (+test-agent-shell--press "o c"))
       (should (equal seen `((+my/agent-shell-here-display +test-agent-shell--other)
                             (+my/agent-shell-here-window . ,here) (some . thing))))
       (should (equal display-buffer-overriding-action '((+test-agent-shell--other) (some . thing))))
@@ -910,9 +894,9 @@ override is as it was."
       (should (equal (+my/agent-shell--here-action '(ignore) here)
                      `((+my/agent-shell-here-display ignore) (+my/agent-shell-here-window . ,here)))))))
 
-(ert-deftest agent-shell/spc-o-C-in-the-window-it-was-pressed-in ()
+(ert-deftest agent-shell/spc-o-c-in-the-window-it-was-pressed-in ()
   "The session picked once you moved to another window: shown in the one SPC
-o C was pressed in. That window gone: in the selected one; dedicated to its
+o c was pressed in. That window gone: in the selected one; dedicated to its
 buffer: the next action."
   (+test-with-reset
     (dolist (case '(moved deleted dedicated))

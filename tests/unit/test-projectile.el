@@ -610,7 +610,7 @@ does (see above), in whatever buffer is current."
 
 (ert-deftest projectile/a-buffer-shown-later-joins-the-workspace ()
   "A buffer shown from a timer or a callback (Claude Code's session once
-picked; SPC o C), the previous buffer current again: it joins the current
+picked; SPC o c), the previous buffer current again: it joins the current
 workspace, not the one current (Doom's hook took that one), nor another."
   (should (memq #'+my/workspace-add-shown-buffers-h
                 (default-value 'window-buffer-change-functions)))
