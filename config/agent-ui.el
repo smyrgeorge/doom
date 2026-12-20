@@ -82,11 +82,9 @@
 ;; ====== KEY BINDINGS ======
 
 ;; A PROJECT'S DASHBOARDS: SPC o u opens one of the current project's
-;; (.agent-ui/dashboards/), picked from them, in a pane of its own; SPC o U in
-;; the window you're in.
+;; (.agent-ui/dashboards/), picked from them, in the window you're in.
 (map! :leader
-      :desc "Project dashboard"       "o u" #'agent-ui-open-dashboard
-      :desc "Project dashboard, here" "o U" #'agent-ui-open-dashboard-here)
+      :desc "Project dashboard" "o u" #'agent-ui-open-dashboard-here)
 
 ;; THE CANVAS: Vim's keys, as Doom's other buffers'.
 (map! :map agent-ui-canvas-mode-map
