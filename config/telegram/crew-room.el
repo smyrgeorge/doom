@@ -38,9 +38,8 @@
 (declare-function agent-workspace-agent-name "agent-workspace-core")
 (declare-function agent-workspace-agent-colour "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core")
-;; The crew's issues as last fetched: agent-workspace's own, used when
-;; it's there.
-(declare-function agent-workspace--issues-data "agent-workspace-handover")
+;; The crew's issues as last fetched, used when they're there.
+(declare-function agent-workspace-issues-data "agent-workspace-issues")
 
 (defconst +my/telegram-crew-room-kinds
   '(joined home restarted renamed left stuck issue note event event-done)
@@ -92,8 +91,8 @@ the crew, as last seen; never seen, ⚪."
   "The issue the room's ENTRY (PROJECT's) is about: (ID . TITLE), TITLE
 nil when the crew hasn't fetched it; its :issue, else the first of the
 crew's issues its WORDS name; nil if none."
-  (let* ((issues (and (fboundp 'agent-workspace--issues-data)
-                      (plist-get (ignore-errors (agent-workspace--issues-data project)) :issues)))
+  (let* ((issues (and (fboundp 'agent-workspace-issues-data)
+                      (plist-get (agent-workspace-issues-data project) :issues)))
          (find (lambda (id) (seq-find (lambda (issue) (equal (plist-get issue :id) id)) issues)))
          (id (or (plist-get entry :issue) (seq-find find words))))
     (when (and (stringp id) (not (string-empty-p id)))

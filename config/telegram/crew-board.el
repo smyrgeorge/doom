@@ -38,7 +38,7 @@
 (declare-function agent-workspace-activity "agent-workspace-activity")
 (declare-function agent-workspace-activity-where "agent-workspace-activity")
 (declare-function agent-workspace-issues-ready "agent-workspace-issues")
-(declare-function agent-workspace--ordered "agent-workspace-app")
+(declare-function agent-workspace-agents-by-role "agent-workspace-app")
 
 (defvar +my/telegram-crew-board--since (make-hash-table :test #'eq :weakness 'key)
   "Each agent's state and since when, as seen here: AGENT → (STATE . TIME).")
@@ -209,9 +209,7 @@ were fetched."
 their titles cut; `brief', each agent's name and state only."
   (if (not (and (featurep 'agent-workspace-core) (member project (agent-workspace-crews))))
       "The crew isn't open in Emacs."
-    (let* ((agents (if (fboundp 'agent-workspace--ordered)
-                       (agent-workspace--ordered project)
-                     (agent-workspace-agents project)))
+    (let* ((agents (agent-workspace-agents-by-role project))
            (chat (+my/telegram-group project)))
       (string-join (delq nil (append (or (mapcar (lambda (agent) (+my/telegram-crew-board--agent agent chat level)) agents)
                                          (list "No agent in the crew."))

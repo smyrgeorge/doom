@@ -11,9 +11,9 @@
 ;; changed no edit; back, each edited once saying so. The crew closed:
 ;; said, the topic closed; back, reopened, the same messages. A message
 ;; deleted: posted again. /pulse in the group and in the bot's chat; no
-;; pulse, why. Written there: how. Its figures: the log's worked out
-;; without the pane; bd's histories read in the background, a few at once,
-;; kept with the pulse's.
+;; pulse, why. Written there: how. Its figures: agent-workspace's, the
+;; project's prefix with them; bd's histories read by agent-workspace, the
+;; messages brought up to date once they're in.
 
 (+test-load "config/emacs" "config/presence" "config/telegram")
 (load (expand-file-name "../helper-telegram" (file-name-directory (or load-file-name buffer-file-name))) nil t)
@@ -90,8 +90,11 @@ hook alone); its group not linked yet."
        (setq +test-crew-pulse-figures (+test-crew-pulse--figures))
        (+my/presence-set 'here)
        (dlet ((agent-workspace-pulse t))
-         (cl-letf (((symbol-function 'agent-workspace--pulse-figures) #'ignore)
-                   ((symbol-function 'agent-workspace--app) (lambda (project) (and (equal project "/proj/") +test-crew-pulse-app)))
+         (cl-letf (((symbol-function 'agent-workspace-pulse-figures) #'ignore)
+                   ((symbol-function 'agent-workspace-no-pulse-reason)
+                    (lambda (project)
+                      (cond ((not (equal project "/proj/")) "its crew isn't open in Emacs")
+                            ((not +test-crew-pulse-app) "its app isn't open in Emacs"))))
                    ((symbol-function '+my/telegram-crew-pulse--figures)
                     (lambda (project) (and (equal project "/proj/") +test-crew-pulse-app +test-crew-pulse-figures))))
            (unwind-protect (progn ,@body)
@@ -477,123 +480,78 @@ pulse."
 
 ;; ====== ITS FIGURES ======
 
-(ert-deftest telegram-crew-pulse/figures-the-log-without-the-pane ()
-  "The pulse's own figures, worked out now; its pane not shown (no log's
-figures in them), the crew's log's worked out for the topic; shown, the
-pulse's kept. The project's prefix with them. No pulse: nil, and why."
+(ert-deftest telegram-crew-pulse/figures-agent-workspace-s ()
+  "The pulse's own figures, as agent-workspace works them out now, its
+pane shown or not; the project's prefix with them. No pulse: nil, and
+why, agent-workspace's words."
   (+test-telegram-crew
-    (let* ((shown nil)
-           (asked nil)
-           (app t)
-           (log '(:usage (:today (5 . 1.0)))))
-      (dlet ((agent-workspace-pulse t))
-        (cl-letf (((symbol-function 'agent-workspace--app) (lambda (_project) app))
-                  ((symbol-function 'agent-workspace--pulse-inputs)
-                   (lambda (project)
-                     (list :project project :now 1000.0 :agents +test-telegram-crew-agents
-                           :data '(:prefix "doom-") :log (and shown '(:usage pane)))))
-                  ((symbol-function 'agent-workspace--log-figures-of)
-                   (lambda (project now crew) (push (list project now crew) asked) log))
-                  ((symbol-function 'agent-workspace--pulse-figures)
-                   (lambda (project inputs) (list :of project :log (plist-get inputs :log)))))
-          (should (equal (+my/telegram-crew-pulse--figures "/proj/") (list :prefix "doom-" :of "/proj/" :log log)))
-          (should (equal asked '(("/proj/" 1000.0 ("ada" "ken")))))
-          (setq shown t)
-          (should (equal (plist-get (+my/telegram-crew-pulse--figures "/proj/") :log) '(:usage pane)))
-          (should (= (length asked) 1))
-          (setq app nil)
-          (should-not (+my/telegram-crew-pulse--figures "/proj/"))
-          (should (equal (+my/telegram-crew-pulse--missing "/proj/") "its app isn't open in Emacs"))
-          (should (equal (+my/telegram-crew-pulse--missing "/other/") "its crew isn't open in Emacs")))))))
+    (let ((why nil))
+      (cl-letf (((symbol-function 'agent-workspace-no-pulse-reason) (lambda (_project) why))
+                ((symbol-function 'agent-workspace-pulse-figures) (lambda (project) (list :of project :today 3)))
+                ((symbol-function 'agent-workspace-issues-data) (lambda (_project) '(:prefix "doom-" :ready nil))))
+        (should (equal (+my/telegram-crew-pulse--figures "/proj/") '(:prefix "doom-" :of "/proj/" :today 3)))
+        (should-not (+my/telegram-crew-pulse--missing "/proj/"))
+        (setq why "its app isn't open in Emacs")
+        (should-not (+my/telegram-crew-pulse--figures "/proj/"))
+        (should (equal (+my/telegram-crew-pulse--missing "/proj/") "its app isn't open in Emacs"))))))
 
-(defvar +test-crew-pulse-bd nil "bd's runs for the histories: (ID . CALLBACK), the latest first.")
+(defvar +test-crew-pulse-read nil
+  "agent-workspace's readings asked for the topic: (PROJECT CALLBACK) each,
+the latest first.")
 
-(ert-deftest telegram-crew-pulse/histories-read-in-the-background ()
-  "bd's histories the pulse reads for its pane, read for the topic while
-its pane isn't: those not read since they last changed, 3 at once, kept
-with the pulse's (one no longer to read forgotten); all in, the messages
-brought up to date, unless none came in (bd failing). Its pane shown, or
-one reading already: none. The crew closing: stopped."
+(ert-deftest telegram-crew-pulse/histories-read-by-agent-workspace ()
+  "bd's histories the pulse reads for its pane read for the topic by
+agent-workspace, its pane shown or not: waited for once while a reading
+runs; all in, the messages brought up to date, unless none came in (bd
+failing). None to read: not waited for. The crew closing: no longer
+waited for, nothing done once they're in."
   (+test-telegram-crew
-    (let ((pane (generate-new-buffer " *pulse*"))
-          (+test-crew-pulse-bd nil)
-          (shown nil)
+    (let ((+test-crew-pulse-read nil)
+          (running t)
           (updated nil))
-      (unwind-protect
-          (dlet ((agent-workspace-pulse t)
-                 (agent-workspace--pulse-at-once 3)
-                 (agent-workspace--pulse-week 7))
-            (with-current-buffer pane
-              (setq-local agent-workspace--pulse-closed '((:id "doom-c1")))
-              (setq-local agent-workspace--pulse-reading nil)
-              (setq-local agent-workspace--pulse-history (make-hash-table :test #'equal))
-              (puthash "doom-r1" '(:updated "t1") agent-workspace--pulse-history)
-              (puthash "doom-gone" '(:updated "t0") agent-workspace--pulse-history))
-            (cl-letf (((symbol-function 'agent-workspace--pulse-figures) #'ignore)
-                      ((symbol-function 'agent-workspace--app) (lambda (_project) t))
-                      ((symbol-function 'agent-workspace--pulse-shown) (lambda (_project) shown))
-                      ((symbol-function 'agent-workspace--issues-data) (lambda (_project) '(:ready nil)))
-                      ((symbol-function 'agent-workspace--pulse-buffer) (lambda (_project) pane))
-                      ((symbol-function 'agent-workspace--pulse-to-read)
-                       (lambda (_project closed _data since)
-                         (should (equal closed '((:id "doom-c1"))))
-                         (should (< (- (float-time) since) (* 8 86400)))
-                         '(("doom-r1" . "t1") ("doom-r2" . "t2") ("doom-c1" . "t3") ("doom-c2" . "t4") ("doom-o1" . "t5"))))
-                      ((symbol-function 'agent-workspace--bd)
-                       (lambda (_dir args callback)
-                         (let ((process (start-process "test-pulse-bd" nil "sleep" "30")))
-                           (push (list (nth 1 args) callback process) +test-crew-pulse-bd)
-                           process)))
-                      ((symbol-function 'agent-workspace--pulse-returns) (lambda (_project json) (list :returns json)))
-                      ((symbol-function 'agent-workspace--pulse-readiness) (lambda (json) (list :ready json)))
-                      ((symbol-function '+my/telegram-crew-pulse--update) (lambda (project &rest _) (push project updated))))
-              (setq shown t)
+      (cl-letf (((symbol-function 'agent-workspace-pulse-read)
+                 (lambda (project &optional callback)
+                   (push (list project callback) +test-crew-pulse-read)
+                   running))
+                ((symbol-function '+my/telegram-crew-pulse--update) (lambda (project &rest _) (push project updated))))
+        (unwind-protect
+            (progn
               (+my/telegram-crew-pulse--read "/proj/")
-              (should-not +test-crew-pulse-bd)
-              (setq shown nil)
-              (+my/telegram-crew-pulse--read "/proj/")
-              ;; r1 read already: the others, 3 at once.
-              (should (equal (mapcar #'car (reverse +test-crew-pulse-bd)) '("doom-r2" "doom-c1" "doom-c2")))
               (should (+my/telegram-crew-pulse--reading-p "/proj/"))
-              (should-not (gethash "doom-gone" (buffer-local-value 'agent-workspace--pulse-history pane)))
-              ;; Asked again meanwhile: none more.
+              (should (functionp (nth 1 (car +test-crew-pulse-read))))
+              ;; Asked again meanwhile: agent-workspace reads what's new,
+              ;; nothing more waited for.
               (+my/telegram-crew-pulse--read "/proj/")
-              (should (= (length +test-crew-pulse-bd) 3))
-              ;; Each answered as bd's process ends; c1's failing.
-              (dolist (run (reverse +test-crew-pulse-bd))
-                (delete-process (nth 2 run))
-                (funcall (nth 1 run) (if (equal (car run) "doom-c1") 'error (list (car run)))))
-              (should (equal (car (car +test-crew-pulse-bd)) "doom-o1"))
-              (should-not updated)
-              (delete-process (nth 2 (car +test-crew-pulse-bd)))
-              (funcall (nth 1 (car +test-crew-pulse-bd)) (list "doom-o1"))
+              (should (= (length +test-crew-pulse-read) 2))
+              (should-not (nth 1 (car +test-crew-pulse-read)))
+              ;; All in, 2 of them: brought up to date.
+              (funcall (nth 1 (cadr +test-crew-pulse-read)) 2)
               (should (equal updated '("/proj/")))
               (should-not (+my/telegram-crew-pulse--reading-p "/proj/"))
-              (let ((table (buffer-local-value 'agent-workspace--pulse-history pane)))
-                (should (equal (gethash "doom-r2" table) '(:updated "t2" :returns (:returns ("doom-r2"))
-                                                                    :ready (:ready ("doom-r2")))))
-                (should (equal (plist-get (gethash "doom-o1" table) :updated) "t5"))
-                (should (equal (gethash "doom-r1" table) '(:updated "t1")))
-                ;; bd failing: not kept, read again next time.
-                (should-not (gethash "doom-c1" table)))
-              ;; Read again: bd failing again, the messages left as they
-              ;; are (else each update would read it again).
+              ;; Read again, bd failing for all: left as they are (else
+              ;; each update would read them again).
               (+my/telegram-crew-pulse--read "/proj/")
-              (should (equal (car (car +test-crew-pulse-bd)) "doom-c1"))
-              (should (= (length +test-crew-pulse-bd) 5))
-              (delete-process (nth 2 (car +test-crew-pulse-bd)))
-              (funcall (nth 1 (car +test-crew-pulse-bd)) 'error)
-              (should-not (+my/telegram-crew-pulse--reading-p "/proj/"))
+              (funcall (nth 1 (car +test-crew-pulse-read)) 0)
               (should (equal updated '("/proj/")))
-              ;; The crew closing: its reading stopped, its bd too.
+              (should-not (+my/telegram-crew-pulse--reading-p "/proj/"))
+              ;; Waited for, then none running (its pane closed meanwhile):
+              ;; no longer waited for, a new reading waited for again.
               (+my/telegram-crew-pulse--read "/proj/")
-              (let ((process (nth 2 (car +test-crew-pulse-bd))))
-                (should (process-live-p process))
+              (let ((lost (nth 1 (car +test-crew-pulse-read))))
+                (setq running nil)
+                (+my/telegram-crew-pulse--read "/proj/")
+                (should-not (+my/telegram-crew-pulse--reading-p "/proj/"))
+                (setq running t)
+                (+my/telegram-crew-pulse--read "/proj/")
+                (should (functionp (nth 1 (car +test-crew-pulse-read))))
+                ;; The one before, in at last: nothing done.
+                (funcall lost 1)
+                (should (equal updated '("/proj/")))
+                (should (+my/telegram-crew-pulse--reading-p "/proj/")))
+              ;; The crew closing: no longer waited for.
+              (let ((callback (nth 1 (car +test-crew-pulse-read))))
                 (+my/telegram-crew-pulse--closing-h "/proj/")
                 (should-not (+my/telegram-crew-pulse--reading-p "/proj/"))
-                (should-not (process-live-p process)))))
-        (+my/telegram-crew-pulse--stop-reading)
-        (dolist (run +test-crew-pulse-bd)
-          (when (process-live-p (nth 2 run)) (delete-process (nth 2 run))))
-        (kill-buffer pane))
-      (should-not (+my/telegram-crew-pulse--reading-p "/proj/")))))
+                (funcall callback 3)
+                (should (equal updated '("/proj/")))))
+          (+my/telegram-crew-pulse--stop-reading))))))
