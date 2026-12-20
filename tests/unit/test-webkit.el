@@ -1362,6 +1362,7 @@ const listeners = {};
 let scrolled = null;
 globalThis.window = globalThis;
 globalThis.scrollY = %d;
+globalThis.innerWidth = 800;
 globalThis.document = {body: {firstElementChild: p1}};
 globalThis.getComputedStyle = () => ({position: 'static', display: 'block'});
 globalThis.addEventListener = (type, f) => { listeners[type] = f; };
@@ -1374,14 +1375,18 @@ if (%s) {
   listeners.scroll();
 }
 boxes.p2 = [900, 1300]; boxes.p3 = [1500, 1900];
+innerWidth = 400;
+if (%s) listeners.scroll();
 listeners.resize();
 console.log(JSON.stringify({anchor: (emacsPlace.anchor() || {}).id || null, scrolled}));"
   "A stand-in page for the reading-place script, for `format' with its scroll,
-the script, and whether it's scrolled after (true or false): p2 at its top,
-a quarter into it (50 of its 200 pixels); scrolled after, p3, half into it
-\(100 of 200). Laid out anew (p2 900 pixels below the top, p3 1500, both
-400 high), resized. Its animation frames never come. What the script kept,
-how far it scrolled, as JSON.")
+the script, whether it's scrolled after (true or false), and whether a scroll
+is said before its resize: p2 at its top, a quarter into it (50 of its 200
+pixels); scrolled after, p3, half into it (100 of 200). Laid out anew, half
+as wide (p2 900 pixels below the top, p3 1500, both 400 high), resized: a
+scroll said first (WebKit's, its scroll clamped), then the resize. Its
+animation frames never come. What the script kept, how far it scrolled, as
+JSON.")
 
 (ert-deftest webkit/a-page-s-place-kept-whenever-it-was-scrolled ()
   "A page already scrolled when its reading-place script starts (a key
@@ -1389,19 +1394,24 @@ pressed at once, a reload's scroll put back: no scroll after it): what's at
 its top kept, put back at the top on resize, as far into it. Scrolled after:
 that place, kept at the scroll, not at an animation frame (WebKit holds them
 back in a view it doesn't show whole). At the very top, nothing kept
-\(doom-sq6.126)."
+\(doom-sq6.126). A scroll said once it's another width, before its resize
+\(WebKit's: its scroll clamped as it's laid out anew): the place put back
+then, not the new top taken for it (doom-b6dy)."
   (skip-unless (executable-find "node"))
   (let ((file (+test-tmp-file "webkit-place.js")))
-    (cl-flet ((run (scroll &optional then)
+    (cl-flet ((run (scroll &optional then clamped)
                 (with-temp-file file
-                  (insert (format +test-webkit--place-page-js scroll +my/webkit--place-js (if then "true" "false"))))
+                  (insert (format +test-webkit--place-page-js scroll +my/webkit--place-js
+                                  (if then "true" "false") (if clamped "true" "false"))))
                 (with-temp-buffer
                   (should (zerop (call-process "node" nil t nil file)))
                   (json-parse-string (buffer-string) :object-type 'plist :null-object nil))))
       (should (equal (run 400) '(:anchor "p2" :scrolled 1000)))
       (should (equal (run 400 t) '(:anchor "p3" :scrolled 1700)))
       (should (equal (run 0 t) '(:anchor "p3" :scrolled 1700)))
-      (should (equal (run 0) '(:anchor nil :scrolled nil))))))
+      (should (equal (run 0) '(:anchor nil :scrolled nil)))
+      (should (equal (run 400 nil t) '(:anchor "p2" :scrolled 1000)))
+      (should (equal (run 400 t t) '(:anchor "p3" :scrolled 1700))))))
 
 ;; ====== JAVASCRIPT ======
 
