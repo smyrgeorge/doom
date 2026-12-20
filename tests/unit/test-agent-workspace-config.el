@@ -10,7 +10,8 @@
 ;; push denied it); this config's unstick monitor, checked and on a
 ;; stand-in stall, reporting it to the lead; its prune-branches monitor,
 ;; checked and on a scratch repository, deleting the crew's merged branches
-;; only; a terminal for git init, Beads'
+;; only; its refresh-idle monitor, checked and on a stand-in crew, starting
+;; the lead and the scribe again, fresh; a terminal for git init, Beads'
 ;; issue view and its types' look; what this config asks without loading it
 ;; (a frame the app's, a tab's avatar);
 ;; the app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
@@ -595,13 +596,17 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
   (expand-file-name ".agent-workspace/monitors/prune-branches.el" +test-root)
   "This project's prune-branches monitor (doom-ea3f).")
 
+(defconst +test-awcfg--refresh-idle
+  (expand-file-name ".agent-workspace/monitors/refresh-idle.el" +test-root)
+  "This project's refresh-idle monitor (doom-pbk.242).")
+
 (ert-deftest agent-workspace-config/this-projects-monitors ()
-  "This project's monitors: unstick and prune-branches, neither refused, not
-run until it's trusted."
+  "This project's monitors: unstick, prune-branches and refresh-idle, none
+refused, none run until it's trusted."
   (let ((agent-ui-trust-file (+test-tmp-file "awcfg-monitors/no-trust.eld")))
     (should (equal (mapcar (lambda (monitor) (list (plist-get monitor :name) (plist-get monitor :status)))
                            (agent-workspace-monitors +test-root))
-                   '(("prune-branches" untrusted) ("unstick" untrusted))))))
+                   '(("prune-branches" untrusted) ("refresh-idle" untrusted) ("unstick" untrusted))))))
 
 (defmacro +test-awcfg--monitor (name &rest body)
   "BODY in a new project NAME (`project', its root, also BODY's folder) holding
@@ -832,3 +837,87 @@ nothing said.  Neither firing said in the room (its function returns
                                              (agent-workspace-log-entries project)))
                          '(("ran its function" done) ("ran its function" done))))
           (should (member "fix/doom-i6j-checked-out" (+test-awcfg--branches))))))))
+
+(ert-deftest agent-workspace-config/the-refresh-idle-monitor-checked ()
+  "This project's refresh-idle monitor (doom-pbk.242), as the monitors'
+check reads it: nothing wrong, no warning; the lead and the scribe (the
+roles with no labels, which never loop) idle 10 minutes, started again,
+fresh: data, no function of its own; its file's header says what it does
+and that it runs once trusted."
+  (let ((monitor (agent-workspace--monitor-read +test-awcfg--refresh-idle)))
+    (should-not (plist-get monitor :problem))
+    (should-not (plist-get monitor :warnings))
+    (should (equal (plist-get monitor :when) '(:idle 10 :agents ("#lead" "#scribe"))))
+    (should (equal (plist-get monitor :do) '(:restart)))
+    (should (= (plist-get monitor :tries) 1))
+    (should-not (plist-get monitor :then)))
+  (let ((header (with-temp-buffer
+                  (insert-file-contents +test-awcfg--refresh-idle)
+                  (buffer-substring (point-min) (progn (re-search-forward "^(agent-workspace-monitor") (point))))))
+    (dolist (words '("never loop through issues" "10" "started again, fresh, as r does"
+                     "its worktree, branch and issue stay, its conversation goes"
+                     "ada started again, fresh: 10m idle" "Not while something" "its hand raised"
+                     "It runs once trusted: M-x agent-workspace-trust-monitor."))
+      (ert-info (words) (should (string-search words header))))))
+
+(ert-deftest agent-workspace-config/the-refresh-idle-monitor-restarts-the-lead-and-the-scribe ()
+  "The refresh-idle monitor on a stand-in crew (doom-pbk.242): nothing until
+it's trusted, however long they rest; then ada (the lead, at the desk)
+and sam (the scribe, done), 10 minutes since their last turn ended,
+started again, fresh, as r does, their restart saying why (\"10m idle\");
+not at 9 minutes. Never linus (a builder, done as long), nor lee (a lead
+napping, which costs nothing). Its firings not said in the room (the
+restart says it), both in the crew's log; started again, a session isn't
+idle until its next turn ends."
+  (+test-awcfg--monitor "refresh-idle"
+    (let* ((t0 (float-time))
+           (agent-workspace--turn-ends (make-hash-table :test #'eq :weakness 'key))
+           (agent-workspace--background (make-hash-table :test #'eq :weakness 'key))
+           (restarted nil)
+           (agents (mapcar (pcase-lambda (`(,name ,role ,state))
+                             (agent-workspace--make-agent
+                              :name name :role role :colour "blue" :state state :project project
+                              :buffer (generate-new-buffer (format " *awcfg %s*" name))))
+                           '(("ada" "lead" desk) ("sam" "scribe" done) ("linus" "builder" done)
+                             ("lee" "lead" nap)))))
+      (puthash project agents agent-workspace--crews)
+      (dolist (agent agents)
+        (puthash agent t0 agent-workspace--turn-ends))
+      (unwind-protect
+          (cl-flet ((at (minutes) (+test-awcfg--monitors-at project (+ t0 (* 60 minutes)))))
+            ;; Started, an agent is at the desk, its session fresh (no turn
+            ;; yet), as agent-workspace--start leaves it.
+            (cl-letf (((symbol-function 'agent-workspace--start)
+                       (lambda (agent)
+                         (push (cons (agent-workspace-agent-name agent) agent-workspace--restart-why) restarted)
+                         (setf (agent-workspace-agent-state agent) 'desk)
+                         (remhash agent agent-workspace--turn-ends)
+                         (agent-workspace-agent-buffer agent))))
+              (agent-workspace--monitors-start project)
+              ;; Not trusted: not run, said once.
+              (at 0)
+              (at 30)
+              (should-not restarted)
+              (should (seq-find (lambda (entry) (equal (plist-get entry :text)
+                                                       "not run: not trusted yet (M-x agent-workspace-trust-monitor)"))
+                                said))
+              ;; Trusted at 0: 10 minutes after their last turn, not 9.
+              (+test-awcfg--monitor-trust project "refresh-idle")
+              (at 9)
+              (should-not restarted)
+              (at 10)
+              (should (equal (sort (copy-sequence restarted) (lambda (a b) (string< (car a) (car b))))
+                             '(("ada" . "10m idle") ("sam" . "10m idle"))))
+              (should-not (seq-find (lambda (entry) (string-prefix-p "started " (or (plist-get entry :text) "")))
+                                    said))
+              (should (equal (sort (mapcar (lambda (entry) (list (plist-get entry :did) (plist-get entry :outcome)))
+                                           (seq-filter (lambda (entry)
+                                                         (equal (plist-get entry :monitor) "refresh-idle"))
+                                                       (agent-workspace-log-entries project)))
+                                   (lambda (a b) (string< (car a) (car b))))
+                             '(("started ada again, fresh" done) ("started sam again, fresh" done))))
+              ;; Started again, fresh: not idle, however long they rest.
+              (at 120)
+              (should (= (length restarted) 2))))
+        (dolist (agent agents)
+          (kill-buffer (agent-workspace-agent-buffer agent)))))))
