@@ -7,7 +7,9 @@
 ;; away or in a turn you started from Telegram (linking the group was the
 ;; consent): "ada (builder) wants to run npm install" in its topic (else
 ;; the Requests topic: NO THREAD OPEN below), its options as buttons
-;; (`agent-workspace-hand-options'); a press answers it as its app would
+;; (`agent-workspace-hand-options'), as many a row as a phone shows uncut,
+;; one too long for a button cut there, whole in the message above them
+;; (config/telegram/bot.el's); a press answers it as its app would
 ;; (`agent-workspace-hand-answer', with the hand's key: changed meanwhile,
 ;; nothing answered). One whose only option is "Go to it": in Emacs.
 ;; Answered in Emacs first: said there. A crew not linked: nothing reaches
@@ -119,6 +121,25 @@ question asked as a permission (Qwen Code's). An agent workspace before
        (or (and (fboundp '+my/presence) (eq (+my/presence) 'away))
            (+my/telegram-crew-from-telegram-p agent))))
 
+(defun +my/telegram--hand-buttons (labels)
+  "A raised hand's buttons, its options LABELS: as many a row as a phone
+shows uncut (`+my/telegram-bot-per-row'), each as its button shows it
+\(`+my/telegram-bot-short-labels'), its value its whole label; nil for
+none."
+  (when labels
+    (let ((shorts (+my/telegram-bot-short-labels labels)))
+      (seq-split (cl-mapcar #'cons shorts labels) (+my/telegram-bot-per-row shorts)))))
+
+(defun +my/telegram--hand-options-text (labels)
+  "A raised hand's options LABELS too long for a button, whole, as its
+message lists them above its buttons: \"• **BUTTON**: OPTION\" each, a
+paragraph; \"\" for none."
+  (let ((cut (seq-remove (lambda (option) (equal (car option) (cdr option)))
+                         (cl-mapcar #'cons (+my/telegram-bot-short-labels labels) labels))))
+    (if cut
+        (concat "\n\n" (mapconcat (lambda (option) (format "• **%s**: %s" (car option) (cdr option))) cut "\n"))
+      "")))
+
 (defun +my/telegram--hand-hint (labels words topic)
   "How to answer a raised hand, under it: LABELS its options' (buttons),
 WORDS non-nil if your own words answer it, TOPIC non-nil in its agent's
@@ -141,7 +162,9 @@ topic); lowered (answered in Emacs, or the agent gone on), said."
            (key (agent-workspace--ask-key (agent-workspace-agent-ask agent)))
            (words (and (not questions) (+my/telegram--hand-takes-text-p agent)))
            (asked (agent-workspace-state-text agent))
-           (buttons (and labels (list (mapcar (lambda (label) (cons label label)) labels))))
+           ;; As many a row as a phone shows uncut; those cut whole above.
+           (buttons (+my/telegram--hand-buttons labels))
+           (listed (+my/telegram--hand-options-text labels))
            ;; Its key: a reply to it answers this hand alone.
            (about (list :agent agent :hand key))
            (still (lambda () (and (eq (agent-workspace-agent-state agent) 'hand)
@@ -157,7 +180,7 @@ topic); lowered (answered in Emacs, or the agent gone on), said."
            (let ((request (plist-get where :request))
                  (hint (lambda (topic) (if questions
                                            (+my/telegram--questions-hint questions)
-                                         (+my/telegram--hand-hint labels words topic)))))
+                                         (concat listed (+my/telegram--hand-hint labels words topic))))))
              (plist-put entry :request request)
              (plist-put entry :handle
                         (if request

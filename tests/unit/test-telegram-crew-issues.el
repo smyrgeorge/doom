@@ -240,25 +240,20 @@ acceptance criteria, notes, why it was closed (those it has)."
 
 ;; ====== ITS BUTTONS ======
 
-(defconst +test-crew-issues--phone '((3 . 7) (2 . 14) (1 . 30))
-  "What a phone shows of a button uncut, by how many share its row:
-\((COUNT . COLUMNS)...). A third of its width cut \"📄 raf2.9.2\".")
-
 (defun +test-crew-issues--buttons (ids &optional prefix)
   "The Show buttons of an In progress message listing IDS, the project's
 issue prefix doom- (PREFIX t) or not known (nil): their rows of
-\(LABEL . DATA), each label checked to fit a phone uncut."
-  (let (rows)
+\(LABEL . DATA), each label checked to fit a phone uncut
+\(`+test-telegram-fits-a-phone')."
+  (let (markup)
     (+test-crew-issues--crew
       (puthash "/proj/" (+test-crew-issues--data
                          :doing (mapcar (lambda (id) (list :id id :title id :status 'in_progress)) ids)
                          :prefix (if (eq prefix t) "doom-" prefix))
                +my/telegram-crew-issues--data)
-      (setq rows (+test-crew-issues--labels (+my/telegram-crew-issues--keyboard (cons "/proj/" 'doing)))))
-    (dolist (row rows)
-      (dolist (button row)
-        (should (<= (string-width (car button)) (alist-get (length row) +test-crew-issues--phone)))))
-    rows))
+      (setq markup (+my/telegram-crew-issues--keyboard (cons "/proj/" 'doing))))
+    (+test-telegram-fits-a-phone markup)
+    (+test-crew-issues--labels markup)))
 
 (ert-deftest telegram-crew-issues/show-buttons-fit-a-phone ()
   "Show's buttons: each issue's id as its message shows it, nothing more;

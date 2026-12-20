@@ -293,23 +293,11 @@ An issue in progress not known since when: bd asked."
              return text)))
 
 ;; ITS BUTTONS
-(defconst +my/telegram-crew-issues--row-widths '((3 . 7) (2 . 14))
-  "How many Show buttons go in a row, by their widest label (columns):
-\((COUNT . WIDEST)...), the first that takes it; wider, one a row. What
-a phone shows uncut: a third of its width cut \"📄 raf2.9.2\".")
-
-(defun +my/telegram-crew-issues--per-row (labels)
-  "How many of the buttons of LABELS go in a row: as many as a phone
-shows uncut (`+my/telegram-crew-issues--row-widths')."
-  (let ((widest (apply #'max 0 (mapcar #'string-width labels))))
-    (or (car (seq-find (lambda (entry) (<= widest (cdr entry))) +my/telegram-crew-issues--row-widths))
-        1)))
-
 (defun +my/telegram-crew-issues--keyboard (handle)
   "HANDLE's message's buttons: Show for each issue it lists, its id as
-the message shows it, as many in a row as a phone shows uncut, each
-one's data iss:show:ID (an id too long for Telegram's 64 bytes: none);
-nil for none."
+the message shows it, as many in a row as a phone shows uncut
+\(`+my/telegram-bot-per-row'), each one's data iss:show:ID (an id too
+long for Telegram's 64 bytes: none); nil for none."
   (when-let* ((data (+my/telegram-crew-issues--of (car handle)))
               (buttons (seq-keep (lambda (issue)
                                    (let ((callback (format "iss:show:%s" (plist-get issue :id))))
@@ -319,7 +307,7 @@ nil for none."
                                                 :callback_data callback))))
                                  (+my/telegram-crew-issues--listed handle data))))
     (list :inline_keyboard
-          (seq-split buttons (+my/telegram-crew-issues--per-row
+          (seq-split buttons (+my/telegram-bot-per-row
                               (mapcar (lambda (button) (plist-get button :text)) buttons))))))
 
 (+my/telegram-crew-listing-define

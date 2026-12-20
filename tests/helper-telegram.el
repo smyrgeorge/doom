@@ -307,6 +307,22 @@ given, the oldest first."
   "The PARAMS of the last message the bot sent."
   (car +test-telegram-bot-sent))
 
+(defconst +test-telegram-phone '((3 . 7) (2 . 14) (1 . 30))
+  "What a phone shows of a button uncut, by how many share its row:
+\((COUNT . COLUMNS)...). A third of its width cut \"📄 raf2.9.2\".")
+
+(defun +test-telegram-fits-a-phone (markup)
+  "MARKUP's buttons (a message's reply_markup), checked to read uncut on a
+phone (`+test-telegram-phone'): each label's width against its row's
+share, no more than three a row. Their labels, row after row."
+  (let ((rows (mapcar (lambda (row) (mapcar (lambda (button) (plist-get button :text)) row))
+                      (plist-get markup :inline_keyboard))))
+    (dolist (row rows)
+      (should (<= (length row) 3))
+      (dolist (label row)
+        (should (<= (string-width label) (alist-get (length row) +test-telegram-phone)))))
+    rows))
+
 (defun +test-telegram-bot-polling-p ()
   "Non-nil if a getUpdates is waiting (the bot polls)."
   (and +test-telegram-bot--polling t))
