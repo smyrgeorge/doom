@@ -48,7 +48,8 @@
 ;; agent-workspace-telegram, built on agent-workspace: checked against its
 ;; working copy too (an agent's worktree of it on the same branch, else the
 ;; working copy's), pushed only once its commits are on its GitHub; its
-;; GitHub empty (a new library's), its first push.
+;; GitHub empty (a new library's), its first push; melpazoid's license
+;; finding (GitHub's API seeing none) taken as information until then.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -1547,3 +1548,41 @@ GitHub with branches but no main: refused."
         (should (string-search (format "==> Pushed\n  ✔ %s First\n" (substring head 0 7)) (cdr run)))
         (should (equal (+test-lib--on-github libs "agent-workspace-telegram") head))
         (should (string-search "agent-workspace-telegram pushed, not loaded: no Emacs to reach" (cdr run)))))))
+
+(ert-deftest lib-scripts/a-license-before-the-first-push ()
+  "melpazoid's \"Add a LICENSE file\" (GitHub's API, seeing no license in an
+empty repository) taken as information, said, the check passed: only while
+the library's GitHub is empty, its LICENSE committed, and it's melpazoid's
+one error or warning (as melpazoid marks them, in colour)."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--telegram libs))
+         (remote (expand-file-name "github/agent-workspace-telegram.git" libs))
+         (license "\n━ Package and license:\n- \e[31mError\e[0m: Add a LICENSE file to the repository.  (See https://github.com/licensee/licensee)\n- agent-workspace-telegram.el   GPL*, 45 loc\n")
+         (check (lambda (text)
+                  (+test-lib--check-telegram libs "FAIL_AT=melpazoid" "--from" "melpazoid"
+                                             (concat "MELPAZOID_REPORT=" (+test-lib--report libs text)))))
+         (failed (lambda (text)
+                   (let ((run (funcall check text)))
+                     (should (eql (car run) 1))
+                     (should (string-search "melpazoid failed" (cdr run)))
+                     (should-not (string-search "taken as information" (cdr run)))))))
+    (make-directory remote t)
+    (+test-lib--git remote "init" "-q" "--bare")
+    (+test-lib--write (expand-file-name ".gitignore" dir) "*.elc\n*.log\n/.deps/\n")
+    (+test-lib--git dir "init" "-q")
+    (+test-lib--git dir "remote" "add" "origin" remote)
+    (+test-lib--git dir "add" "-A")
+    (+test-lib--git dir "commit" "-q" "-m" "First")
+    ;; No LICENSE committed.
+    (funcall failed (concat +test-lib--clean-report license))
+    (+test-lib--commit libs "agent-workspace-telegram" "LICENSE" "GNU GENERAL PUBLIC LICENSE\n")
+    ;; Its one error, the GitHub empty: information, said.
+    (let ((run (funcall check (concat +test-lib--clean-report license))))
+      (should (eql (car run) 0))
+      (should (string-search "melpazoid: its GitHub empty, its LICENSE committed: melpazoid's \"Add a LICENSE file\" taken as information"
+                             (cdr run))))
+    ;; Another error or warning beside it.
+    (funcall failed (concat +test-lib--clean-report license "- \e[33mWarning\e[0m: agent-workspace-telegram.el:3: x\n"))
+    ;; Its GitHub not empty.
+    (+test-lib--git dir "push" "-q" "origin" "main")
+    (funcall failed (concat +test-lib--clean-report license))))

@@ -157,6 +157,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   `melpazoid` run at once (`--from test`: both; `--from melpazoid`: it alone), each said as it ends; the run fails if
   either does, each failure shown. Its logs are in `$TMPDIR/lib-check/NAME/`.
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
+- Before a new library's first push, melpazoid's "Add a LICENSE file" is information, and said, when it's its only
+  error or warning and the `LICENSE` is committed: GitHub, which melpazoid asks, sees no license in an empty repository.
 - Run by an agent with its own worktree of the library (a maintainer's, on its issue's branch), `lib-check.sh` and
   `lib-push.sh` work there, not in `~/dev`. `lib-check.sh` links the working copy's `.deps/` into the worktree, and
   checks against the agent's worktree of Agent UI when it's on the same branch (the issue changes Agent UI too).
