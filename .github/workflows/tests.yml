@@ -65,14 +65,14 @@ jobs:
           key: doom-linux-${{ matrix.xwidgets }}-${{ env.DOOM_REF }}-${{ hashFiles('init.el', 'packages.el') }}
           restore-keys: doom-linux-${{ matrix.xwidgets }}-${{ env.DOOM_REF }}-
 
-      # Agent UI, agent-workflow and agent-workspace aren't pinned (packages.el):
-      # the config is tested with their latest commits, as a fresh install gets
-      # them. `doom sync' leaves a restored clone at the commit it was cached
-      # with: removed, so they're cloned again (their commits printed by `doom
-      # sync').
-      - name: Agent UI, agent-workflow and agent-workspace (their latest commits)
+      # Agent UI, agent-workflow, agent-workspace and agent-workspace-telegram
+      # aren't pinned (packages.el): the config is tested with their latest
+      # commits, as a fresh install gets them. `doom sync' leaves a restored
+      # clone at the commit it was cached with: removed, so they're cloned
+      # again (their commits printed by `doom sync').
+      - name: The agent libraries (their latest commits)
         run: |
-          for package in agent-ui agent-workflow agent-workspace; do
+          for package in agent-ui agent-workflow agent-workspace agent-workspace-telegram; do
             rm -rf "$DOOM_EMACS/.local/straight/repos/$package" "$DOOM_EMACS"/.local/straight/build-*/"$package"
           done
 
@@ -177,11 +177,10 @@ jobs:
           key: doom-macos-${{ env.DOOM_REF }}-${{ hashFiles('init.el', 'packages.el') }}
           restore-keys: doom-macos-${{ env.DOOM_REF }}-
 
-      # Agent UI, agent-workflow and agent-workspace at their latest commits, as
-      # on Linux.
-      - name: Agent UI, agent-workflow and agent-workspace (their latest commits)
+      # The agent libraries at their latest commits, as on Linux.
+      - name: The agent libraries (their latest commits)
         run: |
-          for package in agent-ui agent-workflow agent-workspace; do
+          for package in agent-ui agent-workflow agent-workspace agent-workspace-telegram; do
             rm -rf ~/.config/emacs/.local/straight/repos/"$package" ~/.config/emacs/.local/straight/build-*/"$package"
           done
 

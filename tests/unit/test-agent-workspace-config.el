@@ -196,7 +196,7 @@ chained after another); what lib-check.sh records not edited."
 
 (ert-deftest agent-workspace-config/the-maintainer-in-its-own-worktrees ()
   "The maintainer works in its own worktree of each library (doom-djc.75):
-its role lists the three as its repositories, each selected by its label;
+its role lists the four as its repositories, each selected by its label;
 git, make and edits allowed in its worktrees, not in ~/dev, which only
 lib-push.sh changes (an edit there refused, git there not allowed by
 itself); a rebase only on GitHub's main, never with git's options. Up to 4
@@ -225,12 +225,13 @@ maintainers at once (doom-jubm)."
                                  (plist-get role :repositories))
                          '(("agent-ui" "agent-ui" "~/dev/agent-ui")
                            ("agent-workflow" "agent-workflow" "~/dev/agent-workflow")
-                           ("agent-workspace" "agent-workspace" "~/dev/agent-workspace"))))
+                           ("agent-workspace" "agent-workspace" "~/dev/agent-workspace")
+                           ("agent-workspace-telegram" "agent-workspace-telegram" "~/dev/agent-workspace-telegram"))))
           ;; Up to 4 of it, as for the builders, each in worktrees of its own (doom-jubm).
           (should (eql (plist-get role :max) 4))
           (should (string-search "up to 4 maintainers" (plist-get role :instructions)))
           (should-not (string-search "You're the maintainer" (plist-get role :instructions)))
-          (dolist (name '("agent-ui" "agent-workflow" "agent-workspace"))
+          (dolist (name '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram"))
             (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
             (dolist (command (list (format "git -C ~/w/%s status" name) (format "git -C ~/w/%s add x.el" name)
                                    (format "git -C ~/w/%s commit -m x" name)

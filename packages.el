@@ -117,6 +117,18 @@
   (package! agent-workspace
     :recipe (:host github :repo "smyrgeorge/agent-workspace" :files (:defaults "bin" "starters"))))
 
+;; Agent workspace Telegram: a crew of coding agents in a Telegram group,
+;; through a bot of yours that Emacs runs, its own package
+;; (github.com/smyrgeorge/agent-workspace-telegram), on Agent workspace.
+;; From its working copy in ~/dev/agent-workspace-telegram where there's one
+;; (its changes, as they're made); else from GitHub, not pinned: its latest
+;; commit (doom sync -u to update).
+(if (file-directory-p "~/dev/agent-workspace-telegram")
+    (package! agent-workspace-telegram
+      :recipe (:local-repo "~/dev/agent-workspace-telegram"))
+  (package! agent-workspace-telegram
+    :recipe (:host github :repo "smyrgeorge/agent-workspace-telegram")))
+
 ;; Beads: a git-backed issue tracker (bd, scripts/tools.sh) in Emacs: SPC o i
 ;; (config/beads.el). Pinned: config/beads.el mends beads.el for bd 1.x, the
 ;; commit it was checked with (tests/unit/test-beads.el); vui, its UI library,
