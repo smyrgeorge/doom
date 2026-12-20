@@ -1,0 +1,49 @@
+{
+  "version": 2,
+  "agents": [
+    {
+      "name": "ken",
+      "role": "builder",
+      "colour": "magenta"
+    },
+    {
+      "name": "linus",
+      "role": "builder",
+      "colour": "blue",
+      "loop": true
+    },
+    {
+      "name": "margaret",
+      "role": "investigator",
+      "colour": "green"
+    },
+    {
+      "name": "ada",
+      "role": "lead",
+      "colour": "white"
+    },
+    {
+      "name": "barbara",
+      "role": "maintainer",
+      "colour": "yellow"
+    },
+    {
+      "name": "grace",
+      "role": "maintainer",
+      "colour": "cyan",
+      "loop": true
+    }
+  ],
+  "layout": {
+    "view": "stage",
+    "activity": "folded",
+    "minimap": true,
+    "talk": "on",
+    "sources_off": []
+  },
+  "settings": {
+    "telegram": {
+      "threads": "on-demand"
+    }
+  }
+}
