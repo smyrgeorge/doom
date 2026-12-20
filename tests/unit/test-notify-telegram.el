@@ -209,12 +209,12 @@ over all chats (doom-ijuj.28)."
         (should (equal body "Bob in Emacs people: a photo"))))))
 
 (ert-deftest notify-telegram/never-the-bot-s-chat ()
-  "The bot's chat (config/telegram/bot.el): what it says is Emacs's own,
-shown there already: never notified."
+  "The bot's chat (Agent workspace Telegram's bot, its id 777000): what it
+says is Emacs's own, shown there already: never notified."
   (+test-notify-telegram
-    (+my/telegram-bot--save-pairing (list :bot "stand_in_emacs_bot" :bot-id 777000 :user-id 4242 :chat-id 4242))
-    (+my/telegram-standin-add-chat (+my/telegram-standin-chat 777000 "Emacs" :user-id 777000))
-    (+my/telegram-standin-message 777000 "Claude · doom wants to run npm install" :sender 777000)
-    (should-not +test-notify-telegram--shown)
-    (+my/telegram-standin-message 101 "But this one" :sender 101)
-    (should +test-notify-telegram--shown)))
+    (cl-letf (((symbol-function 'agent-workspace-telegram-bot-id) (lambda () 777000)))
+      (+my/telegram-standin-add-chat (+my/telegram-standin-chat 777000 "Emacs" :user-id 777000))
+      (+my/telegram-standin-message 777000 "Claude · doom wants to run npm install" :sender 777000)
+      (should-not +test-notify-telegram--shown)
+      (+my/telegram-standin-message 101 "But this one" :sender 101)
+      (should +test-notify-telegram--shown))))

@@ -19,7 +19,7 @@ them in their working copies, and the session here runs them.
 | `agent-ui` | The canvas agents show things on and ask on; `bin/agent-ui` | agent-shell | `config/agent-ui.el`, `cmd/agent-ui`, `.agent-ui/` |
 | `agent-workflow` | An issue's work as jobs and steps, some an agent's, run on a pool | agent-ui, agent-shell, yaml | `config/agent-workflow.el` and `config/agent-workflow/` (its Beads tracker), `.agent-workflow/` (this config's own workflows), `cmd/agent-workflow` |
 | `agent-workspace` | A crew of agents on one project, each in its worktree | agent-ui, agent-shell | `config/agent-workspace.el` and `config/agent-workspace/`, `cmd/agent-workspace` |
-| `agent-workspace-telegram` | A crew in a Telegram group, through a bot Emacs runs | agent-workspace | None yet: the crew's side of `config/telegram/` moves there |
+| `agent-workspace-telegram` | A crew in a Telegram group, through a bot Emacs runs | agent-workspace | `config/telegram.el` (YOUR AGENTS ON TELEGRAM) and `config/telegram/crew.el`, `cmd/telegram` |
 
 - **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`). `packages.el`
   installs each from there (`:local-repo`) when the folder exists.
