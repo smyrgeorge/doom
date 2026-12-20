@@ -44,8 +44,8 @@ Vim's keys in a canvas, as Doom's other buffers':
 | `SPC m e` | Export what the canvas shows as a PDF |
 
 In a session, `C-c C-q` (or `SPC m q`) goes to the question waiting on its canvas. `SPC o u` opens one of the
-current project's dashboards, in a pane of its own; `SPC o U` in the window you're in. A form opens in a buffer of its own,
-with Emacs's keys: `C-c C-c` sends it, `C-c C-k` cancels it.
+current project's dashboards in the window you're in. A form opens in a buffer of its own, with Emacs's keys: `C-c C-c`
+sends it, `C-c C-k` cancels it.
 
 ## In the session's pane
 

@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/examples/dashboard.el -*- lexical-binding: t; -*-
 ;; Example: a project dashboard (agent-ui-dashboards.el, the agent-ui package; docs/agent-ui.md). M-x
 ;; +my/example-dashboard puts this config's own cpu dashboard (.agent-ui/dashboards/cpu.el)
-;; in a project of its own in the temp folder and opens it as SPC o U does,
+;; in a project of its own in the temp folder and opens it as SPC o u does,
 ;; alone in the frame: how busy the CPU is, its load, its last minute and the
 ;; processes using it most, filled every second by its code, without waiting.
 ;; Its code runs without asking: it's this config's own. The folder is deleted

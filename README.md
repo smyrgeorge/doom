@@ -124,7 +124,7 @@ one file. Slow queries load on their own without freezing Emacs. Your agent can 
 
 | Key | Action |
 |---|---|
-| `SPC o u` | Open one of the project's dashboards |
+| `SPC o u` | Open one of the project's dashboards, in the current window |
 | `gR` | Read its file again and run it anew |
 | `S` (on a canvas) | Save the component at point as a dashboard |
 | `q` | Close it |
