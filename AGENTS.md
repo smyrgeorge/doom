@@ -59,8 +59,8 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## The agent libraries
 
-agent-ui, agent-workflow and agent-workspace are developed from here, in their working copies in `~/dev`, and loaded
-by this config. Before changing one (or something of this config that is really theirs), read
+agent-ui, agent-workflow, agent-workspace and agent-workspace-telegram are developed from here, in their working
+copies in `~/dev`, and loaded by this config. Before changing one (or something of this config that is really theirs), read
 [skills/agent-libraries/SKILL.md](skills/agent-libraries/SKILL.md): where a change goes, its checks
 (`scripts/lib-check.sh`), committing and pushing what they passed on (`scripts/lib-push.sh`, never `git push`), its
 Beads issue, and bringing it into the running Emacs (`scripts/lib-reload.sh`).

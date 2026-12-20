@@ -45,6 +45,10 @@
 ;; working copy, a commit of the working copy's main it hasn't, its
 ;; agent-ui's commits not on its GitHub. Two maintainers' worktrees of the
 ;; same library, each commit checked in turn: both pushed, no check again.
+;; agent-workspace-telegram, built on agent-workspace: checked against its
+;; working copy too (an agent's worktree of it on the same branch, else the
+;; working copy's), pushed only once its commits are on its GitHub; its
+;; GitHub empty (a new library's), its first push.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -453,10 +457,10 @@ check that died is taken over. A check lets go of it as it ends."
       (should-not (file-exists-p lock)))))
 
 (ert-deftest lib-scripts/check-wrong-uses ()
-  "No library, one not of the three, two, a --from not a check, no
+  "No library, one not of the four, two, a --from not a check, no
 working copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram")
                     (("magit") "a library: agent-ui")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--from" "push") "--from push: one of deps, compile")
@@ -884,8 +888,8 @@ failing: 1, said, nothing loaded (or said half loaded). No Emacs: 3."
       (should (string-match-p "no Emacs to reach" (cdr run))))))
 
 (ert-deftest lib-scripts/reload-wrong-uses ()
-  "No library, one not of the three, an unknown option: 2, said."
-  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace")
+  "No library, one not of the four, an unknown option: 2, said."
+  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram")
                   (("magit") "a library")
                   (("agent-workflow" "--now") "no option --now")))
     (let ((run (apply #'+test-lib--run +test-lib--reload (car case))))
@@ -1150,10 +1154,10 @@ again; conflicts: left as it was)."
               (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))))
 
 (ert-deftest lib-scripts/push-wrong-uses ()
-  "No library, one not of the three, two, an unknown option, no working
+  "No library, one not of the four, two, an unknown option, no working
 copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram")
                     (("magit") "a library")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--now") "no option --now")
@@ -1436,3 +1440,110 @@ were."
                                    dir))
           (should (equal (+test-lib--git dir "rev-parse" "HEAD") mine))
           (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))
+
+;; ====== A LIBRARY BUILT ON AGENT-WORKSPACE ======
+
+(defun +test-lib--telegram (libs)
+  "A stand-in agent-workspace-telegram in LIBS, built on agent-workspace
+\(its main file there): its Makefile noting each target with the Agent UI
+and Agent workspace it's given, its main file. Its folder."
+  (let ((dir (expand-file-name "agent-workspace-telegram/" libs)))
+    (+test-lib--write (expand-file-name "agent-workspace/agent-workspace.el" libs) "(provide 'agent-workspace)\n")
+    (+test-lib--write (expand-file-name "Makefile" dir)
+                      (string-replace "agent-workflow.el agent-workflow-extra.el" "agent-workspace-telegram.el"
+                                      (string-replace "AGENT_UI=$(AGENT_UI)\""
+                                                      "AGENT_UI=$(AGENT_UI) AGENT_WORKSPACE=$(AGENT_WORKSPACE)\""
+                                                      +test-lib--makefile)))
+    (+test-lib--write (expand-file-name "agent-workspace-telegram.el" dir)
+                      ";;; agent-workspace-telegram.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workspace-telegram)\n")
+    dir))
+
+(defun +test-lib--check-telegram (libs &rest args)
+  "lib-check.sh on agent-workspace-telegram of LIBS, ARGS added, as
+`+test-lib--check' runs it on agent-workflow: (STATUS . OUTPUT)."
+  (apply #'+test-lib--run +test-lib--check
+         (cons "agent-workspace-telegram" (cdr (+test-lib--check-args libs args)))))
+
+(ert-deftest lib-scripts/agent-workspace-telegram-checked-on-agent-workspace ()
+  "agent-workspace-telegram checked against Agent workspace's working copy
+\(AGENT_WORKSPACE) as well as Agent UI's; from an agent's worktree, against
+its worktree of agent-workspace on the same branch, .deps/agent-workspace
+linked to it; on another branch, against the working copy's."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--telegram libs))
+         (given (lambda (ui workspace) (format "deps AGENT_UI=%s AGENT_WORKSPACE=%s" ui workspace)))
+         (ui (concat libs "agent-ui"))
+         (workspace (concat libs "agent-workspace")))
+    (+test-lib--github libs "agent-workspace")
+    (+test-lib--github libs "agent-workspace-telegram")
+    (let ((run (+test-lib--check-telegram libs)))
+      (should (eql (car run) 0))
+      (should (string-search "agent-workspace-telegram: every check passed" (cdr run))))
+    (should (equal (car (+test-lib--calls libs dir)) (funcall given ui workspace)))
+    (let ((mine (+test-lib--worktree libs "agent-workspace-telegram"))
+          (its-workspace (+test-lib--worktree libs "agent-workspace")))
+      (+test-lib--commit libs mine "a.txt" "a\n")
+      (should (eql (car (apply #'+test-lib--check-telegram libs (+test-lib--agent libs))) 0))
+      (should (equal (car (+test-lib--calls libs mine)) (funcall given ui its-workspace)))
+      (should (equal (file-symlink-p (expand-file-name ".deps/agent-workspace" mine)) its-workspace))
+      ;; Its worktree of agent-workspace on another branch: the working copy's.
+      (+test-lib--git its-workspace "checkout" "-q" "-b" "feat/doom-q-r")
+      (delete-file (expand-file-name "calls.log" mine))
+      (should (eql (car (apply #'+test-lib--check-telegram libs (+test-lib--agent libs))) 0))
+      (should (equal (car (+test-lib--calls libs mine)) (funcall given ui workspace)))
+      (should (equal (file-symlink-p (expand-file-name ".deps/agent-workspace" mine)) workspace)))))
+
+(ert-deftest lib-scripts/a-new-library-s-first-push ()
+  "A new library's GitHub, empty (no branch yet): its first push, every
+commit of its main, once every check passed on it, and agent-workspace's
+commits it was checked against are on their GitHub (agent-ui's too). Its
+GitHub with branches but no main: refused."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--telegram libs))
+         (remote (expand-file-name "github/agent-workspace-telegram.git" libs))
+         (push (lambda ()
+                 (+test-lib--run +test-lib--push "agent-workspace-telegram" "NO_SERVER=1"
+                                 (concat "AGENT_LIBS=" libs) (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                                 (concat "EMACSCLIENT=" (+test-lib--client libs libs)))))
+         (refused (lambda (says)
+                    (let ((run (funcall push)))
+                      (should (eql (car run) 1))
+                      (should (string-search says (cdr run)))
+                      (should (string-search "lib-push.sh: agent-workspace-telegram not pushed: " (cdr run)))
+                      (should (equal (+test-lib--git remote "for-each-ref") ""))
+                      (cdr run)))))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workspace")
+    ;; Its working copy: a commit on main, its GitHub empty.
+    (make-directory remote t)
+    (+test-lib--git remote "init" "-q" "--bare")
+    (+test-lib--write (expand-file-name ".gitignore" dir) "*.elc\n*.log\n/.deps/\n")
+    (+test-lib--git dir "init" "-q")
+    (+test-lib--git dir "remote" "add" "origin" remote)
+    (+test-lib--git dir "add" "-A")
+    (+test-lib--git dir "commit" "-q" "-m" "First")
+    (let ((head (+test-lib--git dir "rev-parse" "HEAD")))
+      ;; Not checked yet.
+      (should (string-search "its GitHub is empty: its first push"
+                             (funcall refused (format "lib-check.sh hasn't passed on %s First" (substring head 0 7)))))
+      (should (eql (car (+test-lib--check-telegram libs)) 0))
+      ;; agent-workspace's commits, checked against, first.
+      (+test-lib--commit libs "agent-workspace" "agent-workspace.el" "(provide 'agent-workspace) ;; new\n")
+      (funcall refused "agent-workspace has 1 commit(s) not on its GitHub, and agent-workspace-telegram was checked against them: lib-push.sh agent-workspace first")
+      (+test-lib--git (expand-file-name "agent-workspace" libs) "push" "-q" "origin" "main")
+      ;; Its GitHub with a branch, but no main.
+      (+test-lib--git dir "push" "-q" "origin" "HEAD:refs/heads/other")
+      (let ((run (funcall push)))
+        (should (eql (car run) 1))
+        (should (string-search "lib-push.sh: agent-workspace-telegram not pushed: its GitHub has no main" (cdr run))))
+      (+test-lib--git dir "push" "-q" "origin" ":refs/heads/other")
+      ;; Pushed, its first: no Emacs to load it into, 3.
+      (let ((run (funcall push)))
+        (should (eql (car run) 3))
+        (should (string-search "agent-ui's commits all on its GitHub" (cdr run)))
+        (should (string-search "agent-workspace's commits all on its GitHub" (cdr run)))
+        (should (string-search "its GitHub is empty: its first push" (cdr run)))
+        (should (string-search "1 commit(s) to push, its first" (cdr run)))
+        (should (string-search (format "==> Pushed\n  ✔ %s First\n" (substring head 0 7)) (cdr run)))
+        (should (equal (+test-lib--on-github libs "agent-workspace-telegram") head))
+        (should (string-search "agent-workspace-telegram pushed, not loaded: no Emacs to reach" (cdr run)))))))

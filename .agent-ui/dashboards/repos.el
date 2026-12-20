@@ -1,14 +1,15 @@
 ;;; repos.el --- Agent UI dashboard: this config's repositories -*- lexical-binding: t; -*-
 ;; This config and the agent libraries it develops (agent-ui, agent-workflow,
-;; agent-workspace, their working copies in ~/dev): each pulled and pushed
-;; (fetched from GitHub, then its commits to push, to pull, its uncommitted
-;; files), its open issues and pull requests on GitHub (how many, then each:
-;; its title, author, age, a pull request's draft or review state), and its
-;; last pipelines on GitHub (each workflow's last run on main), a failed one's
-;; jobs and steps and its log's lines saying why. Every minute, git and gh run
-;; without waiting, a repository each; a failed run's log read once; gh
-;; failing, said in its repository's note. The Fix, Sync and Look buttons put
-;; a prompt in the project's agent session, to send or not.
+;; agent-workspace, agent-workspace-telegram, their working copies in ~/dev):
+;; each pulled and pushed (fetched from GitHub, then its commits to push, to
+;; pull, its uncommitted files), its open issues and pull requests on GitHub
+;; (how many, then each: its title, author, age, a pull request's draft or
+;; review state), and its last pipelines on GitHub (each workflow's last run
+;; on main), a failed one's jobs and steps and its log's lines saying why.
+;; Every minute, git and gh run without waiting, a repository each; a failed
+;; run's log read once; gh failing, said in its repository's note. The Fix,
+;; Sync and Look buttons put a prompt in the project's agent session, to send
+;; or not.
 (agent-ui-dashboard
  :version 1
  :ui (:type "panel" :id "repos" :title "Repositories: pulled and pushed, open on GitHub, their pipelines"
@@ -51,7 +52,9 @@
                         (list "agent-workflow" (expand-file-name "~/dev/agent-workflow/")
                               "smyrgeorge/agent-workflow")
                         (list "agent-workspace" (expand-file-name "~/dev/agent-workspace/")
-                              "smyrgeorge/agent-workspace")))
+                              "smyrgeorge/agent-workspace")
+                        (list "agent-workspace-telegram" (expand-file-name "~/dev/agent-workspace-telegram/")
+                              "smyrgeorge/agent-workspace-telegram")))
            ;; Fetched (never asking for a password: it fails instead), then
            ;; git's status: its branch, ahead and behind its upstream, a line
            ;; per changed file; the upstream's commit.
