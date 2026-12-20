@@ -9,7 +9,8 @@
 ;; `+my/telegram-voice-missing-function' saying what it lacks); else a ✍
 ;; on it, downloaded (bot-http.el: the token on no command line),
 ;; transcribed (in the agent's session's buffer: its project's names), the
-;; file deleted whatever happened. Then "Heard: ..." replying to it, with what to do:
+;; file deleted whatever happened. Then "Heard: ..." replying to it, with
+;; what to do:
 ;; - in an agent's topic, or a reply to its message: Send (to it; its
 ;;   question's answer, while it asks you in its session, as typed there:
 ;;   config/telegram/crew-talk.el; a reply to one of its several

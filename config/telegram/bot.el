@@ -151,8 +151,8 @@ and paired (its commands registered: config/telegram/commands.el).")
   "Function called with no argument: your presence, a plist (:state STATE
 :since TIME :note NOTE :until TIME), STATE here, away or quiet; when it
 began, away's note (\"back at 15:00\"), quiet's end. nil: not known,
-neither here nor away (nothing forwarded as if you were away; the
-topics' messages kept up to date as if you weren't here).")
+taken as neither here nor away: no answer or hand forwarded by itself,
+the topics' messages kept up to date.")
 
 (defvar +my/telegram-presence-set-function nil
   "Function setting your presence, called with (STATE &key NOTE UNTIL BY):
@@ -172,7 +172,8 @@ name). Its default reads auth-source (`auth-sources').")
 (defvar +my/telegram-bot-token-save-function #'+my/telegram-bot-auth-source-save
   "Function called with (:host HOST :user USER :secret SECRET): SECRET kept
 for them, replacing one kept; an error if it couldn't. Its default,
-auth-source's first source that can write (a file, the Secret Service).")
+auth-source's first source that can write (a file, the Secret Service),
+which can't replace one: said.")
 
 (defvar +my/telegram-bot-token-delete-function #'+my/telegram-bot-auth-source-delete
   "Function called with (:host HOST :user USER): their secret no longer
@@ -267,13 +268,13 @@ back to check): none could write, or one kept for them already stays
 \(auth-source can't replace it)."
   (require 'auth-source)
   (auth-source-forget+ :host host :user user)
-  (let* ((auth-sources (seq-remove (lambda (source) (string-search "macos-keychain" (format "%s" source)))
-                                   auth-sources))
-         (found (car (auth-source-search :host host :user user :port "443" :secret secret
-                                         :max 1 :create t)))
-         (save (plist-get found :save-function)))
-    (when (functionp save)
-      (funcall save)))
+  (dlet ((auth-sources (seq-remove (lambda (source) (string-search "macos-keychain" (format "%s" source)))
+                                   auth-sources)))
+    (let* ((found (car (auth-source-search :host host :user user :port "443" :secret secret
+                                           :max 1 :create t)))
+           (save (plist-get found :save-function)))
+      (when (functionp save)
+        (funcall save))))
   (auth-source-forget+ :host host :user user)
   ;; Its files' contents are kept by their modification time: the file
   ;; just written, on a disk counting whole seconds (HFS), would read as
