@@ -259,6 +259,42 @@ buttons gone; then the topic closes."
                                      (+test-telegram-bot-calls-of "editMessageText")))
                  1)))))
 
+(ert-deftest telegram-crew-requests/long-options-fit-a-phone ()
+  "ada asks a permission with Claude Code's options, one too long for a
+row of its own: its buttons as many a row as a phone shows uncut, that
+one cut, whole in its request above them; answered, its request says
+what was chosen, whole, its list gone. In General (the topic off): the
+same."
+  (+test-crew-requests
+    (let ((options '("Yes (y)" "No (C-c C-c)" "Yes, and always allow access to tests/ from this project (!)"))
+          (listed "\n\n• **Yes, and always allow access…**: Yes, and always allow access to tests/ from this project (!)"))
+      (+test-telegram-crew-raise "ada" "req-1" "wants to run ls tests" :options options)
+      (let ((request (+test-crew-requests--request "ada")))
+        (should (equal (+test-telegram-fits-a-phone (plist-get request :reply_markup))
+                       '(("Yes (y)") ("No (C-c C-c)") ("Yes, and always allow access…"))))
+        (should (equal (plist-get request :text)
+                       (+my/telegram-bot-html
+                        (concat "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ wants to run ls tests"
+                                listed))))
+        (+test-crew-requests--press request "Yes, and always allow access…")
+        (should (member (list 'answer "ada" (nth 2 options)) +test-telegram-crew-done))
+        (should (equal (plist-get (+test-crew-requests--edit request) :text)
+                       (+my/telegram-bot-html
+                        (concat "🔵 **ada** · builder\n📋 proj-7 Fix the parser's last token\n\n✋ wants to run ls tests"
+                                "\n\n✓ " (nth 2 options) " · you, from Telegram")))))
+      (+test-crew-requests--lower "ada" 'working)
+      (setq +my/telegram-crew-requests nil)
+      (+test-telegram-crew-raise "ada" "req-2" "wants to run ls docs" :options options)
+      (let ((general (+test-telegram-wait
+                      (lambda () (seq-find (lambda (params) (and (null (plist-get params :message_thread_id))
+                                                                 (string-search "ls docs" (plist-get params :text))))
+                                           (+test-telegram-bot-sent-to +test-crew-requests--group)))
+                      "in General")))
+        (should (equal (plist-get general :text)
+                       (+my/telegram-bot-html (concat "ada (builder) wants to run ls docs" listed) "ada (builder)")))
+        (should (equal (+test-telegram-fits-a-phone (plist-get general :reply_markup))
+                       '(("Yes (y)") ("No (C-c C-c)") ("Yes, and always allow access…"))))))))
+
 (ert-deftest telegram-crew-requests/its-thread-open-in-its-topic ()
   "ada's thread open: its hand in its own topic, as before; nothing in the
 Requests topic."

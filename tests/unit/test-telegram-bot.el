@@ -380,6 +380,26 @@ Emacs started: said, its buttons gone."
         (should (string-search "before Emacs started"
                                (plist-get (car (last (+test-telegram-bot-calls-of "answerCallbackQuery"))) :text)))))))
 
+(ert-deftest telegram-bot/buttons-fit-a-phone ()
+  "As many buttons a row as a phone shows uncut, by the widest: three when
+each fits 7 columns, two when 14, else one. A label too long for a row
+of its own cut to fit, \"…\" at its end; cut alike another, numbered by
+its place first, so each still tells its option apart."
+  (should (= (+my/telegram-bot-per-row '("Allow" "Reject" "pbk.237")) 3))
+  (should (= (+my/telegram-bot-per-row '("Allow" "Reject (C-c C-c)")) 1))
+  (should (= (+my/telegram-bot-per-row '("Yes (y)" "No (C-c C-c)")) 2))
+  (should (= (+my/telegram-bot-per-row '("Yes, and don't ask again for git log commands (!)")) 1))
+  (should (= (+my/telegram-bot-per-row nil) 3))
+  (should (equal (+my/telegram-bot-short-labels '("Yes (y)" "No (C-c C-c)" "Yes, and don't ask again for git log commands (!)"))
+                 '("Yes (y)" "No (C-c C-c)" "Yes, and don't ask again for…")))
+  ;; Alike once cut: numbered.
+  (let ((shorts (+my/telegram-bot-short-labels
+                 '("Yes" "Yes, and always allow access to src/ from this project"
+                   "Yes, and always allow access to docs/ from this project"))))
+    (should (equal shorts '("Yes" "2. Yes, and always allow acce…" "3. Yes, and always allow acce…")))
+    (dolist (short shorts)
+      (should (<= (string-width short) (alist-get 1 +test-telegram-phone))))))
+
 (ert-deftest telegram-bot/a-button-s-popup ()
   "A button of `+my/telegram-bot-button-functions' answered with a popup
 \(`+my/telegram-bot-popup'): what the bot says meanwhile shown there, cut
