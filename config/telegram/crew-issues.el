@@ -71,9 +71,9 @@
 (declare-function agent-workspace-agent-colour "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core")
 (declare-function agent-workspace-agent-issue "agent-workspace-core")
-;; The issues as the app last fetched them: agent-workspace's own, used
-;; when there (this file loaded after a fetch: config-reload.sh).
-(declare-function agent-workspace--issues-data "agent-workspace-handover")
+;; The issues as the app last fetched them, used when there (this file
+;; loaded after a fetch: config-reload.sh).
+(declare-function agent-workspace-issues-data "agent-workspace-issues")
 
 (defconst +my/telegram-crew-issues--most 10
   "The ready issues Next up lists at most (the rest counted).")
@@ -118,8 +118,8 @@ Beads."
 (defun +my/telegram-crew-issues--of (project)
   "PROJECT's issues as last fetched, or nil if none were."
   (or (gethash project +my/telegram-crew-issues--data)
-      (when-let* (((fboundp 'agent-workspace--issues-data))
-                  (data (agent-workspace--issues-data project))
+      (when-let* (((fboundp 'agent-workspace-issues-data))
+                  (data (agent-workspace-issues-data project))
                   ((not (plist-get data :error))))
         data)))
 

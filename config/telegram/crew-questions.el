@@ -30,7 +30,7 @@
 (declare-function agent-workspace-hand-questions "agent-workspace-hands")
 (declare-function agent-workspace-hand-answer-questions "agent-workspace-hands")
 (declare-function agent-workspace-hand-decline-questions "agent-workspace-hands")
-(declare-function agent-workspace--ask-key "agent-workspace-hands")
+(declare-function agent-workspace-hand-key "agent-workspace-hands")
 
 (defun +my/telegram--hand-questions (agent)
   "AGENT's raised hand's questions, if each is answered here with its own
@@ -289,7 +289,7 @@ sent. Nil if kept, else why not."
 (defun +my/telegram--questions-still-p (agent key)
   "Non-nil if AGENT's hand is still the one KEY names."
   (and (eq (agent-workspace-agent-state agent) 'hand)
-       (equal (agent-workspace--ask-key (agent-workspace-agent-ask agent)) key)))
+       (equal (agent-workspace-hand-key agent) key)))
 
 (defun +my/telegram--questions-sent-or-said (agent entry function)
   "FUNCTION called to answer AGENT's hand ENTRY (`+my/telegram--hands''s),

@@ -554,6 +554,10 @@ not linked yet (`+test-telegram-crew-link')."
        (cl-letf (((symbol-function 'agent-workspace-crews) (lambda () '("/proj/")))
                  ((symbol-function 'agent-workspace-agents)
                   (lambda (&optional project) (and (equal project "/proj/") +test-telegram-crew-agents)))
+                 ;; Its roles' order: as they were made (ada the builder
+                 ;; first, then ken the reviewer).
+                 ((symbol-function 'agent-workspace-agents-by-role)
+                  (lambda (&optional project) (and (equal project "/proj/") +test-telegram-crew-agents)))
                  ((symbol-function 'agent-workspace-agent)
                   (lambda (name &optional project) (and (equal project "/proj/") (+test-telegram-crew-agent name))))
                  ((symbol-function 'agent-workspace-agent-name) (lambda (agent) (plist-get agent :name)))
@@ -593,7 +597,9 @@ not linked yet (`+test-telegram-crew-link')."
                     (seq-find (lambda (agent) (eq (plist-get agent :buffer) (or buffer (current-buffer))))
                               +test-telegram-crew-agents)))
                  ((symbol-function 'agent-workspace-agent-ask) (lambda (agent) (plist-get agent :ask)))
-                 ((symbol-function 'agent-workspace--ask-key) (lambda (ask) (plist-get ask :key)))
+                 ;; Its hand's key while it's raised, as agent-workspace's.
+                 ((symbol-function 'agent-workspace-hand-key)
+                  (lambda (agent) (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :key))))
                  ((symbol-function 'agent-workspace-state-text) (lambda (agent) (plist-get (plist-get agent :ask) :text)))
                  ;; Its ask's :options (a question's), else a permission's.
                  ((symbol-function 'agent-workspace-hand-options)
@@ -605,10 +611,6 @@ not linked yet (`+test-telegram-crew-link')."
                  ((symbol-function 'agent-workspace-hand-takes-text-p)
                   (lambda (agent)
                     (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :takes-text) t)))
-                 ((symbol-function 'agent-workspace--session-text-values)
-                  (lambda (agent text)
-                    (and (eq (plist-get agent :state) 'hand) (plist-get (plist-get agent :ask) :takes-text)
-                         (list (cons "question_0_custom" text) (list "question_0")))))
                  ;; Answered, its hand lowered within the call (as agent-
                  ;; shell's elicitation-response can do it).
                  ((symbol-function 'agent-workspace-hand-answer-text)
@@ -658,7 +660,7 @@ not linked yet (`+test-telegram-crew-link')."
                     (when (memq (plist-get agent :state) '(home asleep))
                       (user-error "%s is %s" (plist-get agent :name) (plist-get agent :state)))
                     (push (list 'interrupt (plist-get agent :name)) +test-telegram-crew-done)))
-                 ((symbol-function 'agent-workspace--recipients) #'+test-telegram-crew--recipients)
+                 ((symbol-function 'agent-workspace-recipients) #'+test-telegram-crew--recipients)
                  ((symbol-function 'agent-workspace-send)
                   (lambda (agent text &rest args)
                     (when (memq (plist-get agent :state) '(home asleep))

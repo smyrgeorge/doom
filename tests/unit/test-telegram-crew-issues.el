@@ -422,7 +422,7 @@ messages posted at once, from the issues its app last fetched."
       (+test-telegram-crew-link)
       (+test-telegram-settle 0.2))
     (should-not (+test-crew-issues--topic-made))
-    (cl-letf (((symbol-function 'agent-workspace--issues-data)
+    (cl-letf (((symbol-function 'agent-workspace-issues-data)
                (lambda (project) (and (equal project "/proj/") (+test-crew-issues--data)))))
       (run-hooks '+my/telegram-bot-started-functions)
       (+test-crew-issues--posted "doing" "next"))

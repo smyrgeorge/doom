@@ -28,7 +28,7 @@ the window short, its issues fetched."
      (let ((+my/presence-change-functions nil)
            (+my/telegram-crew-room-batch 0.3)
            (+my/telegram-crew-activity t))
-       (cl-letf (((symbol-function 'agent-workspace--issues-data)
+       (cl-letf (((symbol-function 'agent-workspace-issues-data)
                   (lambda (project) (and (equal project "/proj/") +test-crew-room--issues))))
          (+test-telegram-crew-link)
          (+test-telegram-wait #'+test-crew-room--thread "the Activity topic")

@@ -81,13 +81,11 @@ linked yet."
                  ((symbol-function 'agent-workspace-monitor-fire) #'+test-crew-monitors--fire)
                  ((symbol-function 'agent-workspace-log-entries)
                   (lambda (project) (and (equal project "/proj/") +test-crew-monitors-log)))
-                 ((symbol-function 'agent-workspace--monitor-get)
+                 ((symbol-function 'agent-workspace-monitor-pending)
                   (lambda (project name)
                     (and (equal project "/proj/")
                          (seq-find (lambda (status) (equal (plist-get status :name) name)) +test-crew-monitors)
-                         name)))
-                 ((symbol-function 'agent-workspace--monitors-pending)
-                  (lambda (name) (cdr (assoc name +test-crew-monitors-pending)))))
+                         (cdr (assoc name +test-crew-monitors-pending))))))
          (setq +test-crew-monitors-log nil
                +test-crew-monitors-pending nil
                +test-crew-monitors-refuse nil
