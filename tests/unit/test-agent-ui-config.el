@@ -170,11 +170,12 @@ said; the summary."
                 (should (equal (seq-take (car sync) 7) '("doom" "main" "✗" 2 0 1 "")))
                 (should (nth 7 (car sync)))
                 (should (equal (nth 6 (nth 1 sync)) "fetch failed: ssh: Could not resolve hostname github.com"))
-                (should (equal (mapcar (lambda (row) (nth 2 row)) sync) '("✗" "✗" "✓" "✓")))
+                (should (equal (mapcar (lambda (row) (nth 2 row)) sync) '("✗" "✗" "✓" "✓" "✓")))
                 (should-not (nth 7 (nth 2 sync)))
                 (should (equal (mapcar #'car ci)
                                '("doom · Tests" "agent-ui · Tests" "agent-workflow · Tests"
-                                 "agent-workflow · melpazoid" "agent-workspace · Tests")))
+                                 "agent-workflow · melpazoid" "agent-workspace · Tests"
+                                 "agent-workspace-telegram · Tests")))
                 (let ((tests (assoc "agent-workflow · Tests" ci)))
                   (should (equal (seq-take tests 5)
                                  '("agent-workflow · Tests" "failed" "2222222" "2 min ago"
@@ -189,7 +190,7 @@ said; the summary."
               (should (= reasons 1))
               (should (equal (mapcar (lambda (figure) (plist-get figure :value))
                                      (plist-get (funcall get "summary") :figures))
-                             '("2/4" 0 0 "4/5" 1))))
+                             '("3/5" 0 0 "5/6" 1))))
           (kill-buffer canvas)
           (delete-directory root t))))))
 
@@ -229,7 +230,8 @@ so."
                 (should (equal (plist-get (funcall get "github") :rows)
                                '(("doom" 0 0 nil)
                                  ("agent-ui" "?" "?" "not read: error connecting to api.github.com")
-                                 ("agent-workflow" 0 1 nil) ("agent-workspace" 1 0 nil))))
+                                 ("agent-workflow" 0 1 nil) ("agent-workspace" 1 0 nil)
+                                 ("agent-workspace-telegram" 0 0 nil))))
                 ;; Pulled and pushed, as it was: its note its own.
                 (should (equal (nth 6 (nth 1 (plist-get (funcall get "sync") :rows)))
                                "fetch failed: ssh: Could not resolve hostname github.com"))

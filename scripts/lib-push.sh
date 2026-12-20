@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One of the agent libraries this config loads from its working copy
-# (agent-ui, agent-workflow, agent-workspace, in ~/dev) pushed to its GitHub,
-# then brought into your running Emacs (skills/agent-libraries/SKILL.md):
+# (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, in
+# ~/dev) pushed to its GitHub, then brought into your running Emacs
+# (skills/agent-libraries/SKILL.md):
 #
 #   scripts/lib-push.sh agent-workflow         pushed, then lib-reload.sh
 #   scripts/lib-push.sh agent-workflow --sync  lib-reload.sh --sync
@@ -16,14 +17,16 @@
 #      working copy's repository, on a branch, nothing uncommitted.
 #   2. The working copy is on main, nothing uncommitted (untracked files git
 #      ignores aside): its main is moved to what's pushed.
-#   3. For agent-workflow and agent-workspace: the commits of the agent-ui
-#      they were checked against (the agent's worktree of it on the same
-#      branch, else its working copy) all on its GitHub. Their CI tests
-#      them against its GitHub's.
+#   3. For agent-workflow, agent-workspace and agent-workspace-telegram: the
+#      commits of the agent-ui they were checked against (the agent's
+#      worktree of it on the same branch, else its working copy) all on its
+#      GitHub; for agent-workspace-telegram, agent-workspace's too. Their CI
+#      tests them against their GitHub's.
 #   4. Its GitHub's main hasn't moved (fetched). Moved: the branch is rebased
 #      on it (git rebase origin/main), and it refuses: lib-check.sh checks
 #      the new commit first. Its commits not rebasing without conflicts:
-#      left as they were.
+#      left as they were. Its GitHub empty (a new library's, no branch yet):
+#      its first push, every commit of the branch.
 #   5. The working copy's main has nothing that commit hasn't: a commit
 #      made there, not on its GitHub, isn't lost when main is moved.
 #   6. scripts/lib-check.sh passed on that very commit, every check (it
@@ -54,7 +57,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/lib-where.sh
 . "$ROOT/scripts/lib-where.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
 
 name='' sync=0
 while [ $# -gt 0 ]; do
@@ -165,28 +168,45 @@ fi
 ui_ok "on main, nothing uncommitted: $(said main)"
 
 # ====== AGENT UI FIRST ======
+# And agent-workspace before agent-workspace-telegram: the libraries it's
+# built on, their commits it was checked against all on their GitHub.
 
-UI=$LIB_AGENT_UI
-if [ "$name" != agent-ui ] && [ -e "$UI/.git" ]; then
-  ui_step "agent-ui first: $(lib_shown "$UI")"
-  git -C "$UI" fetch -q origin </dev/null || refuse "agent-ui's GitHub not reached (git fetch), to tell what of it is pushed"
-  ahead=$(git -C "$UI" rev-list --count refs/remotes/origin/main..HEAD) ||
-    refuse "agent-ui's GitHub has no main"
+# BASE, at its checkout CHECKOUT, pushed first: its commits all on its
+# GitHub, or refused.
+pushed_first() {
+  local base=$1 checkout=$2 ahead
+  ui_step "$base first: $(lib_shown "$checkout")"
+  git -C "$checkout" fetch -q origin </dev/null || refuse "$base's GitHub not reached (git fetch), to tell what of it is pushed"
+  ahead=$(git -C "$checkout" rev-list --count refs/remotes/origin/main..HEAD) ||
+    refuse "$base's GitHub has no main"
   if [ "$ahead" -gt 0 ]; then
-    git -C "$UI" log --format='%h %s' refs/remotes/origin/main..HEAD | sed 's/^/    /'
-    refuse "agent-ui has $ahead commit(s) not on its GitHub, and $name was checked against them: lib-push.sh agent-ui first"
+    git -C "$checkout" log --format='%h %s' refs/remotes/origin/main..HEAD | sed 's/^/    /'
+    refuse "$base has $ahead commit(s) not on its GitHub, and $name was checked against them: lib-push.sh $base first"
   fi
-  [ -z "$(git -C "$UI" status --porcelain --untracked-files=normal)" ] ||
-    ui_warn "agent-ui has uncommitted changes: $name was checked against them"
-  ui_ok "agent-ui's commits all on its GitHub"
+  [ -z "$(git -C "$checkout" status --porcelain --untracked-files=normal)" ] ||
+    ui_warn "$base has uncommitted changes: $name was checked against them"
+  ui_ok "$base's commits all on its GitHub"
+}
+
+if [ "$name" != agent-ui ] && [ -e "$LIB_AGENT_UI/.git" ]; then
+  pushed_first agent-ui "$LIB_AGENT_UI"
+fi
+if [ "$name" = agent-workspace-telegram ] && [ -e "$LIB_AGENT_WORKSPACE/.git" ]; then
+  pushed_first agent-workspace "$LIB_AGENT_WORKSPACE"
 fi
 
 # ====== ITS GITHUB ======
 
 ui_step "Its GitHub"
 g fetch -q origin || refuse "its GitHub not reached (git fetch origin)"
-remote=$(g rev-parse -q --verify refs/remotes/origin/main) || refuse "its GitHub has no main"
-if ! g merge-base --is-ancestor "$remote" "$commit"; then
+# Empty (a new library's repository, no branch yet): its first push.
+remote=$(g rev-parse -q --verify refs/remotes/origin/main) || {
+  heads=$(g ls-remote --heads origin) || refuse "its GitHub not reached (git ls-remote origin)"
+  [ -z "$heads" ] || refuse "its GitHub has no main"
+  remote=''
+  ui_info "its GitHub is empty: its first push"
+}
+if [ -n "$remote" ] && ! g merge-base --is-ancestor "$remote" "$commit"; then
   moved=$(g rev-list --count "$commit..$remote")
   if ! g rebase -q refs/remotes/origin/main >/dev/null 2>&1; then
     g rebase --abort >/dev/null 2>&1 || true
@@ -209,10 +229,18 @@ if ! c merge-base --is-ancestor main "$commit"; then
 fi
 
 pushed=0
+# What's pushed: the commits its GitHub's main hasn't, all of them on an
+# empty GitHub.
+range=$commit
+[ -z "$remote" ] || range=$remote..$commit
 if [ "$commit" = "$remote" ]; then
   ui_ok "nothing to push: its GitHub's main is $(said "$commit") already"
 else
-  ui_ok "its GitHub's main at $(said "$remote"): $(g rev-list --count "$remote..$commit") commit(s) to push"
+  if [ -n "$remote" ]; then
+    ui_ok "its GitHub's main at $(said "$remote"): $(g rev-list --count "$range") commit(s) to push"
+  else
+    ui_ok "$(g rev-list --count "$range") commit(s) to push, its first"
+  fi
 
   # ====== WHAT LIB-CHECK PASSED ON ======
 
@@ -227,7 +255,7 @@ else
   # ====== PUSHED ======
 
   ui_step "Pushed"
-  commits=$(g log --format='%h %s' "$remote..$commit")
+  commits=$(g log --format='%h %s' "$range")
   g push -q origin "$commit:refs/heads/main" ||
     refuse "git push failed (its GitHub moved meanwhile?): lib-push.sh $name again"
   while IFS= read -r line; do

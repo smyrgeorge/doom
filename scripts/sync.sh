@@ -5,10 +5,10 @@
 #
 # First it pulls the repository this config lives in (DOOMDIR's), then the
 # working copies in ~/dev that packages.el builds from (agent-ui,
-# agent-workflow, agent-workspace), those there: fast-forwards only; one that
-# can't be pulled (local commits, offline) is synced as it is. The config
-# pulled with new commits, the script runs again from them (its latest), not
-# pulling it again.
+# agent-workflow, agent-workspace, agent-workspace-telegram), those there:
+# fast-forwards only; one that can't be pulled (local commits, offline) is
+# synced as it is. The config pulled with new commits, the script runs again
+# from them (its latest), not pulling it again.
 #
 #   scripts/sync.sh             doom sync
 #   scripts/sync.sh -u          the packages updated too (doom sync -u)
@@ -72,7 +72,7 @@ fi
 # The working copies packages.el builds these packages from, pulled then
 # (only fast-forwards), so doom sync builds their latest.
 DEV_DIR=$HOME/dev
-DEV_REPOS="agent-ui agent-workflow agent-workspace"
+DEV_REPOS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
 present=""
 for name in $DEV_REPOS; do
   [ -d "$DEV_DIR/$name" ] && present="$present $name"

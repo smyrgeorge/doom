@@ -93,15 +93,16 @@ The crew's issues are the project's [Beads](issues.md) issues.
 
 ## This project's maintainer
 
-This config's crew has a role of its own for the agent libraries (Agent UI, Agent workflow, Agent workspace, in
-`~/dev`): the maintainer, `.agent-workspace/roles/maintainer.md` ([agent-libraries](ai-agents.md#agent-libraries)).
-Up to 4 of it at once, each on an issue of its own, in worktrees of its own.
+This config's crew has a role of its own for the agent libraries (Agent UI, Agent workflow, Agent workspace, Agent
+workspace Telegram, in `~/dev`): the maintainer, `.agent-workspace/roles/maintainer.md`
+([agent-libraries](ai-agents.md#agent-libraries)). Up to 4 of it at once, each on an issue of its own, in worktrees of
+its own.
 
-- It loops on their issues: an open one labelled `agent-ui`, `agent-workflow` or `agent-workspace` (not an epic). It
-  takes it, makes the change with its tests and commits it, runs the checks on that commit, pushes it to the library's
-  `main` and loads it into your Emacs with `scripts/lib-push.sh`, closes the issue and tells you. A bug you let an
-  agent file with a library's label is its next work.
-- It works in its own worktree of each library: its role lists the three as its
+- It loops on their issues: an open one labelled `agent-ui`, `agent-workflow`, `agent-workspace` or
+  `agent-workspace-telegram` (not an epic). It takes it, makes the change with its tests and commits it, runs the
+  checks on that commit, pushes it to the library's `main` and loads it into your Emacs with `scripts/lib-push.sh`,
+  closes the issue and tells you. A bug you let an agent file with a library's label is its next work.
+- It works in its own worktree of each library: its role lists the four as its
   [repositories](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#other-repositories), each
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
   `.agent-shell/repositories/maintainer-NAME/agent-ui`. It goes once the issue is closed, its branch in `main`.

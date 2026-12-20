@@ -349,7 +349,7 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
 |---|---|
 | Any time | `scripts/emacs.sh` and `scripts/tools.sh`: each updates what it installs (`tools.sh`: on macOS, the Homebrew libraries its tools use too) |
 | Doom's packages | `scripts/upgrade.sh`, then restart Emacs |
-| Changing `init.el` or `packages.el` | `scripts/sync.sh` (pulls this config's repository, then the `~/dev` working copies of agent-ui, agent-workflow and agent-workspace, then Doom's `doom sync` for this config), then restart (and `tools.sh` for a new module) |
+| Changing `init.el` or `packages.el` | `scripts/sync.sh` (pulls this config's repository, then the `~/dev` working copies of agent-ui, agent-workflow, agent-workspace and agent-workspace-telegram, then Doom's `doom sync` for this config), then restart (and `tools.sh` for a new module) |
 | Changing `config.el` or `config/*.el` | `scripts/config-reload.sh` loads the change into your running Emacs ([more](docs/config-reload.md)); what it can't, it names, for `scripts/restart.sh`, which brings back what was open ([more](docs/restart.md)) |
 
 `packages.el` pins the packages whose internals this config changes (agent-shell, acp, shell-maker, beads.el, vui).

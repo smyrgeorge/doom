@@ -58,8 +58,8 @@ out in columns. Under them, Doom's mode line, saying what Agent UI's own bar wou
 A project's dashboards are in `.agent-ui/dashboards/` in its repository. This config has `repos`, and two demos, `cpu`
 and `memory` (`M-x +my/example-dashboard`). Each dashboard opened offers, in a notice, to export it as a PDF (`SPC m e`).
 
-`repos` shows this config and the agent libraries (agent-ui, agent-workflow and agent-workspace, in `~/dev`), checked
-every minute:
+`repos` shows this config and the agent libraries (agent-ui, agent-workflow, agent-workspace and
+agent-workspace-telegram, in `~/dev`), checked every minute:
 
 - Whether each is pulled and pushed: fetched from GitHub, then its commits to push and to pull and its uncommitted files.
 - Its open issues and pull requests on GitHub: how many (`Open on GitHub`, and the summary), then each (its title,

@@ -12,7 +12,7 @@ it needs them.
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
 | [`calendar`](../skills/calendar/SKILL.md) | Reading your [calendar](calendar.md#your-agent) with `cmd/calendar`; adding, changing, deleting and answering events once you approve them |
 | [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
-| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow and agent-workspace from here: their checks, pushing what they passed on, loading them into your Emacs |
+| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow, agent-workspace and agent-workspace-telegram from here: their checks, pushing what they passed on, loading them into your Emacs |
 | [`writing-style`](../skills/writing-style/SKILL.md) | How every agent writes the issues it files and its replies to you |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
@@ -115,9 +115,10 @@ scripted.
 
 ## agent-libraries
 
-`agent-libraries` is for changing [Agent UI](agent-ui.md), [Agent workflow](agent-workflow.md) and
-[Agent workspace](agent-workspace.md) themselves, from a session here. Their working copies are in `~/dev`, and this
-config loads them from there.
+`agent-libraries` is for changing [Agent UI](agent-ui.md), [Agent workflow](agent-workflow.md),
+[Agent workspace](agent-workspace.md) and [Agent workspace
+Telegram](https://github.com/smyrgeorge/agent-workspace-telegram) themselves, from a session here. Their working copies
+are in `~/dev`, and this config loads them from there.
 
 - **Where a change goes:** in the library when any user of it would want it, here when it's this config's.
 - **Its issue:** in this project's Beads, labelled with the library. Its id never goes in the library's commits.
