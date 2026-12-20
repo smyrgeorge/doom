@@ -60,6 +60,29 @@ with its key; the message settled."
     (should (member '(answer "ada" "Allow") +test-telegram-crew-done))
     (+test-telegram-wait (lambda () (string-search "✓ Allow" (or (+test-telegram-crews--edited) ""))) "settled")))
 
+(defconst +test-telegram-crews--permission
+  '("Yes (y)" "No (C-c C-c)" "Yes, and don't ask again for git log commands (!)")
+  "Claude Code's permission options, as agent-shell's buttons say them.")
+
+(ert-deftest telegram-crews/a-hand-s-long-options-fit-a-phone ()
+  "Claude Code's permission options: as many a row as a phone shows uncut,
+here one a row; the one too long for a row of its own cut there, whole in
+the message above them. A press on it answers it with its whole label."
+  (+test-telegram-crews
+    (+test-telegram-crew-raise "ada" "req-1" "wants to run git log" :options +test-telegram-crews--permission)
+    (let ((hand (+test-telegram-crews--hand "ada")))
+      (should (equal (+test-telegram-fits-a-phone (plist-get hand :reply_markup))
+                     '(("Yes (y)") ("No (C-c C-c)") ("Yes, and don't ask again for…"))))
+      (should (equal (plist-get hand :text)
+                     (+my/telegram-bot-html
+                      (concat "ada (builder) wants to run git log\n\n"
+                              "• **Yes, and don't ask again for…**: Yes, and don't ask again for git log commands (!)"))))
+      (+test-telegram-crews--press hand "Yes, and don't ask again for…"))
+    (should (member '(answer "ada" "Yes, and don't ask again for git log commands (!)") +test-telegram-crew-done))
+    (+test-telegram-wait (lambda () (string-search "✓ Yes, and don't ask again for git log commands (!)"
+                                                   (or (+test-telegram-crews--edited) "")))
+                         "settled")))
+
 (ert-deftest telegram-crews/a-hand-that-changed-meanwhile ()
   "Its ask changed before the press: nothing answered, said."
   (+test-telegram-crews

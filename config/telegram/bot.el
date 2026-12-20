@@ -20,7 +20,9 @@
 ;; `+my/telegram-bot-rate' a minute (Telegram's own limit: a 429's
 ;; retry_after, waited for). It returns a handle: `+my/telegram-bot-edit'
 ;; changes the message later (a question answered in Emacs meanwhile: its
-;; buttons gone).
+;; buttons gone). Buttons laid out to read whole on a phone: as many a row
+;; as it shows uncut (`+my/telegram-bot-per-row'), a label too long for a
+;; row of its own cut (`+my/telegram-bot-short-labels').
 ;;
 ;; GROUPS (config/telegram/groups.el): your message in a linked group's
 ;; topic is about what the topic is (`+my/telegram-bot-group-thread-about-
@@ -709,6 +711,38 @@ can be."
         (push (substring text 0 cut) chunks)
         (setq text (string-trim-left (substring text cut) "\n"))))
     (nreverse (cons text chunks))))
+
+;; Buttons that fit a phone. Telegram gives each button of a row an equal
+;; share of its width and cuts its label to one line, with "…".
+(defconst +my/telegram-bot-row-widths '((3 . 7) (2 . 14) (1 . 30))
+  "What a phone shows of a button's label uncut, by how many buttons share
+its row: ((COUNT . COLUMNS)...), the most first. A third of its width
+cuts \"📄 raf2.9.2\"; wider than its whole width, cut alone too.")
+
+(defun +my/telegram-bot-per-row (labels)
+  "How many of the buttons of LABELS go in a row: as many as a phone shows
+uncut (`+my/telegram-bot-row-widths'), by the widest; none fits, one."
+  (let ((widest (apply #'max 0 (mapcar #'string-width labels))))
+    (or (car (seq-find (lambda (entry) (<= widest (cdr entry))) +my/telegram-bot-row-widths))
+        1)))
+
+(defun +my/telegram-bot-short-labels (labels)
+  "LABELS as their buttons show them, each uncut on a phone: as it is if it
+fits a row of its own (`+my/telegram-bot-row-widths'), else cut to fit,
+\"…\" at its end; cut alike another, numbered (\"2. \", its place in
+LABELS) before it's cut, so each still tells its option from the others."
+  (let* ((width (alist-get 1 +my/telegram-bot-row-widths))
+         (cut (lambda (label) (if (<= (string-width label) width)
+                                  label
+                                (concat (string-trim-right (truncate-string-to-width label (1- width))) "…"))))
+         (shorts (mapcar cut labels)))
+    (seq-map-indexed (lambda (short index)
+                       (let ((label (nth index labels)))
+                         (if (and (not (equal short label))
+                                  (> (seq-count (apply-partially #'equal short) shorts) 1))
+                             (funcall cut (format "%d. %s" (1+ index) label))
+                           short)))
+                     shorts)))
 
 (defun +my/telegram-bot--keyboard (key buttons)
   "BUTTONS (rows of LABEL, (LABEL . VALUE), or (LABEL :url URL): a link it

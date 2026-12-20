@@ -61,9 +61,13 @@ tmp_root=${TMPDIR:-/tmp}
 tmp=$(mktemp -d "${tmp_root%/}/doom-screenshots.XXXXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 
+# -ApplePersistenceIgnoreState YES: macOS's alert asking whether to reopen
+# its windows, after an Emacs.app crashed, not shown (its Emacs waited until
+# answered), skipped by tests/helper.el (its NO REOPEN-WINDOWS ALERT).
 SCREENSHOT_EXAMPLES="${names[*]}" SCREENSHOT_DIR="$SCREENSHOT_DIR" TEST_TMP="$tmp" \
   "$EMACS_GUI" -Q --init-directory="$tmp/home" \
-  -l "$ROOT/tests/helper.el" -l "$ROOT/scripts/screenshots.el" -f +my/screenshots-run \
+  -l "$ROOT/tests/helper.el" -ApplePersistenceIgnoreState YES \
+  -l "$ROOT/scripts/screenshots.el" -f +my/screenshots-run \
   >"$tmp/log" 2>&1 &
 pid=$!
 
