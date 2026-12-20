@@ -92,8 +92,8 @@ issue it works on."
 
 (add-hook 'agent-workspace-session-functions #'+my/notify-crew--watch)
 
-;; ITS MONITORS TELLING YOU (Telegram's first while you're away:
-;; config/telegram/crew-room.el)
+;; ITS MONITORS TELLING YOU (Telegram's first while you're away: Agent
+;; workspace Telegram's Activity topic)
 (defun +my/notify-crew--monitor-tell (project text _monitor)
   "A monitor of PROJECT's crew tells you TEXT: a notification, a click
 opening the crew. Non-nil if shown (else the echo area says it). In

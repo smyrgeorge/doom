@@ -1,7 +1,9 @@
 ;;; $DOOMDIR/config/telegram.el -*- lexical-binding: t; -*-
-;; Telegram: telega.el, a full client in Emacs (pinned in packages.el).
-;; Loaded from config.el. Nothing of it loads as Emacs starts: telega's
-;; commands are autoloaded, it loads when one is first used
+;; Telegram: telega.el, a full client in Emacs (pinned in packages.el),
+;; and Agent workspace Telegram, your agents' line to you there (its own
+;; package). Loaded from config.el. telega doesn't load as Emacs starts:
+;; its commands are autoloaded, it loads when one is first used; the
+;; agents' package does, its bot started once Emacs is idle
 ;; (docs/telegram.md).
 
 ;; ====== VARIABLES ======
@@ -112,360 +114,51 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 (defvar +my/telegram-mode-line t
   "Non-nil: Telegram's unread count in the mode line (see above).")
 
-;; THE BOT (config/telegram/bot.el, config/telegram/bot-http.el)
-;; Emacs's line to you on Telegram, for your agents: a bot you make, not your
-;; account. Telegram notifies your phone of a bot's messages (not of your
-;; own, to Saved Messages), they can carry buttons, and your agents stay
-;; apart from your account; it works without telega running. Its chat shows
-;; in telega too (never notified there: its messages are Emacs's own).
-;; M-x +my/telegram-bot-setup: make a bot in Telegram (@BotFather, /newbot),
-;; give its token (checked, kept in the keyring, never in a file), then open
-;; the link shown (or scan its QR code with your phone) and press Start in
-;; Telegram: you're paired, the only one it talks to (anyone else ignored,
-;; never answered). Its code: 32 random characters, good for 10 minutes and
-;; `+my/telegram-bot-pairing-tries' wrong ones (anyone may send one: each
-;; said, with who; then dropped, M-x +my/telegram-bot-setup again). It runs
-;; while Emacs does (polling Telegram: one call waiting at a time).
-;; M-x +my/telegram-bot-forget undoes it (revoke the token in Telegram too).
-;; Its calls go through curl, the token on no command line (its stdin) and
-;; in nothing said ([redacted]).
-(defvar +my/telegram-bot-file (expand-file-name "telegram-bot.eld" doom-data-dir)
-  "Who the bot talks to (you, paired), and its name: no secret.")
+;; YOUR AGENTS ON TELEGRAM (config/telegram/crew.el)
+;; A bot of yours through which your crews' agents reach you, each crew in
+;; a Telegram group of its own, a topic per agent: Agent workspace
+;; Telegram, its own package (packages.el, from ~/dev/agent-workspace-
+;; telegram; its docs: github.com/smyrgeorge/agent-workspace-telegram).
+;; Its mode on: the bot runs while Emacs does, polling Telegram once Emacs
+;; is idle after starting. Once: M-x agent-workspace-telegram-bot-setup
+;; (your bot, paired with you); once a crew: M-x agent-workspace-telegram-
+;; crew-link (its group). Its own defaults, but these:
 
-(defvar +my/telegram-bot-pairing-tries 5
-  "Wrong pairing codes sent to the bot before its code is dropped.")
-
-(defvar +my/telegram-bot-poll-timeout 50
-  "Seconds a call for the bot's updates waits for one (long polling).")
-
-(defvar +my/telegram-bot-retries '(5 10 30 60)
-  "Telegram out of reach: seconds before each new try, the last one again
-and again.")
-
-(defvar +my/telegram-bot-rate 20
-  "Messages the bot sends at most in `+my/telegram-bot-rate-window' seconds;
-more wait their turn.")
-
-(defvar +my/telegram-bot-rate-window 60
-  "Seconds `+my/telegram-bot-rate' counts over.")
+;; Its files in Doom's data folder: who the bot talks to, the crews'
+;; groups (no secret in either).
+(setq agent-workspace-telegram-bot-file (expand-file-name "telegram-bot.eld" doom-data-dir)
+      agent-workspace-telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir))
 
 ;; Its token in the system's keyring (config/emacs/keyring.el), asked for
-;; as the keyring asks (what's pasted leaves no copy): the bot's own
+;; as the keyring asks (what's pasted leaves no copy): the package's own
 ;; default is auth-source, which can write only to a file.
-(setq +my/telegram-bot-token-get-function #'+my/keyring-get
-      +my/telegram-bot-token-save-function #'+my/keyring-save
-      +my/telegram-bot-token-delete-function #'+my/keyring-delete
-      +my/telegram-bot-token-read-function #'+my/keyring-read-secret)
+(setq agent-workspace-telegram-bot-token-get-function #'+my/keyring-get
+      agent-workspace-telegram-bot-token-save-function #'+my/keyring-save
+      agent-workspace-telegram-bot-token-delete-function #'+my/keyring-delete
+      agent-workspace-telegram-bot-token-read-function #'+my/keyring-read-secret)
 
-;; A CREW'S GROUP (config/telegram/groups.el, config/telegram/crew-link.el)
-;; Your agents reach you through the bot in their crew's group: a crew of
-;; agents (config/agent-workspace.el) in a Telegram group of yours, each
-;; agent in a topic of its own. Once per crew: make a group in Telegram and
-;; turn its topics on (its settings: Topics), then M-x +my/telegram-crew-
-;; link (the crew of the project you're in): a link, and its QR code (in
-;; your chat with the bot too, a button), that has Telegram add the bot to
-;; the group you pick, as its admin (Manage Topics already ticked); the
-;; crew is linked there at once. Good for 10 minutes. The group's name is
-;; yours: the bot never changes it. By hand instead: add the bot, make it
-;; an admin with Manage Topics, send /link there: the crews open in Emacs
-;; come as buttons. Kept across restarts; renamed in
-;; Telegram, its new name kept. /unlink there, or M-x +my/telegram-crew-
-;; unlink, undoes it. A crew has one group, a group one crew. The bot hears
-;; you there, and you alone; added to a group by anyone else, it leaves
-;; (@BotFather must let it join groups: /setjoingroups, Enable, its
-;; default). Sessions outside a crew (and workflows' runs) don't reach
-;; Telegram. One bot per Emacs: Telegram gives a bot's messages to one
-;; program only, so each computer has a bot of its own.
-(defvar +my/telegram-groups-file (expand-file-name "telegram-groups.eld" doom-data-dir)
-  "The crews' groups (no secret): the bot's id, each crew's project, its
-group's id and title, its agents' topics, its Agents and Monitors topics'
-messages, its Activity, Requests, Issues and Pulse topics.")
+;; Your presence is config/presence.el's (SPC t a, or by itself): the
+;; crew's side reads it, sets it (/away, /quiet, /here from your phone)
+;; and is told when it changes. Away (or quiet), your agents' answers and
+;; raised hands reach you there by themselves.
+(setq agent-workspace-telegram-presence-function #'+my/presence-info
+      agent-workspace-telegram-presence-set-function #'+my/presence-set)
+(add-hook '+my/presence-change-functions #'agent-workspace-telegram-presence-changed)
 
-;; Each agent of the crew gets a topic there (config/telegram/crew-topics.el;
-;; on demand, once you open it: below), "ada · builder", the colour nearest
-;; its own: made as the group is linked and as an agent joins, renamed with
-;; it, closed when it leaves or the crew closes, reopened when it's back;
-;; the same topics after Emacs restarts.
-;; What you write in an agent's topic goes to it (config/telegram/crew-
-;; talk.el), as the crew's room sends yours (queued while it works; the room
-;; says it's from Telegram), whatever your presence: linking the group was
-;; your consent. The agent gets it starting with [Telegram], so it writes
-;; its answer short, for a phone. In General, the room's #name, #role and
-;; #all. Commands for an agent (config/telegram/crew-commands.el), in its
-;; topic (or with its name: /sleep ada): /status its card, /sleep, /wake,
-;; /loop on|off, /reset (fresh, as the crew's r does), /stop (its turn, its
-;; context kept); Sleep and Reset asked first while it works.
+;; Your voice notes there transcribed by voice input (config/voice.el: the
+;; same model, language and words as SPC i v), which says what it lacks
+;; (whisper.cpp, its model: scripts/whisper.sh).
+(setq agent-workspace-telegram-voice-transcribe-function #'+my/voice-transcribe-file
+      agent-workspace-telegram-voice-missing-function #'+my/voice-missing)
 
-;; AN AGENT'S THREAD, PER AGENT OR ON DEMAND (config/telegram/crew-topics.el,
-;; crew-threads.el)
-;; Per agent: each agent a topic of its own, always, as above. On demand:
-;; the group holds General, a topic per lead (agent-workspace's roles that
-;; lead: always their own), Agents, Monitors, Requests, Issues, Pulse and
-;; Activity, and nothing else until you press 💬 Chat on an agent's card
-;; in Agents (or /chat NAME): its thread made, named and coloured as a
-;; topic is, and what you write there, its answers, its questions and its
-;; live message go there until you close it: Close chat (there, or on its
-;; card), or /close there. The topic is deleted (a closed one stays in
-;; Telegram's list), the agent back to its card (its answers) and Requests
-;; (its questions: one waiting in the thread asked again there); its
-;; history stays in Emacs. Meanwhile, a turn you start in General (#name)
-;; answers you there, and its cmd/telegram messages go there, labelled.
-;; Each crew says its own in its crew.json: "settings": {"telegram":
-;; {"threads": "on-demand"}} (or "per-agent"); this for the crews that
-;; don't. Switched in a linked crew (crew.json edited, then gR): on demand,
-;; each agent's topic deleted but a lead's and those where something waits
-;; for you (a raised hand, a question, a turn of yours from Telegram), its
-;; thread until you close it; per agent, each agent's topic made. Said in
-;; General.
-(defvar +my/telegram-crew-threads 'per-agent
-  "How a linked crew's agents get a topic in its group, for the crews whose
-crew.json doesn't say: `per-agent', each its own, always; `on-demand',
-none until you press Chat on its card (a lead's always).")
-
-;; WHILE YOU'RE AWAY (config/presence.el: SPC t a, or by itself)
-;; Each turn of an agent answers you in its topic, whoever started it: what
-;; it said after its last tool call; its raised hands come there too, with
-;; their buttons (config/telegram/crews.el; several questions, each with
-;; its own: crew-questions.el), and what it sends with cmd/telegram. A turn
-;; you started from Telegram answers you there whatever your presence, a
-;; reply to your message, in full. While the bot's queue holds more than
-;; this many messages, an agent's answers wait and go together, and its
-;; live message isn't edited (see AN AGENT AT WORK).
-(defvar +my/telegram-crew-backlog 3
-  "Messages waiting in the bot's queue beyond which a crew agent's answers
-wait, then go together.")
-
-;; Your presence is config/presence.el's: the crew's side reads it, sets it
-;; (/away, /quiet, /here from your phone) and is told when it changes.
-(setq +my/telegram-presence-function #'+my/presence-info
-      +my/telegram-presence-set-function #'+my/presence-set)
-(add-hook '+my/presence-change-functions #'+my/telegram-presence-changed)
-
-;; A turn you didn't start from Telegram (an issue's report, a loop's turn)
-;; answers you in short: its first paragraph (up to its first blank line),
-;; cut at a sentence's end when longer than this many characters, a More
-;; button under it sending the rest, a reply to it. One that short goes as
-;; it is. Emacs keeps the whole answer. nil: each in full.
-(defvar +my/telegram-crew-forward-brief t
-  "Non-nil: an answer forwarded while you're away (its turn not yours
-from Telegram) goes as its first paragraph, a More button for the rest.")
-
-(defvar +my/telegram-crew-forward-brief-max 600
-  "Characters of a forwarded answer's first paragraph beyond which it's
-cut, at its last sentence's end before them.")
-
-;; THE ACTIVITY TOPIC (config/telegram/crew-room.el)
-;; A linked crew's group has a topic named Activity, its icon 📰: the crew's
-;; feed, to scroll on your phone, General kept for talking to the crew.
-;; Meanwhile (you away) what the crew's room says of it goes there, a line
-;; each, no notification: agents joining, leaving or stuck, what they did
-;; to issues, their messages to each other, its monitors telling you
-;; something; the agent's colour and name, what happened, the issue's id
-;; and title. Nothing there asks you anything. The first at once, more
-;; within this many seconds together, all of them later while the bot's
-;; queue is long (`+my/telegram-crew-backlog'). Made as the group is
-;; linked, closed with the crew, reopened when it's back; the same topic
-;; after Emacs restarts (kept with the link). There, #name to that agent,
-;; as in General.
-(defvar +my/telegram-crew-activity t
-  "Non-nil: a linked crew's group has an Activity topic, the crew's feed;
-nil, the feed goes to its General.")
-
-(defvar +my/telegram-crew-room-batch 60
-  "Seconds after a line of the crew's feed goes to its Activity topic
-during which more waits, then goes together.")
-
-;; THE CREW'S BOARD (config/telegram/crew-board.el, crew-cards.el)
-;; /status in a linked crew's General: its board, a new message, saying
-;; what each agent is doing now (its state and for how long, its issue,
-;; where it is in its turn, its changed files, its loop; a raised hand ✋,
-;; stuck ⛔) and the ready issues for the crew's roles. In an agent's
-;; topic: its card, a new message: its state and for how long, its issue
-;; and branch, where it is, its changed files, its loop, its events
-;; waiting, what it asks; and its buttons: Sleep or Wake, Loop on or off,
-;; Reset, Stop while it works. Neither pinned nor edited after: /status
-;; again for the latest.
-
-;; THE AGENTS TOPIC (config/telegram/crew-agents.el)
-;; A linked crew's group has a topic named Agents, its icon 🤖: a message per
-;; agent of the crew, never pinned, no notification: its colour, name and
-;; role, its card's text and buttons (see THE CREW'S BOARD), what a button
-;; did shown in a popup on your phone, a question asked first going to the
-;; agent's topic: nothing posted there but these messages. An agent
-;; joining gets one, one leaving has its message deleted. While you're away
-;; (or quiet: an edit never notifies), each is edited as its agent changes,
-;; at most once in this many seconds, nothing changed no edit, none while
-;; the bot's queue is long (`+my/telegram-crew-backlog'). Back at Emacs,
-;; each edited once to end with "not updated since HH:MM: you're at Emacs";
-;; away again, brought up to date at once. Closed with the crew, reopened
-;; when it's back; the same messages after Emacs restarts (kept with the
-;; link). There, a reply to an agent's message goes to it, #name to that
-;; agent, as in General. An agent without a topic of its own answers you
-;; on its message instead: after each turn not started from Telegram, its
-;; message ends with that answer in short (as in a topic), edited at once,
-;; whatever your presence; its topic opened, the answer comes there in
-;; full, gone from its message.
-(defvar +my/telegram-crew-agents t
-  "Non-nil: a linked crew's group has an Agents topic, a message per agent.")
-
-(defvar +my/telegram-crew-agents-interval 30
-  "Seconds between two edits of an agent's message in the Agents topic, at
-least.")
-
-;; THE MONITORS TOPIC (config/telegram/crew-monitors.el)
-;; A linked crew with monitors (agent-workspace's, .agent-workspace/
-;; monitors/) has a topic named Monitors in its group, its icon 👀: a message
-;; per monitor, never pinned, no notification: its name, on or paused (or
-;; not trusted, refused, and why), when and what it does, its last firing
-;; with its outcome, when it fires next. A monitor added gets one, one
-;; removed has its message deleted. While you're away (or quiet), each is
-;; edited as its monitor changes, at most once in this many seconds, ending
-;; with when it was; nothing changed no edit, none while the bot's queue is
-;; long. Back at Emacs, as the Agents topic: each edited once to say so;
-;; away again, brought up to date. A temporary monitor (agent-workspace
-;; monitor add) marked ⏳, with how it ends and who made it; ended, its
-;; message edited to say why, deleted half an hour later. Its buttons:
-;; Pause (Resume, paused), Run now (Run or Cancel asked first, on its
-;; message), Firings (its recent firings under its status, until pressed
-;; again); what each did shown in a popup on your phone, nothing posted
-;; there but these messages; each action in the crew's room, from
-;; Telegram, its message edited at once (at Emacs too). Trusting one stays
-;; in the app.
-(defvar +my/telegram-crew-monitors t
-  "Non-nil: a linked crew with monitors has a Monitors topic, a message per
-monitor.")
-
-(defvar +my/telegram-crew-monitors-interval 30
-  "Seconds between two edits of a monitor's message in the Monitors topic,
-at least.")
-
-(defvar +my/telegram-crew-monitors-ended-shown (* 30 60)
-  "Seconds a temporary monitor's message stays in the Monitors topic once
-it ended, saying why, before it's deleted.")
-
-;; THE REQUESTS TOPIC (config/telegram/crew-requests.el)
-;; A linked crew's group has a topic named Requests, its icon ❓: what an
-;; agent asks of you (a raised hand: a permission, a question, a decision)
-;; when it has no thread open to ask in (Telegram refused it a topic), as a
-;; request: its colour, name and role, its issue, what it asks, its options
-;; as buttons; a reply to it, in your own words, answers it. Answered (there,
-;; in Emacs, or the agent gone on without it), its message says what was
-;; chosen and by whom, its buttons gone: what still waits shows at a glance.
-;; An agent whose thread is open asks there, as before. Made as the group
-;; is linked, closed with the crew (what still waits saying so), reopened
-;; when it's back; the same topic after Emacs restarts (kept with the
-;; link). There, #name to that agent, as in General. nil: no Requests
-;; topic, those requests in General.
-(defvar +my/telegram-crew-requests t
-  "Non-nil: a linked crew's group has a Requests topic, what an agent
-without a thread asks of you.")
-
-;; THE ISSUES TOPIC (config/telegram/crew-issues.el)
-;; A linked crew whose project tracks its issues with Beads has a topic
-;; named Issues in its group, its icon 📝: two messages, never pinned, no
-;; notification. In progress: each issue in progress, its id and title,
-;; the agent holding it (its colour and name) and for how long. Next up:
-;; the ready issues in the order the roles' loops take them (the highest
-;; priority first), each with the role its labels go to, the first 10, how
-;; many more said; then how many were closed today, how many are blocked.
-;; Edited as the crew's app fetches its issues, as the Agents topic's
-;; messages are: while you're away (or quiet), at most once in this many
-;; seconds, nothing changed no edit, none while the bot's queue is long;
-;; back at Emacs, each saying it's not updated since. Each issue a message
-;; lists has a Show button (its id, as many a row as a phone shows uncut):
-;; the issue in full (its description, design, acceptance criteria,
-;; notes), a reply to that message; /show ID anywhere in the group, the
-;; same. Made as the group is linked, closed with the crew, reopened when
-;; it's back; the same messages after Emacs restarts (kept with the link).
-(defvar +my/telegram-crew-issues t
-  "Non-nil: a linked crew with Beads has an Issues topic, the work in
-progress and next up.")
-
-(defvar +my/telegram-crew-issues-interval 30
-  "Seconds between two edits of a message in the Issues topic, at least.")
-
-;; THE PULSE TOPIC (config/telegram/crew-pulse.el)
-;; A linked crew has a topic named Pulse in its group, its icon 📈: the
-;; crew's pulse as its app's pulse shows it (agent-workspace's: its bar,
-;; its pane), laid out for a phone in three messages, never pinned, no
-;; notification. Now: the issues closed today and over 7 days, the busiest
-;; day, claimed → closed and filed → closed; the agents working, napping
-;; and with a hand raised; the worst bottleneck; each agent stalled; the
-;; hands waiting on you. Flow by role: a line per role. Cost: today's
-;; tokens and cost, by role, the issues that cost the most over 7 days, the
-;; cost and the issues closed a day over 14 days as bars, the work sent
-;; back. Its figures the pulse's own, those it has only for its pane (the
-;; crew's log's, bd's histories) got in the background, its pane never
-;; opened too. Edited as the crew changes, as the Issues topic's messages
-;; are: while you're away (or quiet), at most once in this many seconds,
-;; nothing changed no edit, none while the bot's queue is long; back at
-;; Emacs, each saying it's not updated since. /pulse anywhere in the group
-;; sends it now, new messages (in your chat with the bot, each linked
-;; crew's). Made as the group is linked, closed with the crew, reopened
-;; when it's back; the same messages after Emacs restarts (kept with the
-;; link).
-(defvar +my/telegram-crew-pulse t
-  "Non-nil: a linked crew's group has a Pulse topic, the crew's pulse.")
-
-(defvar +my/telegram-crew-pulse-interval 30
-  "Seconds between two edits of a message in the Pulse topic, at least.")
-
-;; AN AGENT AT WORK (config/telegram/crew-live.el)
-;; A turn that answers you there (above) gets a live message in its
-;; agent's topic as it starts, no notification: a reply to your message
-;; when you started it, right under it. Edited in place as the agent works:
-;; its state and for how long, the tool it runs, its file and line; at most
-;; once in this many seconds, nothing changed no edit. Its Stop button
-;; stops the turn, as /stop does. The turn ends: it's deleted, the answer
-;; sent as a new message (a reply to yours: your phone notifies, as it
-;; never does for an edit).
-(defvar +my/telegram-crew-live t
-  "Non-nil: a turn answering you in Telegram has a live message there.")
-
-(defvar +my/telegram-crew-live-interval 10
-  "Seconds between two edits of an agent's live message, at least: 6 a
-minute, well within Telegram's 20 a minute in a group.")
-
-;; YOUR VOICE NOTES THERE (config/telegram/voice.el)
-;; A voice note from you in a crew's group is transcribed on this machine,
-;; by voice input (config/voice.el: the same model, language and words as
-;; SPC i v), then heard back, "Heard: ...", with what to do: Send (to the
-;; topic's agent), an agent each in General, a raised hand's option it
-;; names. Nothing goes before you press. nil: done at once.
-(defvar +my/telegram-voice-confirm t
-  "Non-nil: a voice note's text is heard back first, sent once you press.")
-
-(defvar +my/telegram-voice-max-seconds 300
-  "The longest voice note transcribed, in seconds: longer ones refused.")
-
-;; Transcribed by voice input (config/voice/engine.el), which says what it
-;; lacks (whisper.cpp, its model: scripts/whisper.sh).
-(setq +my/telegram-voice-transcribe-function #'+my/voice-transcribe-file
-      +my/telegram-voice-missing-function #'+my/voice-missing)
-
-;; THE BOT'S COMMANDS (config/telegram/commands.el), from your phone, in its
-;; chat's menu: /status (what waits for you, sent again with its buttons;
-;; what your crews' agents are doing, a linked crew's board; your
-;; presence), /pulse (each linked crew's pulse), /away [note], /quiet
-;; [08:00 or 2h], /here, /help. A linked group's menu (its own: Telegram
-;; has none per topic): /status, /sleep, /wake, /loop, /reset, /stop, /show
-;; (an issue in full), /pulse (the crew's pulse); the groups not linked:
-;; /link (/link and /unlink still work typed).
-
-;; FOR YOUR AGENTS (config/telegram/agent.el)
-;; cmd/telegram, from a crew agent's shell, its crew linked to a group:
-;; send a message (a file or a photo with it: of its project or the temp
-;; folder) to its topic, ask a question there and wait for your answer
-;; (while you're away: at Emacs, asked the usual way instead), your
-;; presence. Nothing while quiet; at most `+my/telegram-agent-rate'
-;; messages a minute. A crew's agent is told about it, and how to answer a
-;; message from Telegram (it starts with [Telegram]): short, for a phone.
-(defvar +my/telegram-agent-rate 5
-  "Messages cmd/telegram sends at most in a minute.")
-
-;; cmd/telegram is this config's (cmd/telegram), the path its agents are
-;; told.
-(setq +my/telegram-agent-command (expand-file-name "cmd/telegram" doom-user-dir))
+;; cmd/telegram (docs/cmd.md) is the command a crew's agent runs to reach
+;; you on purpose, the path its agents are told; they're told too that the
+;; writing style's section Replies read in Telegram is how they answer you
+;; there (config/telegram/crew.el). A file it sends: of the agent's
+;; project, of the temp folder ($TMPDIR), or of /tmp, where agents' shells
+;; put their screenshots.
+(setq agent-workspace-telegram-agent-command (expand-file-name "cmd/telegram" doom-user-dir)
+      agent-workspace-telegram-agent-folders '("/tmp/"))
 
 ;; ====== KEY BINDINGS ======
 
@@ -487,26 +180,11 @@ minute, well within Telegram's 20 a minute in a group.")
 (load! "telegram/login")
 (load! "telegram/chats")
 (load! "telegram/modeline")
-(load! "telegram/bot-http")
-(load! "telegram/bot")
-(load! "telegram/crews")
-(load! "telegram/crew-questions")
-(load! "telegram/groups")
-(load! "telegram/crew-link")
-(load! "telegram/crew-topics")
-(load! "telegram/crew-talk")
-(load! "telegram/voice")
-(load! "telegram/crew-board")
-(load! "telegram/crew-cards")
-(load! "telegram/crew-live")
-(load! "telegram/crew-listing")
-(load! "telegram/crew-agents")
-(load! "telegram/crew-monitors")
-(load! "telegram/crew-room")
-(load! "telegram/crew-requests")
-(load! "telegram/crew-issues")
-(load! "telegram/crew-pulse")
-(load! "telegram/crew-commands")
-(load! "telegram/crew-threads")
-(load! "telegram/commands")
-(load! "telegram/agent")
+(load! "telegram/crew")
+
+;; Agent workspace Telegram, its mode on (see YOUR AGENTS ON TELEGRAM).
+;; Not installed yet (packages.el changed, doom sync not run): said, the
+;; rest of the config loaded all the same.
+(if (require 'agent-workspace-telegram nil t)
+    (agent-workspace-telegram-mode 1)
+  (display-warning 'telegram "Agent workspace Telegram isn't installed: run scripts/sync.sh, then restart Emacs"))

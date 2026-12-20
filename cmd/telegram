@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # cmd/telegram: reach the user on Telegram, through their bot, from a crew's
-# agent (config/telegram.el, FOR YOUR AGENTS; docs/cmd.md).
+# agent: Agent workspace Telegram's agent command (config/telegram.el, YOUR
+# AGENTS ON TELEGRAM; docs/cmd.md).
 #
 #   cmd/telegram send [TEXT] [--file PATH] [--photo PATH]
 #                                   a message (TEXT, or on stdin), a file or a
@@ -84,10 +85,10 @@ printf '%s' "$text" >"$dir/text"
 lisp_dir=${dir//\\/\\\\}
 lisp_dir=${lisp_dir//\"/\\\"}
 out=$("${EMACSCLIENT:-emacsclient}" --timeout=30 --eval \
-        "(if (fboundp '+my/telegram-agent-request) (+my/telegram-agent-request \"$lisp_dir\") 'not-loaded)" 2>&1)
+        "(if (fboundp 'agent-workspace-telegram-agent-request) (agent-workspace-telegram-agent-request \"$lisp_dir\") 'not-loaded)" 2>&1)
 status=$?
 case "$out" in
-  *not-loaded*) fail 3 "Emacs runs, but without this config's Telegram module (config/telegram.el)" ;;
+  *not-loaded*) fail 3 "Emacs runs, but without Agent workspace Telegram (agent-workspace-telegram-mode)" ;;
 esac
 [ $status -ne 0 ] && fail 3 "no Emacs server answered (M-x server-start): ${out//$'\n'/ }"
 
