@@ -358,6 +358,7 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 
 ### Once, by hand
 
+- **Your name and email:** in `.local/init.el`, which Emacs makes the first time it starts ([more](docs/local.md)).
 - **Your agent:** install its command line, run it once in a terminal and log in. Emacs uses that login.
 - **Kotlin:** accept kotlin-lsp's licence: read it with `kotlin-lsp --show-eula`, then run `kotlin-lsp --stdio`.
 - **Linux:** run `M-x nerd-icons-install-fonts` for the icons. `tools.sh` lists the few servers no distribution
@@ -408,6 +409,7 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 - [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workflow`, `cmd/database`,
   `cmd/calendar`, `cmd/telegram`
 - [Tests](docs/tests.md): unit and end-to-end tests, on macOS and Linux, on each push (GitHub Actions)
+- [Your own settings](docs/local.md): `.local/`, kept out of git, over `config.el`'s
 - [Repository layout](docs/layout.md): what each file is for
 
 ## Attributions
