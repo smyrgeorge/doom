@@ -411,10 +411,13 @@ pass stopped, unless `+test-compile'."
     (remove-hook 'after-load-functions '+my/compile-pending-h)))
 
 ;; What config.el loads first, which the other files use (config/emacs/
-;; libraries.el, os.el, config/emacs.el's first part); the apps it starts only
-;; recorded (see NOTHING OPENS OUTSIDE). Advice stays when a test loads it again.
+;; libraries.el, os.el, config/emacs.el's first part; features.el, whether a
+;; feature is on: every feature on, as no .local/init.el turned one off); the
+;; apps it starts only recorded (see NOTHING OPENS OUTSIDE). Advice stays when
+;; a test loads it again.
 (+test-load "config/emacs/libraries")
 (+test-load "config/emacs/os")
+(+test-load "config/emacs/features")
 (advice-add '+my/os--run :override
             (lambda (program &rest args) (push (cons program args) +test-os-runs) 0)
             '((name . +test-no-apps)))

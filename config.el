@@ -172,9 +172,21 @@ temporary one).")
     (when (and (file-directory-p template) (not (file-exists-p copy)))
       (copy-directory template copy nil t t))))
 
+;; Whole features you turn off, in .local/init.el: (setq +my/features-off
+;; '(email telegram)), config/NAME's NAMEs. Those CODE loads with
+;; `+my/feature!' can be off, the others doing without them; the rest can't,
+;; the others need them: loaded all the same, a warning says so.
+(defvar +my/features-off nil
+  "The features you turned off (.local/init.el, docs/local.md): config/NAME's
+NAMEs, not loaded. Only those config.el loads with `+my/feature!' can be.")
+
 (load (expand-file-name ".local/init.el" +my/local-root) t t t)
 
 ;; ====== CODE ======
+
+;; Each feature, config/NAME. One loaded with `+my/feature!' (config/emacs/
+;; features.el) can be off: left out when named in `+my/features-off' (YOUR
+;; OWN above). One loaded with `load!' can't: the others need it.
 
 ;; EMACS (what differs between macOS and Linux: keys, other apps, which the
 ;; files below use; the frame maximized, new windows get focus; child frames
@@ -231,41 +243,41 @@ temporary one).")
 ;; VOICE INPUT (speak, the text where the cursor was; whisper.cpp on this
 ;; machine, built by scripts/whisper.sh, through whisper.el; loaded when
 ;; first used)
-(load! "config/voice")
+(+my/feature! voice)
 
 ;; DATABASE (PostgreSQL, MySQL and SQLite through usql: a session per
 ;; connection, SPC o q; C-c C-c's rows in a grid beside the .sql file; a
 ;; project's connections in its .databases.eld; cmd/database for the agent:
 ;; after agent-shell, whose context it adds to)
-(load! "config/database")
+(+my/feature! database)
 
 ;; AGENT WORKSPACE (a crew of coding agents on one project, each in its own
 ;; worktree, with a name, a role and a state)
-(load! "config/agent-workspace")
+(+my/feature! agent-workspace)
 
 ;; AGENT WORKFLOW (the work on an issue described as GitHub Actions does: jobs
 ;; and their steps, some an LLM in agent-shell; being built)
-(load! "config/agent-workflow")
+(+my/feature! agent-workflow)
 
 ;; PRESENCE (here, away or quiet: away by itself when Emacs is idle and not in
 ;; front, or the screen locks; SPC t a; what needs you goes elsewhere while
 ;; you're away; the Mac kept awake while your agents work)
-(load! "config/presence")
+(+my/feature! presence)
 
 ;; TELEGRAM (telega.el: Telegram in Emacs; its server, TDLib prebuilt, installed
 ;; by scripts/telega.sh; M-x +my/telegram-doctor says what's missing)
-(load! "config/telegram")
+(+my/feature! telegram)
 
 ;; EMAIL (Doom's notmuch, your Google accounts synced by lieer: SPC o e;
 ;; M-x +my/email-add-account; nothing about them in this repo)
-(load! "config/email")
+(+my/feature! email)
 
 ;; CALENDAR (Doom's calendar: Org's agenda in calfw's grid, SPC o k)
-(load! "config/calendar")
+(+my/feature! calendar)
 
 ;; NOTIFICATIONS (on the desktop while Emacs isn't in front: Claude Code
 ;; finished, or needs your permission; SPC t n)
-(load! "config/notify")
+(+my/feature! notify)
 
 ;; WEBKIT (web pages inside Emacs: what the PDF viewer, the Markdown preview and
 ;; drawings share)
@@ -299,6 +311,10 @@ temporary one).")
 
 ;; SEARCH EVERYWHERE (classes, files, symbols, actions in one list)
 (load! "config/search")
+
+;; A name in `+my/features-off' that can't be off, or that's no feature:
+;; warned of, the features that can be off said.
+(+my/features-check)
 
 ;; ====== YOUR OWN, LAST ======
 

@@ -22,9 +22,17 @@
       (nreverse forms))))
 
 (defun +test-config--loads ()
-  "The files config.el loads (\"config/emacs\"...), in order."
+  "The files config.el loads (\"config/emacs\"...), in order: its `load!'s,
+and its `+my/feature!'s (config/NAME, a feature that can be off)."
   (cl-loop for form in (+test-config--forms)
-           when (eq (car-safe form) 'load!) collect (cadr form)))
+           when (eq (car-safe form) 'load!) collect (cadr form)
+           when (eq (car-safe form) '+my/feature!) collect (format "config/%s" (cadr form))))
+
+(defun +test-config--optional ()
+  "The features config.el loads with `+my/feature!', that can be off: their
+names, in order."
+  (cl-loop for form in (+test-config--forms)
+           when (eq (car-safe form) '+my/feature!) collect (cadr form)))
 
 (defun +test-config--file (name)
   "NAME (\"config/emacs\") as a file of this config."
@@ -32,15 +40,18 @@
 
 (defun +test-config--parts (name)
   "The parts file NAME (\"config/merge\") loads (\"config/merge/git\"...), in
-order, theirs included: the `load!'s among its top-level forms."
+order, theirs included: the `load!'s among its top-level forms, and in a
+top-level `when' (another feature's part, loaded while that one is on:
+config/notify.el's)."
   (with-temp-buffer
     (insert-file-contents (+test-config--file name))
     (let (parts)
       (condition-case nil
           (while t
             (let ((form (read (current-buffer))))
-              (when (eq (car-safe form) 'load!)
-                (push (concat (file-name-directory name) (cadr form)) parts))))
+              (dolist (load (if (eq (car-safe form) 'when) (cddr form) (list form)))
+                (when (eq (car-safe load) 'load!)
+                  (push (concat (file-name-directory name) (cadr load)) parts)))))
         (end-of-file))
       (cl-loop for part in (nreverse parts)
                append (append (+test-config--parts part) (list part))))))
@@ -65,9 +76,10 @@ order, theirs included: the `load!'s among its top-level forms."
 (defvar +test-config--history-before
   (seq-difference (mapcar #'car load-history)
                   (mapcar (lambda (part) (expand-file-name (concat "config/emacs/" part ".el") +test-root))
-                          '("libraries" "os")))
-  "The files loaded before config.el; but config/emacs/libraries.el and
-os.el, which tests/helper.el loads too (config.el loads them again, first).")
+                          '("libraries" "os" "features")))
+  "The files loaded before config.el; but config/emacs/libraries.el, os.el
+and features.el, which tests/helper.el loads too (config.el loads them again,
+with config/emacs.el).")
 
 (defvar +test-config--features-before features
   "The features loaded before config.el.")
@@ -344,8 +356,9 @@ without that `load!' each feature opens its windows as it does alone."
 
 (ert-deftest config/notifications-can-be-taken-out ()
   "Notifications live in config/notify.el and config/notify/ (the desktop's
-side, `+my/os-notify', in config/emacs/os.el): config.el loads them, no other
-file fires one, so without that `load!' nothing notifies and nothing breaks."
+side, `+my/os-notify', in config/emacs/os.el): config.el loads them, a feature
+that can be off (`+my/feature!'), no other file fires one, so off nothing
+notifies and nothing breaks."
   (let ((users nil))
     (dolist (file (+test-config--all-el-files))
       (unless (string-match-p "/config/notify\\(?:\\.el\\|/\\)" file)
@@ -356,7 +369,7 @@ file fires one, so without that `load!' nothing notifies and nothing breaks."
     (should-not users))
   (should (equal (seq-filter (lambda (form) (string-match-p "notify" (format "%S" form)))
                              (+test-config--forms))
-                 '((load! "config/notify")))))
+                 '((+my/feature! notify)))))
 
 (ert-deftest config/your-agent-claude-code ()
   "Your agent is Claude Code, chosen here: SPC o c starts it without asking
@@ -440,6 +453,48 @@ not templates/local/."
     (should (= (call-process "git" nil nil nil "check-ignore" "-q" "templates/local/init.el") 1))
     (should (equal (process-lines "git" "ls-files" "--" ".local") nil))))
 
+;; ====== FEATURES TURNED OFF ======
+;; tests/unit/test-features.el: the whole config with them off.
+
+(ert-deftest config/no-feature-off ()
+  "Nothing turned off (the template's .local/init.el): `+my/features-off'
+empty, every feature that can be off loaded, said to be one."
+  (should-not +my/features-off)
+  (should (equal (sort (copy-sequence +my/features-optional) #'string<)
+                 (sort (+test-config--optional) #'string<)))
+  (dolist (name (+test-config--optional))
+    (should (member (+test-config--file (format "config/%s" name)) (+test-config--loaded)))))
+
+(ert-deftest config/features-that-can-be-off-documented ()
+  "Those config.el loads with `+my/feature!', each its config/NAME.el:
+docs/local.md's table of the features that can be off, no more, no fewer."
+  (let ((names (+test-config--optional))
+        (documented nil))
+    (should (> (length names) 2))
+    (dolist (name names)
+      (should (file-exists-p (+test-config--file (format "config/%s" name)))))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "docs/local.md" +test-root))
+      (should (re-search-forward "^## Turning a feature off$" nil t))
+      (let ((end (save-excursion (if (re-search-forward "^## " nil t) (point) (point-max)))))
+        (while (re-search-forward "^| `\\([a-z-]+\\)` |" end t)
+          (push (intern (match-string 1)) documented))))
+    (should (equal (sort documented #'string<) (sort (copy-sequence names) #'string<)))))
+
+(ert-deftest config/feature-p-asked-of-those-only ()
+  "The features the others ask `+my/feature-p' about (to do without one) are
+those that can be off: one that can't is always on."
+  (let ((optional (+test-config--optional))
+        (asked nil))
+    (dolist (file (+test-config--all-el-files))
+      (with-temp-buffer
+        (insert-file-contents file)
+        (while (re-search-forward "(\\+my/feature-p '\\([a-z-]+\\))" nil t)
+          (push (intern (match-string 1)) asked))))
+    (should (memq 'telegram asked))
+    (dolist (name asked)
+      (should (memq name optional)))))
+
 ;; ====== LOAD ORDER ======
 
 (defun +test-config--position (form)
@@ -457,11 +512,11 @@ them)."
   (should (< (+test-config--position '(setq +my/pdf-dark-pages t))
              (+test-config--position '(load! "config/pdf"))))
   (should (< (+test-config--position '(setq agent-workspace-outside-events nil))
-             (+test-config--position '(load! "config/agent-workspace"))))
+             (+test-config--position '(+my/feature! agent-workspace))))
   (should (< (+test-config--position '(setq-default fill-column 120))
              (+test-config--position '(load! "config/editor"))))
   (should (< (+test-config--position '(setq +my/email-sync-every 5))
-             (+test-config--position '(load! "config/email")))))
+             (+test-config--position '(+my/feature! email)))))
 
 (ert-deftest config/order-local-around-the-features ()
   "config.el loads .local/init.el after its own settings, before its first

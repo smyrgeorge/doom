@@ -30,6 +30,8 @@ ends every agent's session.
 
 - `packages.el` and `init.el`: `scripts/sync.sh`, then `scripts/restart.sh`.
 - A file deleted: what it defined stays until a restart.
+- A feature you turned off in `.local/init.el` ([more](local.md#turning-a-feature-off)): it stays loaded until a
+  restart.
 - A setting or a face kept as you had it.
 - A key the change binds to a command Emacs doesn't have until a restart, such as one of a module just turned on in
   `init.el` (Doom loads modules as Emacs starts). Until then, the key says that it needs a restart of Emacs and names

@@ -23,6 +23,40 @@ missing file is skipped.
 `scripts/config-reload.sh .local/init.el` (or `.local/config.el`) loads a change into your running Emacs: `config.el`
 loaded again, which loads each in its place ([more](config-reload.md)).
 
+## Turning a feature off
+
+A feature you don't use stays out: name it in `.local/init.el`.
+
+```elisp
+;; .local/init.el
+(setq +my/features-off '(email telegram calendar))
+```
+
+Its keys, its settings, and what it adds to the other features aren't loaded. The other features do without it. Its
+packages stay installed, but nothing sets them up.
+
+| Feature | What |
+|---|---|
+| `agent-workflow` | [Agent workflows](agent-workflow.md) |
+| `agent-workspace` | [The agent workspace](agent-workspace.md): a crew of agents, `SPC o w` |
+| `calendar` | [The calendar](calendar.md), `SPC o k` |
+| `database` | [Databases](database.md), `SPC o q` |
+| `email` | [Mail](email.md), `SPC o e` |
+| `notify` | [Desktop notifications](notifications.md), `SPC t n` |
+| `presence` | [Your presence](presence.md): here, away, quiet, `SPC t a` |
+| `telegram` | [Telegram](telegram.md), `SPC o m` |
+| `voice` | [Voice input](voice.md), `SPC i v` |
+
+The others can't be off, because the rest need them. If you name one, it loads all the same, and a warning says so.
+The same warning names anything that isn't a feature.
+
+With Telegram on and presence off, nothing reaches you there by itself. With voice input off, your voice notes there
+aren't transcribed.
+
+`scripts/config-reload.sh .local/init.el` loads a feature you turned back on. What the other features add for it, such
+as its notifications, comes when Emacs restarts (`scripts/restart.sh`). A feature you turned off stays loaded until
+then, and the script says so.
+
 ## What they can't change
 
 The modules (`init.el`) and the packages (`packages.el`): `doom sync` reads those files, not `.local/`.

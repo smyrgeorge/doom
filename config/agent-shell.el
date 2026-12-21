@@ -221,12 +221,14 @@ KEYS above.")
       :localleader
       :desc "To the agent" "a" #'+my/agent-shell-beads-send)
 
-;; TELEGRAM FOR THE AGENT (see above): a message into the prompt.
-(map! :after telega-chat
-      :map telega-chat-mode-map
-      "C-c C-t" #'+my/agent-shell-telegram-send
-      :localleader
-      :desc "To the agent" "a" #'+my/agent-shell-telegram-send)
+;; TELEGRAM FOR THE AGENT (see above): a message into the prompt. Not with
+;; Telegram turned off (`+my/features-off', config.el).
+(when (+my/feature-p 'telegram)
+  (map! :after telega-chat
+        :map telega-chat-mode-map
+        "C-c C-t" #'+my/agent-shell-telegram-send
+        :localleader
+        :desc "To the agent" "a" #'+my/agent-shell-telegram-send))
 
 (map! :map +my/agent-shell-excalidraw-mode-map
       "C-c C-c" #'+my/agent-shell-excalidraw-insert
