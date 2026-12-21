@@ -14,6 +14,8 @@
 
 (+test-load "config/emacs/reload")
 
+(defvar +my/features-off nil)           ; config.el's, let-bound here
+
 ;; ====== HELPERS ======
 
 (defun +test-rl--write (dir files)
@@ -126,6 +128,41 @@ parts after it, before the next entry; a part loaded in an after! too."
     (should (< (funcall at "config/telegram.el") (funcall at "config/telegram/chats.el")
                (funcall at "config/telegram/modeline.el") (funcall at "config/email.el")))
     (should (= (length order) (length (delete-dups (copy-sequence order)))))))
+
+;; ====== FEATURES TURNED OFF ======
+
+(ert-deftest reload/a-feature-turned-off ()
+  "config.el's (+my/feature! NAME) loads config/NAME, in its place. A
+changed file of a feature turned off: not loaded, said; one turned off since
+Emacs started (config.el loaded again): loaded until a restart, said; one
+turned back on: loaded."
+  (setq +test-rl-log nil)
+  (let* ((+my/features-optional nil)
+         (+my/features-off '(b))
+         (dir (+test-rl--config
+               '(("config.el" . "(load! \"config/first\")\n(+my/feature! a)\n(+my/feature! b)")
+                 ("config/first.el" . "(push 'first +test-rl-log)")
+                 ("config/a.el" . "(push 'a +test-rl-log)\n(load! \"a/one\")")
+                 ("config/a/one.el" . "(push 'one +test-rl-log)")
+                 ("config/b.el" . "(push 'b +test-rl-log)")))))
+    (should (equal (reverse +test-rl-log) '(first a one)))
+    (should (equal (mapcar (lambda (file) (file-relative-name file dir)) (+my/reload--order dir))
+                   '("config.el" "config/first.el" "config/a.el" "config/a/one.el" "config/b.el")))
+    ;; b's file changed, b off: not loaded.
+    (setq +test-rl-log nil)
+    (let ((run (+test-rl--reload dir '(("config/b.el" . "(push 'b-new +test-rl-log)")))))
+      (should (eql (car run) 0))
+      (should-not +test-rl-log)
+      (should (equal (cdr run) '(("info" "config/b.el: b turned off (+my/features-off), not loaded")))))
+    ;; a turned off, b on (.local/init.el, config.el loaded again): a stays
+    ;; until a restart, said; b loaded.
+    (setq +test-rl-log nil
+          +my/features-off '(a))
+    (let ((run (+test-rl--reload dir '(("config.el" . "(load! \"config/first\")\n(+my/feature! a)\n(+my/feature! b)")))))
+      (should (eql (car run) 0))
+      (should (equal +test-rl-log '(b-new)))
+      (should (+test-rl--said run 'ok "\\`config/b\\.el, new"))
+      (should (+test-rl--said run 'restart "\\`turned off (\\+my/features-off), loaded since Emacs started: a; off once it restarts\\'")))))
 
 ;; ====== ERRORS ======
 

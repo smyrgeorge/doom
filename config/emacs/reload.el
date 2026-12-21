@@ -124,16 +124,19 @@ quote or (unless ALL) a function's body: what runs as the file loads."
 (defun +my/reload--loads (file)
   "The files FILE load!s, in order (a regexp over its text, not its forms
 read: every file of the config is looked at, quickly; one in a comment
-or a string skipped)."
+or a string skipped). config.el's (+my/feature! NAME) loads config/NAME."
   (let ((dir (file-name-directory file))
         found)
     (with-temp-buffer
       (set-syntax-table emacs-lisp-mode-syntax-table)
       (insert-file-contents file)
       (goto-char (point-min))
-      (while (re-search-forward "(load! \"\\([^\"]+\\)\")" nil t)
+      (while (re-search-forward
+              "(\\(?:load! \"\\([^\"]+\\)\"\\|\\+my/feature! \\([^ ()\n]+\\)\\))" nil t)
         (unless (nth 8 (save-excursion (syntax-ppss (match-beginning 0)))) ; a comment's, a string's
-          (when-let* ((part (+my/reload--el (expand-file-name (match-string 1) dir))))
+          (when-let* ((part (+my/reload--el
+                             (expand-file-name (or (match-string 1) (concat "config/" (match-string 2)))
+                                               dir))))
             (push part found)))))
     (nreverse found)))
 
@@ -759,8 +762,14 @@ fail, restart). The number of files that failed."
       (advice-remove 'doom-load '+my/reload))
     (dolist (file +my/reload--changed)
       (when (and (file-exists-p file) (not (gethash file +my/reload--done)))
-        (+my/reload--say 'info "%s: not loaded in your Emacs, its new code loads when first used"
-                         (+my/reload--name file))))
+        (if-let* ((name (and (fboundp '+my/feature-of) (+my/feature-of file))))
+            (+my/reload--say 'info "%s: %s turned off (+my/features-off), not loaded"
+                             (+my/reload--name file) name)
+          (+my/reload--say 'info "%s: not loaded in your Emacs, its new code loads when first used"
+                           (+my/reload--name file)))))
+    (when-let* ((off (and (fboundp '+my/features-loaded-off) (+my/features-loaded-off))))
+      (+my/reload--say 'restart "turned off (+my/features-off), loaded since Emacs started: %s; off once it restarts"
+                       (+my/reload--names off)))
     (when-let* ((nested (+my/reload--nested-states)))
       (+my/reload--say 'warn "evil's state maps bound into themselves (a key walk binding a map's evil states again, as doom-0buf's), taken out: %s"
                        (string-join nested ", ")))
