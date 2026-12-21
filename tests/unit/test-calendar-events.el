@@ -94,6 +94,74 @@ the file's, the file's lines in another order)."
           (dolist (file files)
             (should (time-equal-p (file-attribute-modification-time (file-attributes file)) past))))))))
 
+(ert-deftest calendar-events/files-opened-for-what-changed ()
+  "A sync opens a calendar's file only when Google gives it events (none
+when nothing changed since the last sync), without Org's startup folding
+\(each event's drawer hidden, Doom's: for a buffer no one sees), closed
+after."
+  (+test-cal
+    (+test-cal--add "me@work.example" "Standup" (+test-cal--at 1 9 30) (+test-cal--at 1 9 45))
+    (let ((org-startup-folded nil)
+          (opened nil)
+          (folded 0)
+          (find (symbol-function 'find-file-noselect))
+          (hide (symbol-function 'org-cycle-hide-drawers)))
+      (cl-letf (((symbol-function 'find-file-noselect)
+                 (lambda (file &rest args)
+                   (when (string-prefix-p dir (expand-file-name file))
+                     (cl-pushnew (file-name-nondirectory file) opened :test #'equal))
+                   (apply find file args)))
+                ((symbol-function 'org-cycle-hide-drawers)
+                 (lambda (&rest args)
+                   (when buffer-file-name (cl-incf folded))
+                   (apply hide args))))
+        (should (+test-cal--sync))
+        (should (equal opened '("me@work.example.org")))
+        (should (string-search "* Standup" (+test-cal--text "me@work.example")))
+        (should (= folded 0))
+        (should-not (+test-cal--buffers))
+        (setq opened nil)
+        (should (+test-cal--sync))
+        (should-not opened)))))
+
+(ert-deftest calendar-events/ids-not-read-again-in-files-the-calendar-saved ()
+  "Before org-gcal writes a calendar's events, where each already is:
+not read again in a calendar's file the calendar saved (org-gcal knew
+where its entries are as it wrote them), while it's as saved; changed
+since (yours), read again. An event changed in Google updated where it
+is, not added again."
+  (+test-cal
+    (let ((id (+test-cal--add "me@work.example" "Standup" (+test-cal--at 1 9 30) (+test-cal--at 1 9 45)))
+          (read nil)
+          (scanning nil))
+      (should (+test-cal--sync))
+      (let ((file (+test-cal--file "me@work.example"))
+            (scan (symbol-function 'org-generic-id-update-id-locations))
+            (insert (symbol-function 'insert-file-contents)))
+        (cl-letf (((symbol-function 'org-generic-id-update-id-locations)
+                   (lambda (&rest args)
+                     (setq scanning t)
+                     (unwind-protect (apply scan args) (setq scanning nil))))
+                  ((symbol-function 'insert-file-contents)
+                   (lambda (name &rest args)
+                     (when (and scanning (file-equal-p name file)) (push name read))
+                     (apply insert name args))))
+          (+test-cal--change "me@work.example" id 'summary "Standup (moved)")
+          ;; The last scan before the calendar saved the file, as it is
+          ;; (the test's files keep their times to the second).
+          (org-generic-id--last-update-id-time-put org-gcal-entry-id-property (time-subtract nil 10))
+          (should (+test-cal--sync))
+          (should-not read)
+          (let ((text (+test-cal--text "me@work.example")))
+            (should (string-search "* Standup (moved)" text))
+            (should (= (with-temp-buffer (insert text) (count-matches "^\\* Standup" (point-min) (point-max)))
+                       1)))
+          ;; Changed since: read again.
+          (with-temp-file file (insert (+test-cal--text "me@work.example") "\n* A note of yours\n"))
+          (set-file-times file (time-add nil 2))
+          (should (+test-cal--sync))
+          (should read))))))
+
 (ert-deftest calendar-events/both-accounts-events ()
   "Both accounts' events in their calendars' files, as Org's agenda reads
 them (their time in Emacs's zone); each calendar's asked with its
@@ -447,6 +515,28 @@ theme's as they are now (a theme loaded since, its colours)."
       (should (+test-wait-for (lambda () (null +my/calendar--sync)) 10))
       (should (+test-cal--said "^Calendar: synced$"))
       (should (string-search "Lunch" (buffer-string))))))
+
+(ert-deftest calendar-events/drawn-again-only-when-changed ()
+  "The calendar open: a sync that brings nothing new leaves it as drawn
+\(drawing it reads Org's agenda files again); gr draws it once, at once;
+a sync that brings an event draws it again, the event there."
+  (+test-cal
+    (should (+test-cal--sync))
+    (should (+test-cal--open))
+    (let ((draws 0)
+          (refresh (symbol-function 'calfw-refresh-calendar-buffer)))
+      (cl-letf (((symbol-function 'calfw-refresh-calendar-buffer)
+                 (lambda (&rest args) (cl-incf draws) (apply refresh args))))
+        (should (+test-cal--sync 'quiet))
+        (should (= draws 0))
+        (with-current-buffer calfw-calendar-buffer-name
+          (+my/calendar-refresh))
+        (should (+test-wait-for (lambda () (null +my/calendar--sync)) 10))
+        (should (= draws 1))
+        (+test-cal--add "me@work.example" "Lunch" (+test-cal--at 0 13) (+test-cal--at 0 14))
+        (should (+test-cal--sync 'quiet))
+        (should (= draws 2))
+        (should (string-search "Lunch" (with-current-buffer calfw-calendar-buffer-name (buffer-string))))))))
 
 (ert-deftest calendar-events/keys ()
   "In the calendar (its grid, a day's items): c a new event, e changed, x
