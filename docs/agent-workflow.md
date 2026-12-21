@@ -195,6 +195,10 @@ What it finds is then fixed, as you would by hand:
   one commit put first, after `origin/main`. Beads' commits not pushed get the same, and its text now.
 - Everything is verified before main moves: every commit's author, dates and parents kept, its files and message changed
   only by the replacements, no leak left. Your checkout is left clean.
+- Your other branches holding a commit main's rewrite replaced move with it (an agent's resting branch, an issue's): one
+  at such a commit to its rewrite; one with commits of its own after, those rebased onto it. One checked out in a
+  worktree moves there, unless it has changes not committed. One whose rebase conflicts, or with such changes, is left
+  as it was: the run's log names each branch, moved, rebased or skipped and why.
 - The scan then checks again. A finding left in what isn't pushed goes back to the agent, then the rewrite and the check
   run again, twice at most; then the run asks you.
 - It edits your checkout, so the fix starts once you have no changes not committed.
@@ -206,8 +210,9 @@ Some of it pushed already (in your commits on GitHub, on Beads' Dolt remote): th
 | Rewrite and force-push | Beads' whole history, then main from the first commit holding one, rewritten and verified (the commit put first dropped: nothing left to fix), each force-pushed (git with a lease). Every commit after gets a new id; other clones must reset |
 | Keep the pushed history | What's pushed stays as it is. What isn't is fixed already |
 
-- Before anything is rewritten, what it was is kept: `refs/backup/leaks/STAMP/` (main, and origin's main), and a copy of
-  Beads' database in `.agent-shell/leaks/backup/STAMP/`.
+- Before anything is rewritten, what it was is kept: `refs/backup/leaks/STAMP/` (main, origin's main, and each branch
+  moved with it under `heads/`), and a copy of Beads' database in `.agent-shell/leaks/backup/STAMP/`.
+- Your other branches move with main here too, as after the rewrite of what isn't pushed.
 - Stopped between a rewrite and its push (Dolt busy, a push refused), the run asks you; **Go on** runs it again, and it
   pushes what it rewrote, if the remote is still where the backup saw it (else it stops, and the push is yours). Until
   then, don't commit here: your commit's hook runs `bd sync`, whose pull would bring Beads' old history back.
