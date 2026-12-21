@@ -40,17 +40,32 @@ plist (:id :account :name :color :access :file).")
    (expand-file-name +my/calendar-directory
                      (or (bound-and-true-p org-directory) "~/org/"))))
 
+(defun +my/calendar--header-values ()
+  "This buffer's first lines of keywords that are the calendar's (its
+#+category too): an alist (KEYWORD . VALUE), KEYWORD upper case, in their
+order."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let ((keywords (cons "CATEGORY" (mapcar #'car +my/calendar--keywords)))
+            values)
+        (while (looking-at "#\\+\\([A-Za-z_]+\\):[ \t]*\\(.*?\\)[ \t]*$")
+          (let ((keyword (upcase (match-string 1))))
+            (when (member keyword keywords)
+              (push (cons keyword (match-string 2)) values)))
+          (forward-line 1))
+        (nreverse values)))))
+
 (defun +my/calendar--read-file (file)
   "The calendar FILE is (a plist, :file FILE), as its first lines say; nil
 if they don't."
   (with-temp-buffer
     (ignore-errors (insert-file-contents file nil 0 4096))
     (let (calendar)
-      (goto-char (point-min))
-      (while (looking-at "#\\+\\([A-Za-z_]+\\):[ \t]*\\(.*?\\)[ \t]*$")
-        (when-let* ((key (cdr (assoc (upcase (match-string 1)) +my/calendar--keywords))))
-          (setq calendar (plist-put calendar key (match-string 2))))
-        (forward-line 1))
+      (pcase-dolist (`(,keyword . ,value) (+my/calendar--header-values))
+        (when-let* ((key (cdr (assoc keyword +my/calendar--keywords))))
+          (setq calendar (plist-put calendar key value))))
       (and (plist-get calendar :id) (plist-get calendar :account)
            (plist-put calendar :file file)))))
 
@@ -124,9 +139,25 @@ calendar's (yours) kept after it."
           (delete-region (point) (min (point-max) (1+ (line-end-position)))))
         (insert header (apply #'concat (nreverse others)))))))
 
+(defun +my/calendar--same-header-p (file header)
+  "Non-nil if FILE's first lines say what HEADER says, value by value,
+whatever their order: read as `+my/calendar--read-file' reads them."
+  (cl-flet ((values-in (insert)
+              (with-temp-buffer
+                (funcall insert)
+                (sort (+my/calendar--header-values) (lambda (a b) (string< (car a) (car b)))))))
+    (equal (values-in (lambda () (ignore-errors (insert-file-contents file nil 0 4096))))
+           (values-in (lambda () (insert header))))))
+
+;; A calendar's file rewritten only when what its first lines say changed:
+;; a sync that brings nothing new leaves each file as it was (its
+;; modification time too), so the next one's scan for its events' ids
+;; (`+my/calendar--fetch') doesn't read it again, nor a buffer visiting it
+;; saved.
 (defun +my/calendar--save-calendar (calendar)
-  "CALENDAR's file made, or its first lines brought up to date; CALENDAR
-returned, :file its file (the one it had, if it had one)."
+  "CALENDAR's file made, or its first lines brought up to date if what
+they say changed; CALENDAR returned, :file its file (the one it had, if it
+had one)."
   (let* ((old (+my/calendar-calendar (plist-get calendar :id)))
          (file (or (plist-get old :file)
                    (expand-file-name (+my/calendar--file-name (plist-get calendar :id))
@@ -136,7 +167,7 @@ returned, :file its file (the one it had, if it had one)."
     (cond ((not (file-exists-p file))
            (make-directory (file-name-directory file) t)
            (with-temp-file file (insert header)))
-          ((not (equal (+my/calendar--read-file file) calendar))
+          ((not (+my/calendar--same-header-p file header))
            (if-let* ((buffer (find-buffer-visiting file)))
                (with-current-buffer buffer
                  (+my/calendar--replace-header header)

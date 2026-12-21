@@ -65,6 +65,35 @@ keywords kept."
         (should (string-search "#+filetags: :home:\n" text))
         (should (string-search "* Picnic" text))))))
 
+(ert-deftest calendar-events/nothing-new-files-left-alone ()
+  "A sync that brings nothing new from Google leaves each calendar's file
+as it was, its modification time too, a buffer visiting it not saved: its
+first lines rewritten only when a value they say changed, not when they
+come in another order (Google's calendar a plist in another order than
+the file's, the file's lines in another order)."
+  (+test-cal
+    (+test-cal--add "me@work.example" "Standup" (+test-cal--at 1 9 30) (+test-cal--at 1 9 45))
+    (should (+test-cal--sync))
+    (let ((family (+test-cal--file "family@group.calendar.google.com"))
+          (past (time-convert (- (truncate (float-time)) 3600) 'integer)))
+      (with-temp-file family
+        (insert "#+calendar_access: writer\n#+calendar_id: family@group.calendar.google.com\n"
+                "#+title: Home\n#+calendar_color: #f83a22\n#+category: Home\n"
+                "#+calendar_account: me@example.com\n"))
+      (let ((files (mapcar (lambda (calendar) (plist-get calendar :file)) (+my/calendar-calendars))))
+        (should (= (length files) 4))
+        (dolist (file files) (set-file-times file past))
+        (let ((buffer (find-file-noselect (+test-cal--file "me@example.com"))))
+          ;; The same values, in another order: not rewritten.
+          (+my/calendar--save-calendar
+           (list :access "writer" :color "#f83a22" :name "Home" :account "me@example.com"
+                 :id "family@group.calendar.google.com"))
+          (should (time-equal-p (file-attribute-modification-time (file-attributes family)) past))
+          (should (+test-cal--sync))
+          (should-not (buffer-modified-p buffer))
+          (dolist (file files)
+            (should (time-equal-p (file-attribute-modification-time (file-attributes file)) past))))))))
+
 (ert-deftest calendar-events/both-accounts-events ()
   "Both accounts' events in their calendars' files, as Org's agenda reads
 them (their time in Emacs's zone); each calendar's asked with its
