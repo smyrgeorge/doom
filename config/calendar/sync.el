@@ -430,16 +430,19 @@ as it ends."
 
 (defun +my/calendar--save-buffers ()
   "Save the calendars' files that org-gcal changed, each kept as saved
-\(`+my/calendar--saved-files')."
-  (dolist (calendar (+my/calendar-calendars))
-    (when-let* ((buffer (find-buffer-visiting (plist-get calendar :file))))
-      (when (buffer-modified-p buffer)
-        (+my/calendar--changed)
-        (with-current-buffer buffer
-          (let ((save-silently t))
-            (save-buffer))
-          (unless (buffer-modified-p)
-            (puthash (expand-file-name buffer-file-name) (visited-file-modtime) +my/calendar--saved-files)))))))
+\(`+my/calendar--saved-files'): non-nil if one was."
+  (let (saved)
+    (dolist (calendar (+my/calendar-calendars))
+      (when-let* ((buffer (find-buffer-visiting (plist-get calendar :file))))
+        (when (buffer-modified-p buffer)
+          (setq saved t)
+          (+my/calendar--changed)
+          (with-current-buffer buffer
+            (let ((save-silently t))
+              (save-buffer))
+            (unless (buffer-modified-p)
+              (puthash (expand-file-name buffer-file-name) (visited-file-modtime) +my/calendar--saved-files))))))
+    saved))
 
 ;; ORG-GCAL'S FILES, OPENED FOR WHAT CHANGED
 ;; org-gcal opened a calendar's file (Org set up in it) for each of Google's
@@ -483,7 +486,8 @@ buffers there before), saved, unless shown: none left in your buffers
 \(unless quiet, or failed)."
   (let ((sync +my/calendar--sync))
     (setq +my/calendar--sync nil)
-    (+my/calendar--save-buffers)
+    (when (+my/calendar--save-buffers)
+      (plist-put sync :changed t))
     (+my/calendar--release-buffers (plist-get sync :buffers))
     (+my/calendar-agenda-files-h)
     (when (or (plist-get sync :changed) (not (equal (plist-get sync :files) (+my/calendar--files))))

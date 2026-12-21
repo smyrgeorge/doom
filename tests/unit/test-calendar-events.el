@@ -535,7 +535,8 @@ theme's as they are now (a theme loaded since, its colours)."
 (ert-deftest calendar-events/drawn-again-only-when-changed ()
   "The calendar open: a sync that brings nothing new leaves it as drawn
 \(drawing it reads Org's agenda files again); gr draws it once, at once;
-a sync that brings an event draws it again, the event there."
+a sync that brings an event draws it again, the event there; one that
+saves a calendar's buffer you changed as it ends, too."
   (+test-cal
     (should (+test-cal--sync))
     (should (+test-cal--open))
@@ -552,7 +553,17 @@ a sync that brings an event draws it again, the event there."
         (+test-cal--add "me@work.example" "Lunch" (+test-cal--at 0 13) (+test-cal--at 0 14))
         (should (+test-cal--sync 'quiet))
         (should (= draws 2))
-        (should (string-search "Lunch" (with-current-buffer calfw-calendar-buffer-name (buffer-string))))))))
+        (should (string-search "Lunch" (with-current-buffer calfw-calendar-buffer-name (buffer-string))))
+        ;; A calendar's buffer you changed, saved as a sync ends (its
+        ;; accounts not synced): drawn again.
+        (with-current-buffer (find-file-noselect (+test-cal--file "me@work.example"))
+          (goto-char (point-max))
+          (insert (format "\n* Tea\n<%s 16:00-16:30>\n" (+test-cal--org-date 0))))
+        (clrhash +my/calendar--tokens)
+        (let ((+test-cal--token-answer '(nil)))
+          (should (+test-cal--sync 'quiet)))
+        (should (= draws 3))
+        (should (string-search "Tea" (with-current-buffer calfw-calendar-buffer-name (buffer-string))))))))
 
 (ert-deftest calendar-events/keys ()
   "In the calendar (its grid, a day's items): c a new event, e changed, x
