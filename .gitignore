@@ -12,6 +12,9 @@ flycheck_*.el
 /eln-cache/
 /.agent-shell/
 
+# Your own settings (docs/local.md): Emacs makes the folder from templates/local/
+/.local/
+
 # Voice input: whisper.cpp, built here, and its models (scripts/whisper.sh)
 /.whisper/
 
