@@ -431,7 +431,10 @@ says what it's for."
 not templates/local/."
   (should (member "/.local/" (split-string (+test-config--text (expand-file-name ".gitignore" +test-root))
                                            "\n")))
-  (skip-unless (and (executable-find "git") (file-exists-p (expand-file-name ".git" +test-root))))
+  ;; Git there to ask (not in a copy, nor a worktree mounted alone in Docker).
+  (skip-unless (and (executable-find "git")
+                    (let ((default-directory +test-root))
+                      (= (call-process "git" nil nil nil "rev-parse" "--git-dir") 0))))
   (let ((default-directory +test-root))
     (should (= (call-process "git" nil nil nil "check-ignore" "-q" ".local/init.el") 0))
     (should (= (call-process "git" nil nil nil "check-ignore" "-q" "templates/local/init.el") 1))
