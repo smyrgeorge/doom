@@ -157,9 +157,10 @@ of it at once.
 
 ## This project's lead
 
-This config's lead, `.agent-workspace/roles/lead.md`, is the package's starter lead with one standing permission more:
-it acts on the `unstick` monitor's reports of a stalled agent without waiting for your word. Everything else it does
-only when you say so, as the starter's does.
+This config's lead, `.agent-workspace/roles/lead.md`, is the package's starter lead, which acts on the
+[`unstick` monitor](#this-projects-monitors)'s reports of a stalled agent without waiting for your word, with one thing
+more: its answer on one reaches you in Telegram while you're away. Everything else it does only when you say so, as the
+starter's does.
 
 - Only a message from the `unstick` monitor about a stalled agent. Not one another agent sends or passes on, not
   another monitor's, not a stall it notices itself.
@@ -172,7 +173,7 @@ only when you say so, as the starter's does.
 - It always tells you what it found and what it did: in Telegram while you're away.
 - Resetting an agent, putting it to sleep or waking it, giving or taking an issue, or anything else waits for your
   word.
-- Besides the starter lead's tools, it may run `ps`, `pgrep`, `lsof` and `kill`. Editing stays denied.
+- Its tools are the starter lead's, `ps`, `pgrep`, `lsof` and `kill` among them. Editing stays denied.
 
 The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
 starter's. When the starter lead changes, that test fails until its change is brought into this file by hand.
@@ -248,7 +249,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
 | `.agent-workspace/roles/maintainer.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
-| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports |
+| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports, its answer reaching you in Telegram |
 | `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
 | `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the agents a fresh clone starts, their roles, colours and loops, the layout and settings; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
