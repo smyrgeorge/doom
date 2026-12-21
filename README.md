@@ -369,7 +369,9 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 ### Your own settings
 
 The first time Emacs starts, it makes `.local/` from `templates/local/`. Git ignores it. Put your name and email in
-`.local/init.el`, and anything else of `config.el` you want otherwise ([more](docs/local.md)).
+`.local/init.el`, and anything else of `config.el` you want otherwise ([more](docs/local.md)). A feature you don't
+use, such as mail, Telegram or the calendar, can be turned off there too
+([more](docs/local.md#turning-a-feature-off)).
 
 ### On Linux
 
