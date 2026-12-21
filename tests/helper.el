@@ -65,6 +65,10 @@ name (macOS's /var is a link to /private/var): buffers visit files by theirs
 ;; What Doom has set up before a config loads: `use-package!' reads it.
 (defvar doom-disabled-packages nil)
 
+;; Your own settings' folder (.local/, config.el's YOUR OWN), made and read
+;; in the temp folder: never this config's own.
+(defvar +my/local-root (+test-tmp-file "local-root/"))
+
 ;; Nothing written outside the temp folder when Emacs exits (org-persist
 ;; wrote to ~/.cache once org was loaded).
 (setq org-persist-directory (expand-file-name "org-persist/" doom-cache-dir))

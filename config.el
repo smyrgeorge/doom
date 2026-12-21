@@ -155,6 +155,25 @@
 ;; list or a thread; none once it's closed. nil: only when you sync (SPC m u).
 (setq +my/email-sync-every 5)
 
+;; ====== YOUR OWN ======
+
+;; Your own settings, kept out of git, in .local/ (docs/local.md): its init.el
+;; loads here, its values over those above, before any feature reads them; its
+;; config.el last, after every feature. A file missing is skipped. Emacs makes
+;; .local/ from templates/local/ when it isn't there (templates/NAME/ copied to
+;; .NAME/), and copies nothing when it is: a file you deleted stays deleted.
+(defvar +my/local-root doom-user-dir
+  "The folder .local/ is made and read in: this config's (the tests', a
+temporary one).")
+
+(dolist (name '("local"))
+  (let ((template (expand-file-name (concat "templates/" name "/") doom-user-dir))
+        (copy (expand-file-name (concat "." name "/") +my/local-root)))
+    (when (and (file-directory-p template) (not (file-exists-p copy)))
+      (copy-directory template copy nil t t))))
+
+(load (expand-file-name ".local/init.el" +my/local-root) t t t)
+
 ;; ====== CODE ======
 
 ;; EMACS (what differs between macOS and Linux: keys, other apps, which the
@@ -280,3 +299,8 @@
 
 ;; SEARCH EVERYWHERE (classes, files, symbols, actions in one list)
 (load! "config/search")
+
+;; ====== YOUR OWN, LAST ======
+
+;; .local/config.el (YOUR OWN above): your own code, after every feature.
+(load (expand-file-name ".local/config.el" +my/local-root) t t t)
