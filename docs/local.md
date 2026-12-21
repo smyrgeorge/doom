@@ -18,7 +18,10 @@ ignores. A colleague using this config sets their name and email there, or chang
 
 Emacs makes `.local/` from `templates/local/` when it starts without it: `init.el` with the name and email commented
 out, `config.el` with only a comment. When `.local/` is there, it copies nothing: a file you delete stays deleted. A
-missing file is skipped. A change to them loads when Emacs starts again ([`scripts/restart.sh`](restart.md)).
+missing file is skipped.
+
+`scripts/config-reload.sh .local/init.el` (or `.local/config.el`) loads a change into your running Emacs: `config.el`
+loaded again, which loads each in its place ([more](config-reload.md)).
 
 ## What they can't change
 

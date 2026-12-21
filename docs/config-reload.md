@@ -8,7 +8,7 @@ builder runs it after each merge, so the merge is in your Emacs as it lands.
 | `scripts/config-reload.sh` | The last commit's changes (a merge's: what it brought into `main`) |
 | `scripts/config-reload.sh BRANCH` | The changes of the merge that brought `BRANCH` in |
 | `scripts/config-reload.sh COMMIT` | That commit's changes |
-| `scripts/config-reload.sh FILE...` | Those files, as they are now |
+| `scripts/config-reload.sh FILE...` | Those files, as they are now. [Your own](local.md) `.local/init.el` or `.local/config.el`: `config.el`, which loads them |
 
 It says each file it loaded, and what waits for a restart.
 

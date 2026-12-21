@@ -7,6 +7,8 @@
 #   scripts/config-reload.sh COMMIT     that commit's
 #   scripts/config-reload.sh BRANCH     the merge that brought BRANCH in
 #   scripts/config-reload.sh FILE...    those files, against their last commit
+#                                       (.local/init.el, .local/config.el:
+#                                       config.el, which loads them)
 #
 # 1. config.el and config/**/*.el loaded again into your Emacs (its server,
 #    through emacsclient), in the order Doom loads them, by
@@ -111,15 +113,25 @@ else
   done >"$changes"
 fi
 
-load=() gone=() sync=()
+load=() gone=() sync=() own=()
 while IFS=$'\t' read -r status file; do
   case $file in
     config.el|config/*.el)
       if [ "$status" = D ]; then gone+=("$file"); else load+=("$file"); fi ;;
     packages.el|init.el|early-init.el|modules/*)
       sync+=("$file") ;;
+    # Your own (docs/local.md), named: config.el loaded again, which loads
+    # them in their places (init.el after its settings, config.el last).
+    .local/*.el)
+      own+=("$file") ;;
   esac
 done <"$changes"
+if [ ${#own[@]} -gt 0 ]; then
+  case " ${load[*]+"${load[*]}"} " in
+    *" config.el "*) ;;
+    *) load+=(config.el) ;;
+  esac
+fi
 
 ui_step "Loaded into your Emacs: $label"
 if [ ${#load[@]} -eq 0 ] && [ ${#gone[@]} -eq 0 ] && [ ${#sync[@]} -eq 0 ]; then
@@ -168,6 +180,9 @@ if [ ${#load[@]} -gt 0 ]; then
       restart) restart+=("$text") ;;
     esac
   done <"$report"
+  for file in "${own[@]+"${own[@]}"}"; do
+    ui_info "$file: loaded by config.el, in its place"
+  done
 fi
 
 # ====== WHAT WAITS FOR A RESTART ======
