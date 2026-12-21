@@ -140,16 +140,20 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 ;; Your presence is config/presence.el's (SPC t a, or by itself): the
 ;; crew's side reads it, sets it (/away, /quiet, /here from your phone)
 ;; and is told when it changes. Away (or quiet), your agents' answers and
-;; raised hands reach you there by themselves.
-(setq agent-workspace-telegram-presence-function #'+my/presence-info
-      agent-workspace-telegram-presence-set-function #'+my/presence-set)
-(add-hook '+my/presence-change-functions #'agent-workspace-telegram-presence-changed)
+;; raised hands reach you there by themselves. Presence turned off
+;; (`+my/features-off'): none kept, nothing reaches you there by itself.
+(when (+my/feature-p 'presence)
+  (setq agent-workspace-telegram-presence-function #'+my/presence-info
+        agent-workspace-telegram-presence-set-function #'+my/presence-set)
+  (add-hook '+my/presence-change-functions #'agent-workspace-telegram-presence-changed))
 
 ;; Your voice notes there transcribed by voice input (config/voice.el: the
 ;; same model, language and words as SPC i v), which says what it lacks
-;; (whisper.cpp, its model: scripts/whisper.sh).
-(setq agent-workspace-telegram-voice-transcribe-function #'+my/voice-transcribe-file
-      agent-workspace-telegram-voice-missing-function #'+my/voice-missing)
+;; (whisper.cpp, its model: scripts/whisper.sh). Voice input turned off: they
+;; aren't heard, said.
+(when (+my/feature-p 'voice)
+  (setq agent-workspace-telegram-voice-transcribe-function #'+my/voice-transcribe-file
+        agent-workspace-telegram-voice-missing-function #'+my/voice-missing))
 
 ;; cmd/telegram (docs/cmd.md) is the command a crew's agent runs to reach
 ;; you on purpose, the path its agents are told; they're told too that the

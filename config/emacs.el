@@ -234,6 +234,12 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 ;; (docs/config-reload.md). What only a restart brings it says. Its part
 ;; stands alone: the script loads it again first, as it is now.
 
+;; FEATURES TURNED OFF (config/emacs/features.el)
+;; A feature named in `+my/features-off' (.local/init.el) isn't loaded:
+;; config.el loads those that can be off with `+my/feature!', the others'
+;; code asks `+my/feature-p' before using one. A name that can't be off, or
+;; that's no feature, warned of (docs/local.md).
+
 ;; COMPILE (config/emacs/compile.el)
 ;; Doom loads config.el and config/*.el as source, so their functions ran
 ;; interpreted, several times slower than compiled: e.g. the stripe's redraw on
@@ -272,3 +278,4 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/deleted")
 (load! "emacs/restart")
 (load! "emacs/reload")
+(load! "emacs/features")

@@ -85,11 +85,12 @@ part that fires it (`+my/notify-define').")
 ;; ====== CODE ======
 
 ;; In config/notify/, in this order: each part can use what the ones before it
-;; define.
+;; define. A feature's that can be turned off (`+my/features-off', config.el)
+;; only while it's on: its kinds not offered when it's off.
 (load! "notify/core")
 (load! "notify/agent-shell")
 (load! "notify/agent-ui")
-(load! "notify/agent-workspace")
-(load! "notify/agent-workflow")
-(load! "notify/database")
-(load! "notify/telegram")
+(when (+my/feature-p 'agent-workspace) (load! "notify/agent-workspace"))
+(when (+my/feature-p 'agent-workflow) (load! "notify/agent-workflow"))
+(when (+my/feature-p 'database) (load! "notify/database"))
+(when (+my/feature-p 'telegram) (load! "notify/telegram"))
