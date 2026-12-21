@@ -204,7 +204,9 @@ account's token (a calendar's id isn't its account's address: mapped)."
   "A sync never waits for Google: each account's token got in the
 background (`url-retrieve'), org-gcal then finding it fresh (never
 refreshing it itself, `url-retrieve-synchronously' failing the test); a
-second sync, its tokens still fresh, asks for none."
+second sync, its tokens still fresh, asks for none, org-gcal given them at
+once (not waiting for oauth2-auto's answer: a timer's turn each time);
+expired, oauth2-auto's."
   (+test-cal
     (+test-cal--add "me@example.com" "Dentist" (+test-cal--at 1 10) (+test-cal--at 1 11))
     (should (+test-cal--sync))
@@ -215,9 +217,23 @@ second sync, its tokens still fresh, asks for none."
       (should (equal (mapcar #'car refreshes) '("POST" "POST"))))
     (should (= (+test-messages "Emacs held") 0))
     (setq +test-cal--fetches nil)
-    (should (+test-cal--sync))
-    (should-not (seq-find (lambda (fetch) (string-prefix-p "https://oauth2.googleapis.com/token" (nth 1 fetch)))
-                          +test-cal--fetches))))
+    ;; org-gcal given the token at once, its waiting for oauth2-auto's
+    ;; (a timer's turn, twice for each request) not run.
+    (let ((waits 0)
+          (wait (symbol-function 'aio-wait-for)))
+      (cl-letf (((symbol-function 'aio-wait-for) (lambda (promise) (cl-incf waits) (funcall wait promise))))
+        (+test-cal--add "me@work.example" "Standup" (+test-cal--at 1 9 30) (+test-cal--at 1 9 45))
+        (should (+test-cal--sync))
+        (should (string-search "* Standup" (+test-cal--text "me@work.example")))
+        (should-not (seq-find (lambda (fetch) (string-prefix-p "https://oauth2.googleapis.com/token" (nth 1 fetch)))
+                              +test-cal--fetches))
+        (should (= waits 0))
+        (should (equal (org-gcal--get-access-token "family@group.calendar.google.com") "ya29.a"))
+        (should (= waits 0))
+        ;; Expired: oauth2-auto's, as before.
+        (plist-put (gethash "me@example.com" +my/calendar--tokens) :expiration (- (truncate (float-time)) 10))
+        (ignore-errors (org-gcal--get-access-token "family@group.calendar.google.com"))
+        (should (= waits 1))))))
 
 (ert-deftest calendar-events/changed-and-deleted-in-google ()
   "An event changed in Google: so in Emacs after the next sync; deleted

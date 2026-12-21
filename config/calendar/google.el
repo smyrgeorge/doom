@@ -145,8 +145,25 @@ account's address instead (an account's own calendar's id is its address;
 another's, its account's, as its file says)."
   (cons (+my/calendar--account-for (car args)) (cdr args)))
 
+;; org-gcal asks for the token twice for each request it sends, and waits
+;; for oauth2-auto's answer (`aio-wait-for'), which comes on a timer's turn
+;; even when it has the token: Emacs held up to 0.05 s each time, eight
+;; times a sync. This session's, while it hasn't expired, given at once.
+(defun +my/calendar--access-token-a (fn address)
+  "org-gcal's access token for ADDRESS's account (FN's, its calendar's id
+made its account's address): this session's, while it hasn't expired, at
+once; else FN's, oauth2-auto's."
+  (let* ((plist (gethash (+my/calendar--key address) +my/calendar--tokens))
+         (token (plist-get plist :access-token))
+         (expiration (plist-get plist :expiration)))
+    (if (and (stringp token) (numberp expiration) (<= (float-time) expiration))
+        token
+      (funcall fn address))))
+
 (with-eval-after-load 'org-gcal
   (advice-add 'org-gcal--get-access-token :filter-args #'+my/calendar--calendar-token-a)
+  ;; Inside the one above: its calendar's id already its account's address.
+  (advice-add 'org-gcal--get-access-token :around #'+my/calendar--access-token-a '((depth . 50)))
   (advice-add 'org-gcal--refresh-token :filter-args #'+my/calendar--calendar-token-a))
 
 (with-eval-after-load 'oauth2-auto
