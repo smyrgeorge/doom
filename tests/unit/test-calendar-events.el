@@ -409,6 +409,27 @@ one you ask for says so (sign it in)."
         (should-not +my/calendar--sync)
         (should-not +test-cal--fetches)))))
 
+(ert-deftest calendar-events/emails-accounts-read-once-a-sync ()
+  "No accounts given: the email's read once for a sync, as it starts, not
+again for each calendar Google lists and each request (reading them reads
+each account's lieer settings); both accounts synced; after it, read
+again."
+  (+test-cal
+    (let ((+my/calendar-accounts nil)
+          (reads 0))
+      (cl-letf (((symbol-function '+my/email-accounts)
+                 (lambda ()
+                   (cl-incf reads)
+                   '((:name "home" :address "me@example.com") (:name "work" :address "me@work.example")))))
+        (+test-cal--add "me@example.com" "Dentist" (+test-cal--at 1 10) (+test-cal--at 1 11))
+        (+test-cal--add "me@work.example" "Standup" (+test-cal--at 1 9 30) (+test-cal--at 1 9 45))
+        (should (+test-cal--sync))
+        (should (= reads 1))
+        (should (string-search "* Dentist" (+test-cal--text "me@example.com")))
+        (should (string-search "* Standup" (+test-cal--text "me@work.example")))
+        (should (equal (+my/calendar--accounts) '("me@example.com" "me@work.example")))
+        (should (= reads 2))))))
+
 (ert-deftest calendar-events/accounts-the-emails ()
   "No accounts given: the email's."
   (let ((+my/calendar-accounts nil))
