@@ -263,11 +263,11 @@ events. Said when done, or why not (each account's failure). QUIET (the
 timer's, the calendar's opening): only failures said, those a quiet sync
 said before not again, accounts never signed in left out."
   (interactive)
+  (when (and +my/calendar--sync
+             (> (float-time (time-since (plist-get +my/calendar--sync :started)))
+                +my/calendar--sync-timeout))
+    (setq +my/calendar--sync nil))
   (let ((accounts (+my/calendar--accounts)))
-    (when (and +my/calendar--sync
-               (> (float-time (time-since (plist-get +my/calendar--sync :started)))
-                  +my/calendar--sync-timeout))
-      (setq +my/calendar--sync nil))
     (cond (+my/calendar--sync (unless quiet (message "Calendar: syncing already")))
           ((null accounts)
            (unless quiet (message "Calendar: no Google account: M-x +my/calendar-sign-in")))
