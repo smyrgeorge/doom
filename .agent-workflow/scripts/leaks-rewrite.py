@@ -25,10 +25,10 @@ anything moves.
                             still where its backup saw it
 
 After main moves (local, pushed), your other branches holding a commit it
-rewrote move with it: one at such a commit to its rewrite, one with commits
-of its own after one those rebased onto it (a conflict: left as it was);
-one checked out in a worktree (an agent's) there, unless it has changes not
-committed (left as it was). Each said.
+rewrote move with it: one at such a commit to its rewrite; one with commits
+of its own on them, those rebased onto the new ones (a conflict: left as it
+was); one checked out in a worktree (an agent's) there, unless it has
+changes not committed (left as it was). Each said.
 
 replace.json: [{"old": "...", "new": "...", "why": "..."}...], applied in
 its order, literally (a multi-line OLD too), case and all; NEW never holding
@@ -378,7 +378,8 @@ def dirty_files():
 # Your other branches: those holding a commit main's rewrite replaced, moved
 # onto the new ones, each in the worktree it's checked out in, if any (an
 # agent's). Their moves run no hook (Beads' would sync in a worktree made
-# for a rebase).
+# for a rebase). One being rebased or bisected in a worktree (its HEAD
+# detached there) git refuses to move: skipped.
 QUIET = ("-c", "core.hooksPath=/dev/null")
 
 
@@ -396,7 +397,7 @@ def checked_out():
 def rebase(where, new, old):
     """The commits of WHERE's HEAD after OLD rebased onto NEW there; a
 conflict, the rebase undone (WHERE as it was) and CantNow."""
-    done = subprocess.run(["git", *QUIET, "rebase", "-q", "--onto", new, old], cwd=where,
+    done = subprocess.run(["git", *QUIET, "rebase", "-q", "--no-update-refs", "--onto", new, old], cwd=where,
                           capture_output=True, text=True, errors="replace")
     if done.returncode != 0:
         subprocess.run(["git", *QUIET, "rebase", "--abort"], cwd=where, capture_output=True)
@@ -407,9 +408,9 @@ conflict, the rebase undone (WHERE as it was) and CantNow."""
 
 
 def move_branch(name, tip, old, new, where):
-    """Branch NAME, at TIP, moved off OLD (the last commit of it main's
-rewrite replaced) onto NEW (OLD's rewrite): in WHERE, the worktree it's
-checked out in, if any. What was done; CantNow, the branch as it was."""
+    """Branch NAME, at TIP, moved off OLD (its last commit main's rewrite
+replaced) onto NEW (OLD's rewrite): in WHERE, the worktree it's checked out
+in, if any. What was done; CantNow, the branch as it was."""
     own = int(git("rev-list", "--count", tip, f"^{old}").strip())
     if where:
         if not os.path.isdir(where):

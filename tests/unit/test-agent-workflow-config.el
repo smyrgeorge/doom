@@ -900,20 +900,21 @@ kept if KEEP: its folder."
   "leaks-rewrite.py local, your other branches: one at a rewritten commit
 moved to its rewrite, backed up; one with a commit of its own on one, that
 commit rebased onto the rewrite, changing what it did; one whose commit
-conflicts there, left as it was; one checked out in a clean worktree moved
-there, its files the new commit's; one in a worktree with changes not
+conflicts there, left as it was; those checked out in a clean worktree
+moved or rebased there, its files the new commits'; one in a worktree with changes not
 committed, left as it was, its changes too; one with none rewritten
 untouched. Each said, but the untouched."
   (let* ((clone (+test-awfc--rewrite-repo "rewrite-local-branches"))
          (wt (+test-awfc--branch clone "wt" "main~2" nil nil t))
          (dirty (+test-awfc--branch clone "dirty" "main" nil nil t))
+         (wtfeat (+test-awfc--branch clone "wtfeat" "main~2" "f.el" "mine too\n" t))
          tips)
     (+test-awfc--branch clone "rest" "main")
     (+test-awfc--branch clone "feat" "main~1" "e.el" "mine\n")
     (+test-awfc--branch clone "clash" "main~1" "c.el" "more ZORBLAX, mine\n")
     (+test-awfc--branch clone "pushed" "origin/main")
     (+test-awfc--file dirty "d.el" "plain, changed\n")
-    (setq tips (mapcar (lambda (b) (cons b (+test-awfc--rev clone b))) '("rest" "feat" "clash" "pushed" "wt" "dirty")))
+    (setq tips (mapcar (lambda (b) (cons b (+test-awfc--rev clone b))) '("rest" "feat" "clash" "pushed" "wt" "dirty" "wtfeat")))
     (+test-awfc--rewrite clone "apply")
     (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "local")))
       (should (eql exit 0))
@@ -921,6 +922,7 @@ untouched. Each said, but the untouched."
       (should (string-match-p "^leaks-rewrite: git: branch feat: its 1 commit(s) rebased onto the rewritten ones (before: " out))
       (should (string-match-p "^leaks-rewrite: git: branch clash skipped: its rebase onto the rewritten commits stopped (CONFLICT [^\n]*c\\.el[^\n]*): left as it was$" out))
       (should (string-match-p (concat "^leaks-rewrite: git: branch wt: moved to [0-9a-f]\\{7\\} in " (regexp-quote (directory-file-name wt)) " (before: ") out))
+      (should (string-match-p (concat "^leaks-rewrite: git: branch wtfeat: its 1 commit(s) rebased onto the rewritten ones in " (regexp-quote (directory-file-name wtfeat)) " (before: ") out))
       (should (string-match-p (concat "^leaks-rewrite: git: branch dirty skipped: checked out in " (regexp-quote (directory-file-name dirty)) ", with changes not committed$") out))
       (should-not (string-match-p "branch pushed" out)))
     ;; Moved: at their commits' rewrites, backed up.
@@ -928,24 +930,28 @@ untouched. Each said, but the untouched."
     (should (equal (+test-awfc--rev clone "wt") (+test-awfc--rev clone "main~2")))
     (should (equal (+test-awfc--branch-backups clone)
                    (sort (mapcar (lambda (b) (format "heads/%s %s" b (alist-get b tips nil nil #'equal)))
-                                 '("rest" "feat" "wt"))
+                                 '("rest" "feat" "wt" "wtfeat"))
                          #'string<)))
-    ;; Rebased: on main~1's rewrite, its commit changing what it did.
+    ;; Rebased: on their commits' rewrites, their commits changing what they did.
     (should (equal (+test-awfc--rev clone "feat~1") (+test-awfc--rev clone "main~1")))
-    (should (equal (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" "feat")
-                   (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" (alist-get "feat" tips nil nil #'equal))))
+    (should (equal (+test-awfc--rev clone "wtfeat~1") (+test-awfc--rev clone "main~2")))
+    (dolist (b '("feat" "wtfeat"))
+      (should (equal (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" b)
+                     (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" (alist-get b tips nil nil #'equal)))))
     ;; Left as they were: the conflict, the worktree with changes (them
     ;; kept), the one with none rewritten.
     (dolist (b '("clash" "dirty" "pushed"))
       (should (equal (+test-awfc--rev clone b) (alist-get b tips nil nil #'equal))))
     (should (equal (+test-awfc--git-lines dirty "status" "--porcelain") '(" M d.el")))
     (should (equal (+test-awfc--git-lines dirty "show" "HEAD:c.el") '("more ZORBLAX")))
-    ;; The clean worktree: its files the new commit's, nothing left over.
-    (should-not (+test-awfc--git-lines wt "status" "--porcelain"))
-    (should (equal (+test-awfc--git-lines wt "grep" "-h" "-e" "Clara" "-e" "MADEUPW")
-                   '("MADEUPW lives here" "thanks to Clara Novak")))
+    ;; The clean worktrees: their files the new commits', nothing left over.
+    (dolist (tree (list wt wtfeat))
+      (should-not (+test-awfc--git-lines tree "status" "--porcelain"))
+      (should (equal (+test-awfc--git-lines tree "grep" "-h" "-e" "Clara" "-e" "MADEUPW")
+                     '("MADEUPW lives here" "thanks to Clara Novak"))))
+    (should (equal (+test-awfc--git-lines wtfeat "branch" "--show-current") '("wtfeat")))
     ;; No worktree left from a rebase.
-    (should (= (length (+test-awfc--git-lines clone "worktree" "list")) 3))
+    (should (= (length (+test-awfc--git-lines clone "worktree" "list")) 4))
     (should (equal (+test-awfc--git-lines clone "branch" "--show-current") '("main")))
     (should-not (+test-awfc--git-lines clone "status" "--porcelain"))))
 
