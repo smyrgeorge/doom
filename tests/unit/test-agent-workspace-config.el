@@ -5,17 +5,18 @@
 ;; leader, in an agent's session, evil's states over the package's own); what
 ;; a session is told (this config's, not the package's system prompt), its
 ;; permissions answered by its role's rules; this config's own roles (the
-;; lead the package's starter, extended to act on the unstick monitor's
-;; reports; the maintainer pushing with lib-push.sh, git
-;; push denied it); this project's crew (.agent-workspace/crew.json), read
-;; as a fresh clone reads it, the project's keys only; the package's
-;; starter monitors this project keeps as they ship, unstick reporting a
-;; stalled agent to the lead and restart-long-running starting the lead and
-;; the scribe again, fresh; its prune-branches monitor, checked and on a
-;; scratch repository, deleting the crew's merged branches only; a terminal for git init, Beads'
-;; issue view and its types' look; what this config asks without loading it
-;; (a frame the app's, a tab's avatar);
-;; the app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
+;; lead the package's starter, acting on the unstick monitor's reports, its
+;; answer reaching the user in Telegram; the maintainer pushing with
+;; lib-push.sh, git push denied it); this project's crew
+;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
+;; project's keys only; the package's starter monitors this project keeps as
+;; they ship, unstick reporting a stalled agent to the lead and
+;; restart-long-running starting the lead and the scribe again, fresh; its
+;; prune-branches monitor, checked and on a scratch repository, deleting the
+;; crew's merged branches only; a terminal for git init, Beads' issue view
+;; and its types' look; what this config asks without loading it (a frame
+;; the app's, a tab's avatar); the app's display rule under Doom's popups; Z
+;; sleeps, s is evil-snipe's.
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
 (+test-load "config/emacs" "config/tiling" "config/banner" "config/beads"
@@ -131,9 +132,10 @@ no layout's selected or open."
     (should-not (plist-member (plist-get data :layout) :open))))
 
 (ert-deftest agent-workspace-config/the-lead-is-the-starter-s-extended ()
-  "This config's lead is the package's starter lead, extended (doom-7nkl.7):
-its every line of instructions, tool and denied tool still there, so a
-change of the starter's fails here until it's brought in by hand."
+  "This config's lead is the package's starter lead, extended (doom-7nkl.7,
+since doom-q60c only by its Telegram note): its every line of
+instructions, tool and denied tool still there, so a change of the
+starter's fails here until it's brought in by hand."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (remhash +test-root agent-workspace--roles-cache)
