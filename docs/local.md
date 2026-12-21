@@ -53,8 +53,9 @@ The same warning names anything that isn't a feature.
 With Telegram on and presence off, nothing reaches you there by itself. With voice input off, your voice notes there
 aren't transcribed.
 
-`scripts/config-reload.sh .local/init.el` loads a feature you turned back on. A feature you turned off stays loaded
-until Emacs restarts (`scripts/restart.sh`), and the script says so.
+`scripts/config-reload.sh .local/init.el` loads a feature you turned back on. What the other features add for it, such
+as its notifications, comes when Emacs restarts (`scripts/restart.sh`). A feature you turned off stays loaded until
+then, and the script says so.
 
 ## What they can't change
 

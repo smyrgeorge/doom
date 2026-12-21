@@ -7,6 +7,7 @@
 ;; no feature: a warning, once config.el has loaded them all
 ;; (`+my/features-check').
 
+(defvar doom-user-dir)
 (defvar +my/features-off)               ; config.el's (YOUR OWN)
 
 (defvar +my/features-optional nil

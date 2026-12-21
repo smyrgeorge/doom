@@ -156,8 +156,9 @@ not defined here: theirs only."
 
 (defun +test-features--dangling (functions)
   "Where a hook, a function variable (named ...-function, ...-functions,
-...-hook) or a key of a keymap a variable holds names one of FUNCTIONS:
-\(VARIABLE . FUNCTION)..."
+...-hook), a key of a keymap a variable holds or a timer names one of
+FUNCTIONS: (VARIABLE . FUNCTION)..., a timer's VARIABLE `timer-list' or
+`timer-idle-list'."
   (let ((found nil)
         (seen (make-hash-table :test #'eq)))
     (cl-labels ((hit (variable value)
@@ -187,7 +188,10 @@ not defined here: theirs only."
                           (while (consp tail)
                             (hit symbol (car tail))
                             (setq tail (cdr tail))))
-                      (hit symbol value)))))))))
+                      (hit symbol value))))))))
+      (dolist (list '(timer-list timer-idle-list))
+        (dolist (timer (symbol-value list))
+          (hit list (timer--function timer)))))
     found))
 
 (defun +test-features--child (off)
