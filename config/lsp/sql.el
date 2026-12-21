@@ -108,8 +108,8 @@ connections sent (see above). Before its buffers are opened in it."
   (let ((capabilities (+my/sqls--without (lsp--workspace-server-capabilities workspace)
                                          +my/sqls-capabilities-off)))
     (lsp:set-server-capabilities-execute-command-provider? capabilities t)
-    ;; By slot name, as the client's below.
-    (setf (cl-struct-slot-value 'lsp--workspace 'server-capabilities workspace) capabilities))
+    ;; By slot offset, as the client's below.
+    (aset workspace (cl-struct-slot-offset 'lsp--workspace 'server-capabilities) capabilities))
   (let* ((root (lsp--workspace-root workspace))
          (connections (mapcar #'+my/sqls-connection
                               (and (fboundp '+my/database-list) (+my/database-list root)))))
@@ -117,9 +117,12 @@ connections sent (see above). Before its buffers are opened in it."
       (with-lsp-workspace workspace
         (lsp--set-configuration `(:sqls (:connections ,(vconcat connections))))))))
 
-;; Its slots set by name: this file loads before lsp-mode, so `setf' of its
-;; accessors (lsp--client-multi-root...) would be expanded without them.
+;; Its slots set by offset, at run time: this file loads (and is eagerly
+;; macroexpanded) before lsp-mode, so neither `setf' of its accessors
+;; (lsp--client-multi-root...: expanded without them) nor of
+;; `cl-struct-slot-value' (whose expansion checks the struct's type, unknown
+;; yet: Emacs 31's later builds stop there) can be used here.
 (after! lsp-sqls
   (when-let* ((client (gethash 'sqls lsp-clients)))
-    (setf (cl-struct-slot-value 'lsp--client 'multi-root client) nil
-          (cl-struct-slot-value 'lsp--client 'initialized-fn client) #'+my/sqls-initialized)))
+    (aset client (cl-struct-slot-offset 'lsp--client 'multi-root) nil)
+    (aset client (cl-struct-slot-offset 'lsp--client 'initialized-fn) #'+my/sqls-initialized)))

@@ -60,6 +60,52 @@
     (should-not (lsp--client-multi-root client))
     (should (eq (lsp--client-initialized-fn client) #'+my/sqls-initialized))))
 
+(defun +test-lsp-sql--child (form)
+  "FORM's value, from a fresh Emacs (tests/helper.el loaded, not lsp-mode)
+that evaluated it, in a temp folder of its own."
+  (let* ((home (file-name-as-directory (make-temp-file (+test-tmp-file "lsp-sql-child-") t)))
+         (result (expand-file-name "result.eld" home))
+         (process-environment (cons (concat "TEST_TMP=" home) process-environment)))
+    (with-temp-buffer
+      (call-process (expand-file-name invocation-name invocation-directory) nil t nil
+                    "--batch" "-Q" (concat "--init-directory=" home "home/")
+                    "-l" (expand-file-name "helper.el" +test-dir)
+                    "--eval" (prin1-to-string `(let ((value ,form))
+                                                 (with-temp-file ,result (prin1 value (current-buffer))))))
+      (if (file-exists-p result)
+          (with-temp-buffer
+            (insert-file-contents result)
+            (read (current-buffer)))
+        (ert-fail (list "The child Emacs gave no result" (buffer-string)))))))
+
+(ert-deftest lsp-sql/set-up-before-lsp-mode ()
+  "As Doom loads it: config/lsp/sql.el loaded, and expanded, before
+lsp-mode, an expansion that fails (`cl-typep' of its structs, not yet
+defined) an error, as on Emacs 31's later builds; then lsp-sqls: the
+client multi-root no more, started by ours, a workspace's capabilities
+set. In a fresh Emacs: this one's tests loaded lsp-mode."
+  (should (equal (+test-lsp-sql--child
+                  '(let ((loaded (featurep 'lsp-mode))
+                         (failed (catch '+test-lsp-sql--failed
+                                   (let ((debug-on-error t) ; a compiler macro's failure no warning
+                                         (debugger (lambda (&rest args)
+                                                     (throw '+test-lsp-sql--failed (cadr args)))))
+                                     (+test-load "config/lsp/sql")
+                                     nil))))
+                     (if failed
+                         (list :lsp-mode loaded :failed failed)
+                       (require 'lsp-sqls)
+                       (let ((client (gethash 'sqls lsp-clients))
+                             (workspace (make-lsp--workspace
+                                         :server-capabilities (list :hoverProvider t :codeActionProvider t))))
+                         (+my/sqls-initialized workspace)
+                         (list :lsp-mode loaded :failed failed
+                               :multi-root (lsp--client-multi-root client)
+                               :initialized-fn (lsp--client-initialized-fn client)
+                               :capabilities (lsp--workspace-server-capabilities workspace))))))
+                 '(:lsp-mode nil :failed nil :multi-root nil :initialized-fn +my/sqls-initialized
+                   :capabilities (:hoverProvider t :executeCommandProvider t)))))
+
 (ert-deftest lsp-sql/the-only-sql-server ()
   "lsp-mode's other servers for sql-mode off: sql-ls would win over sqls
 (priority -1), postgres-ls is offered for download."
