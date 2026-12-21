@@ -219,10 +219,15 @@ accounts' kept."
 
 ;; ====== THE ACCOUNTS ======
 
+;; The email's read once for a sync, as it starts: reading them (each
+;; account's lieer settings) takes 0.015 s, and a sync asks for them for
+;; each calendar Google lists and each request org-gcal sends, 0.15 s of
+;; Emacs held as an account's calendars came.
 (defun +my/calendar--accounts ()
   "The accounts whose calendars are synced: `+my/calendar-accounts', else
-the email's."
+the email's (the sync running's, those it started with)."
   (or +my/calendar-accounts
+      (plist-get +my/calendar--sync :accounts)
       (and (fboundp '+my/email-accounts)
            (delq nil (mapcar (lambda (account) (plist-get account :address))
                              (+my/email-accounts))))))
@@ -231,9 +236,9 @@ the email's."
 
 (defvar +my/calendar--sync nil
   "The sync running: a plist (:quiet QUIET :failed FAILED :started TIME
-:buffers BUFFERS :changed CHANGED :files FILES, the buffers and the
-calendars' files as it started, CHANGED non-nil once it changed one), or
-nil.")
+:buffers BUFFERS :changed CHANGED :files FILES :accounts ACCOUNTS, the
+buffers, the calendars' files and the accounts as it started, CHANGED
+non-nil once it changed one), or nil.")
 
 (defconst +my/calendar--sync-timeout 300
   "Seconds after which a sync that hasn't ended (Google never answered) is
@@ -272,7 +277,7 @@ said before not again, accounts never signed in left out."
                               " calendar (init.el), doom sync, a restart"))))
           (t
            (let ((sync (list :quiet quiet :failed nil :started (current-time) :buffers (buffer-list)
-                             :changed nil :files (+my/calendar--files))))
+                             :changed nil :files (+my/calendar--files) :accounts accounts)))
              (setq +my/calendar--sync sync)
              (unless quiet (message "Calendar: syncing…"))
              (+my/calendar--sync-next sync accounts))))
