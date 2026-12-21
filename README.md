@@ -351,6 +351,7 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
 | Doom's packages | `scripts/upgrade.sh`, then restart Emacs |
 | Changing `init.el` or `packages.el` | `scripts/sync.sh` (pulls this config's repository, then the `~/dev` working copies of agent-ui, agent-workflow, agent-workspace and agent-workspace-telegram, then Doom's `doom sync` for this config), then restart (and `tools.sh` for a new module) |
 | Changing `config.el` or `config/*.el` | `scripts/config-reload.sh` loads the change into your running Emacs ([more](docs/config-reload.md)); what it can't, it names, for `scripts/restart.sh`, which brings back what was open ([more](docs/restart.md)) |
+| Changing `.local/init.el` or `.local/config.el` | `scripts/config-reload.sh .local/init.el` (or `.local/config.el`) loads it into your running Emacs ([more](docs/local.md)) |
 
 `packages.el` pins the packages whose internals this config changes (agent-shell, acp, shell-maker, beads.el, vui).
 `upgrade.sh` moves each pin to its package's latest commit, runs the tests, and commits `packages.el` if they pass. If a
@@ -358,13 +359,17 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 
 ### Once, by hand
 
-- **Your name and email:** in `.local/init.el`, which Emacs makes the first time it starts ([more](docs/local.md)).
 - **Your agent:** install its command line, run it once in a terminal and log in. Emacs uses that login.
 - **Kotlin:** accept kotlin-lsp's licence: read it with `kotlin-lsp --show-eula`, then run `kotlin-lsp --stdio`.
 - **Linux:** run `M-x nerd-icons-install-fonts` for the icons. `tools.sh` lists the few servers no distribution
   packages (marksman, kotlin-lsp, ktlint, lua-language-server), and where to get them.
 - **iTerm** (terminal Emacs on macOS): in *Settings → Profiles → Text*, pick a Nerd Font (e.g. *JetBrainsMono Nerd
   Font*) and tick *Use ligatures*. In *Profiles → Keys*, set the left Option key to *Esc+* so `M-` keys work.
+
+### Your own settings
+
+The first time Emacs starts, it makes `.local/` from `templates/local/`. Git ignores it. Put your name and email in
+`.local/init.el`, and anything else of `config.el` you want otherwise ([more](docs/local.md)).
 
 ### On Linux
 
