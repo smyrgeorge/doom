@@ -7,10 +7,13 @@
 (defvar org-directory)
 (defvar org-agenda-files)
 (defvar org-gcal-entry-id-property)
+(defvar org-startup-folded)
+(defvar org-generic-id-search-archives)
 (declare-function org-gcal--sync-calendar "org-gcal")
 (declare-function org-gcal--up-time "org-gcal")
 (declare-function org-gcal--down-time "org-gcal")
 (declare-function org-generic-id-update-id-locations "org-generic-id")
+(declare-function org-generic-id-files-modified-since-modtime "org-generic-id")
 (declare-function deferred:nextc "deferred")
 (declare-function deferred:error "deferred")
 (declare-function deferred:loop "deferred")
@@ -40,17 +43,32 @@ plist (:id :account :name :color :access :file).")
    (expand-file-name +my/calendar-directory
                      (or (bound-and-true-p org-directory) "~/org/"))))
 
+(defun +my/calendar--header-values ()
+  "This buffer's first lines of keywords that are the calendar's (its
+#+category too): an alist (KEYWORD . VALUE), KEYWORD upper case, in their
+order."
+  (save-excursion
+    (save-restriction
+      (widen)
+      (goto-char (point-min))
+      (let ((keywords (cons "CATEGORY" (mapcar #'car +my/calendar--keywords)))
+            values)
+        (while (looking-at "#\\+\\([A-Za-z_]+\\):[ \t]*\\(.*?\\)[ \t]*$")
+          (let ((keyword (upcase (match-string 1))))
+            (when (member keyword keywords)
+              (push (cons keyword (match-string 2)) values)))
+          (forward-line 1))
+        (nreverse values)))))
+
 (defun +my/calendar--read-file (file)
   "The calendar FILE is (a plist, :file FILE), as its first lines say; nil
 if they don't."
   (with-temp-buffer
     (ignore-errors (insert-file-contents file nil 0 4096))
     (let (calendar)
-      (goto-char (point-min))
-      (while (looking-at "#\\+\\([A-Za-z_]+\\):[ \t]*\\(.*?\\)[ \t]*$")
-        (when-let* ((key (cdr (assoc (upcase (match-string 1)) +my/calendar--keywords))))
-          (setq calendar (plist-put calendar key (match-string 2))))
-        (forward-line 1))
+      (pcase-dolist (`(,keyword . ,value) (+my/calendar--header-values))
+        (when-let* ((key (cdr (assoc keyword +my/calendar--keywords))))
+          (setq calendar (plist-put calendar key value))))
       (and (plist-get calendar :id) (plist-get calendar :account)
            (plist-put calendar :file file)))))
 
@@ -124,9 +142,25 @@ calendar's (yours) kept after it."
           (delete-region (point) (min (point-max) (1+ (line-end-position)))))
         (insert header (apply #'concat (nreverse others)))))))
 
+(defun +my/calendar--same-header-p (file header)
+  "Non-nil if FILE's first lines say what HEADER says, value by value,
+whatever their order: read as `+my/calendar--read-file' reads them."
+  (cl-flet ((values-in (insert)
+              (with-temp-buffer
+                (funcall insert)
+                (sort (+my/calendar--header-values) (lambda (a b) (string< (car a) (car b)))))))
+    (equal (values-in (lambda () (ignore-errors (insert-file-contents file nil 0 4096))))
+           (values-in (lambda () (insert header))))))
+
+;; A calendar's file rewritten only when what its first lines say changed:
+;; a sync that brings nothing new leaves each file as it was (its
+;; modification time too), so the next one's scan for its events' ids
+;; (`+my/calendar--fetch') doesn't read it again, nor a buffer visiting it
+;; saved.
 (defun +my/calendar--save-calendar (calendar)
-  "CALENDAR's file made, or its first lines brought up to date; CALENDAR
-returned, :file its file (the one it had, if it had one)."
+  "CALENDAR's file made, or its first lines brought up to date if what
+they say changed; CALENDAR returned, :file its file (the one it had, if it
+had one)."
   (let* ((old (+my/calendar-calendar (plist-get calendar :id)))
          (file (or (plist-get old :file)
                    (expand-file-name (+my/calendar--file-name (plist-get calendar :id))
@@ -136,7 +170,8 @@ returned, :file its file (the one it had, if it had one)."
     (cond ((not (file-exists-p file))
            (make-directory (file-name-directory file) t)
            (with-temp-file file (insert header)))
-          ((not (equal (+my/calendar--read-file file) calendar))
+          ((not (+my/calendar--same-header-p file header))
+           (+my/calendar--changed)
            (if-let* ((buffer (find-buffer-visiting file)))
                (with-current-buffer buffer
                  (+my/calendar--replace-header header)
@@ -196,7 +231,9 @@ the email's."
 
 (defvar +my/calendar--sync nil
   "The sync running: a plist (:quiet QUIET :failed FAILED :started TIME
-:buffers BUFFERS, those there as it started), or nil.")
+:buffers BUFFERS :changed CHANGED :files FILES, the buffers and the
+calendars' files as it started, CHANGED non-nil once it changed one), or
+nil.")
 
 (defconst +my/calendar--sync-timeout 300
   "Seconds after which a sync that hasn't ended (Google never answered) is
@@ -207,7 +244,8 @@ given up: the next one starts, the old one's answers ignored.")
 when it changed.")
 
 (defvar +my/calendar-after-sync-hook nil
-  "Run after each sync, its events saved and the calendar drawn again.")
+  "Run after each sync, its events saved and the calendar drawn again (if
+they changed).")
 
 (defvar +my/calendar--list-url
   "https://www.googleapis.com/calendar/v3/users/me/calendarList?maxResults=250"
@@ -233,7 +271,8 @@ said before not again, accounts never signed in left out."
              (message (concat "Calendar: Google Calendar's packages aren't installed: Doom's :app"
                               " calendar (init.el), doom sync, a restart"))))
           (t
-           (let ((sync (list :quiet quiet :failed nil :started (current-time) :buffers (buffer-list))))
+           (let ((sync (list :quiet quiet :failed nil :started (current-time) :buffers (buffer-list)
+                             :changed nil :files (+my/calendar--files))))
              (setq +my/calendar--sync sync)
              (unless quiet (message "Calendar: syncing…"))
              (+my/calendar--sync-next sync accounts))))
@@ -316,11 +355,7 @@ before its calendars' events do (its loop doesn't wait for them)."
         (down (org-gcal--down-time)))
     (if (null calendars)
         (funcall done nil)
-      ;; Where each event already is (its entry updated, not added again).
-      (let ((inhibit-message t)
-            (message-log-max nil))
-        (org-generic-id-update-id-locations
-         org-gcal-entry-id-property (mapcar (lambda (calendar) (plist-get calendar :file)) calendars) t))
+      (+my/calendar--update-id-locations (mapcar (lambda (calendar) (plist-get calendar :file)) calendars))
       ;; Each calendar's failure kept (its name, why), the others fetched.
       (let (failures)
         (deferred:error
@@ -349,14 +384,86 @@ before its calendars' events do (its loop doesn't wait for them)."
            (format "Google Calendar refused it (%s)" (match-string 1 text)))
           (t text))))
 
+;; WHERE EACH EVENT IS
+;; Before org-gcal writes a calendar's events, where each already is, its
+;; entry updated, not added again: Org's agenda files (the calendars' among
+;; them) read for their ids (`org-generic-id-update-id-locations'), those
+;; changed since they last were. Each sync opened every one of them, cold
+;; (0.6 s for four calendars, Emacs held meanwhile), to look for its
+;; archives: none looked for (the calendar archives none, and doesn't
+;; follow events you archive). Nor read again a calendar's file the
+;; calendar saved, while it's as saved: org-gcal kept where its entries are
+;; as it wrote them (`org-gcal--put-id'), and reading it (0.12 s for 150
+;; events) came after each sync that changed it. Changed since (yours),
+;; read again.
+
+(defvar +my/calendar--saved-files (make-hash-table :test #'equal)
+  "The calendars' files the calendar saved, org-gcal knowing where their
+entries are: each (expanded) its modification time as saved.")
+
+(defun +my/calendar--saved-as-is-p (file)
+  "Non-nil if FILE is as the calendar last saved it (its buffer too)."
+  (let ((saved (gethash (expand-file-name file) +my/calendar--saved-files))
+        (buffer (find-buffer-visiting file)))
+    (and saved
+         (not (and buffer (buffer-modified-p buffer)))
+         (time-equal-p saved (file-attribute-modification-time (file-attributes file))))))
+
+(defun +my/calendar--update-id-locations (files)
+  "Where each event of Org's agenda files and FILES is, read again in those
+changed since (org-gcal's ids, as org-gcal reads them), quietly: no file
+opened for its archives, those as the calendar saved them left out."
+  (let ((modified (symbol-function 'org-generic-id-files-modified-since-modtime))
+        (org-generic-id-search-archives nil)
+        (inhibit-message t)
+        (message-log-max nil))
+    (cl-letf (((symbol-function 'org-generic-id-files-modified-since-modtime)
+               (lambda (&rest args)
+                 (seq-remove #'+my/calendar--saved-as-is-p (apply modified args)))))
+      (org-generic-id-update-id-locations org-gcal-entry-id-property files t))))
+
+(defun +my/calendar--changed ()
+  "The sync running changed the calendars' files: the calendar drawn again
+as it ends."
+  (when +my/calendar--sync
+    (plist-put +my/calendar--sync :changed t)))
+
 (defun +my/calendar--save-buffers ()
-  "Save the calendars' files that org-gcal changed."
-  (dolist (calendar (+my/calendar-calendars))
-    (when-let* ((buffer (find-buffer-visiting (plist-get calendar :file))))
-      (when (buffer-modified-p buffer)
-        (with-current-buffer buffer
-          (let ((save-silently t))
-            (save-buffer)))))))
+  "Save the calendars' files that org-gcal changed, each kept as saved
+\(`+my/calendar--saved-files'): non-nil if one was."
+  (let (saved)
+    (dolist (calendar (+my/calendar-calendars))
+      (when-let* ((buffer (find-buffer-visiting (plist-get calendar :file))))
+        (when (buffer-modified-p buffer)
+          (setq saved t)
+          (+my/calendar--changed)
+          (with-current-buffer buffer
+            (let ((save-silently t))
+              (save-buffer))
+            (unless (buffer-modified-p)
+              (puthash (expand-file-name buffer-file-name) (visited-file-modtime) +my/calendar--saved-files))))))
+    saved))
+
+;; ORG-GCAL'S FILES, OPENED FOR WHAT CHANGED
+;; org-gcal opened a calendar's file (Org set up in it) for each of Google's
+;; answers, even one with no events, nothing changed since the last sync:
+;; each calendar's at each sync, 0.1 s for one of 150 events, Emacs held
+;; meanwhile. Opened for events only; in a sync, without Org's startup
+;; folding (each event's drawer hidden: half of that time), for a buffer
+;; no one sees, closed at the sync's end (`+my/calendar--release-buffers').
+
+(defun +my/calendar--handle-events-a (handle calendar-id file events &rest args)
+  "org-gcal handling EVENTS Google gave for CALENDAR-ID, into FILE (HANDLE,
+ARGS its): none, nothing, no file opened; else FILE opened (in a sync,
+without Org's startup folding), then HANDLE."
+  (unless (seq-empty-p events)
+    (when (and +my/calendar--sync (not (find-buffer-visiting file)))
+      (let ((org-startup-folded 'showeverything))
+        (find-file-noselect file)))
+    (apply handle calendar-id file events args)))
+
+(with-eval-after-load 'org-gcal
+  (advice-add 'org-gcal--sync-handle-events :around #'+my/calendar--handle-events-a))
 
 (defun +my/calendar--release-buffers (before)
   "Kill the calendars' files' buffers org-gcal opened (not in BEFORE, the
@@ -367,14 +474,24 @@ buffers there before), saved, unless shown: none left in your buffers
       (unless (or (memq buffer before) (buffer-modified-p buffer) (get-buffer-window buffer t))
         (kill-buffer buffer)))))
 
+(defun +my/calendar--files ()
+  "The calendars' files, by name: a calendar added or gone, compared."
+  (sort (mapcar (lambda (calendar) (plist-get calendar :file)) (+my/calendar-calendars)) #'string<))
+
+;; The calendar drawn again (0.2 s, its month's items read from Org's agenda
+;; files) only after a sync that changed its calendars' files, or which
+;; they are: one that brought nothing new leaves them as they were.
 (defun +my/calendar--sync-done ()
-  "The sync over: the calendar drawn again, said (unless quiet, or failed)."
+  "The sync over: the calendar drawn again if its files changed, said
+\(unless quiet, or failed)."
   (let ((sync +my/calendar--sync))
     (setq +my/calendar--sync nil)
-    (+my/calendar--save-buffers)
+    (when (+my/calendar--save-buffers)
+      (plist-put sync :changed t))
     (+my/calendar--release-buffers (plist-get sync :buffers))
     (+my/calendar-agenda-files-h)
-    (+my/calendar-redraw)
+    (when (or (plist-get sync :changed) (not (equal (plist-get sync :files) (+my/calendar--files))))
+      (+my/calendar-redraw))
     (unless (or (plist-get sync :quiet) (plist-get sync :failed))
       (message "Calendar: synced"))
     (run-hooks '+my/calendar-after-sync-hook)))

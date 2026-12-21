@@ -80,7 +80,11 @@ They're synced with Google in the background, Emacs never waiting for it:
 When a sync fails, it says which account and why: not signed in, its sign-in expired, Google not reached, the Google
 Calendar API off, or which of its calendars Google refused. Every 15 minutes it says so again only when the reason changed. An account never signed in is left
 out, unless you sync with `gr`. What changed in Google Calendar is in Emacs after the next sync: an event deleted there
-is gone here too.
+is gone here too. A sync that brings nothing new leaves the calendars' files as they were, and the calendar as it's
+drawn.
+
+An event you archive from a calendar's file isn't followed to its archive: if it changes in Google Calendar, it's back
+in its calendar's file.
 
 ### From Emacs
 

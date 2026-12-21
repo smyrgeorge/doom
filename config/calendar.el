@@ -120,7 +120,10 @@ and changed.")
 ;; account's token got first, then each calendar's events). A failure said:
 ;; which account, why; again from the timer only when it changed. An account
 ;; never signed in left out (the timer's and the calendar's opening say
-;; nothing of it; gr does).
+;; nothing of it; gr does). A sync that brings nothing new leaves the
+;; calendars' files as they were, the calendar as drawn; an event you
+;; archive isn't followed to its archive (changed in Google, it's back in
+;; its calendar's file).
 (defvar +my/calendar-accounts nil
   "The Google accounts whose calendars are synced: their addresses; nil: the
 email's (`+my/email-accounts').")
