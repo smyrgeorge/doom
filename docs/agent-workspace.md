@@ -157,9 +157,10 @@ of it at once.
 
 ## This project's lead
 
-This config's lead, `.agent-workspace/roles/lead.md`, is the package's starter lead with one standing permission more:
-it acts on the `unstick` monitor's reports of a stalled agent without waiting for your word. Everything else it does
-only when you say so, as the starter's does.
+This config's lead, `.agent-workspace/roles/lead.md`, is the package's starter lead, which acts on the
+[`unstick` monitor](#this-projects-monitors)'s reports of a stalled agent without waiting for your word, with one thing
+more: its answer on one reaches you in Telegram while you're away. Everything else it does only when you say so, as the
+starter's does.
 
 - Only a message from the `unstick` monitor about a stalled agent. Not one another agent sends or passes on, not
   another monitor's, not a stall it notices itself.
@@ -172,25 +173,30 @@ only when you say so, as the starter's does.
 - It always tells you what it found and what it did: in Telegram while you're away.
 - Resetting an agent, putting it to sleep or waking it, giving or taking an issue, or anything else waits for your
   word.
-- Besides the starter lead's tools, it may run `ps`, `pgrep`, `lsof` and `kill`. Editing stays denied.
+- Its tools are the starter lead's, `ps`, `pgrep`, `lsof` and `kill` among them. Editing stays denied.
 
 The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
 starter's. When the starter lead changes, that test fails until its change is brought into this file by hand.
 
 ## This project's monitors
 
-A [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) is a file in
-`.agent-workspace/monitors/` that acts on the crew by itself, when something happens to an agent or on a schedule. This
-project has three:
+A [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) acts on the crew by itself, when
+something happens to an agent or on a schedule. Every crew has the package's two
+[starters](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md#the-starters), `unstick` and
+`restart-long-running`, and this project adds one of its own, in `.agent-workspace/monitors/`:
 
 | Monitor | When | What it does |
 |---|---|---|
-| `unstick` | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
+| `unstick` (a starter) | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the crew's lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
 | `prune-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The Activity panel says which it deleted; with none, nothing: its firing is only in the crew's log |
-| `refresh-idle` | The lead or the scribe (the roles with no labels, which never loop) has been at the desk or done for 10 minutes since its last turn ended | Starts it again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes, so its next turn doesn't read a long one again. The Activity panel (and the Telegram Activity topic) says it: `ada started again, fresh: 10m idle`. Not while its hand is raised, an event or a prompt is queued for it, it waits on its background work or its prompt has text typed in it: then it waits for its next rest. 10 minutes is the number in its file |
+| `restart-long-running` (a starter) | The lead or the scribe (the roles with no labels, which never loop) has been at the desk or done for 10 minutes since its last turn ended | Starts it again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes, so its next turn doesn't read a long one again. The Activity panel (and the Telegram Activity topic) says it: `ada started again, fresh: 10m idle`. Not while its hand is raised, an event or a prompt is queued for it, it waits on its background work or its prompt has text typed in it: then it waits for its next rest |
 
-A monitor's file comes from the repository and makes the crew act, so it runs only once you trust it. Until then the
-Activity panel says it isn't run.
+A file of a starter's name in `.agent-workspace/monitors/` changes it for the team (`:extends t` and only the keys to
+change), replaces it, or turns it off (`:off t`); one in `.agent-shell/agent-workspace/monitors/`, for you alone
+([A file of the same name](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md#a-file-of-the-same-name)).
+
+The starters run without asking: they're the package's own. A monitor's file comes from the repository and makes the
+crew act, so it runs only once you trust it. Until then the Activity panel says it isn't run.
 
 | Command | What it does |
 |---|---|
@@ -243,10 +249,8 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
 | `.agent-workspace/roles/maintainer.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
-| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports |
-| `.agent-workspace/monitors/unstick.el` | [This project's monitors](#this-projects-monitors): a stalled agent reported to the lead |
+| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports, its answer reaching you in Telegram |
 | `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
-| `.agent-workspace/monitors/refresh-idle.el` | [This project's monitors](#this-projects-monitors): the lead and the scribe started again, fresh, after 10 minutes at rest |
 | `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the agents a fresh clone starts, their roles, colours and loops, the layout and settings; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
