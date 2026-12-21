@@ -9,7 +9,7 @@
 ;; (a new part, a default changed), what waits for a restart said
 ;; (packages.el, init.el, a file gone), sync.sh and restart.sh named, not
 ;; run. A file failing: said, the others loaded, 1. FILE...: those, as they
-;; are; COMMIT: that commit's; BRANCH: the merge that brought it in; nothing of Emacs's changed: said, no Emacs
+;; are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in; nothing of Emacs's changed: said, no Emacs
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
 ;; uses: 2.
 
@@ -256,6 +256,30 @@ reached."
         (should (+test-crs--said run "==> Loaded into your Emacs: [0-9a-f]+ One"))
         (should (+test-crs--said run "  ✔ config/a/one\\.el (")))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'committed)))))
+
+(ert-deftest config-reload-script/your-own-files ()
+  "FILE... your own .local/init.el (docs/local.md, kept out of git):
+config.el loaded again, which loads it in its place, after its settings
+and before the features; .local/config.el still last. Said."
+  (let ((dir (+test-crs--config)))
+    (+test-crs--commit dir "Your own"
+                       '(("config.el" . "(defvar +test-crs-mine nil)
+\(load (expand-file-name \".local/init.el\" doom-user-dir) t t t)
+\(load! \"config/a\")
+\(load (expand-file-name \".local/config.el\" doom-user-dir) t t t)")))
+    (+test-crs--write dir '((".local/init.el" . "(setq +test-crs-mine 'init)")
+                            (".local/config.el" . "(setq +test-crs-last (list +test-crs-mine +test-crs-a))")))
+    (+test-crs (setup dir)
+      (should (equal (+test-crs--eval setup '+test-crs-last) '(init 1)))
+      (+test-crs--write dir '((".local/init.el" . "(setq +test-crs-mine 'edited)")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket) ".local/init.el")))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "==> Loaded into your Emacs: 1 file"))
+        (should (+test-crs--said run "  ✔ config\\.el ("))
+        (should (+test-crs--said run "  • \\.local/init\\.el: loaded by config\\.el, in its place"))
+        (should-not (string-match-p "config/a\\.el" (cdr run))))
+      (should (eq (+test-crs--eval setup '+test-crs-mine) 'edited))
+      (should (equal (+test-crs--eval setup '+test-crs-last) '(edited 1))))))
 
 (ert-deftest config-reload-script/gone-and-init ()
   "A file gone, init.el changed: waiting for a restart, said; the file
