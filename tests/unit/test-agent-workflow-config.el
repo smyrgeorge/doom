@@ -865,6 +865,139 @@ force-pushed: origin has neither, anywhere."
       (should-not (+test-awfc--git-lines origin "log" "--format=%h" "-F" (concat "--grep=" old) "main")))
     (should-not (+test-awfc--git-lines clone "status" "--porcelain"))))
 
+;; Your other branches, after a rewrite of main: each made in a worktree
+;; beside the clone (wt-NAME), kept for those checked out there.
+
+(defun +test-awfc--branch (clone name start &optional file text keep)
+  "Branch NAME made in CLONE at START, in a worktree beside it (wt-NAME),
+FILE holding TEXT committed there if any (\"Mine: FILE\"); the worktree
+kept if KEEP: its folder."
+  (let ((tree (file-name-as-directory (expand-file-name (concat "../wt-" name) clone))))
+    (let ((default-directory clone))
+      (call-process "git" nil nil nil "worktree" "add" "-q" "-b" name tree start))
+    (when file
+      (+test-awfc--file tree file text)
+      (let ((default-directory tree))
+        (call-process "git" nil nil nil "add" "-A")
+        (call-process "git" nil nil nil "commit" "-q" "-m" (concat "Mine: " file))))
+    (unless keep
+      (let ((default-directory clone))
+        (call-process "git" nil nil nil "worktree" "remove" tree)))
+    tree))
+
+(defun +test-awfc--rev (dir rev)
+  "REV's commit in DIR."
+  (car (+test-awfc--git-lines dir "rev-parse" rev)))
+
+(defun +test-awfc--branch-backups (clone)
+  "The branches backed up in CLONE: (\"heads/NAME COMMIT\"...), sorted."
+  (sort (seq-filter (lambda (line) (string-prefix-p "heads/" line))
+                    (+test-awfc--git-lines clone "for-each-ref" "--format=%(refname:lstrip=4) %(objectname)"
+                                           "refs/backup/leaks/"))
+        #'string<))
+
+(ert-deftest agent-workflow-config/leaks-rewrite-local-branches ()
+  "leaks-rewrite.py local, your other branches: one at a rewritten commit
+moved to its rewrite, backed up; one with a commit of its own on one, that
+commit rebased onto the rewrite, changing what it did; one whose commit
+conflicts there, left as it was; one checked out in a clean worktree moved
+there, its files the new commit's; one in a worktree with changes not
+committed, left as it was, its changes too; one with none rewritten
+untouched. Each said, but the untouched."
+  (let* ((clone (+test-awfc--rewrite-repo "rewrite-local-branches"))
+         (wt (+test-awfc--branch clone "wt" "main~2" nil nil t))
+         (dirty (+test-awfc--branch clone "dirty" "main" nil nil t))
+         tips)
+    (+test-awfc--branch clone "rest" "main")
+    (+test-awfc--branch clone "feat" "main~1" "e.el" "mine\n")
+    (+test-awfc--branch clone "clash" "main~1" "c.el" "more ZORBLAX, mine\n")
+    (+test-awfc--branch clone "pushed" "origin/main")
+    (+test-awfc--file dirty "d.el" "plain, changed\n")
+    (setq tips (mapcar (lambda (b) (cons b (+test-awfc--rev clone b))) '("rest" "feat" "clash" "pushed" "wt" "dirty")))
+    (+test-awfc--rewrite clone "apply")
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "local")))
+      (should (eql exit 0))
+      (should (string-match-p "^leaks-rewrite: git: branch rest: moved to [0-9a-f]\\{7\\} (before: refs/backup/leaks/[0-9-]+/heads/rest)$" out))
+      (should (string-match-p "^leaks-rewrite: git: branch feat: its 1 commit(s) rebased onto the rewritten ones (before: " out))
+      (should (string-match-p "^leaks-rewrite: git: branch clash skipped: its rebase onto the rewritten commits stopped (CONFLICT [^\n]*c\\.el[^\n]*): left as it was$" out))
+      (should (string-match-p (concat "^leaks-rewrite: git: branch wt: moved to [0-9a-f]\\{7\\} in " (regexp-quote (directory-file-name wt)) " (before: ") out))
+      (should (string-match-p (concat "^leaks-rewrite: git: branch dirty skipped: checked out in " (regexp-quote (directory-file-name dirty)) ", with changes not committed$") out))
+      (should-not (string-match-p "branch pushed" out)))
+    ;; Moved: at their commits' rewrites, backed up.
+    (should (equal (+test-awfc--rev clone "rest") (+test-awfc--rev clone "main")))
+    (should (equal (+test-awfc--rev clone "wt") (+test-awfc--rev clone "main~2")))
+    (should (equal (+test-awfc--branch-backups clone)
+                   (sort (mapcar (lambda (b) (format "heads/%s %s" b (alist-get b tips nil nil #'equal)))
+                                 '("rest" "feat" "wt"))
+                         #'string<)))
+    ;; Rebased: on main~1's rewrite, its commit changing what it did.
+    (should (equal (+test-awfc--rev clone "feat~1") (+test-awfc--rev clone "main~1")))
+    (should (equal (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" "feat")
+                   (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" (alist-get "feat" tips nil nil #'equal))))
+    ;; Left as they were: the conflict, the worktree with changes (them
+    ;; kept), the one with none rewritten.
+    (dolist (b '("clash" "dirty" "pushed"))
+      (should (equal (+test-awfc--rev clone b) (alist-get b tips nil nil #'equal))))
+    (should (equal (+test-awfc--git-lines dirty "status" "--porcelain") '(" M d.el")))
+    (should (equal (+test-awfc--git-lines dirty "show" "HEAD:c.el") '("more ZORBLAX")))
+    ;; The clean worktree: its files the new commit's, nothing left over.
+    (should-not (+test-awfc--git-lines wt "status" "--porcelain"))
+    (should (equal (+test-awfc--git-lines wt "grep" "-h" "-e" "Clara" "-e" "MADEUPW")
+                   '("MADEUPW lives here" "thanks to Clara Novak")))
+    ;; No worktree left from a rebase.
+    (should (= (length (+test-awfc--git-lines clone "worktree" "list")) 3))
+    (should (equal (+test-awfc--git-lines clone "branch" "--show-current") '("main")))
+    (should-not (+test-awfc--git-lines clone "status" "--porcelain"))))
+
+(ert-deftest agent-workflow-config/leaks-rewrite-pushed-branches ()
+  "leaks-rewrite.py pushed, your other branches made after local: one at a
+rewritten commit moved to its rewrite, one at the fix commit it drops to
+the commit before, one with a commit of its own rebased, one checked out in
+a clean worktree moved there, one in a worktree with changes left as it
+was; one before the first commit holding one untouched."
+  (let* ((clone (+test-awfc--rewrite-repo "rewrite-pushed-branches"))
+         wt dirty tips)
+    (+test-awfc--rewrite clone "apply")
+    (should (eql (car (+test-awfc--rewrite clone "local")) 0))
+    ;; main: nothing, the word again, a name, the fix, after the leak,
+    ;; pushed leak, first.
+    (setq wt (+test-awfc--branch clone "wt" "main~5" nil nil t)
+          dirty (+test-awfc--branch clone "dirty" "main~1" nil nil t))
+    (+test-awfc--branch clone "rest" "main")
+    (+test-awfc--branch clone "fixed" "main~3")
+    (+test-awfc--branch clone "feat" "main~1" "e.el" "mine\n")
+    (+test-awfc--branch clone "first" "main~6")
+    (+test-awfc--file dirty "c.el" "more MADEUPW, changed\n")
+    (setq tips (mapcar (lambda (b) (cons b (+test-awfc--rev clone b))) '("rest" "fixed" "feat" "first" "wt" "dirty")))
+    (pcase-let ((`(,exit ,out) (+test-awfc--rewrite clone "pushed")))
+      (should (eql exit 0))
+      (dolist (b '("rest" "fixed" "wt"))
+        (should (string-match-p (format "^leaks-rewrite: git: branch %s: moved to [0-9a-f]\\{7\\}" b) out)))
+      (should (string-match-p "^leaks-rewrite: git: branch feat: its 1 commit(s) rebased onto the rewritten ones (before: " out))
+      (should (string-match-p "^leaks-rewrite: git: branch dirty skipped: checked out in [^\n]*, with changes not committed$" out))
+      (should-not (string-match-p "branch first" out))
+      (should (string-match-p "git: force-pushed: origin/main now " out)))
+    ;; main: nothing, the word again, a name, after the leak, pushed leak, first.
+    (should (equal (+test-awfc--rev clone "rest") (+test-awfc--rev clone "main")))
+    (should (equal (+test-awfc--rev clone "fixed") (+test-awfc--rev clone "main~3")))
+    (should (equal (+test-awfc--rev clone "wt") (+test-awfc--rev clone "main~4")))
+    (should (equal (+test-awfc--rev clone "feat~1") (+test-awfc--rev clone "main~1")))
+    (should (equal (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" "feat")
+                   (+test-awfc--git-lines clone "show" "--format=%an %ae %ad %s" (alist-get "feat" tips nil nil #'equal))))
+    (dolist (b '("dirty" "first"))
+      (should (equal (+test-awfc--rev clone b) (alist-get b tips nil nil #'equal))))
+    (should (equal (+test-awfc--branch-backups clone)
+                   (sort (mapcar (lambda (b) (format "heads/%s %s" b (alist-get b tips nil nil #'equal)))
+                                 '("rest" "fixed" "feat" "wt"))
+                         #'string<)))
+    (should-not (+test-awfc--git-lines wt "status" "--porcelain"))
+    (should (equal (+test-awfc--git-lines wt "show" "HEAD:a.el") '("one" "MADEUPW lives here")))
+    (should (equal (+test-awfc--git-lines dirty "status" "--porcelain") '(" M c.el")))
+    ;; None of them holds the old history but the one left as it was.
+    (should (equal (+test-awfc--git-lines clone "branch" "--format=%(refname:short)" "--contains"
+                                          (alist-get "wt" tips nil nil #'equal))
+                   '("dirty")))))
+
 (ert-deftest agent-workflow-config/leaks-rewrite-pushed-again ()
   "leaks-rewrite.py pushed stopped between its rewrite and its push (the
 push refused, here): run again, it pushes what it rewrote, only if origin

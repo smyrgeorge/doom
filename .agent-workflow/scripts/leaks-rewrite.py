@@ -24,12 +24,19 @@ anything moves.
                             push): what it rewrote pushed, if the remote is
                             still where its backup saw it
 
+After main moves (local, pushed), your other branches holding a commit it
+rewrote move with it: one at such a commit to its rewrite, one with commits
+of its own after one those rebased onto it (a conflict: left as it was);
+one checked out in a worktree (an agent's) there, unless it has changes not
+committed (left as it was). Each said.
+
 replace.json: [{"old": "...", "new": "...", "why": "..."}...], applied in
 its order, literally (a multi-line OLD too), case and all; NEW never holding
 its OLD.
 
 Before anything is rewritten, what it was is kept: refs/backup/leaks/STAMP/
-(git), .agent-shell/leaks/backup/STAMP/ (Beads' database, a copy).
+(git: main, origin-main, heads/BRANCH), .agent-shell/leaks/backup/STAMP/
+(Beads' database, a copy).
 
 Exit status: 0 done; 1 the replacements are wrong (none, malformed, a check
 failed: its output to the fix agent); 2 it can't now (your checkout changed,
@@ -41,6 +48,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 
 sys.dont_write_bytecode = True          # no __pycache__ beside the scripts
@@ -72,8 +80,8 @@ def run(*args, check=True, input=None, cwd=None):
     return done.stdout
 
 
-def git(*args, check=True):
-    return run("git", "-c", "core.quotepath=off", *args, check=check)
+def git(*args, check=True, cwd=None):
+    return run("git", "-c", "core.quotepath=off", *args, check=check, cwd=cwd)
 
 
 class CatFile:
@@ -336,10 +344,10 @@ def new_stamp(main):
 
 def last_backup(name):
     """The commit of the newest refs/backup/leaks/STAMP/NAME, or None."""
-    for line in git("for-each-ref", "--sort=-refname", "--format=%(refname) %(objectname)", "refs/backup/leaks/",
-                    check=False).splitlines():
+    for line in git("for-each-ref", "--sort=-refname", "--format=%(refname:lstrip=3) %(objectname)",
+                    "refs/backup/leaks/", check=False).splitlines():
         ref, _, sha = line.partition(" ")
-        if ref.endswith("/" + name):
+        if ref.partition("/")[2] == name:       # STAMP/NAME, not a branch's STAMP/heads/NAME
             return sha
     return None
 
@@ -365,6 +373,100 @@ they are (the index made NEW_TIP's)."""
 def dirty_files():
     """Your tracked files changed and not committed."""
     return [p for p in git("diff", "--name-only", "-z", "HEAD").split("\0") if p]
+
+
+# Your other branches: those holding a commit main's rewrite replaced, moved
+# onto the new ones, each in the worktree it's checked out in, if any (an
+# agent's). Their moves run no hook (Beads' would sync in a worktree made
+# for a rebase).
+QUIET = ("-c", "core.hooksPath=/dev/null")
+
+
+def checked_out():
+    """{BRANCH: THE WORKTREE IT'S CHECKED OUT IN}."""
+    found, path = {}, None
+    for line in git("worktree", "list", "--porcelain").splitlines():
+        if line.startswith("worktree "):
+            path = line[9:]
+        elif line.startswith("branch refs/heads/"):
+            found[line[18:]] = path
+    return found
+
+
+def rebase(where, new, old):
+    """The commits of WHERE's HEAD after OLD rebased onto NEW there; a
+conflict, the rebase undone (WHERE as it was) and CantNow."""
+    done = subprocess.run(["git", *QUIET, "rebase", "-q", "--onto", new, old], cwd=where,
+                          capture_output=True, text=True, errors="replace")
+    if done.returncode != 0:
+        subprocess.run(["git", *QUIET, "rebase", "--abort"], cwd=where, capture_output=True)
+        why = [line for line in (done.stdout + done.stderr).splitlines() if line.startswith("CONFLICT")]
+        raise CantNow("its rebase onto the rewritten commits stopped"
+                      + (f" ({why[0]}{', ...' if len(why) > 1 else ''})" if why else "")
+                      + ": left as it was")
+
+
+def move_branch(name, tip, old, new, where):
+    """Branch NAME, at TIP, moved off OLD (the last commit of it main's
+rewrite replaced) onto NEW (OLD's rewrite): in WHERE, the worktree it's
+checked out in, if any. What was done; CantNow, the branch as it was."""
+    own = int(git("rev-list", "--count", tip, f"^{old}").strip())
+    if where:
+        if not os.path.isdir(where):
+            raise CantNow(f"checked out in {where}, which is gone (git worktree prune)")
+        if git("status", "--porcelain", "--untracked-files=no", cwd=where).strip():
+            raise CantNow(f"checked out in {where}, with changes not committed")
+        if own:
+            rebase(where, new, old)
+        else:
+            git("reset", "-q", "--keep", new, cwd=where)
+    elif own:
+        # Rebased in a worktree of its own, then the branch moved there.
+        folder = tempfile.mkdtemp(prefix="leaks-rebase-")
+        tree = os.path.join(folder, "tree")
+        try:
+            git(*QUIET, "worktree", "add", "-q", "--detach", tree, tip)
+            rebase(tree, new, old)
+            git("branch", "-f", name, git("rev-parse", "HEAD", cwd=tree).strip())
+        finally:
+            git("worktree", "remove", "--force", tree, check=False)
+            shutil.rmtree(folder, ignore_errors=True)
+    else:
+        git("branch", "-f", name, new)
+    there = f" in {where}" if where else ""
+    return f"its {own} commit(s) rebased onto the rewritten ones{there}" if own else f"moved to {new[:7]}{there}"
+
+
+def move_branches(main_branch, old_tip, stamp, mapping, dropped=None):
+    """Your other branches holding a commit of OLD_TIP's that main's rewrite
+replaced (MAPPING; DROPPED: left out, as `rewrite' gave them) moved onto the
+new ones, each backed up first (refs/backup/leaks/STAMP/heads/BRANCH): one
+at such a commit, to its rewrite; one with commits of its own after it,
+those rebased. Each said: moved, rebased, or skipped and why."""
+    dropped = dropped or {}
+
+    def resolve(commit):
+        while commit in dropped:
+            commit = dropped[commit]
+        return mapping.get(commit, commit)
+    where = checked_out()
+    for line in git("for-each-ref", "--format=%(objectname) %(refname:lstrip=2)", "refs/heads/").splitlines():
+        tip, _, name = line.partition(" ")
+        if name == main_branch:
+            continue
+        # The last commit of the branch main had: any rewritten before it is
+        # in main before it too, so rewritten with it.
+        old = git("merge-base", tip, old_tip, check=False).strip()
+        if not old or resolve(old) == old:
+            continue
+        backup = f"refs/backup/leaks/{stamp}/heads/{name}"
+        try:
+            git("update-ref", backup, tip)
+            say(f"git: branch {name}: {move_branch(name, tip, old, resolve(old), where.get(name))} "
+                f"(before: {backup})")
+        except CantNow as err:
+            git("update-ref", "-d", backup, check=False)
+            say(f"git: branch {name} skipped: {err}")
 
 
 # ====== THE REPLACEMENTS ======
@@ -611,6 +713,7 @@ upstream's files have some: main moved, your files as they are."""
     say(f"git: {changed} of {len(mapping)} commit(s) not pushed rewritten"
         + (f", on a commit making up what {remote}/{branch} has ({fix[:7]})" if fix else "")
         + f"; verified (before: refs/backup/leaks/{stamp}/main)")
+    move_branches(main_branch, head, stamp, mapping)
 
 
 def beads_local(main, pairs, stamp):
@@ -680,6 +783,7 @@ where that rewrite found it."""
         say(f"git: {len(mapping)} commit(s) rewritten from {first[:7]}"
             + (f", {len(dropped)} fix commit(s) dropped (nothing left to fix)" if dropped else "")
             + f"; verified (before: refs/backup/leaks/{stamp}/main, origin-main)")
+        move_branches(main_branch, head, stamp, mapping, dropped)
         head = new_tip
     if not upstream_sha or upstream_sha == head:
         if not first:
