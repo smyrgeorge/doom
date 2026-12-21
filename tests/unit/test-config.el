@@ -1,7 +1,9 @@
 ;;; tests/unit/test-config.el -*- lexical-binding: t; -*-
 ;; config.el: the whole config loads, in order, without errors; the files it
 ;; loads exist, Doom's pdf module stays out; its own settings (CUSTOM CONFIG);
-;; the load order the files' comments ask for; nothing from tests/ is loaded.
+;; your own .local/, made from templates/local/ (tests/unit/test-local.el: one
+;; of your own); the load order the files' comments ask for; nothing from
+;; tests/ is loaded.
 
 (defvar doom-disabled-packages nil)     ; Doom's `use-package!' reads it
 (setq native-comp-enable-subr-trampolines nil) ; mocking primitives compiles none
@@ -9,10 +11,10 @@
 
 ;; ====== LOADING IT ======
 
-(defun +test-config--forms ()
-  "config.el's top-level forms, in order."
+(defun +test-config--forms (&optional file)
+  "config.el's top-level forms (FILE's, a full name), in order."
   (with-temp-buffer
-    (insert-file-contents (expand-file-name "config.el" +test-root))
+    (insert-file-contents (or file (expand-file-name "config.el" +test-root)))
     (let (forms)
       (condition-case nil
           (while t (push (read (current-buffer)) forms))
@@ -86,6 +88,10 @@ os.el, which tests/helper.el loads too (config.el loads them again, first).")
 (defvar +test-config--loaded-files nil
   "This config's files loading config.el loaded, in the order they were.")
 
+(defvar +test-config--history nil
+  "Every file loading config.el loaded (.local/'s too), in the order they
+were.")
+
 ;; Loaded once, as Doom does at startup, no program allowed to run.
 (with-temp-buffer
   (cl-letf* ((record (lambda (name result)
@@ -110,6 +116,11 @@ os.el, which tests/helper.el loads too (config.el loads them again, first).")
                            (string-prefix-p root file)
                            (not (member file +test-config--history-before)))
                  collect file)))
+
+(setq +test-config--history
+      (cl-loop for file in (reverse (mapcar #'car load-history))
+               when (and (stringp file) (not (member file +test-config--history-before)))
+               collect file))
 
 (defun +test-config--loaded ()
   "This config's files loaded by config.el, in the order they were."
@@ -369,6 +380,63 @@ default: on)."
   (should (eq agent-workspace-agents-talk t))
   (should-not agent-workspace-outside-events))
 
+;; ====== YOUR OWN (.local/) ======
+
+(defun +test-config--local (file)
+  "FILE (\"init.el\") of the .local/ config.el made, in the tests' folder."
+  (expand-file-name (concat ".local/" file) +my/local-root))
+
+(defun +test-config--text (file)
+  (with-temp-buffer
+    (insert-file-contents file)
+    (buffer-string)))
+
+(ert-deftest config/local-made-from-its-template ()
+  "Started without .local/, Emacs made it from templates/local/: its two
+files, as they are there. In the tests' temp folder (tests/helper.el), never
+this config's."
+  (should-not (string-prefix-p (file-truename +test-root) (file-truename +my/local-root)))
+  (should (equal (directory-files (expand-file-name ".local/" +my/local-root) nil "\\`[^.]")
+                 '("config.el" "init.el")))
+  (dolist (file '("init.el" "config.el"))
+    (should (equal (+test-config--text (+test-config--local file))
+                   (+test-config--text (expand-file-name (concat "templates/local/" file) +test-root))))))
+
+(ert-deftest config/local-template-loads-and-sets-nothing ()
+  "The .local/ made from the template loaded, with no error, and set nothing:
+its files only comments (config.el's settings, above, as they are)."
+  (should-not +test-config--error)
+  (dolist (file '("init.el" "config.el"))
+    (should (member (+test-config--local file) +test-config--history))
+    (should-not (+test-config--forms (+test-config--local file)))
+    (with-temp-buffer
+      (insert-file-contents (+test-config--local file))
+      (should (looking-at-p (format ";;; \\$DOOMDIR/\\.local/%s -\\*- lexical-binding: t; -\\*-"
+                                    (regexp-quote file)))))))
+
+(ert-deftest config/local-template-name-and-email-commented-out ()
+  "templates/local/init.el: your name and email, commented out, with
+placeholders; uncommented, they are a setq of the two. Its config.el only
+says what it's for."
+  (let ((text (+test-config--text (expand-file-name "templates/local/init.el" +test-root))))
+    (should (string-match "^;; (setq user-full-name .*\n;; +user-mail-address .*$" text))
+    (should (equal (read (replace-regexp-in-string "^;; " "" (match-string 0 text)))
+                   '(setq user-full-name "Your Name" user-mail-address "you@example.com"))))
+  (should-not (+test-config--forms (expand-file-name "templates/local/config.el" +test-root)))
+  (should (equal (directory-files (expand-file-name "templates/local/" +test-root) nil "\\`[^.]")
+                 '("config.el" "init.el"))))
+
+(ert-deftest config/local-kept-out-of-git ()
+  "/.local/ in .gitignore: git ignores your .local/ (never committed),
+not templates/local/."
+  (should (member "/.local/" (split-string (+test-config--text (expand-file-name ".gitignore" +test-root))
+                                           "\n")))
+  (skip-unless (and (executable-find "git") (file-exists-p (expand-file-name ".git" +test-root))))
+  (let ((default-directory +test-root))
+    (should (= (call-process "git" nil nil nil "check-ignore" "-q" ".local/init.el") 0))
+    (should (= (call-process "git" nil nil nil "check-ignore" "-q" "templates/local/init.el") 1))
+    (should (equal (process-lines "git" "ls-files" "--" ".local") nil))))
+
 ;; ====== LOAD ORDER ======
 
 (defun +test-config--position (form)
@@ -391,6 +459,26 @@ them)."
              (+test-config--position '(load! "config/editor"))))
   (should (< (+test-config--position '(setq +my/email-sync-every 5))
              (+test-config--position '(load! "config/email")))))
+
+(ert-deftest config/order-local-around-the-features ()
+  "config.el loads .local/init.el after its own settings, before its first
+load!: its values over config.el's, every feature seeing them; and
+.local/config.el after its last load!, last."
+  (let* ((forms (+test-config--forms))
+         (init (+test-config--position '(load (expand-file-name ".local/init.el" +my/local-root) t t t)))
+         (config (+test-config--position '(load (expand-file-name ".local/config.el" +my/local-root) t t t)))
+         (settings (cl-position-if (lambda (form) (memq (car-safe form) '(setq setq-default))) forms
+                                   :from-end t))
+         (loads (cl-loop for form in forms for i from 0 when (eq (car-safe form) 'load!) collect i)))
+    (should (< settings init (car loads)))
+    (should (< (car (last loads)) config))
+    (should (= config (1- (length forms)))))
+  ;; As they loaded: .local/ made first.
+  (let ((at (lambda (file) (seq-position +test-config--history file))))
+    (should (< (funcall at (+test-config--local "init.el"))
+               (funcall at (+test-config--file "config/emacs/libraries"))))
+    (should (< (funcall at (+test-config--file "config/search"))
+               (funcall at (+test-config--local "config.el"))))))
 
 (ert-deftest config/order-webkit-before-its-pages ()
   "config/webkit.el, before the Markdown and Mermaid previews, the PDF viewer
