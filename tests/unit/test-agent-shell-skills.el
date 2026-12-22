@@ -44,15 +44,19 @@ metadata:
 
 (defmacro +test-ask--with-skills (skills &rest body)
   "BODY with this config's skills those of SKILLS (`+test-ask--skills'),
-no skill repositories (their folder, a new one, empty), nothing read yet."
+no skill repositories (their folder, a new one, empty), no
+.local/skills.eld (in a folder of its own, a new one), nothing read yet."
   (declare (indent 1))
-  `(let ((+my/agent-shell-skills-directory (+test-ask--skills ,skills))
-         (+my/agent-shell-skill-repositories-directory
-          (file-name-as-directory (make-temp-file "skill-repositories-" t)))
-         (+my/agent-shell--skills-cache nil))
+  `(let* ((+my/agent-shell-skills-directory (+test-ask--skills ,skills))
+          (+my/agent-shell-skill-repositories-directory
+           (file-name-as-directory (make-temp-file "skill-repositories-" t)))
+          (+my/agent-shell-skill-repositories-local-manifest
+           (expand-file-name "skills.eld" (make-temp-file "local-" t)))
+          (+my/agent-shell--skills-cache nil))
      (unwind-protect (progn ,@body)
        (delete-directory +my/agent-shell-skills-directory t)
-       (delete-directory +my/agent-shell-skill-repositories-directory t))))
+       (delete-directory +my/agent-shell-skill-repositories-directory t)
+       (delete-directory (file-name-directory +my/agent-shell-skill-repositories-local-manifest) t))))
 
 (defmacro +test-ask--in-session (commands &rest body)
   "BODY in a session's buffer whose agent has COMMANDS (ACP's: alists of
@@ -240,6 +244,11 @@ when given. FOLDER's path."
         (insert manifest)))
     dir))
 
+(defun +test-ask--local-manifest (text)
+  "Your manifest, .local/skills.eld, TEXT."
+  (with-temp-file +my/agent-shell-skill-repositories-local-manifest
+    (insert text)))
+
 (defun +test-ask--skill-md (name &optional description)
   "A SKILL.md naming its skill NAME, with DESCRIPTION."
   (format "---\nname: %s\n%s---\n\n# %s\n" name
@@ -288,6 +297,104 @@ can't be read: an error saying which file and why."
         (with-temp-file manifest (insert text))
         (ert-info (text)
           (should (string-match-p "skills\\.eld: " (cadr (should-error (+my/agent-shell-skills-manifest))))))))))
+
+(ert-deftest agent-shell-skills/local-manifest-where ()
+  "Your manifest is .local/skills.eld, in the folder .local/ is read in
+\(`+my/local-root'), kept out of git with the rest of .local/."
+  (should (equal +my/agent-shell-skill-repositories-local-manifest
+                 (expand-file-name ".local/skills.eld" +my/local-root)))
+  (let ((default-directory +test-root))
+    (should (zerop (call-process "git" nil nil nil "check-ignore" "-q" ".local/skills.eld")))))
+
+(ert-deftest agent-shell-skills/local-manifest-merged-by-name ()
+  "The manifest is .skills/skills.eld's entries, then .local/skills.eld's,
+merged by name: none of yours, the committed ones as they are; one of
+yours with a committed one's name, that whole entry replaced, in its place;
+one with a new name, added after. Yours alone, yours."
+  (+test-ask--with-skills nil
+    (let ((committed "((mattpocock :url \"https://github.com/mattpocock/skills\" :branch \"main\"
+              :exclude (\"in-progress/\" \"misc/\" \"deprecated/\"))
+ (other :url \"o\"))"))
+      (+test-ask--repository "mattpocock" nil committed)
+      (should (equal (+my/agent-shell-skills-manifest)
+                     '(("mattpocock" :url "https://github.com/mattpocock/skills" :branch "main"
+                        :exclude ("in-progress/" "misc/" "deprecated/"))
+                       ("other" :url "o"))))
+      (+test-ask--local-manifest ";; Nothing of mine yet.\n")
+      (should (equal (mapcar #'car (+my/agent-shell-skills-manifest)) '("mattpocock" "other")))
+      (+test-ask--local-manifest "((mattpocock                                  ; replaces the committed entry
+  :url \"https://github.com/mattpocock/skills\"
+  :exclude (\"in-progress/\" \"deprecated/\"))     ; misc/ loaded for you
+ (mine
+  :url \"git@github.com:jo/skills.git\"))        ; your own, cloned into .skills/mine/
+")
+      (should (equal (+my/agent-shell-skills-manifest)
+                     '(("mattpocock" :url "https://github.com/mattpocock/skills"
+                        :exclude ("in-progress/" "deprecated/"))
+                       ("other" :url "o")
+                       ("mine" :url "git@github.com:jo/skills.git"))))
+      (let ((+my/agent-shell-skill-repositories-local-manifest nil))
+        (should (equal (mapcar #'car (+my/agent-shell-skills-manifest)) '("mattpocock" "other"))))
+      (delete-file (expand-file-name "skills.eld" +my/agent-shell-skill-repositories-directory))
+      (should (equal (mapcar #'car (+my/agent-shell-skills-manifest)) '("mattpocock" "mine"))))))
+
+(ert-deftest agent-shell-skills/read-again-once-a-manifest-is-saved ()
+  "The skills are read again once a manifest is saved, either: yours
+added, changed or deleted, the committed one changed."
+  (+test-ask--with-skills nil
+    (let ((later 0))
+      (cl-flet ((saved (file)
+                  ;; Its time moved on: a disk's may count whole seconds.
+                  (set-file-times file (time-add (current-time) (cl-incf later)))))
+        (+test-ask--repository "acme" `(("skills/eng/tdd/SKILL.md" . ,(+test-ask--skill-md "tdd"))))
+        (should (equal (+test-ask--commands) '("acme-tdd")))
+        (+test-ask--local-manifest "((acme :prefix \"ac-\"))")
+        (should (equal (+test-ask--commands) '("ac-tdd")))
+        (+test-ask--local-manifest "((acme :prefix \"a-\"))")
+        (saved +my/agent-shell-skill-repositories-local-manifest)
+        (should (equal (+test-ask--commands) '("a-tdd")))
+        (delete-file +my/agent-shell-skill-repositories-local-manifest)
+        (should (equal (+test-ask--commands) '("acme-tdd")))
+        (let ((committed (expand-file-name "skills.eld" +my/agent-shell-skill-repositories-directory)))
+          (with-temp-file committed (insert "((acme :prefix \"c-\"))"))
+          (saved committed)
+          (should (equal (+test-ask--commands) '("c-tdd"))))))))
+
+(ert-deftest agent-shell-skills/local-manifest-broken ()
+  "A .local/skills.eld that can't be read: the manifest an error naming
+it; for the / menu, said once, the committed entries in force."
+  (+test-ask--with-skills nil
+    (+test-ask--repository "acme" `(("skills/eng/tdd/SKILL.md" . ,(+test-ask--skill-md "tdd")))
+                           "((acme :url \"u\" :prefix \"ac-\"))")
+    (+test-ask--local-manifest "((acme :prefix \"mine-\")")
+    (should (string-match-p "\\`.*/skills\\.eld: "
+                            (cadr (should-error (+my/agent-shell-skills-manifest)))))
+    (should (string-prefix-p (abbreviate-file-name +my/agent-shell-skill-repositories-local-manifest)
+                             (cadr (should-error (+my/agent-shell-skills-manifest)))))
+    (let (said)
+      (cl-letf (((symbol-function 'message) (lambda (&rest args) (push (apply #'format args) said))))
+        (should (equal (+test-ask--commands) '("ac-tdd")))
+        (should (equal (+test-ask--commands) '("ac-tdd"))))
+      (should (= (length said) 1)))))
+
+(ert-deftest agent-shell-skills/local-manifest-in-the-menu ()
+  "A repository of .local/skills.eld's in the / menu with its own :prefix;
+a committed one yours replaces loaded with your :prefix and :exclude, not
+the committed one's; the others as the committed manifest has them."
+  (+test-ask--with-skills nil
+    (+test-ask--repository "mattpocock" `(("skills/engineering/tdd/SKILL.md" . ,(+test-ask--skill-md "tdd"))
+                                          ("skills/misc/odd/SKILL.md" . ,(+test-ask--skill-md "odd"))
+                                          ("skills/in-progress/draft/SKILL.md" . ,(+test-ask--skill-md "draft"))))
+    (+test-ask--repository "other" `(("skills/x/SKILL.md" . ,(+test-ask--skill-md "x"))
+                                     ("skills/old/y/SKILL.md" . ,(+test-ask--skill-md "y"))))
+    (+test-ask--repository "mine" `(("skills/z/SKILL.md" . ,(+test-ask--skill-md "z")))
+                           "((mattpocock :url \"u\" :exclude (\"in-progress/\" \"misc/\"))
+ (other :url \"o\" :exclude (\"old/\")))")
+    (should (equal (+test-ask--commands) '("mattpocock-tdd" "mine-z" "other-x")))
+    (+test-ask--local-manifest "((mattpocock :url \"u\" :prefix \"mp-\" :exclude (\"in-progress/\"))
+ (mine :url \"m\" :prefix \"my-\"))")
+    (+my/agent-shell-skills-refresh t)
+    (should (equal (+test-ask--commands) '("mp-odd" "mp-tdd" "my-z" "other-x")))))
 
 (ert-deftest agent-shell-skills/repository-every-skill-md-under-skills ()
   "A repository's skills: every SKILL.md under its skills/, at any depth

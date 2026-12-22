@@ -16,17 +16,20 @@
 ;; Code too) is left to the agent's: not in the menu twice, not rewritten.
 ;;
 ;; Then each skill repository's, a folder of
-;; `+my/agent-shell-skill-repositories-directory' (.skills/), whether its
-;; manifest (skills.eld) lists it or it was cloned by hand: every SKILL.md
-;; under its skills/, at any depth, but in its manifest's :exclude folders,
-;; each its name after the folder's name and a -, or its manifest's
-;; :prefix (/mattpocock-tdd), its description ending "(FOLDER)". Its
-;; skills name each other by name alone ("use the grilling skill"), so the
-;; agent is told where the others are too.
+;; `+my/agent-shell-skill-repositories-directory' (.skills/), whether the
+;; manifest lists it or it was cloned by hand: every SKILL.md under its
+;; skills/, at any depth, but in its manifest's :exclude folders, each its
+;; name after the folder's name and a -, or its manifest's :prefix
+;; (/mattpocock-tdd), its description ending "(FOLDER)". Its skills name
+;; each other by name alone ("use the grilling skill"), so the agent is told
+;; where the others are too. The manifest is two files merged by name:
+;; .skills/skills.eld, committed, then yours, .local/skills.eld
+;; (`+my/agent-shell-skill-repositories-local-manifest'), whose entry
+;; replaces the committed one of its name, or adds a repository.
 ;;
 ;; The skills are read once, not on each / completion: again once a folder
-;; is added to or removed from skills/ or .skills/, after a sync
-;; (skills-sync.el), or with M-x +my/agent-shell-skills-refresh.
+;; is added to or removed from skills/ or .skills/, a manifest is saved,
+;; after a sync (skills-sync.el), or with M-x +my/agent-shell-skills-refresh.
 
 (require 'cl-lib)
 (require 'seq)
@@ -95,41 +98,74 @@ its folder's), :description (or nil) and :file, then PROPERTIES."
 
 ;;; The skill repositories
 
-(defun +my/agent-shell-skills-manifest ()
-  "The skill repositories' manifest, skills.eld in
-`+my/agent-shell-skill-repositories-directory': its entries, each (NAME .
+(defun +my/agent-shell--skills-manifest-files ()
+  "The skill repositories' manifests, in the order they're read: skills.eld
+in `+my/agent-shell-skill-repositories-directory' (.skills/skills.eld,
+committed), then `+my/agent-shell-skill-repositories-local-manifest'
+\(.local/skills.eld, yours), unless nil."
+  (delq nil (list (expand-file-name "skills.eld" +my/agent-shell-skill-repositories-directory)
+                  (and +my/agent-shell-skill-repositories-local-manifest
+                       (expand-file-name +my/agent-shell-skill-repositories-local-manifest)))))
+
+(defun +my/agent-shell--read-skills-manifest (file)
+  "The entries of FILE, a manifest of skill repositories: each (NAME .
 PROPERTIES), NAME a string (its folder), PROPERTIES a plist (:url,
-:branch, :prefix, :exclude). No manifest, or an empty one: nil. One that
-can't be read, or an entry that isn't (NAME :PROPERTY VALUE...): an error."
-  (let ((file (expand-file-name "skills.eld" +my/agent-shell-skill-repositories-directory)))
-    (when (file-readable-p file)
-      (let ((entries (with-temp-buffer
-                       (insert-file-contents file)
-                       (set-syntax-table emacs-lisp-mode-syntax-table) ; its ; comments
-                       (cl-flet ((skip () (forward-comment (buffer-size))))
-                         (condition-case err
-                             (unless (progn (skip) (eobp))
-                               (prog1 (read (current-buffer))
-                                 (unless (progn (skip) (eobp))
-                                   (error "Text after the list, line %d" (line-number-at-pos)))))
-                           (error (error "%s: %s" (abbreviate-file-name file)
-                                         (error-message-string err))))))))
-        (unless (listp entries)
-          (error "%s: not a list of repositories" (abbreviate-file-name file)))
-        (mapcar (lambda (entry)
-                  (pcase entry
-                    (`(,(and name (or (pred symbolp) (pred stringp))) . ,(and properties (pred plistp)))
-                     (cons (format "%s" name) properties))
-                    (_ (error "%s: not (NAME :url URL ...): %S" (abbreviate-file-name file) entry))))
-                entries)))))
+:branch, :prefix, :exclude). No FILE, or an empty one: nil. One that can't
+be read, or an entry that isn't (NAME :PROPERTY VALUE...): an error."
+  (when (file-readable-p file)
+    (let ((entries (with-temp-buffer
+                     (insert-file-contents file)
+                     (set-syntax-table emacs-lisp-mode-syntax-table) ; its ; comments
+                     (cl-flet ((skip () (forward-comment (buffer-size))))
+                       (condition-case err
+                           (unless (progn (skip) (eobp))
+                             (prog1 (read (current-buffer))
+                               (unless (progn (skip) (eobp))
+                                 (error "Text after the list, line %d" (line-number-at-pos)))))
+                         (error (error "%s: %s" (abbreviate-file-name file)
+                                       (error-message-string err))))))))
+      (unless (listp entries)
+        (error "%s: not a list of repositories" (abbreviate-file-name file)))
+      (mapcar (lambda (entry)
+                (pcase entry
+                  (`(,(and name (or (pred symbolp) (pred stringp))) . ,(and properties (pred plistp)))
+                   (cons (format "%s" name) properties))
+                  (_ (error "%s: not (NAME :url URL ...): %S" (abbreviate-file-name file) entry))))
+              entries))))
+
+(defun +my/agent-shell--merge-skills-manifests (manifests)
+  "The entries of MANIFESTS (lists of them, each as
+`+my/agent-shell--read-skills-manifest' reads them) merged by name, in
+their order: a later manifest's entry replaces, in its place, the whole
+entry of its name an earlier one has; one with a new name comes after."
+  (seq-reduce (lambda (merged entries)
+                (append (mapcar (lambda (entry) (or (assoc (car entry) entries) entry)) merged)
+                        (seq-remove (lambda (entry) (assoc (car entry) merged)) entries)))
+              manifests nil))
+
+(defun +my/agent-shell-skills-manifest ()
+  "The skill repositories to clone and pull, and their properties: the
+entries of .skills/skills.eld, then of your .local/skills.eld (see
+`+my/agent-shell--skills-manifest-files'), merged by name: one of yours
+replaces the committed one of its name, one with a new name adds a
+repository. Each (NAME . PROPERTIES), NAME a string (its folder),
+PROPERTIES a plist (:url, :branch, :prefix, :exclude). No manifest, or
+empty ones: nil. One that can't be read, or an entry that isn't (NAME
+:PROPERTY VALUE...): an error, naming its file."
+  (+my/agent-shell--merge-skills-manifests
+   (mapcar #'+my/agent-shell--read-skills-manifest (+my/agent-shell--skills-manifest-files))))
 
 (defun +my/agent-shell--skills-manifest-quietly ()
-  "`+my/agent-shell-skills-manifest', its error a message (nil then): a
-broken manifest leaves the / menu as it is."
-  (condition-case err
-      (+my/agent-shell-skills-manifest)
-    (error (message "Skill repositories: %s" (error-message-string err))
-           nil)))
+  "`+my/agent-shell-skills-manifest' for the / menu: a manifest that can't
+be read left out, its error a message. A broken .local/skills.eld leaves
+the committed entries in force."
+  (+my/agent-shell--merge-skills-manifests
+   (mapcar (lambda (file)
+             (condition-case err
+                 (+my/agent-shell--read-skills-manifest file)
+               (error (message "Skill repositories: %s" (error-message-string err))
+                      nil)))
+           (+my/agent-shell--skills-manifest-files))))
 
 (defun +my/agent-shell--skill-repository-prefix (folder properties)
   "What the skills of the repository in FOLDER (its name) start with in
@@ -192,18 +228,20 @@ manifest's properties if it lists it."
 
 (defun +my/agent-shell--skills-stamp ()
   "The skills folders, each with when it last changed (a folder added or
-removed in it): they're read again once this isn't what it was."
-  (mapcar (lambda (dir)
-            (cons dir (file-attribute-modification-time (file-attributes dir))))
-          (list +my/agent-shell-skills-directory +my/agent-shell-skill-repositories-directory)))
+removed in it), and the manifests, each with when it was last saved (nil:
+missing): they're read again once this isn't what it was."
+  (mapcar (lambda (file)
+            (cons file (file-attribute-modification-time (file-attributes file))))
+          (append (list +my/agent-shell-skills-directory +my/agent-shell-skill-repositories-directory)
+                  (+my/agent-shell--skills-manifest-files))))
 
 (defun +my/agent-shell-skills ()
   "The skills in the / menu: this config's (by name), then each skill
 repository's (by folder, then name). Each a plist: :name, :description
 \(or nil) and :file, its SKILL.md; a repository's also :prefix,
 :repository (its folder's name) and :root (its skills/). Read once, again
-once a folder is added to or removed from skills/ or .skills/ (see
-`+my/agent-shell--skills-stamp'), or with
+once a folder is added to or removed from skills/ or .skills/, or a
+manifest is saved (see `+my/agent-shell--skills-stamp'), or with
 `+my/agent-shell-skills-refresh'."
   (let ((stamp (+my/agent-shell--skills-stamp)))
     (unless (equal (car +my/agent-shell--skills-cache) stamp)
