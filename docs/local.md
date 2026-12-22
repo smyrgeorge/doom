@@ -7,7 +7,7 @@ ignores. A colleague using this config sets their name and email there, or chang
 |---|---|---|
 | `.local/init.el` | Your values: a `setq` there wins over `config.el`'s | From `config.el`, after its settings and before any feature, so every feature sees them |
 | `.local/config.el` | Your code: a key this config binds, a hook | Last, after every feature |
-| `.local/skills.eld` | Your [skill repositories](ai-agents.md#your-own-skill-repositories): one added, or one of `.skills/skills.eld` changed | With `.skills/skills.eld`, by the `/` menu and the sync |
+| `.local/skills.eld` | Your [skill repositories](ai-agents.md#your-own-skill-repositories): one added, or one of `.agent-skills/skills.eld` changed | With `.agent-skills/skills.eld`, by the `/` menu and the sync |
 
 ```elisp
 ;; .local/init.el

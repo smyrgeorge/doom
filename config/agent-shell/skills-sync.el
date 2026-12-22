@@ -1,9 +1,10 @@
 ;;; $DOOMDIR/config/agent-shell/skills-sync.el -*- lexical-binding: t; -*-
-;; The skill repositories of the manifest (.skills/skills.eld, then yours,
-;; .local/skills.eld, merged by name: see `+my/agent-shell-skills-manifest'),
-;; cloned and pulled: M-x +my/agent-shell-skills-sync. Loaded from
-;; config/agent-shell.el, after skills.el; in a batch Emacs too, with
-;; skills.el, by cmd/skills sync (`+my/agent-shell-skills-sync-batch').
+;; The skill repositories of the manifest (.agent-skills/skills.eld, then
+;; yours, .local/skills.eld, merged by name: see
+;; `+my/agent-shell-skills-manifest'), cloned and pulled: M-x
+;; +my/agent-shell-skills-sync. Loaded from config/agent-shell.el, after
+;; skills.el; in a batch Emacs too, with skills.el, by cmd/skills sync
+;; (`+my/agent-shell-skills-sync-batch').
 ;;
 ;; In the background, Emacs not blocked: the repositories at once, a git
 ;; process at a time for each. One missing (no .git in its folder) is
@@ -170,7 +171,7 @@ own (q closes it), and a line saying how it went."
              (if (+my/agent-shell--skills-sync-failed-p results) ", some failed" ""))))
 
 (defun +my/agent-shell-skills-sync ()
-  "Clone the skill repositories the manifests (.skills/skills.eld, and
+  "Clone the skill repositories the manifests (.agent-skills/skills.eld, and
 yours, .local/skills.eld) list and that are missing, and pull the others,
 fast-forward only: in the background, Emacs not blocked. Then read the
 skills again, and show what came: each repository's new commits, the

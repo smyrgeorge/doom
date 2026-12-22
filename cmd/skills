@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
-# cmd/skills: the skill repositories of .skills/, other people's skills in
-# a session's / menu (docs/ai-agents.md), from a shell, for you, your
-# agents and Telegram. See docs/cmd.md.
+# cmd/skills: the skill repositories of .agent-skills/, other people's
+# skills in a session's / menu (docs/ai-agents.md), from a shell, for you,
+# your agents and Telegram. See docs/cmd.md.
 #
-#   cmd/skills sync     clone the repositories the manifests (.skills/skills.eld,
-#                       and yours, .local/skills.eld, merged by name) list
-#                       and that are missing, pull the others
+#   cmd/skills sync     clone the repositories the manifests
+#                       (.agent-skills/skills.eld, and yours,
+#                       .local/skills.eld, merged by name) list and that
+#                       are missing, pull the others
 #                       (fast-forward only: one that can't is left as it is),
 #                       then print each one's new commits, the ones cloned
 #                       and the ones that failed
 #
 # It's M-x +my/agent-shell-skills-sync's sync, run in an Emacs of its own
 # (emacs --batch): your Emacs needn't run. The repositories are the main
-# checkout's .skills/, and its .local/skills.eld, even from an agent's
+# checkout's .agent-skills/, and its .local/skills.eld, even from an agent's
 # worktree (which has only the committed manifest); then your Emacs, if it
 # runs as a server, reads the skills again.
 #
 # Exit status: 0 each repository synced, 1 one failed (or the manifest
 # couldn't be read), 2 a wrong use. EMACS (default: emacs) runs the sync,
 # EMACSCLIENT (default: emacsclient) tells your Emacs, SKILLS_DIR (default:
-# the main checkout's .skills/) is where the repositories are, SKILLS_LOCAL
-# (default: the main checkout's .local/skills.eld) your own manifest.
+# the main checkout's .agent-skills/) is where the repositories are,
+# SKILLS_LOCAL (default: the main checkout's .local/skills.eld) your own
+# manifest.
 set -u
 usage() { sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; }
 fail() { printf '%s\n' "$2" >&2; exit "$1"; }
@@ -37,7 +39,7 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 main=$root
 common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
   [ "$(basename "$common")" = .git ] && main=$(dirname "$common")
-dir=${SKILLS_DIR:-$main/.skills}
+dir=${SKILLS_DIR:-$main/.agent-skills}
 own=${SKILLS_LOCAL:-$main/.local/skills.eld}
 
 home=$(mktemp -d "${TMPDIR:-/tmp}/cmd-skills.XXXXXXXXXX") || fail 1 "no temp folder"

@@ -3,10 +3,11 @@
 ;; in a session's / menu as /doom-NAME, after the agent's commands; a message
 ;; starting with one, sent as "read its SKILL.md first and follow it", then
 ;; the rest. A skill the agent has a command of the same name for is the
-;; agent's. Then the skill repositories' (.skills/FOLDER/): their manifest,
-;; every SKILL.md under a folder's skills/ but its :exclude folders, their
-;; prefixes, what the agent is told for one. The skills read once, again
-;; once a folder comes or goes, or on M-x +my/agent-shell-skills-refresh.
+;; agent's. Then the skill repositories' (.agent-skills/FOLDER/): their
+;; manifest, every SKILL.md under a folder's skills/ but its :exclude
+;; folders, their prefixes, what the agent is told for one. The skills
+;; read once, again once a folder comes or goes, or on M-x
+;; +my/agent-shell-skills-refresh.
 ;; The sync: test-agent-shell-skills-sync.el.
 
 ;; Doom's `use-package!' reads it (Doom's package manager defines it).
@@ -261,20 +262,20 @@ names there."
   (mapcar #'+my/agent-shell--skill-command (+my/agent-shell-skills)))
 
 (ert-deftest agent-shell-skills/the-committed-manifest ()
-  "The manifest committed, .skills/skills.eld: Matt Pocock's skills, their
-in-progress/, misc/ and deprecated/ folders left out. The rest of .skills/
-\(the repositories) kept out of git."
-  (let ((+my/agent-shell-skill-repositories-directory (expand-file-name ".skills/" +test-root)))
+  "The manifest committed, .agent-skills/skills.eld: Matt Pocock's skills,
+their in-progress/, misc/ and deprecated/ folders left out. The rest of
+.agent-skills/ (the repositories) kept out of git."
+  (let ((+my/agent-shell-skill-repositories-directory (expand-file-name ".agent-skills/" +test-root)))
     (should (equal (+my/agent-shell-skills-manifest)
                    '(("mattpocock" :url "https://github.com/mattpocock/skills"
                       :branch "main"
                       :exclude ("in-progress/" "misc/" "deprecated/"))))))
-  (should (equal +my/agent-shell-skill-repositories-directory (expand-file-name ".skills/" doom-user-dir)))
+  (should (equal +my/agent-shell-skill-repositories-directory (expand-file-name ".agent-skills/" doom-user-dir)))
   (let ((default-directory +test-root))
-    (should (zerop (call-process "git" nil nil nil "check-ignore" "-q" ".skills/mattpocock/skills/x/SKILL.md")))
-    (should (zerop (call-process "git" nil nil nil "check-ignore" "-q" ".skills/other")))
-    (should (= (call-process "git" nil nil nil "check-ignore" "-q" ".skills/skills.eld") 1))
-    (should (zerop (call-process "git" nil nil nil "ls-files" "--error-unmatch" ".skills/skills.eld")))))
+    (should (zerop (call-process "git" nil nil nil "check-ignore" "-q" ".agent-skills/mattpocock/skills/x/SKILL.md")))
+    (should (zerop (call-process "git" nil nil nil "check-ignore" "-q" ".agent-skills/other")))
+    (should (= (call-process "git" nil nil nil "check-ignore" "-q" ".agent-skills/skills.eld") 1))
+    (should (zerop (call-process "git" nil nil nil "ls-files" "--error-unmatch" ".agent-skills/skills.eld")))))
 
 (ert-deftest agent-shell-skills/manifest-read ()
   "The manifest's entries, each (NAME . PROPERTIES), NAME a symbol or a
@@ -307,10 +308,11 @@ can't be read: an error saying which file and why."
     (should (zerop (call-process "git" nil nil nil "check-ignore" "-q" ".local/skills.eld")))))
 
 (ert-deftest agent-shell-skills/local-manifest-merged-by-name ()
-  "The manifest is .skills/skills.eld's entries, then .local/skills.eld's,
-merged by name: none of yours, the committed ones as they are; one of
-yours with a committed one's name, that whole entry replaced, in its place;
-one with a new name, added after. Yours alone, yours."
+  "The manifest is .agent-skills/skills.eld's entries, then
+.local/skills.eld's, merged by name: none of yours, the committed ones as
+they are; one of yours with a committed one's name, that whole entry
+replaced, in its place; one with a new name, added after. Yours alone,
+yours."
   (+test-ask--with-skills nil
     (let ((committed "((mattpocock :url \"https://github.com/mattpocock/skills\" :branch \"main\"
               :exclude (\"in-progress/\" \"misc/\" \"deprecated/\"))
@@ -326,7 +328,7 @@ one with a new name, added after. Yours alone, yours."
   :url \"https://github.com/mattpocock/skills\"
   :exclude (\"in-progress/\" \"deprecated/\"))     ; misc/ loaded for you
  (mine
-  :url \"git@github.com:jo/skills.git\"))        ; your own, cloned into .skills/mine/
+  :url \"git@github.com:jo/skills.git\"))        ; your own, cloned into .agent-skills/mine/
 ")
       (should (equal (+my/agent-shell-skills-manifest)
                      '(("mattpocock" :url "https://github.com/mattpocock/skills"
@@ -433,7 +435,7 @@ skills/."
         (should (file-name-absolute-p (plist-get skill :file)))))))
 
 (ert-deftest agent-shell-skills/repository-prefixes ()
-  "Each folder of .skills/ is a repository, its manifest's or cloned by
+  "Each folder of .agent-skills/ is a repository, its manifest's or cloned by
 hand: its skills' prefix its name and a -, or its manifest's :prefix (nil:
 none); a folder's name's characters agent-shell doesn't complete after a /,
 a - each. This config's skills first, then the repositories, by folder."
@@ -508,8 +510,8 @@ there still, each with its folder's prefix."
 
 (ert-deftest agent-shell-skills/read-once ()
   "The skills are read once, not on each / completion: again once a folder
-is added to or removed from skills/ or .skills/ (cloned there by hand), or
-on M-x +my/agent-shell-skills-refresh (a SKILL.md changed)."
+is added to or removed from skills/ or .agent-skills/ (cloned there by
+hand), or on M-x +my/agent-shell-skills-refresh (a SKILL.md changed)."
   (+test-ask--with-skills `(("board" . ,+test-ask--board))
     (let ((reads 0)
           (later 0))
