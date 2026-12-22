@@ -55,7 +55,7 @@ one it's at) and :error (git's message)."
       (+my/agent-shell--skills-git
        dir '("rev-parse" "HEAD")
        (lambda (status old)
-         (if (/= status 0)
+         (if (or (/= status 0) (not (string-match-p "\\`[0-9a-f]+\\'" old)))
              (funcall failed old)
            (+my/agent-shell--skills-git
             dir '("pull" "--quiet" "--no-rebase" "--ff-only")
@@ -98,14 +98,18 @@ nothing started, where a sync runs already or the manifest can't be read."
       (setq +my/agent-shell--skills-syncing t)
       (cl-loop for (name . properties) in entries
                for i from 0
-               do (let ((i i))
-                    (+my/agent-shell--skills-sync-repository
-                     name properties
-                     (lambda (result)
-                       (aset results i result)
-                       (when (zerop (cl-decf left))
-                         (setq +my/agent-shell--skills-syncing nil)
-                         (funcall callback (append results nil))))))))))
+               do (let* ((i i)
+                         (finish (lambda (result)
+                                   (aset results i result)
+                                   (when (zerop (cl-decf left))
+                                     (setq +my/agent-shell--skills-syncing nil)
+                                     (funcall callback (append results nil))))))
+                    ;; One that signals fails alone: the others go on, and
+                    ;; the sync still ends.
+                    (condition-case err
+                        (+my/agent-shell--skills-sync-repository name properties finish)
+                      (error (funcall finish `(:name ,name :status failed
+                                               :error ,(error-message-string err))))))))))
 
 (defun +my/agent-shell--skills-sync-summary (results)
   "The summary of a sync whose RESULTS are these (see

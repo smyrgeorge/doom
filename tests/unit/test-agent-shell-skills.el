@@ -444,3 +444,11 @@ on M-x +my/agent-shell-skills-refresh (a SKILL.md changed)."
               (should (equal said '("Skills: 2 of this config's, 1 from other repositories"))))
             (should (equal (+test-ask--commands) '("doom-board" "doom-new" "acme-tdd2")))
             (should (= reads 9))))))))
+
+(ert-deftest agent-shell-skills/repository-one-folder-excluded ()
+  "A manifest's :exclude one folder, a string: that folder left out."
+  (+test-ask--with-skills nil
+    (+test-ask--repository "acme" `(("skills/eng/tdd/SKILL.md" . ,(+test-ask--skill-md "tdd"))
+                                    ("skills/misc/odd/SKILL.md" . ,(+test-ask--skill-md "odd")))
+                           "((acme :url \"u\" :exclude \"misc/\"))")
+    (should (equal (+test-ask--commands) '("acme-tdd")))))

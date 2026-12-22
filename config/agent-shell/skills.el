@@ -142,12 +142,13 @@ digits, _ and -), - each."
 
 (defun +my/agent-shell--skill-excluded-p (dir root excludes)
   "Whether DIR, a folder under ROOT, is one of EXCLUDES (folders relative
-to ROOT, as a manifest's :exclude has them: \"misc/\", \"a/b\")."
+to ROOT, as a manifest's :exclude has them: \"misc/\", \"a/b\"; or one
+folder, a string)."
   (member (file-name-as-directory (file-relative-name dir root))
           (mapcar (lambda (exclude)
                     (file-name-as-directory
                      (string-trim-left exclude "\\(?:\\./\\|/\\)+")))
-                  (seq-filter #'stringp excludes))))
+                  (seq-filter #'stringp (if (stringp excludes) (list excludes) excludes)))))
 
 (defun +my/agent-shell--repository-skills (dir properties)
   "The skills of the skill repository in DIR, PROPERTIES its manifest's (or

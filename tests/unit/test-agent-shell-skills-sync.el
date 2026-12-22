@@ -210,6 +210,22 @@ an error, nothing started."
     (should-error (+test-sks--sync))
     (should-not +my/agent-shell--skills-syncing)))
 
+(ert-deftest agent-shell-skills-sync/one-that-signals-fails-alone ()
+  "A repository whose sync signals (its folder can't be made): failed,
+saying why; the others synced, and the sync ends."
+  (+test-sks--with-remotes
+    (+test-sks--manifest (format "((acme :url %S) (broken :url %S))" remote remote))
+    (cl-letf* ((sync (symbol-function '+my/agent-shell--skills-sync-repository))
+               ((symbol-function '+my/agent-shell--skills-sync-repository)
+                (lambda (name properties callback)
+                  (if (equal name "broken")
+                      (error "Can't make its folder")
+                    (funcall sync name properties callback)))))
+      (should (equal (+test-sks--how (+test-sks--sync))
+                     '(("acme" cloned ("Add tdd") nil)
+                       ("broken" failed nil t)))))
+    (should-not +my/agent-shell--skills-syncing)))
+
 ;; ====== cmd/skills ======
 
 (defun +test-sks--run (stub &rest args)
@@ -248,6 +264,10 @@ to read the skills again."
         (should (equal status 0))
         (should (string-match-p "\\`Skill repositories (.*): 1 cloned\\.\n\nacme: cloned, at [0-9a-f]+ Add tdd\n" out)))
       (should (file-exists-p (expand-file-name "acme/skills/eng/tdd/SKILL.md" skills-dir)))
+      (should (string-match-p (regexp-quote "--alternate-editor=false")
+                              (with-temp-buffer
+                                (insert-file-contents (expand-file-name "emacsclient.log" tmp))
+                                (buffer-string))))
       (should (string-match-p (regexp-quote "(+my/agent-shell-skills-refresh t)")
                               (with-temp-buffer
                                 (insert-file-contents (expand-file-name "emacsclient.log" tmp))

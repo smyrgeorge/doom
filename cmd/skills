@@ -55,7 +55,8 @@ lisp_dir=${lisp_dir//\"/\\\"}
   -f +my/agent-shell-skills-sync-batch
 status=$?
 
-"${EMACSCLIENT:-emacsclient}" --timeout=5 --eval \
+# Never an Emacs started for it (ALTERNATE_EDITOR set to "" would).
+"${EMACSCLIENT:-emacsclient}" --alternate-editor=false --timeout=5 --eval \
   "(when (fboundp '+my/agent-shell-skills-refresh) (+my/agent-shell-skills-refresh t) t)" \
   >/dev/null 2>&1
 exit $status
