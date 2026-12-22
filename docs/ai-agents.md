@@ -38,14 +38,15 @@ skill's name to find it.
 ## Skills from other repositories
 
 Other people's skill repositories can join the `/` menu too, after this config's skills. Each is a folder of
-`.agent-skills/`, and its skills' names start with the folder's name: `/mattpocock-tdd` for Matt Pocock's `tdd`. Their
-descriptions end with it too. Git ignores `.agent-skills/`, except its manifest, `.agent-skills/skills.eld`, which
-lists the repositories to clone and pull:
+`.agent-skills/`, and its skills' names start with its `:prefix`, else with the folder's name and `-`: `/matt-tdd` for
+Matt Pocock's `tdd`, in `.agent-skills/mattpocock/`. Their descriptions end with the folder's name. Git ignores
+`.agent-skills/`, except its manifest, `.agent-skills/skills.eld`, which lists the repositories to clone and pull:
 
 ```lisp
 ((mattpocock
   :url "https://github.com/mattpocock/skills"
   :branch "main"                                     ; optional: else the default branch
+  :prefix "matt-"                                    ; optional: else the name and -, in the / menu
   :exclude ("in-progress/" "misc/" "deprecated/")))  ; optional: folders not to load
 ```
 
@@ -65,7 +66,7 @@ lists the repositories to clone and pull:
   is its frontmatter's `name`.
 - A repository you clone into `.agent-skills/` yourself is in the menu too, without being in the manifest. The sync
   leaves it alone.
-- Picking one, `/mattpocock-tdd add a parser`, tells the agent to read that `SKILL.md` first, by its path in
+- Picking one, `/matt-tdd add a parser`, tells the agent to read that `SKILL.md` first, by its path in
   `~/.config/doom/.agent-skills/`. Agents' worktrees have no `.agent-skills/`. The agent is also told where the
   repository's other skills are, as its skills name each other by name alone.
 - The skills are read once. A folder added to `.agent-skills/` or `skills/`, a manifest saved, a sync and
@@ -89,6 +90,7 @@ To add a repository, or change one of `.agent-skills/skills.eld`'s, without chan
 ;; .local/skills.eld
 ((mattpocock                                  ; replaces the committed entry
   :url "https://github.com/mattpocock/skills"
+  :prefix "matt-"                              ; without it, /mattpocock-NAME
   :exclude ("in-progress/" "deprecated/"))     ; misc/ loaded for you
  (mine
   :url "git@github.com:jo/skills.git"))        ; your own, cloned into .agent-skills/mine/
