@@ -1,9 +1,9 @@
 ;;; $DOOMDIR/config/agent-shell/skills-sync.el -*- lexical-binding: t; -*-
 ;; The skill repositories of the manifest (.skills/skills.eld, then yours,
 ;; .local/skills.eld, merged by name: see `+my/agent-shell-skills-manifest'),
-;; cloned and pulled: M-x +my/agent-shell-skills-sync. Loaded from config/agent-shell.el,
-;; after skills.el; in a batch Emacs too, with skills.el, by cmd/skills sync
-;; (`+my/agent-shell-skills-sync-batch').
+;; cloned and pulled: M-x +my/agent-shell-skills-sync. Loaded from
+;; config/agent-shell.el, after skills.el; in a batch Emacs too, with
+;; skills.el, by cmd/skills sync (`+my/agent-shell-skills-sync-batch').
 ;;
 ;; In the background, Emacs not blocked: the repositories at once, a git
 ;; process at a time for each. One missing (no .git in its folder) is
