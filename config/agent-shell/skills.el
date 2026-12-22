@@ -19,10 +19,10 @@
 ;; `+my/agent-shell-skill-repositories-directory' (.agent-skills/), whether
 ;; the manifest lists it or it was cloned by hand: every SKILL.md under its
 ;; skills/, at any depth, but in its manifest's :exclude folders, each its
-;; name after the folder's name and a -, or its manifest's :prefix
-;; (/mattpocock-tdd), its description ending "(FOLDER)". Its skills name
-;; each other by name alone ("use the grilling skill"), so the agent is told
-;; where the others are too. The manifest is two files merged by name:
+;; name after its manifest's :prefix (/matt-tdd), else the folder's name
+;; and a -, its description ending "(FOLDER)". Its skills name each other
+;; by name alone ("use the grilling skill"), so the agent is told where the
+;; others are too. The manifest is two files merged by name:
 ;; .agent-skills/skills.eld, committed, then yours, .local/skills.eld
 ;; (`+my/agent-shell-skill-repositories-local-manifest'), whose entry
 ;; replaces the committed one of its name, or adds a repository.

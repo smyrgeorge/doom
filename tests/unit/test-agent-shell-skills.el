@@ -263,13 +263,17 @@ names there."
 
 (ert-deftest agent-shell-skills/the-committed-manifest ()
   "The manifest committed, .agent-skills/skills.eld: Matt Pocock's skills,
-their in-progress/, misc/ and deprecated/ folders left out. The rest of
-.agent-skills/ (the repositories) kept out of git."
+named matt-NAME in the / menu, their in-progress/, misc/ and deprecated/
+folders left out. The rest of .agent-skills/ (the repositories) kept out
+of git."
   (let ((+my/agent-shell-skill-repositories-directory (expand-file-name ".agent-skills/" +test-root)))
     (should (equal (+my/agent-shell-skills-manifest)
                    '(("mattpocock" :url "https://github.com/mattpocock/skills"
                       :branch "main"
-                      :exclude ("in-progress/" "misc/" "deprecated/"))))))
+                      :prefix "matt-"
+                      :exclude ("in-progress/" "misc/" "deprecated/")))))
+    (pcase-let ((`((,folder . ,properties)) (+my/agent-shell-skills-manifest)))
+      (should (equal (+my/agent-shell--skill-repository-prefix folder properties) "matt-"))))
   (should (equal +my/agent-shell-skill-repositories-directory (expand-file-name ".agent-skills/" doom-user-dir)))
   (let ((default-directory +test-root))
     (should (zerop (call-process "git" nil nil nil "check-ignore" "-q" ".agent-skills/mattpocock/skills/x/SKILL.md")))

@@ -178,11 +178,12 @@ Letters, digits, _ and - only: agent-shell completes no other after a /.")
 ;; Other people's skill repositories, each a folder of .agent-skills/ (kept
 ;; out of git but for its manifest, .agent-skills/skills.eld), join the /
 ;; menu after this config's: a folder's skills (every SKILL.md under its
-;; skills/, at any depth) as /FOLDER-NAME, /mattpocock-tdd. Your own
-;; .local/skills.eld adds repositories, or replaces the committed entry of
-;; its name. M-x +my/agent-shell-skills-sync (or cmd/skills sync, from a
-;; shell) clones the manifests' missing repositories and pulls the others,
-;; fast-forward only, in the background, then shows each one's new commits
+;; skills/, at any depth) as /FOLDER-NAME, or its manifest's :prefix and
+;; NAME (/matt-tdd). Your own .local/skills.eld adds repositories, or
+;; replaces the committed entry of its name. M-x
+;; +my/agent-shell-skills-sync (or cmd/skills sync, from a shell) clones
+;; the manifests' missing repositories and pulls the others, fast-forward
+;; only, in the background, then shows each one's new commits
 ;; (config/agent-shell/skills-sync.el).
 (defvar +my/agent-shell-skill-repositories-directory (expand-file-name ".agent-skills/" doom-user-dir)
   "Where other people's skill repositories are: a folder each, and the
