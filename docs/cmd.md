@@ -117,9 +117,8 @@ cmd/calendar open 'DRAFT'                      # the draft in Emacs, for you to 
 
 `cmd/skills sync` clones the [skill repositories](ai-agents.md#skills-from-other-repositories) of
 `.skills/skills.eld` and [your `.local/skills.eld`](ai-agents.md#your-own-skill-repositories) that are missing, and
-pulls the others, fast-forward only. It prints each repository's new
-commits, the ones cloned and the ones that failed. It runs without Emacs, then tells your Emacs, if it runs, to read
-the skills again.
+pulls the others, fast-forward only. It prints each repository's new commits, the ones cloned and the ones that
+failed. It runs without Emacs, then tells your Emacs, if it runs, to read the skills again.
 
 ```sh
 cmd/skills sync
