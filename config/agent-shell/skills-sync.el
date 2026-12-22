@@ -1,8 +1,9 @@
 ;;; $DOOMDIR/config/agent-shell/skills-sync.el -*- lexical-binding: t; -*-
-;; The skill repositories of the manifest (.skills/skills.eld), cloned and
-;; pulled: M-x +my/agent-shell-skills-sync. Loaded from config/agent-shell.el,
-;; after skills.el; in a batch Emacs too, with skills.el, by cmd/skills sync
-;; (`+my/agent-shell-skills-sync-batch').
+;; The skill repositories of the manifest (.skills/skills.eld, then yours,
+;; .local/skills.eld, merged by name: see `+my/agent-shell-skills-manifest'),
+;; cloned and pulled: M-x +my/agent-shell-skills-sync. Loaded from
+;; config/agent-shell.el, after skills.el; in a batch Emacs too, with
+;; skills.el, by cmd/skills sync (`+my/agent-shell-skills-sync-batch').
 ;;
 ;; In the background, Emacs not blocked: the repositories at once, a git
 ;; process at a time for each. One missing (no .git in its folder) is
@@ -84,10 +85,12 @@ one it's at) and :error (git's message)."
               (funcall done :status 'cloned :commits (list head)))))))))))
 
 (defun +my/agent-shell--skills-sync-start (callback)
-  "Sync the manifest's skill repositories, in the background (see
+  "Sync the skill repositories of the manifests, merged
+\(`+my/agent-shell-skills-manifest'), in the background (see
 `+my/agent-shell--skills-sync-repository'): all at once, CALLBACK called
-with how each went, in the manifest's order, once all are done. An error,
-nothing started, where a sync runs already or the manifest can't be read."
+with how each went, in the merged manifest's order, once all are done. An
+error, nothing started, where a sync runs already or a manifest can't be
+read."
   (when +my/agent-shell--skills-syncing
     (user-error "The skill repositories are being synced already"))
   (let* ((entries (+my/agent-shell-skills-manifest))
@@ -117,7 +120,9 @@ nothing started, where a sync runs already or the manifest can't be read."
   (let ((dir (abbreviate-file-name
               (file-name-as-directory +my/agent-shell-skill-repositories-directory))))
     (if (null results)
-        (format "No skill repositories to sync: %sskills.eld lists none.\n" dir)
+        (let ((files (mapcar #'abbreviate-file-name (+my/agent-shell--skills-manifest-files))))
+          (format "No skill repositories to sync: %s %s none.\n"
+                  (string-join files " and ") (if (cdr files) "list" "lists")))
       (let ((count (lambda (status) (seq-count (lambda (result) (eq (plist-get result :status) status))
                                                results))))
         (concat
@@ -165,10 +170,11 @@ own (q closes it), and a line saying how it went."
              (if (+my/agent-shell--skills-sync-failed-p results) ", some failed" ""))))
 
 (defun +my/agent-shell-skills-sync ()
-  "Clone the skill repositories the manifest (.skills/skills.eld) lists
-and that are missing, and pull the others, fast-forward only: in the
-background, Emacs not blocked. Then read the skills again, and show what
-came: each repository's new commits, the ones cloned, the ones that failed."
+  "Clone the skill repositories the manifests (.skills/skills.eld, and
+yours, .local/skills.eld) list and that are missing, and pull the others,
+fast-forward only: in the background, Emacs not blocked. Then read the
+skills again, and show what came: each repository's new commits, the
+ones cloned, the ones that failed."
   (interactive)
   (+my/agent-shell--skills-sync-start
    (lambda (results)
