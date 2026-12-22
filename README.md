@@ -408,13 +408,13 @@ use, such as mail, Telegram or the calendar, can be turned off there too
 - [Notifications](docs/notifications.md): on the desktop while you're in another app (your agent finished, needs you)
 - [Issues](docs/issues.md): the project's Beads issues
 - [AI agents](docs/ai-agents.md): this config's skills for agents (profiling Emacs, brainstorming, databases, email,
-  calendar, AppleScript, changing the agent libraries)
+  calendar, AppleScript, changing the agent libraries), and skills from other repositories in `.skills/`
 - [Restarting Emacs](docs/restart.md): `scripts/restart.sh`, what was open brought back
 - [Reloading the config](docs/config-reload.md): `scripts/config-reload.sh`, a change (a merge) loaded without a restart
 - [Terminal](docs/terminal.md): what differs in `emacs -nw`
 - [Examples](docs/examples.md): each feature on files of its own, with screenshots
 - [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workflow`, `cmd/database`,
-  `cmd/calendar`, `cmd/telegram`
+  `cmd/calendar`, `cmd/skills`, `cmd/telegram`
 - [Tests](docs/tests.md): unit and end-to-end tests, on macOS and Linux, on each push (GitHub Actions)
 - [Your own settings](docs/local.md): `.local/`, kept out of git, over `config.el`'s
 - [Repository layout](docs/layout.md): what each file is for
