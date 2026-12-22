@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# cmd/skills: the skill repositories of .skills/, other people's skills in
+# a session's / menu (docs/ai-agents.md), from a shell, for you, your
+# agents and Telegram. See docs/cmd.md.
+#
+#   cmd/skills sync     clone the repositories the manifest (.skills/skills.eld)
+#                       lists and that are missing, pull the others
+#                       (fast-forward only: one that can't is left as it is),
+#                       then print each one's new commits, the ones cloned
+#                       and the ones that failed
+#
+# It's M-x +my/agent-shell-skills-sync's sync, run in an Emacs of its own
+# (emacs --batch): your Emacs needn't run. The repositories are the main
+# checkout's .skills/, even from an agent's worktree (which has only the
+# manifest); then your Emacs, if it runs as a server, reads the skills
+# again.
+#
+# Exit status: 0 each repository synced, 1 one failed (or the manifest
+# couldn't be read), 2 a wrong use. EMACS (default: emacs) runs the sync,
+# EMACSCLIENT (default: emacsclient) tells your Emacs, SKILLS_DIR (default:
+# the main checkout's .skills/) is where the repositories are.
+set -u
+usage() { sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; }
+fail() { printf '%s\n' "$2" >&2; exit "$1"; }
+
+[ $# -eq 0 ] && { usage >&2; exit 2; }
+case "$1" in
+  -h|--help|help) usage; exit 0 ;;
+  sync) [ $# -eq 1 ] || fail 2 "cmd/skills: sync takes no arguments" ;;
+  *) fail 2 "cmd/skills: no command $1 (sync)" ;;
+esac
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+dir=${SKILLS_DIR:-}
+if [ -z "$dir" ]; then
+  # The main checkout: the repository's own .git folder is in it.
+  main=$root
+  common=$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
+    [ "$(basename "$common")" = .git ] && main=$(dirname "$common")
+  dir=$main/.skills
+fi
+
+home=$(mktemp -d "${TMPDIR:-/tmp}/cmd-skills.XXXXXXXXXX") || fail 1 "no temp folder"
+trap 'rm -rf "$home"' EXIT
+
+# The folder as a Lisp string: nothing else is quoted into Lisp.
+lisp_dir=${dir//\\/\\\\}
+lisp_dir=${lisp_dir//\"/\\\"}
+# Its own init folder: a batch Emacs mustn't make ~/.emacs.d (Doom's then
+# no longer read).
+"${EMACS:-emacs}" --batch -Q --init-directory="$home" \
+  --eval "(setq +my/agent-shell-skill-repositories-directory (file-name-as-directory \"$lisp_dir\"))" \
+  -l "$root/config/agent-shell/skills.el" \
+  -l "$root/config/agent-shell/skills-sync.el" \
+  -f +my/agent-shell-skills-sync-batch
+status=$?
+
+"${EMACSCLIENT:-emacsclient}" --timeout=5 --eval \
+  "(when (fboundp '+my/agent-shell-skills-refresh) (+my/agent-shell-skills-refresh t) t)" \
+  >/dev/null 2>&1
+exit $status
