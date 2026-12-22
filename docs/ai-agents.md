@@ -38,9 +38,9 @@ skill's name to find it.
 ## Skills from other repositories
 
 Other people's skill repositories can join the `/` menu too, after this config's skills. Each is a folder of
-`.skills/`, and its skills' names start with the folder's name: `/mattpocock-tdd` for Matt Pocock's `tdd`. Their
-descriptions end with it too. Git ignores `.skills/`, except its manifest, `.skills/skills.eld`, which lists the
-repositories to clone and pull:
+`.agent-skills/`, and its skills' names start with the folder's name: `/mattpocock-tdd` for Matt Pocock's `tdd`. Their
+descriptions end with it too. Git ignores `.agent-skills/`, except its manifest, `.agent-skills/skills.eld`, which
+lists the repositories to clone and pull:
 
 ```lisp
 ((mattpocock
@@ -63,12 +63,12 @@ repositories to clone and pull:
   ([cmd/skills](cmd.md#cmdskills)).
 - Every `SKILL.md` under a repository's `skills/` is a skill, at any depth, except in its `:exclude` folders. Its name
   is its frontmatter's `name`.
-- A repository you clone into `.skills/` yourself is in the menu too, without being in the manifest. The sync leaves
-  it alone.
+- A repository you clone into `.agent-skills/` yourself is in the menu too, without being in the manifest. The sync
+  leaves it alone.
 - Picking one, `/mattpocock-tdd add a parser`, tells the agent to read that `SKILL.md` first, by its path in
-  `~/.config/doom/.skills/`. Agents' worktrees have no `.skills/`. The agent is also told where the repository's other
-  skills are, as its skills name each other by name alone.
-- The skills are read once. A folder added to `.skills/` or `skills/`, a manifest saved, a sync and
+  `~/.config/doom/.agent-skills/`. Agents' worktrees have no `.agent-skills/`. The agent is also told where the
+  repository's other skills are, as its skills name each other by name alone.
+- The skills are read once. A folder added to `.agent-skills/` or `skills/`, a manifest saved, a sync and
   `M-x +my/agent-shell-skills-refresh` read them again.
 
 Read a repository's skills before you add it, and its new commits after each sync. A skill is instructions your agent
@@ -76,12 +76,13 @@ follows with your permissions.
 
 ### Your own skill repositories
 
-To add a repository, or change one of `.skills/skills.eld`'s, without changing that file, use
-[`.local/skills.eld`](local.md), which git ignores. It has the same format, and is read after `.skills/skills.eld`:
+To add a repository, or change one of `.agent-skills/skills.eld`'s, without changing that file, use
+[`.local/skills.eld`](local.md), which git ignores. It has the same format, and is read after
+`.agent-skills/skills.eld`:
 
-- An entry with a name `.skills/skills.eld` has replaces that whole entry: its `:url`, `:branch`, `:prefix` and
+- An entry with a name `.agent-skills/skills.eld` has replaces that whole entry: its `:url`, `:branch`, `:prefix` and
   `:exclude` are the ones used.
-- An entry with a new name adds a repository, cloned into `.skills/NAME/` by the sync.
+- An entry with a new name adds a repository, cloned into `.agent-skills/NAME/` by the sync.
 - The entries it doesn't name stay as they are.
 
 ```lisp
@@ -90,16 +91,16 @@ To add a repository, or change one of `.skills/skills.eld`'s, without changing t
   :url "https://github.com/mattpocock/skills"
   :exclude ("in-progress/" "deprecated/"))     ; misc/ loaded for you
  (mine
-  :url "git@github.com:jo/skills.git"))        ; your own, cloned into .skills/mine/
+  :url "git@github.com:jo/skills.git"))        ; your own, cloned into .agent-skills/mine/
 ```
 
 The sync, `cmd/skills sync` and the `/` menu all read both files. A repository is cloned on its `:branch` once: to move
 one already cloned to another branch, delete its folder and sync again. If `.local/skills.eld` can't be read, the
-sync stops and says why, and the menu keeps `.skills/skills.eld`'s entries.
+sync stops and says why, and the menu keeps `.agent-skills/skills.eld`'s entries.
 
 | Setting | Default | What |
 |---|---|---|
-| `+my/agent-shell-skill-repositories-directory` | `~/.config/doom/.skills/` | Where the repositories and their manifest are |
+| `+my/agent-shell-skill-repositories-directory` | `~/.config/doom/.agent-skills/` | Where the repositories and their manifest are |
 | `+my/agent-shell-skill-repositories-local-manifest` | `~/.config/doom/.local/skills.eld` | Your own manifest. `nil`: none |
 
 ## emacs-profiling

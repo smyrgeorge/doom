@@ -1,6 +1,6 @@
 ;;; $DOOMDIR/config/agent-shell/skills.el -*- lexical-binding: t; -*-
 ;; This config's skills (skills/NAME/SKILL.md), and those of other people's
-;; skill repositories (.skills/FOLDER/), in a session's / menu, for any
+;; skill repositories (.agent-skills/FOLDER/), in a session's / menu, for any
 ;; agent. Loaded from config/agent-shell.el; in a batch Emacs too, by
 ;; cmd/skills (with skills-sync.el), so it needs nothing of Doom's.
 ;;
@@ -16,20 +16,21 @@
 ;; Code too) is left to the agent's: not in the menu twice, not rewritten.
 ;;
 ;; Then each skill repository's, a folder of
-;; `+my/agent-shell-skill-repositories-directory' (.skills/), whether the
-;; manifest lists it or it was cloned by hand: every SKILL.md under its
+;; `+my/agent-shell-skill-repositories-directory' (.agent-skills/), whether
+;; the manifest lists it or it was cloned by hand: every SKILL.md under its
 ;; skills/, at any depth, but in its manifest's :exclude folders, each its
 ;; name after the folder's name and a -, or its manifest's :prefix
 ;; (/mattpocock-tdd), its description ending "(FOLDER)". Its skills name
 ;; each other by name alone ("use the grilling skill"), so the agent is told
 ;; where the others are too. The manifest is two files merged by name:
-;; .skills/skills.eld, committed, then yours, .local/skills.eld
+;; .agent-skills/skills.eld, committed, then yours, .local/skills.eld
 ;; (`+my/agent-shell-skill-repositories-local-manifest'), whose entry
 ;; replaces the committed one of its name, or adds a repository.
 ;;
 ;; The skills are read once, not on each / completion: again once a folder
-;; is added to or removed from skills/ or .skills/, a manifest is saved,
-;; after a sync (skills-sync.el), or with M-x +my/agent-shell-skills-refresh.
+;; is added to or removed from skills/ or .agent-skills/, a manifest is
+;; saved, after a sync (skills-sync.el), or with M-x
+;; +my/agent-shell-skills-refresh.
 
 (require 'cl-lib)
 (require 'seq)
@@ -100,7 +101,7 @@ its folder's), :description (or nil) and :file, then PROPERTIES."
 
 (defun +my/agent-shell--skills-manifest-files ()
   "The skill repositories' manifests, in the order they're read: skills.eld
-in `+my/agent-shell-skill-repositories-directory' (.skills/skills.eld,
+in `+my/agent-shell-skill-repositories-directory' (.agent-skills/skills.eld,
 committed), then `+my/agent-shell-skill-repositories-local-manifest'
 \(.local/skills.eld, yours), unless nil."
   (delq nil (list (expand-file-name "skills.eld" +my/agent-shell-skill-repositories-directory)
@@ -145,7 +146,7 @@ entry of its name an earlier one has; one with a new name comes after."
 
 (defun +my/agent-shell-skills-manifest ()
   "The skill repositories to clone and pull, and their properties: the
-entries of .skills/skills.eld, then of your .local/skills.eld (see
+entries of .agent-skills/skills.eld, then of your .local/skills.eld (see
 `+my/agent-shell--skills-manifest-files'), merged by name: one of yours
 replaces the committed one of its name, one with a new name adds a
 repository. Each (NAME . PROPERTIES), NAME a string (its folder),
@@ -240,7 +241,7 @@ missing): they're read again once this isn't what it was."
 repository's (by folder, then name). Each a plist: :name, :description
 \(or nil) and :file, its SKILL.md; a repository's also :prefix,
 :repository (its folder's name) and :root (its skills/). Read once, again
-once a folder is added to or removed from skills/ or .skills/, or a
+once a folder is added to or removed from skills/ or .agent-skills/, or a
 manifest is saved (see `+my/agent-shell--skills-stamp'), or with
 `+my/agent-shell-skills-refresh'."
   (let ((stamp (+my/agent-shell--skills-stamp)))

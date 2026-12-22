@@ -1,9 +1,9 @@
 ;;; tests/unit/test-agent-shell-skills-sync.el -*- lexical-binding: t; -*-
 ;; config/agent-shell/skills-sync.el: the skill repositories of the manifest
-;; (.skills/skills.eld, then .local/skills.eld, merged by name) cloned and
-;; pulled, fast-forward only, in the
-;; background; a summary listing each one's new commits, the ones cloned,
-;; the ones that failed; the skills read again. And cmd/skills sync, the
+;; (.agent-skills/skills.eld, then .local/skills.eld, merged by name)
+;; cloned and pulled, fast-forward only, in the background; a summary
+;; listing each one's new commits, the ones cloned, the ones that failed;
+;; the skills read again. And cmd/skills sync, the
 ;; same from a shell, in a batch Emacs of its own. Real git, on temp
 ;; repositories ("remotes" cloned by path), a temp global gitconfig; never
 ;; the user's Emacs (cmd/skills's emacsclient a stub).
@@ -158,7 +158,7 @@ failed, left as it was."
 cloned one is at, an updated one's new commits (each), the error of one
 that failed; where there were new commits, to read them before using
 their skills."
-  (let ((+my/agent-shell-skill-repositories-directory "/x/.skills/")
+  (let ((+my/agent-shell-skill-repositories-directory "/x/.agent-skills/")
         (+my/agent-shell-skill-repositories-local-manifest "/x/.local/skills.eld"))
     (should (equal (+my/agent-shell--skills-sync-summary
                     '((:name "acme" :status cloned :commits ("aaa1111 First"))
@@ -166,7 +166,7 @@ their skills."
                       (:name "one" :status updated :commits ("ddd4444 Fourth"))
                       (:name "same" :status current :commits nil)
                       (:name "gone" :status failed :error "fatal: Not possible to fast-forward, aborting.\nhint: x")))
-                   "Skill repositories (/x/.skills/): 1 cloned, 2 with new commits, 1 up to date, 1 failed.
+                   "Skill repositories (/x/.agent-skills/): 1 cloned, 2 with new commits, 1 up to date, 1 failed.
 
 acme: cloned, at aaa1111 First
 
@@ -183,20 +183,20 @@ gone: failed, left as it was
   fatal: Not possible to fast-forward, aborting.
   hint: x
 
-New commits bring new instructions to your agents: read them before you use their skills (git -C /x/.skills/NAME show COMMIT).
+New commits bring new instructions to your agents: read them before you use their skills (git -C /x/.agent-skills/NAME show COMMIT).
 "))
     (should (equal (+my/agent-shell--skills-sync-summary '((:name "same" :status current)))
-                   "Skill repositories (/x/.skills/): 1 up to date.\n\nsame: up to date\n"))
+                   "Skill repositories (/x/.agent-skills/): 1 up to date.\n\nsame: up to date\n"))
     (should (equal (+my/agent-shell--skills-sync-summary nil)
-                   "No skill repositories to sync: /x/.skills/skills.eld and /x/.local/skills.eld list none.\n"))
+                   "No skill repositories to sync: /x/.agent-skills/skills.eld and /x/.local/skills.eld list none.\n"))
     (let ((+my/agent-shell-skill-repositories-local-manifest nil))
       (should (equal (+my/agent-shell--skills-sync-summary nil)
-                     "No skill repositories to sync: /x/.skills/skills.eld lists none.\n")))))
+                     "No skill repositories to sync: /x/.agent-skills/skills.eld lists none.\n")))))
 
 (ert-deftest agent-shell-skills-sync/local-manifest ()
   "The sync reads .local/skills.eld too, merged by name: one of its entries
-with a new name cloned into .skills/NAME/, its skills in the / menu; one
-replacing a committed entry cloned on its :branch, its :prefix and
+with a new name cloned into .agent-skills/NAME/, its skills in the / menu;
+one replacing a committed entry cloned on its :branch, its :prefix and
 :exclude the ones used; the committed entries it doesn't name synced as
 they are. A .local/skills.eld that can't be read: an error, nothing
 started."
@@ -325,7 +325,7 @@ Emacs told to read the skills again."
 
 (ert-deftest agent-shell-skills-sync/cmd-skills-from-a-worktree ()
   "cmd/skills sync run from a worktree (an agent's): the main checkout's
-.skills/ synced, not the worktree's, with the main checkout's
+.agent-skills/ synced, not the worktree's, with the main checkout's
 .local/skills.eld: its entry with a committed one's name replacing it (its
 :branch the one cloned), one with a new name cloned too."
   (+test-sks--with-remotes
@@ -339,7 +339,7 @@ Emacs told to read the skills again."
       (dolist (file '("cmd/skills" "config/agent-shell/skills.el" "config/agent-shell/skills-sync.el"))
         (make-directory (file-name-directory (expand-file-name file main)) t)
         (copy-file (expand-file-name file +test-root) (expand-file-name file main)))
-      (+test-sks--commit main "The config" `((".skills/skills.eld" . ,(format "((acme :url %S))" remote))))
+      (+test-sks--commit main "The config" `((".agent-skills/skills.eld" . ,(format "((acme :url %S))" remote))))
       (+test-sks--git main "worktree" "add" "-q" worktree)
       (make-directory (expand-file-name ".local" main))
       (with-temp-file (expand-file-name ".local/skills.eld" main)
@@ -348,11 +348,11 @@ Emacs told to read the skills again."
                                           (+test-sks--run stub "sync"))))
         (ert-info (err)
           (should (equal status 0))
-          (should (string-match-p (regexp-quote (abbreviate-file-name (expand-file-name ".skills/" main))) out))))
-      (should (file-exists-p (expand-file-name ".skills/acme/skills/eng/dev-only/SKILL.md" main)))
-      (should (file-exists-p (expand-file-name ".skills/mine/skills/eng/tdd/SKILL.md" main)))
-      (should-not (file-exists-p (expand-file-name ".skills/acme" worktree)))
-      (should-not (file-exists-p (expand-file-name ".skills/mine" worktree))))))
+          (should (string-match-p (regexp-quote (abbreviate-file-name (expand-file-name ".agent-skills/" main))) out))))
+      (should (file-exists-p (expand-file-name ".agent-skills/acme/skills/eng/dev-only/SKILL.md" main)))
+      (should (file-exists-p (expand-file-name ".agent-skills/mine/skills/eng/tdd/SKILL.md" main)))
+      (should-not (file-exists-p (expand-file-name ".agent-skills/acme" worktree)))
+      (should-not (file-exists-p (expand-file-name ".agent-skills/mine" worktree))))))
 
 (ert-deftest agent-shell-skills-sync/cmd-skills-wrong-uses ()
   "No command, another than sync, or sync with arguments: exit status 2,

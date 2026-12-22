@@ -164,7 +164,8 @@ agent-shell's own is 10. See BUSY INDICATORS above.")
 ;; A session's / menu has this config's skills (skills/NAME/SKILL.md) after
 ;; the agent's commands, each as /doom-NAME (config/agent-shell/skills.el).
 ;; Read once, not on each / completion: again when a folder is added to
-;; skills/ or .skills/, after a sync, and with M-x +my/agent-shell-skills-refresh.
+;; skills/ or .agent-skills/, after a sync, and with M-x
+;; +my/agent-shell-skills-refresh.
 (defvar +my/agent-shell-skills-directory (expand-file-name "skills/" doom-user-dir)
   "Where this config's skills are: a folder each, its SKILL.md in it.")
 
@@ -174,26 +175,26 @@ agent-shell's own is 10. See BUSY INDICATORS above.")
 Letters, digits, _ and - only: agent-shell completes no other after a /.")
 
 ;; SKILLS FROM OTHER REPOSITORIES
-;; Other people's skill repositories, each a folder of .skills/ (kept out of
-;; git but for its manifest, .skills/skills.eld), join the / menu after this
-;; config's: a folder's skills (every SKILL.md under its skills/, at any
-;; depth) as /FOLDER-NAME, /mattpocock-tdd. Your own .local/skills.eld adds
-;; repositories, or replaces the committed entry of its name. M-x
-;; +my/agent-shell-skills-sync (or cmd/skills sync, from a shell) clones the
-;; manifests' missing repositories and pulls the others, fast-forward only,
-;; in the background, then shows each one's new commits
+;; Other people's skill repositories, each a folder of .agent-skills/ (kept
+;; out of git but for its manifest, .agent-skills/skills.eld), join the /
+;; menu after this config's: a folder's skills (every SKILL.md under its
+;; skills/, at any depth) as /FOLDER-NAME, /mattpocock-tdd. Your own
+;; .local/skills.eld adds repositories, or replaces the committed entry of
+;; its name. M-x +my/agent-shell-skills-sync (or cmd/skills sync, from a
+;; shell) clones the manifests' missing repositories and pulls the others,
+;; fast-forward only, in the background, then shows each one's new commits
 ;; (config/agent-shell/skills-sync.el).
-(defvar +my/agent-shell-skill-repositories-directory (expand-file-name ".skills/" doom-user-dir)
+(defvar +my/agent-shell-skill-repositories-directory (expand-file-name ".agent-skills/" doom-user-dir)
   "Where other people's skill repositories are: a folder each, and the
 manifest, skills.eld (see SKILLS FROM OTHER REPOSITORIES above). In the
-main checkout: agents' worktrees have no .skills/ but its manifest.")
+main checkout: agents' worktrees have no .agent-skills/ but its manifest.")
 
 (defvar +my/agent-shell-skill-repositories-local-manifest
   (expand-file-name ".local/skills.eld" +my/local-root)
-  "Your own manifest of skill repositories, read after .skills/skills.eld,
-in its format: an entry with a name the committed one has replaces that
-whole entry, one with a new name adds a repository. Missing: skipped; nil:
-none. See SKILLS FROM OTHER REPOSITORIES above.")
+  "Your own manifest of skill repositories, read after
+.agent-skills/skills.eld, in its format: an entry with a name the committed
+one has replaces that whole entry, one with a new name adds a repository.
+Missing: skipped; nil: none. See SKILLS FROM OTHER REPOSITORIES above.")
 
 ;; EVIL KEYS
 ;; With Evil, RET sends the prompt in normal state too (it only moved down a
