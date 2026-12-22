@@ -50,7 +50,8 @@ Set these in `config.el`:
 - Every agent is told the same. It's in the agent's system prompt where it takes one from Emacs, as Claude Code does.
   Otherwise it comes before the first message of a new session.
 - `/` at the start of the prompt shows the agent's commands, then this config's skills
-  ([In a session's / menu](ai-agents.md#in-a-sessions--menu)).
+  ([In a session's / menu](ai-agents.md#in-a-sessions--menu)) and
+  [other repositories'](ai-agents.md#skills-from-other-repositories).
 - While you're in another app, a [notification](notifications.md) says when a session finished its turn, stopped on an
   error, or asks for your permission. It's titled by the session's agent.
 - Several sessions can work on one project at once, as a crew. Each is an agent with a name, a role and its own git

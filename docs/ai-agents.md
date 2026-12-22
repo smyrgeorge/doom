@@ -28,11 +28,55 @@ skill's name to find it.
 - `/doom-brainstorming offline sync for the notes app` tells the agent to read the skill's `SKILL.md` first and follow
   it, then gives it the rest of your message. The conversation keeps what you typed.
 - A command the agent has of the same name is the agent's. The menu has it once.
-- A new skill folder in `skills/` is in the menu at once. You don't need to install anything.
+- A new skill folder in `skills/` is in the menu at once. You don't need to install anything. A change inside a
+  skill's `SKILL.md` shows after `M-x +my/agent-shell-skills-refresh`.
 
 | Setting | Default | What |
 |---|---|---|
 | `+my/agent-shell-skills-prefix` | `"doom-"` | What the skills' names start with in the menu. `nil` names them alone. Letters, digits, `_` and `-` only |
+
+## Skills from other repositories
+
+Other people's skill repositories can join the `/` menu too, after this config's skills. Each is a folder of
+`.skills/`, and its skills' names start with the folder's name: `/mattpocock-tdd` for Matt Pocock's `tdd`. Their
+descriptions end with it too. Git ignores `.skills/`, except its manifest, `.skills/skills.eld`, which lists the
+repositories to clone and pull:
+
+```lisp
+((mattpocock
+  :url "https://github.com/mattpocock/skills"
+  :branch "main"                                     ; optional: else the default branch
+  :exclude ("in-progress/" "misc/" "deprecated/")))  ; optional: folders not to load
+```
+
+| Property | What |
+|---|---|
+| `:url` | Where to clone it from |
+| `:branch` | The branch to clone. Without it, the repository's default branch |
+| `:prefix` | What its skills' names start with in the menu. Without it, the folder's name and `-`. `nil` names them alone |
+| `:exclude` | Folders not to load, relative to its `skills/` |
+
+- `M-x +my/agent-shell-skills-sync` clones the repositories that are missing and pulls the others. It runs in the
+  background. A pull only fast-forwards: a repository that can't is left as it is, and the summary says why.
+- When it's done, a summary lists each repository's new commits, the ones cloned and the ones that failed.
+  `cmd/skills sync` does the same from a shell, for your agents and from [Telegram](telegram.md)
+  ([cmd/skills](cmd.md#cmdskills)).
+- Every `SKILL.md` under a repository's `skills/` is a skill, at any depth, except in its `:exclude` folders. Its name
+  is its frontmatter's `name`.
+- A repository you clone into `.skills/` yourself is in the menu too, without being in the manifest. The sync leaves
+  it alone.
+- Picking one, `/mattpocock-tdd add a parser`, tells the agent to read that `SKILL.md` first, by its path in
+  `~/.config/doom/.skills/`. Agents' worktrees have no `.skills/`. The agent is also told where the repository's other
+  skills are, as its skills name each other by name alone.
+- The skills are read once. A folder added to `.skills/` or `skills/`, a sync and
+  `M-x +my/agent-shell-skills-refresh` read them again.
+
+Read a repository's skills before you add it, and its new commits after each sync. A skill is instructions your agent
+follows with your permissions.
+
+| Setting | Default | What |
+|---|---|---|
+| `+my/agent-shell-skill-repositories-directory` | `~/.config/doom/.skills/` | Where the repositories and their manifest are |
 
 ## emacs-profiling
 

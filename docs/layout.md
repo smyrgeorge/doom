@@ -8,7 +8,7 @@ What each file and folder of this config is for.
 | `config.el` | The main config; loads `config/` |
 | `templates/` | What Emacs copies when it's missing: `templates/local/` as `.local/` |
 | `.local/` | [Your own settings](local.md), over `config.el`'s; kept out of git |
-| `config/agent-shell.el`, `agent-shell/` | [Your agent](agent-shell.md) (Claude Code, Codex...), drawing for it, its issues, this config's skills in its `/` menu |
+| `config/agent-shell.el`, `agent-shell/` | [Your agent](agent-shell.md) (Claude Code, Codex...), drawing for it, its issues, this config's skills and other repositories' in its `/` menu |
 | `config/agent-ui.el` | [Agent UI](agent-ui.md): this config's layer over the agent-ui package (what the agent shows beyond its replies) |
 | `config/agent-workspace.el`, `agent-workspace/` | [Agent workspace](agent-workspace.md): a crew of agents on one project, each in its own worktree (being built) |
 | `config/agent-workflow.el` | [Agent workflow](agent-workflow.md): this config's layer over the agent-workflow package (the work on an issue in jobs and steps, some an LLM) |
@@ -41,6 +41,7 @@ What each file and folder of this config is for.
 | `config/treemacs.el`, `treemacs/` | [Sidebar](sidebar.md) |
 | `config/webkit.el`, `webkit/` | Web pages in Emacs: PDFs, drawings, the Markdown preview |
 | `skills/` | [Agent skills](ai-agents.md): `emacs-profiling` reads a profile, `brainstorming` keeps a brainstorm's notes, `databases` writes a project's `.databases.eld`, `email` reads your mail and drafts replies, `calendar` reads your calendar and drafts events, `applescript` drives Notes, Reminders and Shortcuts, `agent-libraries` changes the agent libraries from here, `writing-style` is how agents write issues and replies |
+| `.skills/` | [Skills from other repositories](ai-agents.md#skills-from-other-repositories): their manifest, `skills.eld`; the repositories, kept out of git |
 | `cmd/` | [Shell commands](cmd.md) |
 | `dict/tech.txt` | Programming words for spelling, built by `scripts/dict.sh` |
 | `scripts/` | Installers (`emacs.sh`; `tools.sh`: what `init.el` and this config need; `os.sh`: Homebrew, apt or dnf), `telega.sh` (Telegram's server: [TDLib prebuilt, telega-server built](telegram.md#installing)), `upgrade.sh` (Doom's packages, the pinned ones too, [tested](../README.md#keeping-it-up-to-date)), `sync.sh` (`doom sync` for this config, its repository and the `~/dev` working copies pulled first), `restart.sh` (Emacs [restarted](restart.md), what was open brought back), `config-reload.sh` (a change to this config [loaded into your Emacs](config-reload.md), without a restart), `dict.sh`, `screenshots.sh`, `whisper.sh` (whisper.cpp and its models, for [voice input](voice.md#setting-up)), `lib-check.sh`, `lib-push.sh` and `lib-reload.sh` (an agent library's checks before a push, the commit they passed on pushed, and it loaded into your Emacs: [agent-libraries](ai-agents.md#agent-libraries)) |

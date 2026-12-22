@@ -15,6 +15,10 @@ flycheck_*.el
 # Your own settings (docs/local.md): Emacs makes the folder from templates/local/
 /.local/
 
+# External skills (docs/ai-agents.md): only the manifest is committed
+/.skills/*
+!/.skills/skills.eld
+
 # Voice input: whisper.cpp, built here, and its models (scripts/whisper.sh)
 /.whisper/
 

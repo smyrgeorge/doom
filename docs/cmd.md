@@ -113,6 +113,20 @@ cmd/calendar open 'DRAFT'                      # the draft in Emacs, for you to 
   calendars were last synced.
 - Exit codes: 0 done, 1 not done (why on stderr), 2 a wrong use, 3 no Emacs.
 
+## cmd/skills
+
+`cmd/skills sync` clones the [skill repositories](ai-agents.md#skills-from-other-repositories) of
+`.skills/skills.eld` that are missing, and pulls the others, fast-forward only. It prints each repository's new
+commits, the ones cloned and the ones that failed. It runs without Emacs, then tells your Emacs, if it runs, to read
+the skills again.
+
+```sh
+cmd/skills sync
+```
+
+- From an agent's worktree, it syncs the main checkout's `.skills/`.
+- Exit codes: 0 done, 1 a repository failed, 2 a wrong use.
+
 ## cmd/agent-ui
 
 `cmd/agent-ui` shows things in a coding agent's session, on its canvas: progress bars, checklists, tables. It's made for
