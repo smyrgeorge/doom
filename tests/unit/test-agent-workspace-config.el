@@ -13,10 +13,11 @@
 ;; they ship, unstick reporting a stalled agent to the lead and
 ;; restart-long-running starting the lead and the scribe again, fresh; its
 ;; prune-branches monitor, checked and on a scratch repository, deleting the
-;; crew's merged branches only; a terminal for git init, Beads' issue view
-;; and its types' look; what this config asks without loading it (a frame
-;; the app's, a tab's avatar); the app's display rule under Doom's popups; Z
-;; sleeps, s is evil-snipe's.
+;; crew's merged branches only; its leftover-background monitor, checked,
+;; asking a looping agent to stop what it left running in the background; a
+;; terminal for git init, Beads' issue view and its types' look; what this
+;; config asks without loading it (a frame the app's, a tab's avatar); the
+;; app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
 (+test-load "config/emacs" "config/tiling" "config/banner" "config/beads"
@@ -634,16 +635,17 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
   "This project's prune-branches monitor (doom-ea3f).")
 
 (ert-deftest agent-workspace-config/this-projects-monitors ()
-  "This project's monitors (doom-q60c): its own prune-branches, not run until
-it's trusted; the package's starters unstick and restart-long-running, on
+  "This project's monitors (doom-q60c): its own leftover-background
+\(doom-38mb) and prune-branches, not run until they're trusted; the
+package's starters unstick and restart-long-running, on
 as they ship, no file of this project's or local one replacing, changing
 or turning them off. None refused."
   (let ((agent-ui-trust-file (+test-tmp-file "awcfg-monitors/no-trust.eld")))
     (should (equal (mapcar (lambda (monitor)
                              (list (plist-get monitor :name) (plist-get monitor :status) (plist-get monitor :origin-text)))
                            (agent-workspace-monitors +test-root))
-                   '(("prune-branches" untrusted "project") ("restart-long-running" on "starter")
-                     ("unstick" on "starter"))))))
+                   '(("leftover-background" untrusted "project") ("prune-branches" untrusted "project")
+                     ("restart-long-running" on "starter") ("unstick" on "starter"))))))
 
 (defun +test-awcfg--monitor-status (name)
   "This project's monitor NAME's status, as `agent-workspace-monitors' gives it."
@@ -832,3 +834,161 @@ nothing said.  Neither firing said in the room (its function returns
                                              (agent-workspace-log-entries project)))
                          '(("ran its function" done) ("ran its function" done))))
           (should (member "fix/doom-i6j-checked-out" (+test-awcfg--branches))))))))
+
+(defconst +test-awcfg--leftover-background
+  (expand-file-name ".agent-workspace/monitors/leftover-background.el" +test-root)
+  "This project's leftover-background monitor (doom-38mb).")
+
+(ert-deftest agent-workspace-config/the-leftover-background-monitor-checked ()
+  "This project's leftover-background monitor (doom-38mb), as the monitors'
+check reads it: nothing wrong, nothing that waits, no warning; every 5
+minutes, a function of its own; its file's header says what it does and
+that it runs once trusted."
+  (let ((monitor (agent-workspace--monitor-read +test-awcfg--leftover-background)))
+    (should-not (plist-get monitor :problem))
+    (should-not (plist-get monitor :warnings))
+    (should (equal (plist-get monitor :when) '(:every 5)))
+    (should (eq (car (plist-get monitor :do)) 'lambda))
+    (should (= (plist-get monitor :tries) 1))
+    (should-not (plist-get monitor :then)))
+  (let ((header (with-temp-buffer
+                  (insert-file-contents +test-awcfg--leftover-background)
+                  (buffer-substring (point-min) (progn (re-search-forward "^(agent-workspace-monitor") (point))))))
+    (dolist (words '("Every 5 minutes" "looping agent" "holding no issue" "at the check before too"
+                     "Asked once per leftover" "After 3 asks" "Activity panel" "until it rests" "It kills nothing"
+                     "(:quiet t)" "It runs once trusted: M-x agent-workspace-trust-monitor."))
+      (ert-info (words) (should (string-search words header))))))
+
+(defmacro +test-awcfg--leftover (&rest body)
+  "BODY with this project's leftover-background monitor in a new project
+\(`project'), its crew `grace' (looping, waiting on 1 command, no issue),
+`ken' (the same, holding an issue), `barbara' (waiting, not looping), `ada'
+\(looping, at the desk), `margaret' (looping, napping); no starter
+monitor. What it sends in `sent', (NAME TEXT KEYS...), newest first; the
+room's entries since it was trusted in `said'. `check' runs its next
+check, 5 minutes after the one before; `t0', when it was trusted."
+  (declare (indent 0))
+  `(+test-awcfg--monitor "leftover-background"
+     (let* ((agent-workspace-starter-monitors-directory nil)
+            (agent-workspace--background (make-hash-table :test #'eq :weakness 'key))
+            (sent nil) (checks 0) (t0 nil)
+            (make (lambda (name state &rest props)
+                    (let ((agent (apply #'agent-workspace--make-agent :name name :role "builder" :colour "blue"
+                                        :project project :state state props)))
+                      (when (eq state 'waiting)
+                        (puthash agent (list :commands 1) agent-workspace--background))
+                      agent)))
+            (grace (funcall make "grace" 'waiting :loop t))
+            (ken (funcall make "ken" 'waiting :loop t :issue "doom-a1b"))
+            (barbara (funcall make "barbara" 'waiting))
+            (ada (funcall make "ada" 'desk :loop t))
+            (margaret (funcall make "margaret" 'nap :loop t)))
+       (ignore ken barbara ada margaret)
+       (puthash project (list grace ken barbara ada margaret) agent-workspace--crews)
+       (cl-letf (((symbol-function 'agent-workspace-send)
+                  (lambda (agent text &rest keys)
+                    (push (cons (agent-workspace-agent-name agent) (cons text keys)) sent)
+                    'sent)))
+         (cl-flet ((check ()
+                     (setq checks (1+ checks))
+                     (+test-awcfg--monitors-at project (+ t0 (* 60 (+ 0.5 (* 5 checks)))))))
+           (agent-workspace--monitors-start project)
+           (setq t0 (float-time))
+           (+test-awcfg--monitor-trust project "leftover-background")
+           (setq said nil)
+           ,@body)))))
+
+(defun +test-awcfg--leftover-said (said)
+  "SAID's entries of the leftover-background monitor: (TEXT LEVEL), oldest first."
+  (reverse (seq-keep (lambda (entry)
+                       (and (equal (plist-get entry :monitor) "leftover-background")
+                            (list (plist-get entry :text) (plist-get entry :level))))
+                     said)))
+
+(ert-deftest agent-workspace-config/the-leftover-background-monitor-asks-a-looping-agent ()
+  "The leftover-background monitor (doom-38mb): a looping agent waiting on
+what it left running, holding no issue, asked to stop it at the second
+check that finds it so, not the first, once per leftover (not again while
+it hasn't answered, nor at the first check after its answer's turn), with
+:submit and :no-branch; after 3 asks you're told in the room, once, and
+it's asked no more; once it rests, it starts over. Never asked: one
+holding an issue, one not looping, one at rest. A check asking nobody is
+quiet: only the crew's log has it."
+  (+test-awcfg--leftover
+    (let ((ask (concat "Monitor leftover-background: your turn is over, but you left something running in the "
+                       "background (waiting on 1 command), and it keeps your loop from taking your next issue. "
+                       "Stop it unless it's still needed, and say which.")))
+      ;; The first check finds it so: nothing.
+      (check)
+      (should-not sent)
+      (should-not (+test-awcfg--leftover-said said))
+      ;; The second: asked.
+      (check)
+      (should (equal sent `(("grace" ,ask :submit t :no-branch t))))
+      (should (equal (+test-awcfg--leftover-said said)
+                     '(("every 5m: asked grace to stop what it left running" nil))))
+      ;; Not answered yet: not asked again.
+      (check)
+      (should (= (length sent) 1))
+      ;; Its answer's turn, then waiting again: a leftover of its own, asked
+      ;; at the second check that finds it so.
+      (dotimes (ask 2)
+        (setf (agent-workspace-agent-state grace) 'working)
+        (check)
+        (setf (agent-workspace-agent-state grace) 'waiting)
+        (check)
+        (should (= (length sent) (1+ ask)))
+        (check)
+        (should (= (length sent) (+ 2 ask))))
+      (should (equal (mapcar #'car sent) '("grace" "grace" "grace")))
+      ;; Asked 3 times, still so: you're told, once, and it's asked no more.
+      (setf (agent-workspace-agent-state grace) 'working)
+      (check)
+      (setf (agent-workspace-agent-state grace) 'waiting)
+      (check)
+      (should-not (seq-find (lambda (said) (string-prefix-p "grace asked 3 times" (car said)))
+                            (+test-awcfg--leftover-said said)))
+      (check)
+      (should (= (length sent) 3))
+      (should (equal (last (+test-awcfg--leftover-said said))
+                     '(("grace asked 3 times to stop what it left running, still waiting on 1 command: its loop takes no issue"
+                        warning))))
+      (dotimes (_ 3)
+        (setf (agent-workspace-agent-state grace) 'working)
+        (check)
+        (setf (agent-workspace-agent-state grace) 'waiting)
+        (check))
+      (should (= (length sent) 3))
+      (should (= (length (seq-filter (lambda (said) (string-prefix-p "grace asked 3 times" (car said)))
+                                     (+test-awcfg--leftover-said said)))
+                 1))
+      ;; At rest, then waiting again: it starts over.
+      (setf (agent-workspace-agent-state grace) 'desk)
+      (check)
+      (setf (agent-workspace-agent-state grace) 'waiting)
+      (check)
+      (should (= (length sent) 3))
+      (check)
+      (should (equal (car sent) `("grace" ,ask :submit t :no-branch t)))
+      (should (= (length sent) 4))
+      ;; Never the others; the checks asking nobody only in the log.
+      (should (equal (seq-uniq (mapcar #'car sent)) '("grace")))
+      (let ((firings (seq-filter (lambda (entry) (equal (plist-get entry :monitor) "leftover-background"))
+                                 (agent-workspace-log-entries project))))
+        (should (= (length firings) checks))
+        (should (= (length (seq-filter (lambda (entry) (equal (plist-get entry :did) "ran its function")) firings))
+                   (- checks 4)))))))
+
+(ert-deftest agent-workspace-config/the-leftover-background-monitor-after-a-pause ()
+  "The leftover-background monitor (doom-38mb): a check more than twice its
+5 minutes after the one that found an agent so (the monitor paused, Emacs
+asleep meanwhile) isn't the check before: it finds it so for the first
+time again, and asks at the next."
+  (+test-awcfg--leftover
+    (check)
+    (let ((later (+ (float-time) (* 60 11))))
+      (cl-letf (((symbol-function 'float-time) (lambda (&optional _) later)))
+        (check)
+        (should-not sent)
+        (check)))
+    (should (equal (mapcar #'car sent) '("grace")))))
