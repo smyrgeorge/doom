@@ -242,10 +242,13 @@ escaped; a plain quote stays one."
     (should-not (string-search "sourceCode" html))))
 
 (ert-deftest markdown/fragment-math-as-mathml ()
+  "Math as MathML, its display said, as the page's style selects it
+\(math[display=block]): among its attributes, in any order (pandoc 3.15
+writes xmlns first)."
   (+test-md--needs-pandoc)
   (let ((html (+test-md--pandoc "Inline $x^2$ and\n\n$$\\int_0^1 x\\,dx$$\n")))
-    (should (string-search "<math display=\"inline\"" html))
-    (should (string-search "<math display=\"block\"" html))))
+    (should (string-match-p "<math\\(?: [^>]*\\)? display=\"inline\"" html))
+    (should (string-match-p "<math\\(?: [^>]*\\)? display=\"block\"" html))))
 
 (ert-deftest markdown/fragment-is-gfm ()
   (+test-md--needs-pandoc)
