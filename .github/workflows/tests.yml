@@ -151,7 +151,9 @@ jobs:
 
   macos:
     name: macOS
-    runs-on: macos-15
+    # GitHub's default image: its macOS version changes when GitHub moves the
+    # label, so the caches' keys below have it.
+    runs-on: macos-latest
     timeout-minutes: 150
     env:
       HOMEBREW_NO_AUTO_UPDATE: "1"
@@ -167,6 +169,15 @@ jobs:
           git clone -q https://github.com/doomemacs/core ~/.config/emacs
           git -C ~/.config/emacs checkout -q "$DOOM_REF"
 
+      # The macOS version (its major: 26), in the caches' keys: what one macOS
+      # built (native code, modules) or downloaded (its bottles) isn't
+      # restored on another.
+      - name: The macOS version
+        id: macos
+        run: |
+          version=$(sw_vers -productVersion)
+          echo "version=${version%%.*}" >> "$GITHUB_OUTPUT"
+
       # Doom's packages (natively compiled: the longest to build), saved as
       # soon as they're there (below), as on Linux.
       - name: Doom's packages (restored)
@@ -174,8 +185,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.config/emacs/.local
-          key: doom-macos-${{ env.DOOM_REF }}-${{ hashFiles('init.el', 'packages.el') }}
-          restore-keys: doom-macos-${{ env.DOOM_REF }}-
+          key: doom-macos-${{ steps.macos.outputs.version }}-${{ env.DOOM_REF }}-${{ hashFiles('init.el', 'packages.el') }}
+          restore-keys: doom-macos-${{ steps.macos.outputs.version }}-${{ env.DOOM_REF }}-
 
       # The agent libraries at their latest commits, as on Linux.
       - name: The agent libraries (their latest commits)
@@ -206,7 +217,7 @@ jobs:
           path: |
             ${{ steps.brew-cache.outputs.path }}
             !${{ steps.brew-cache.outputs.path }}/api
-          key: brew-macos-${{ hashFiles('scripts/emacs.sh', 'scripts/tools.sh') }}-${{ steps.brew-cache.outputs.week }}
+          key: brew-macos-${{ steps.macos.outputs.version }}-${{ hashFiles('scripts/emacs.sh', 'scripts/tools.sh') }}-${{ steps.brew-cache.outputs.week }}
 
       # emacs-plus's Emacs.app, then Doom's modules and `doom sync'.
       - name: Emacs and Doom (scripts/emacs.sh)
