@@ -163,8 +163,8 @@ fragment's block found as before, the whole reply."
 
 (ert-deftest agent-shell-mermaid/a-diagram-opens-at-full-size ()
   "A drawn diagram opens as agent-shell's images do: RET or a click on it
-visits its SVG, a hand pointer and a help-echo say so. It's no taller than
-the window. Copied, still the Markdown."
+visits its SVG, a hand pointer, a help-echo and a hint (the cursor on it) say
+so. It's no taller than the window. Copied, still the Markdown."
   (+test-as-mermaid
     (+test-as-mermaid--render +test-as-mermaid--reply)
     (should (+test-mermaid--wait #'+test-as-mermaid--drawn-p))
@@ -173,7 +173,15 @@ the window. Copied, still the Markdown."
             visited)
         (should (equal (get-text-property start 'help-echo) "Open image"))
         (should (eq (get-text-property start 'pointer) 'hand))
-        (should (get-text-property start 'cursor-sensor-functions))
+        ;; The cursor on it: the key and the file it opens, in the echo area.
+        (let (hints)
+          (cl-letf (((symbol-function 'agent-shell-markdown--echo-hint)
+                     (lambda (text) (push text hints))))
+            (dolist (sensor (get-text-property start 'cursor-sensor-functions))
+              (funcall sensor (selected-window) (point-min) 'entered)))
+          (should (= (length hints) 1))
+          (should (string-prefix-p (concat "Press RET to open: " (abbreviate-file-name file))
+                                   (substring-no-properties (car hints)))))
         (cl-letf (((symbol-function 'agent-shell-markdown-visit-file)
                    (lambda (&rest args) (push (plist-get args :file) visited))))
           (goto-char start)
