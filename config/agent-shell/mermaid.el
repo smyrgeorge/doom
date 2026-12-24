@@ -48,7 +48,7 @@ under it."
                  'help-echo "Open image"
                  'pointer 'hand))
           (agent-shell-markdown--put-hint-sensor
-           start end (lambda () (agent-shell-markdown--image-hint :action open :keymap keymap))))
+           start end (lambda () (agent-shell-markdown--image-hint :action open :keymap keymap :file file))))
       (remove-list-of-text-properties start end '(agent-shell-markdown-image-width-ratio
                                                   agent-shell-markdown-image-window-width
                                                   keymap help-echo pointer cursor-sensor-functions))
