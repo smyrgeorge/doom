@@ -154,13 +154,14 @@ up the way the README sets up yours, so every push tests the installers too. The
 |---|---|
 | Linux, with xwidgets | `tests/linux/run.sh`, in its Docker image |
 | Linux, without xwidgets | The same, on an Emacs without xwidgets (`XWIDGETS=no`) |
-| macOS | `tests/run.sh`, after `scripts/emacs.sh` and `scripts/tools.sh` set the machine up |
+| macOS | `tests/run.sh`, after `scripts/emacs.sh` and `scripts/tools.sh` set the machine up, on GitHub's default macOS image (`macos-latest`) |
 
 - The Docker image's layers are cached between runs. Emacs is built again only when `emacs.sh` changes.
 - Doom is cloned at the commit in the workflow's `DOOM_REF`, the one the config is used with. Bump it after updating
   Doom.
 - `emacs.sh` syncs Doom. Its packages are cached until `init.el`, `packages.el` or `DOOM_REF` change. On macOS,
-  Homebrew's downloads are cached too, a week at a time.
+  Homebrew's downloads are cached too, a week at a time. Each macOS version has its own caches, so nothing is restored
+  from another one when GitHub moves `macos-latest`.
 - Agent UI, agent-workflow, agent-workspace and agent-workspace-telegram aren't pinned: each run clones their latest
   commits, as a fresh install does, never the cached ones.
 - PDF.js and Excalidraw are downloaded (`tests/assets.el`), so no test skips for want of them.
