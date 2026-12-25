@@ -140,6 +140,17 @@ waits, its clock stopped, as ever; no skip."
       (should (+test-wait-for (lambda () (>= (float-time) shown-at)) 0.5))
       (should (> +test-hidden 1)))))
 
+(ert-deftest harness/a-hidden-wait-s-seconds-count-asking-of-the-lock ()
+  "The time asking whether the screen is locked takes (ioreg slow to start
+on a loaded machine; 0.3 s here) is the page's hidden time too, in the
+wait's and in what run.sh's cap doesn't count (doom-n4em)."
+  (let ((shown-at (+ (float-time) 3)))
+    (+test-harness--hidden-page "No" shown-at
+      (let ((+my/presence-ioreg-program (+test-harness--ioreg "No" "sleep 0.3")))
+        (should (+test-wait-for (lambda () (>= (float-time) shown-at)) 0.5))
+        (should (> +test-hidden 2.5))
+        (should (= +test-hidden +test-hidden-total))))))
+
 (ert-deftest harness/a-page-hidden-in-a-row-its-frame-brought-back-once ()
   "A wait whose page is hidden `+test-hidden-bring-back' seconds in a row
 (5; 1.2 here), the screen not locked, brings its frame to the Space shown
