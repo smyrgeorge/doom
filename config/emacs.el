@@ -254,6 +254,18 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (defvar +my/compile-idle-delay 2
   "Seconds of idleness before this config's functions get compiled.")
 
+;; LOAD LIST (config/emacs/load-list.el)
+;; Emacs notes what a file being loaded defines in `current-load-list'. What's
+;; defined with no file being loaded goes in its top-level value, which Emacs
+;; never empties: each function of a file whose native version comes in after
+;; it loaded (a library reloaded: hundreds), each new agent session's. Every
+;; `require' then walks it all, even for a feature already loaded: 60,000
+;; entries after two days, 1.5 ms each instead of 0.003. Nothing reads them
+;; (`symbol-file' looks in `load-history'), so it's emptied once a batch of
+;; native compilation is done, and when Emacs has been idle a moment.
+(defvar +my/load-list-idle-delay 5
+  "Seconds of idleness before the top-level `current-load-list' is emptied.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; SPC h T: Doom's `doom/toggle-profiler' opened the report instead.
@@ -274,6 +286,7 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/profiling")
 (load! "emacs/keyring")
 (load! "emacs/compile")
+(load! "emacs/load-list")
 (load! "emacs/gc")
 (load! "emacs/deleted")
 (load! "emacs/restart")
