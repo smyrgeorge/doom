@@ -9,7 +9,6 @@ tools: Read, Grep, Glob, WebSearch, WebFetch, Bash(bd:*), Bash(git log:*), Bash(
 deny: Edit, Write, NotebookEdit
 labels: investigation, incident
 hands-to: builder
-max: 2
 icon: md-magnify ⌕
 colour: magenta
 ---

@@ -10,7 +10,6 @@ tools: Read, Grep, Glob, Edit, Write, NotebookEdit, Bash(git status:*), Bash(git
 deny: Bash(git push:*), Bash(git -C * push), Bash(git -C * push *), Bash(git reset --hard:*), Bash(git branch -D:*), Bash(git -C {main} merge:*), Bash({main}/scripts/config-reload.sh:*), Bash({main}/scripts/lib-push.sh:*), Bash(scripts/config-reload.sh:*), Bash(scripts/lib-push.sh:*), Edit(~/.cache/agent-libraries/**), Edit(~/dev/agent-ui/**), Edit(~/dev/agent-workflow/**), Edit(~/dev/agent-workspace/**), Edit(~/dev/agent-workspace-telegram/**)
 labels: build
 hands-to: reviewer
-max: 2
 icon: md-hammer ⚙
 colour: blue
 ---

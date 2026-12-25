@@ -15,7 +15,6 @@ tools: Read, Grep, Glob, Bash(git status:*), Bash(git diff:*), Bash(git log:*), 
 deny: Edit, Write, NotebookEdit, Bash(git push:*), Bash(git -C * push), Bash(git -C * push *), Bash(git reset --hard:*), Bash(git branch -D:*), Edit(~/.cache/agent-libraries/**), Edit(~/dev/agent-ui/**), Edit(~/dev/agent-workflow/**), Edit(~/dev/agent-workspace/**), Edit(~/dev/agent-workspace-telegram/**)
 labels: review
 returns-to: builder
-max: 2
 icon: md-eye_outline ◎
 colour: green
 ---
