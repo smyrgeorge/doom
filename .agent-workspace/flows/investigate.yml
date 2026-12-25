@@ -1,0 +1,10 @@
+# A fault of this config's or of an agent library's, labelled flow:investigate and investigation (or incident). Each fix
+# found is an issue of its own in the flow build, at its step open: it waits there for the user's OK.
+name: investigate
+description: A fault to look into. Its cause is found, and its fixes filed as issues of their own.
+jobs:
+  investigate:
+    role: investigator
+    outcomes:
+      fix: flow build open
+      nothing: end
