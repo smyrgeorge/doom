@@ -140,6 +140,7 @@ This config turns its mode on (the bot starts polling once Emacs is idle), and s
 | The bot's token | In your system's keyring (`config/emacs/keyring.el`), not auth-source |
 | Your presence | [Presence](presence.md)'s: away, your agents' answers and raised hands reach you there by themselves, a hand raised before you went away too, if it still waits; `/away`, `/quiet` and `/here` from your phone set it |
 | Voice notes | Transcribed here by [voice input](voice.md) |
+| Images and PDFs you send an agent | As by default: PNG, JPEG, WebP and PDF, at most 20 MB, kept 7 days in the project's `.agent-shell/telegram/` (`agent-workspace-telegram-files-types`, `-max-size`, `-keep-days`) |
 | What your agents run to reach you | [`cmd/telegram`](cmd.md#cmdtelegram), a file of their project, of the temp folder or of `/tmp` |
 | How they answer you there | The writing style's section Replies read in Telegram: short, for a phone |
 | Its files | Doom's data folder: `telegram-bot.eld` (who the bot talks to) and `telegram-groups.eld` (the crews' groups) |
