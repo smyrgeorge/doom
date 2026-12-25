@@ -8,6 +8,7 @@
 #   scripts/lib-check.sh agent-workflow --no-update  its dependencies as they are
 #   scripts/lib-check.sh agent-ui --from test        from that check on
 #   scripts/lib-check.sh agent-ui --no-wait          fail if another check runs
+#   scripts/lib-check.sh agent-ui --link-deps        a worktree's .deps/, no check
 #
 # What it checks: the commit of a crew's agent's own worktree of the library,
 # when the agent running it has one (scripts/lib-where.sh: a builder's or a reviewer's,
@@ -45,6 +46,18 @@
 # config uses them with it, and agent-workspace-telegram against Agent
 # workspace's too (AGENT_WORKSPACE); from an agent's worktree, against its own
 # worktree of each when that's on the same branch (its issue changes it too).
+#
+# --link-deps: an agent's worktree's .deps/ set up as `deps' first does (what
+# it lacks of the working copy's linked), to run a few tests before the
+# checks (make test TEST_FILES=...). Nothing else: no check, nothing fetched
+# or recorded, no lock nor place waited for. The working copy's own .deps/ is
+# left as it is.
+#
+# An agent's worktree's .deps itself a link (to the working copy's, say): git
+# ignores the folder, not a link, so nothing would be recorded, and a check
+# would write through it. --link-deps, and a run before it looks at what's
+# uncommitted, remove the link, never what it points to, set up the folder in
+# its place, and say so. The working copy's is left as it is.
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
 # the crew's builders and reviewers): the libraries' tests time their agents, and a
@@ -91,16 +104,17 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
 STEPS="deps compile alone lint test melpazoid"
 
-name='' update=1 from=deps wait=1
+name='' update=1 from=deps wait=1 link_only=0
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
     --no-update) update=0 ;;
     --no-wait) wait=0 ;;
+    --link-deps) link_only=1 ;;
     --from)
       [ $# -gt 1 ] || { ui_error "lib-check.sh: --from needs a check: $STEPS"; exit 2; }
       shift; from=$1 ;;
-    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK)"; exit 2 ;;
+    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK, --link-deps)"; exit 2 ;;
     *)
       [ -z "$name" ] || { ui_error "lib-check.sh: one library at a time"; exit 2; }
       name=$1 ;;
@@ -230,6 +244,20 @@ link_checked() {
     ln -sfn "$checkout" ".deps/$name" || return 1
     echo ".deps/$name: linked to $checkout"
   fi
+}
+
+# An agent's worktree's .deps that is itself a link: the link removed (what it
+# points to left as it is), the folder set up in its place.
+repair_deps() {
+  local target
+  [ "$LIB_WORKTREE" = 1 ] && [ -L "$DIR/.deps" ] || return 0
+  target=$(readlink "$DIR/.deps")
+  # No slash after .deps: the link, not the folder it leads to.
+  if ! { rm -f "$DIR/.deps" && (cd "$DIR" && link_deps); }; then
+    ui_error "lib-check.sh: $DIR/.deps, a link to $target, not replaced with a folder"
+    return 1
+  fi
+  ui_warn ".deps was a link to $target: the link removed, a folder of links to its dependencies in its place"
 }
 
 check_deps() {
@@ -495,6 +523,16 @@ if [ "$LIB_WORKTREE" = 1 ]; then
 else
   checkout='the working copy'
 fi
+if [ "$link_only" = 1 ]; then
+  if [ "$LIB_WORKTREE" = 0 ]; then
+    ui_info "$name: $DIR is the working copy, not an agent's worktree: its .deps left as it is (make deps clones what it lacks)"
+    exit 0
+  fi
+  repair_deps || exit 1
+  (cd "$DIR" && link_deps) || { ui_error "lib-check.sh: $DIR/.deps not set up"; exit 1; }
+  ui_ok "$name: $DIR/.deps set up (no check run)"
+  exit 0
+fi
 take_lock
 if [ "$wait" = 0 ]; then
   suite_place "$ROOT" "lib-check.sh $name" --no-wait || { ui_error "lib-check.sh: no place for a test suite (--no-wait)"; exit 1; }
@@ -503,6 +541,7 @@ else
 fi
 SECONDS=0  # what it says it took: its checks, not its wait
 prune
+repair_deps || exit 1
 ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
 commit=$(clean_commit)
 unrecorded='uncommitted changes (or not a repository of its own): commit, then check'

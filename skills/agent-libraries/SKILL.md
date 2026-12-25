@@ -85,6 +85,7 @@ scripts/lib-check.sh agent-workflow              # every check
 scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-ui --no-update        # its .deps/ as they are (offline)
 scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
+scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/, and run no check
 ```
 
 | Check | What | What it catches |
@@ -105,6 +106,19 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
   first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned
     again.
+- **A few tests before the checks,** in your worktree: set up its `.deps/` first, then name the test files, the
+  library's test helper before them.
+
+  ```sh
+  scripts/lib-check.sh agent-workspace --link-deps
+  make -C WORKTREE test TEST_FILES="tests/agent-workspace-test-helper.el tests/NAME-tests.el"
+  ```
+
+  - `--link-deps` runs no check, fetches and records nothing, and doesn't wait for a check that runs.
+  - **Never link the whole `.deps`** (`ln -s ~/dev/NAME/.deps .deps`). Git ignores the folder, not a link: the link
+    counts as uncommitted, so no pass is recorded. What writes in `.deps/` then writes in the user's own, and your
+    tools refuse to remove the link.
+  - Such a link there already: `--link-deps`, or a run of the checks, replaces it with a real folder, and says so.
 - **It checks a commit:** commit first, then check. A check passing on a commit, nothing uncommitted before and after
   it, is recorded in `~/.cache/agent-libraries/checked/NAME/COMMIT/`. Once every check passed on the same commit, it
   says `for lib-push.sh: every check passed on COMMIT`, and `lib-push.sh` may push it.

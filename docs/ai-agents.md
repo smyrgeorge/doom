@@ -210,6 +210,7 @@ You can run the three scripts yourself too:
 scripts/lib-check.sh agent-workflow              # every check, as its CI runs them
 scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-workflow --no-wait    # fail if another check runs
+scripts/lib-check.sh agent-workflow --link-deps  # an agent's worktree's .deps/ set up, no check run
 scripts/lib-push.sh agent-workflow               # the commit they passed on pushed, then reloaded
 scripts/lib-reload.sh agent-workflow             # your Emacs runs the working copy's code
 scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next start
@@ -233,6 +234,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - Run by an agent with its own worktree of the library (a builder's or the reviewer's, on its issue's
   branch), `lib-check.sh` and `lib-push.sh` work there, not in `~/dev`. `lib-check.sh` links the working copy's `.deps/` into the worktree, and
   checks against the agent's worktree of Agent UI when it's on the same branch (the issue changes Agent UI too).
+- `--link-deps` only links those, for an agent to run a few tests before the checks. A worktree's `.deps` that is
+  itself a link is replaced with a real folder, by `--link-deps` or a check. In `~/dev`, `.deps` is left as it is.
 - One check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
   a check that died is taken over.

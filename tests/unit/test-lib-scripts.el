@@ -39,7 +39,8 @@
 ;; of a library (doom-djc.75), in a folder of the test's
 ;; (AGENT_REPOSITORIES): found by its name, the working copy otherwise;
 ;; checked there, its .deps/ the working copy's linked, against its worktree
-;; of agent-ui on the same branch (else the working copy's); pushed from
+;; of agent-ui on the same branch (else the working copy's); that .deps/ set
+;; up alone (--link-deps), and one that is itself a link replaced; pushed from
 ;; there, its branch rebased on its GitHub's main, the working copy's main
 ;; moved to it; refused, nothing pushed: uncommitted changes in it or in the
 ;; working copy, a commit of the working copy's main it hasn't, its
@@ -1339,6 +1340,106 @@ branch, .deps/agent-ui linked to it."
         (should (equal (car (+test-lib--calls libs)) (concat "deps AGENT_UI=" ui)))
         (should (+test-lib--stamp libs (+test-lib--git copy "rev-parse" "HEAD") "passed"))
         (should (+test-lib--stamp libs head "passed"))))))
+
+;; A worktree's .deps/, set up without a check, and repaired.
+
+(defun +test-lib--tree (dir)
+  "What's in DIR, in its folders too (links not followed): each file's name,
+with its link's target or its contents' hash, sorted."
+  (mapcar (lambda (file)
+            (cons (file-relative-name file dir)
+                  (or (file-symlink-p file)
+                      (and (file-regular-p file)
+                           (with-temp-buffer (insert-file-contents-literally file) (md5 (current-buffer)))))))
+          (directory-files-recursively dir "" t)))
+
+(defun +test-lib--linked-deps-p (libs dir)
+  "Whether DIR's .deps is a folder of its own, its dep the working copy's
+\(of LIBS) linked, its agent-ui Agent UI's working copy."
+  (let ((deps (expand-file-name ".deps" dir)))
+    (and (file-directory-p deps)
+         (not (file-symlink-p deps))
+         (equal (file-symlink-p (expand-file-name "dep" deps))
+                (file-truename (expand-file-name "agent-workflow/.deps/dep" libs)))
+         (equal (file-symlink-p (expand-file-name "agent-ui" deps)) (concat libs "agent-ui")))))
+
+(ert-deftest lib-scripts/link-deps-sets-up-a-worktree ()
+  "--link-deps: a new worktree's .deps/ a folder, the working copy's
+dependencies linked in it, nothing fetched; no check run, nothing recorded,
+no place asked for, another check holding the lock not waited for. Again:
+the same. The tests then run there."
+  (let* ((libs (+test-lib--libs))
+         (copy (expand-file-name "agent-workflow/" libs))
+         (lock (make-temp-name (+test-tmp-file "lib-scripts/lock-"))))
+    (+test-lib--github libs "agent-workflow")
+    ;; Held by a process that lives: this one.
+    (+test-lib--write (expand-file-name "holder" lock) (format "%s agent-ui 10:00:00\n" (emacs-pid)))
+    (let ((dir (+test-lib--worktree libs "agent-workflow")))
+      (dotimes (_ 2)
+        ;; --no-wait: should it look at the lock, it fails, not hangs.
+        (let ((run (apply #'+test-lib--check libs "--link-deps" "--no-wait" (concat "LIB_CHECK_LOCK=" lock)
+                          (+test-lib--suite-doom libs "exit 0") (+test-lib--agent libs))))
+          (should (eql (car run) 0))
+          (should (string-search (format "%s/.deps set up (no check run)" dir) (cdr run)))
+          (should (+test-lib--linked-deps-p libs dir))))
+      (should (file-exists-p (expand-file-name "holder" lock)))
+      (should-not (+test-lib--calls libs dir))
+      (should-not (+test-lib--suite-log libs))
+      (should-not (file-exists-p (concat libs "stamps")))
+      (should (equal (+test-lib--git (expand-file-name ".deps/dep" copy) "log" "-1" "--format=%s") "first"))
+      (should (equal (+test-lib--git dir "status" "--porcelain") "")))))
+
+(ert-deftest lib-scripts/a-worktree-s-deps-that-is-a-link-replaced ()
+  "An agent's worktree's .deps a link to the working copy's: --link-deps and
+a check (one from a later check on too) each put a folder in its place,
+and say so; what it pointed to left as it was. The check then recorded, its
+commit clean. A link leading nowhere: likewise."
+  (let* ((libs (+test-lib--libs))
+         (theirs (expand-file-name "agent-workflow/.deps" libs)))
+    (+test-lib--github libs "agent-workflow")
+    (let* ((dir (+test-lib--worktree libs "agent-workflow"))
+           (deps (expand-file-name ".deps" dir))
+           (head (+test-lib--git dir "rev-parse" "HEAD"))
+           (before (+test-lib--tree theirs))
+           (replaced (lambda (target &rest args)
+                       (when (file-directory-p deps) (delete-directory deps t))
+                       (make-symbolic-link target deps)
+                       (should (equal (+test-lib--git dir "status" "--porcelain") "?? .deps"))
+                       (let ((run (apply #'+test-lib--check libs (append args (+test-lib--agent libs)))))
+                         (should (eql (car run) 0))
+                         (should (string-search (format ".deps was a link to %s: the link removed" target) (cdr run)))
+                         (should (+test-lib--linked-deps-p libs dir))
+                         (cdr run)))))
+      (should before)
+      (funcall replaced theirs "--link-deps")
+      (should (equal (+test-lib--tree theirs) before))
+      (funcall replaced (concat libs "gone") "--link-deps")
+      ;; The dependencies as they are: what changes there is the repair's.
+      (funcall replaced theirs "--no-update")
+      (should (equal (+test-lib--tree theirs) before))
+      (funcall replaced theirs "--from" "test")
+      (should (equal (+test-lib--tree theirs) before))
+      (delete-directory (concat libs "stamps") t)
+      (should (string-search "for lib-push.sh: every check passed on" (funcall replaced theirs)))
+      (should (equal (+test-lib--stamped libs "passed") (list head))))))
+
+(ert-deftest lib-scripts/the-working-copy-s-deps-link-left ()
+  "The working copy's .deps a link of the user's: left as it is, by
+--link-deps (which says so) and by a check."
+  (let* ((libs (+test-lib--libs))
+         (deps (expand-file-name "agent-workflow/.deps" libs))
+         (elsewhere (concat libs "elsewhere")))
+    (rename-file deps elsewhere)
+    (make-symbolic-link elsewhere deps)
+    (let* ((before (+test-lib--tree elsewhere))
+           (run (+test-lib--check libs "--link-deps")))
+      (should (eql (car run) 0))
+      (should (string-search "its .deps left as it is" (cdr run)))
+      (should (equal (file-symlink-p deps) elsewhere))
+      (should-not (+test-lib--calls libs))
+      (should (eql (car (+test-lib--check libs "--no-update")) 0))
+      (should (equal (file-symlink-p deps) elsewhere))
+      (should (equal (+test-lib--tree elsewhere) before)))))
 
 (ert-deftest lib-scripts/a-push-from-an-agent-s-worktree ()
   "From an agent's worktree: its branch's commit, every check passed on
