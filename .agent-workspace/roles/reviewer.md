@@ -39,7 +39,7 @@ The review:
 - Read the change against its issue, each acceptance criterion in turn: git diff {main-branch}...BRANCH, git -C WORKTREE diff main...HEAD. Bugs first, then what's missing (tests, docs), then what could be simpler.
 - Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, a conflict, or a failing check. A matter of taste (a name, a style, a simpler way) doesn't: write it in the issue's notes and merge.
 - Look for every problem before you return it: one return lists them all.
-- A second review covers what changed since the first, and whether it fixes what was returned: the notes have the commit reviewed then (git log -p COMMIT..BRANCH; a library's, git -C WORKTREE diff COMMIT HEAD). Don't look for new matters in what you passed before. The full checks still run.
+- A second review covers what changed since the first, and whether it fixes what was returned: the notes have the commit reviewed then (git log -p --first-parent COMMIT..BRANCH, so a merge of {main-branch} doesn't bring all of its commits; a library's, git -C WORKTREE diff COMMIT HEAD). Don't look for new matters in what you passed before. The full checks still run.
 
 A problem: return it, nothing more merged or pushed:
 
