@@ -503,6 +503,23 @@ the user's `run.sh all'."
       (should-not (string-search "asked:" (cadr (+test-harness--run-sh files '("AGENT_WORKSPACE_AGENT"))))))
     (should-not (string-search "asked:" (cadr (+test-harness--run-sh files agent))))))
 
+(ert-deftest harness/no-git-maintenance-beside-a-bd-template ()
+  "Making a bd project starts no git maintenance: it went on in the
+background, and its lock file, gone while cp copied the template, failed
+the copy."
+  (skip-unless (executable-find "bd"))
+  (let* ((dir (make-temp-file (+test-tmp-file "bd-maintenance-") t))
+         (trace (+test-tmp-file "bd-maintenance.trace"))
+         (process-environment (cons (concat "GIT_TRACE=" trace) process-environment))
+         (default-directory (file-name-as-directory dir))
+         (+test-bd--templates nil))
+    (+test-bd-init "--quiet" "--prefix" "m")
+    (with-temp-buffer
+      (insert-file-contents trace)
+      (should (string-search "git commit" (buffer-string)))
+      (goto-char (point-min))
+      (should-not (re-search-forward "run_command:.*git maintenance run" nil t)))))
+
 (ert-deftest harness/run-sh-tests-read-nothing ()
   "A test asking (y-or-n-p) gets no answer: its Emacs's stdin /dev/null,
 whatever run.sh's is (a terminal, a pipe left open), the question an error

@@ -175,6 +175,10 @@ in a template folder, the first time this process asked for ARGS."
                          (let ((default-directory folder))
                            (+test-bd--call "git" "init" "-q")
                            (+test-git-user)
+                           ;; No maintenance in the background after bd
+                           ;; init's commit: its lock file, gone while cp
+                           ;; copied it, failed the copy (and a test).
+                           (+test-bd--call "git" "config" "maintenance.auto" "false")
                            (apply #'+test-bd--call "bd" "init" args)
                            (+test-bd-init-check))
                          (push (cons args folder) +test-bd--templates)
