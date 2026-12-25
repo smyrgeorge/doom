@@ -1,0 +1,23 @@
+# An issue of this config's or of an agent library's (agent-ui, agent-workflow, agent-workspace,
+# agent-workspace-telegram), labelled flow:change and build, and the library's label beside them, which stays on it
+# through both steps. Emacs follows a step's parts from the commands its agent runs: a part's regexp matches one at its
+# start, or after && or ;, not a grep for it or a watch on it.
+name: change
+description: A change to this config or to an agent library, built by a builder, then reviewed, merged or pushed, and loaded into Emacs by the reviewer.
+jobs:
+  build:
+    role: builder
+    parts:
+      check: '\(^\|&& \|; \)[^ "]*scripts/lib-check\.sh agent-'
+  review:
+    needs: build
+    role: reviewer
+    outcomes:
+      merged: end
+      changes: rerun build
+    parts:
+      check: '\(^\|&& \|; \)[^ "]*scripts/lib-check\.sh agent-'
+      push: '\(^\|&& \|; \)[^ "]*scripts/lib-push\.sh agent-'
+      suite: '\(^\|&& \|; \)\(time \)?[^ "]*tests/run\.sh all'
+      merge: '\(^\|&& \|; \)git -C [^ ]*/\.config/doom merge --no-ff'
+      load: '\(^\|&& \|; \)[^ ]*scripts/config-reload\.sh '

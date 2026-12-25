@@ -51,10 +51,11 @@ BEADS_DIR / BEADS_DB: its output. Failing: an error with its words."
             (buffer-string)))
       (delete-file errors))))
 
-(cl-defun +my/beads-file-bug (title description &key (from doom-user-dir) labels new)
+(cl-defun +my/beads-file-bug (title description &key (from doom-user-dir) labels (among labels) new)
   "File a bug, TITLE and DESCRIPTION (Markdown), with LABELS, in the issues
-found from FROM up (this config's by default). A similar open bug of those
-labels: DESCRIPTION added to its notes instead, unless NEW. Returns (:id ID
+found from FROM up (this config's by default). A similar open bug with the
+labels AMONG (LABELS by default: fewer, when some change as it's worked
+on): DESCRIPTION added to its notes instead, unless NEW. Returns (:id ID
 :new BOOL :dir DIR). Signals an error saying what's missing (no issues set
 up, no bd) or bd's words if it fails."
   (let ((dir (locate-dominating-file from ".beads")))
@@ -65,7 +66,7 @@ up, no bd) or bd's words if it fails."
     (let* ((open (json-parse-string
                   (apply #'+my/beads--bd dir nil "list" "--status" "open,in_progress,blocked,deferred"
                          "--type" "bug" "--json" "--limit" "0"
-                         (when labels (list "--label" (string-join labels ","))))
+                         (when among (list "--label" (string-join among ","))))
                   :object-type 'plist :array-type 'list :null-object nil))
            (same (and (not new)
                       (seq-find (lambda (issue) (+my/beads-similar-titles-p title (plist-get issue :title)))

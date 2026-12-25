@@ -198,9 +198,9 @@ are in `~/dev`, and this config loads them from there.
   `lib-push.sh` pushes only the commit every check passed on: never `git push` by hand.
 - **Into your Emacs:** `lib-push.sh` then runs `scripts/lib-reload.sh`, which loads the change into your running Emacs,
   without a restart.
-- **In the crew:** its [maintainer](agent-workspace.md#this-projects-maintainer) takes the libraries' issues by
-  itself and works in its own worktree of each library. It never changes `~/dev`: `lib-push.sh` moves a library's
-  `main` there to what it pushed.
+- **In the crew:** a [builder](agent-workspace.md#this-projects-builder) takes a library's issue and works in its own
+  worktree of it, then the [reviewer](agent-workspace.md#this-projects-reviewer) reviews and pushes it. Neither edits
+  `~/dev`: `lib-push.sh` moves a library's `main` there to what it pushed.
 - **How:** the agent reads the skill on its own (this config's `AGENTS.md` points to it), or start it in a session
   with `/doom-agent-libraries` and the change ([the / menu](#in-a-sessions--menu)).
 
@@ -230,10 +230,10 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
 - Before a new library's first push, melpazoid's "Add a LICENSE file" is information, and said, when it's its only
   error or warning and the `LICENSE` is committed: GitHub, which melpazoid asks, sees no license in an empty repository.
-- Run by an agent with its own worktree of the library (a maintainer's, on its issue's branch), `lib-check.sh` and
+- Run by an agent with its own worktree of the library (a builder's or the reviewer's, on its issue's branch), `lib-check.sh` and
   `lib-push.sh` work there, not in `~/dev`. `lib-check.sh` links the working copy's `.deps/` into the worktree, and
   checks against the agent's worktree of Agent UI when it's on the same branch (the issue changes Agent UI too).
-- One check runs at a time, whoever starts it (you, an agent, the crew's maintainers): the libraries' tests time their
+- One check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
   a check that died is taken over.
 - `lib-check.sh` checks a commit: commit first. Each check passing on it, nothing uncommitted before and after, is
