@@ -937,7 +937,12 @@ shown, once (see ITS FRAME ON ANOTHER SPACE)."
             (hidden 0.0)
             (in-a-row 0.0)
             (brought nil)
+            (add nil)
             result)
+        (setq add (lambda (seconds)
+                    (setq hidden (+ hidden seconds)
+                          in-a-row (+ in-a-row seconds))
+                    (+test--hidden-add seconds)))
         ;; Its first answer waited for: the first half second counted right.
         (setq +test--visibility 'asked)
         (+test--visibility-ask)
@@ -951,18 +956,20 @@ shown, once (see ITS FRAME ON ANOTHER SPACE)."
                                  (let ((value (+test--wait predicate (min left 0.5)))
                                        (spent (- (float-time) start)))
                                    (if (equal +test--visibility "hidden")
-                                       (progn (setq hidden (+ hidden spent)
-                                                    in-a-row (+ in-a-row spent))
-                                              (+test--hidden-add spent)
+                                       (progn (funcall add spent)
                                               (unless value
-                                                ;; Not drawn, the screen locked: skipped.
-                                                (+test--skip-if-locked)
-                                                ;; Its frame on another Space, maybe.
-                                                (when (and (not brought)
-                                                           (>= in-a-row +test-hidden-bring-back))
-                                                  (setq brought t)
-                                                  (unless (+test-screen-locked-p)
-                                                    (+test--frame-bring-back)))))
+                                                (let ((asked (float-time)))
+                                                  ;; Not drawn, the screen locked: skipped.
+                                                  (+test--skip-if-locked)
+                                                  ;; Its frame on another Space, maybe.
+                                                  (when (and (not brought)
+                                                             (>= in-a-row +test-hidden-bring-back))
+                                                    (setq brought t)
+                                                    (unless (+test-screen-locked-p)
+                                                      (+test--frame-bring-back)))
+                                                  ;; Asking takes a while on a loaded machine
+                                                  ;; (ioreg started): hidden all along.
+                                                  (funcall add (- (float-time) asked)))))
                                      (setq left (- left spent)
                                            in-a-row 0.0))
                                    value))))
