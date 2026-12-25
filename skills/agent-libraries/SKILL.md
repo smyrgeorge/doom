@@ -132,6 +132,8 @@ scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
   - The script holds a lock while it runs, whoever starts it: you, the user, the crew's agents. A second check waits,
     saying which one holds it, then runs.
   - `--no-wait` fails at once instead. A lock left by a check that died is taken over.
+  - Run by an agent of the crew, it then waits for one of the crew's places for test suites too, which it shares with
+    `tests/run.sh all`: 2 at once (`max_test_suites`), those holding them named.
 - **A test failing is a bug to fix,** in the code or in the test's timing. Never skip it, and never relax it to pass.
 
 ## Committing and pushing: `scripts/lib-push.sh NAME`

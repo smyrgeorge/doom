@@ -236,6 +236,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - One check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
   a check that died is taken over.
+- Run by an agent of the crew, a check is also one of the crew's
+  [test suites](agent-workspace.md#test-suites-at-once): it waits for a place too.
 - `lib-check.sh` checks a commit: commit first. Each check passing on it, nothing uncommitted before and after, is
   recorded. Once every check passed on the same commit (a `--from` run's skipped ones in a run before), it says
   `for lib-push.sh: every check passed on COMMIT`. Uncommitted changes, a change while it checks, and `--no-update`'s

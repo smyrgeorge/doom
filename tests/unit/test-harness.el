@@ -365,7 +365,14 @@ own (its tests/), FILES its unit tests ((NAME . CONTENT) each; NAME
     (make-directory (expand-file-name "scripts/" dir) t)
     (copy-file (expand-file-name "run.sh" +test-dir) (expand-file-name "run.sh" tests))
     (copy-file (expand-file-name "crash-report.el" +test-dir) (expand-file-name "crash-report.el" tests))
-    (copy-file (expand-file-name "scripts/ui.sh" +test-root) (expand-file-name "scripts/ui.sh" dir))
+    (dolist (script '("scripts/ui.sh" "scripts/suite-place.sh"))
+      (copy-file (expand-file-name script +test-root) (expand-file-name script dir)))
+    ;; Asked for a place for the whole suite: its arguments noted, never the
+    ;; user's crew's agent-workspace.
+    (make-directory (expand-file-name "cmd/" dir) t)
+    (with-temp-file (expand-file-name "cmd/agent-workspace" dir)
+      (insert "#!/bin/sh\necho \"asked: $*\" >&2\n"))
+    (set-file-modes (expand-file-name "cmd/agent-workspace" dir) #o755)
     (with-temp-file (expand-file-name "helper.el" tests)
       (prin1 `(load ,(expand-file-name "helper.el" +test-dir) nil t) (current-buffer)))
     (pcase-dolist (`(,name . ,content) files)
@@ -480,6 +487,38 @@ kept. One at a time (JOBS=1): the order they end in, they start in."
       (+test-harness--run-sh files '("RAM_DISK=0" "JOBS=1") "a")
       (should (string-match-p "^unit test-b 1 40$" +test-harness--durations))
       (should (string-match-p "^unit test-a 1 [0-9]+$" +test-harness--durations)))))
+
+(ert-deftest harness/run-sh-all-takes-a-crew-s-place ()
+  "Run by an agent of a crew, `run.sh all' asks for a place for a test suite
+before its first test; with a file named, or `unit', it doesn't, nor does
+the user's `run.sh all'."
+  (let ((files '(("test-a.el" . "(ert-deftest run/a () (should t))\n")))
+        (agent '("AGENT_WORKSPACE_AGENT=ken")))
+    (let ((+test-harness--kind "all"))
+      (pcase-let ((`(,status ,output) (+test-harness--run-sh files agent)))
+        (should (eql status 0))
+        (should (string-match "\\`asked: suite --project .* --name tests/run\\.sh all\n" output))
+        (should (string-match-p "All 1 test files passed" output)))
+      (should-not (string-search "asked:" (cadr (+test-harness--run-sh files agent "a"))))
+      (should-not (string-search "asked:" (cadr (+test-harness--run-sh files '("AGENT_WORKSPACE_AGENT"))))))
+    (should-not (string-search "asked:" (cadr (+test-harness--run-sh files agent))))))
+
+(ert-deftest harness/no-git-maintenance-beside-a-bd-template ()
+  "Making a bd project starts no git maintenance: it went on in the
+background, and its lock file, gone while cp copied the template, failed
+the copy."
+  (skip-unless (executable-find "bd"))
+  (let* ((dir (make-temp-file (+test-tmp-file "bd-maintenance-") t))
+         (trace (+test-tmp-file "bd-maintenance.trace"))
+         (process-environment (cons (concat "GIT_TRACE=" trace) process-environment))
+         (default-directory (file-name-as-directory dir))
+         (+test-bd--templates nil))
+    (+test-bd-init "--quiet" "--prefix" "m")
+    (with-temp-buffer
+      (insert-file-contents trace)
+      (should (string-search "git commit" (buffer-string)))
+      (goto-char (point-min))
+      (should-not (re-search-forward "run_command:.*git maintenance run" nil t)))))
 
 (ert-deftest harness/run-sh-tests-read-nothing ()
   "A test asking (y-or-n-p) gets no answer: its Emacs's stdin /dev/null,

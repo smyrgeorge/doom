@@ -17,6 +17,9 @@ A failing or flaky test is a bug to fix in the config, not a test to relax.
 
 ## Running them
 
+`tests/run.sh all` run by an agent of a crew first waits for one of the crew's
+[places for test suites](agent-workspace.md#test-suites-at-once). Yours never waits.
+
 Test files run several at once, the longest first, and each result shows as soon as its file ends. In a terminal, a line
 under the results says how many files are done and running. `Ctrl+C` stops them all. These variables change how they
 run:
