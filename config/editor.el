@@ -304,6 +304,13 @@ An entry overrides a mode's own (set in config.el).")
 ;; is skipped while package.el knows no packages; package-lint's others run as
 ;; before, and a package's CI runs it with MELPA's index (editor/package-lint.el).
 
+;; A NEWLINE WITH TEXT ADDED AFTER IT
+;; Doom continues a comment on RET, looking for the newline just typed before
+;; point. Where a mode had already added text after it (agent-shell, a list's
+;; next "- "), it wasn't found, and each newline there ended in an error.
+;; Emacs's own indentation skips such a newline; so does Doom's part now
+;; (editor/newline.el).
+
 ;; EVIL
 ;; Saving a buffer returns to normal state.
 (add-hook! 'after-save-hook #'evil-normal-state)
@@ -450,3 +457,4 @@ An entry overrides a mode's own (set in config.el).")
 (load! "editor/long-lines")
 (load! "editor/large-files")
 (load! "editor/package-lint")
+(load! "editor/newline")
