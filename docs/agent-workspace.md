@@ -155,6 +155,25 @@ fault's cause and writes it into the issue. It can't edit files.
 The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
 starter's, as for the [lead](#this-projects-lead).
 
+## This project's planner
+
+The planner, `.agent-workspace/roles/planner.md`, is the package's starter with one thing more: the step `plan` of the
+flow [build](#build), where it turns a rough issue into one a builder can work from alone. It can't edit files. This
+project's crew has none until you add one.
+
+- It reads the issue and the code it touches, then rewrites the title, the description, the design and the acceptance
+  criteria. Your own words stay in the issue, unchanged, under "Original request".
+- It adds the library's label when the issue changes an agent library.
+- The issue is clear: it goes to a builder, without asking you.
+- A decision is yours: it raises its hand and asks. It adds no scope and fills no gap with a guess. The issue stays at
+  `plan` until you answer.
+- The issue is too big for one branch: it proposes a split. Once you agree, it files each part at `build`, linked and in
+  the order they need, and closes the original.
+- An epic labelled `plan` that's in no flow is split into children, as the starter does: it shows you the plan first.
+
+The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
+starter's, as for the [lead](#this-projects-lead).
+
 ## This project's lead
 
 This config's lead, `.agent-workspace/roles/lead.md`, is the package's starter lead, which acts on the
@@ -193,15 +212,22 @@ its agent's commands say which part it's in, with nothing to report.
 | Step | Whose | Its outcomes | The parts |
 |---|---|---|---|
 | `open` | Yours | You open the fix: on to `build` | |
+| `plan` | A planner's | `clear`: on to `build`. `split`: its parts are filed at `build`, and the issue closes | |
 | `build` | A builder's | Done: on to `review` | `check` (`scripts/lib-check.sh`) |
 | `review` | The reviewer's | `merged`: the issue closes. `changes`: back to `build`, to the same builder | `check`, `push` (`scripts/lib-push.sh`), `suite` (`tests/run.sh all`), `merge` (into your checkout, not the trial one), `load` (`scripts/config-reload.sh`) |
 
 - A fix found by an investigation starts at `open`, `blocked`, and no builder takes it. The flow's pane lists it under
   "Waiting for you". Press `x` on it to open it: a builder takes it next.
-- An issue filed to be built starts at `build` and waits for nobody, Agent UI's bug reports among them.
-- Such an issue has the labels `build` and `flow:build`, and the library's when it changes one (`agent-ui`,
+  It never goes to `plan`.
+- An issue filed to be built starts at `plan` or at `build`, as whoever files it chooses:
+  - at `build` when it's complete: a builder can work from it alone. It waits for nobody. Agent UI's bug reports start
+    there.
+  - at `plan` when it's a rough idea, it looks too big for one branch, or nobody has read the code yet. A
+    [planner](#this-projects-planner) completes it first. With no planner in the crew, it waits for one.
+- Such an issue has the labels `build` (or `plan`) and `flow:build`, and the library's when it changes one (`agent-ui`,
   `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
-  issue through every step and gets each agent its worktree. Without `build`, no agent takes the issue.
+  issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, no agent
+  takes the issue.
 - The issue reader's Flow section lists the parts with how long each took, a suite that failed and ran again both times.
   The flow's bar, on the app's stage, shows once the file is there.
 

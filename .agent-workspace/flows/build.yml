@@ -1,16 +1,27 @@
 # An issue of this config's or of an agent library's (agent-ui, agent-workflow, agent-workspace,
-# agent-workspace-telegram), labelled flow:build and build, and the library's label beside them, which stays on it
-# through both steps. Emacs follows a step's parts from the commands its agent runs: a part's regexp matches one at its
-# start, or after && or ;, not a grep for it or a watch on it.
+# agent-workspace-telegram), labelled flow:build and build (or plan, its first step a planner's), and the library's
+# label beside them, which stays on it through every step. Emacs follows a step's parts from the commands its agent
+# runs: a part's regexp matches one at its start, or after && or ;, not a grep for it or a watch on it.
 name: build
-description: A change to this config or to an agent library, built by a builder, then reviewed, merged or pushed, and loaded into Emacs by the reviewer.
+description: >-
+  A change to this config or to an agent library, built by a builder, then reviewed, merged or pushed, and loaded into
+  Emacs by the reviewer. Start it at build when the issue is complete: a builder can work from it alone. Start it at
+  plan when it's a rough idea, looks too big for one branch, or nobody has read the code yet: a planner completes it
+  first.
 jobs:
   # The user's: a fix found by an investigation waits here until they open it.
-  # An issue filed to be built starts at build.
+  # Opened, it goes to build, never to plan.
   open:
     role: user
+  # Optional: a rough issue starts here, a complete one at build. The planner asks the user only for a decision that's
+  # theirs (the issue stays here meanwhile), or before it splits the issue.
+  plan:
+    role: planner
+    outcomes:
+      clear: continue
+      split: flow build build
   build:
-    needs: open
+    needs: [open, plan]
     role: builder
     parts:
       check: '\(^\|&& \|; \)[^ "]*scripts/lib-check\.sh agent-'

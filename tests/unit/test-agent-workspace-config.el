@@ -10,7 +10,8 @@
 ;; and the agent libraries, neither merging nor pushing; the reviewer
 ;; merging and pushing with lib-push.sh, editing nothing; git push denied
 ;; both; the investigator the package's starter, filing each fix as an issue
-;; of its own); this project's crew
+;; of its own; the planner the package's starter, completing a rough issue
+;; for a builder at the build flow's step plan); this project's crew
 ;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
 ;; project's keys only; its flows (.agent-workspace/flows), their parts
 ;; matching the commands its roles run; the package's starter monitors this project keeps as
@@ -189,11 +190,12 @@ no layout's selected or open."
 
 (ert-deftest agent-workspace-config/the-starters-extended ()
   "This config's lead (doom-7nkl.7, since doom-q60c only by its Telegram
-note) and investigator (doom-ui3c, an investigation's several fixes) are
+note), investigator (doom-ui3c, an investigation's several fixes) and
+planner (doom-p0rl, the build flow's step plan) are
 the package's starters, extended: their every line of instructions, tool
 and denied tool still there, so a change of a starter's fails here until
 it's brought in by hand."
-  (dolist (name '("lead" "investigator"))
+  (dolist (name '("lead" "investigator" "planner"))
     (ert-info (name)
       (let ((role (+test-awcfg--role name))
             (starter (car (agent-workspace-role-read
@@ -387,9 +389,9 @@ watcher they started stopped before their turn ends."
 
 (ert-deftest agent-workspace-config/this-project-s-flows ()
   "This project's flows (.agent-workspace/flows), read with no problem.
-build: opened by the user, built by the builder, then reviewed by the
-reviewer, who ends it or returns it; investigate (doom-ui3c): the
-investigator's.  build's parts match the commands those roles run, not one that
+build: opened by the user or completed by the planner (doom-p0rl), built by
+the builder, then reviewed by the reviewer, who ends it or returns it;
+investigate (doom-ui3c): the investigator's.  build's parts match the commands those roles run, not one that
 only names them, nor the trial merge."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
@@ -401,7 +403,7 @@ only names them, nor the trial merge."
                      '(("investigate" . "investigator"))))
       (let ((jobs (plist-get (cdr (assoc "build" flows)) :jobs)))
         (should (equal (mapcar (lambda (job) (cons (car job) (plist-get (cdr job) :role))) jobs)
-                       '(("open" . "user") ("build" . "builder") ("review" . "reviewer"))))
+                       '(("open" . "user") ("plan" . "planner") ("build" . "builder") ("review" . "reviewer"))))
         (should (equal (mapcar #'car (plist-get (cdr (assoc "review" jobs)) :outcomes)) '("merged" "changes"))))
       (cl-flet ((part (role command)
                   (let ((case-fold-search nil))
@@ -432,7 +434,9 @@ only names them, nor the trial merge."
   "Where a new issue starts (doom-ui3c): one to build, at build, open, the
 builder's at once; a fix found by an investigation, at open, blocked, with
 no role's label, so no loop takes it, waiting for the user, who moves it on
-to the builders; an investigation, or an incident, at investigate."
+to the builders, not to plan; a rough one, at plan, open, the planner's
+(doom-p0rl), the flow's description saying when; an investigation, or an
+incident, at investigate."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (let ((starts (agent-workspace-flow-starts +test-root "build")))
@@ -440,6 +444,15 @@ to the builders; an investigation, or an incident, at investigate."
                      '(:labels ("flow:build" "step:open") :role-labels nil :status "blocked")))
       (should (equal (cdr (assoc "build" starts))
                      '(:labels ("build" "flow:build") :role-labels ("build") :status "open"))))
+    (let ((flow (cdr (assoc "build" (agent-workspace-flows +test-root)))))
+      (should (equal (mapcar #'car (agent-workspace-flow-starts +test-root "build")) '("open" "plan" "build")))
+      (should (equal (cdr (assoc "plan" (agent-workspace-flow-starts +test-root "build")))
+                     '(:labels ("plan" "flow:build") :role-labels ("plan") :status "open")))
+      (should (equal (agent-workspace--flow-ways flow "open") '(("done" on "build"))))
+      (should (equal (agent-workspace--flow-ways flow "plan") '(("clear" on "build") ("split" flow ("build" "build")))))
+      (dolist (when '("Start it at build when the issue is complete" "plan when it's a rough idea"
+                      "too big for one branch" "nobody has read the code yet"))
+        (ert-info (when) (should (string-search when (plist-get flow :description))))))
     (should (equal (agent-workspace-flow-starts +test-root "investigate")
                    '(("investigate" :labels ("investigation" "flow:investigate")
                       :role-labels ("investigation" "incident") :status "open"))))
@@ -449,6 +462,7 @@ to the builders; an investigation, or an incident, at investigate."
                   (list (plist-get at :flow) (plist-get at :job) (plist-get at :state)))))
       (should (equal (at 'blocked "flow:build" "step:open" "agent-ui") '("build" "open" user)))
       (should (equal (seq-take (at 'open "build" "flow:build") 2) '("build" "build")))
+      (should (equal (seq-take (at 'open "plan" "flow:build" "agent-ui") 2) '("build" "plan")))
       (should (equal (seq-take (at 'open "incident" "flow:investigate") 2) '("investigate" "investigate"))))
     (let ((target (agent-workspace--flow-target
                    +test-root (cdr (assoc "build" (agent-workspace-flows +test-root))) "open" "build" nil nil)))
@@ -474,6 +488,37 @@ that several fixes are several issues, none a builder's yet."
                     "gets the library's label too"
                     "tell the user which fixes wait for their OK"))
       (ert-info (rule) (should (string-search rule instructions))))))
+
+(ert-deftest agent-workspace-config/a-rough-issue-planned ()
+  "What the planner is told (doom-p0rl): its first message, how a clear issue
+goes on to build and how a split one's parts are filed there, open, linked
+to it, and it closes; its role, that the original words stay, that a
+decision is asked and a split agreed first; editing denied it, bd not."
+  (let* ((agent-workspace-local-roles-directory "no-local-roles/")
+         (agent-workspace--roles-quiet t)
+         (agent-workspace-agents-talk t)
+         (told (agent-workspace--flow-told
+                (agent-workspace--make-agent :name "jo" :role "planner" :project +test-root)
+                '(:id "doom-x" :status in_progress :type "feature" :labels ("plan" "flow:build")) nil))
+         (role (+test-awcfg--role "planner"))
+         (rules (+test-awcfg--rules role)))
+    (dolist (text '("bd update doom-x --remove-label plan --add-label build --status open --assignee \"\""
+                    "--labels flow:build,build --deps related:doom-x" "bd close doom-x"))
+      (ert-info (text) (should (string-search text told))))
+    (dolist (rule '("Keep the user's original words"
+                    "Never make a decision that's the user's"
+                    "Add no scope they didn't ask for, and fill no gap with a guess"
+                    "add that library's label"
+                    "without asking the user"
+                    "raise your hand and ask them"
+                    "file nothing before they agree"
+                    "File them all before you close the original"
+                    "skills/writing-style/SKILL.md"
+                    "writing-issues.md"))
+      (ert-info (rule) (should (string-search rule (plist-get role :instructions)))))
+    (should (equal (plist-get role :labels) '("plan")))
+    (should (eq (+test-awcfg--edit rules (expand-file-name "config.el" +test-root)) 'reject))
+    (should (eq (+test-awcfg--command rules "bd update doom-x --title \"A: b\"") 'allow))))
 
 (ert-deftest agent-workspace-config/its-keys ()
   "SPC o w opens the crew, in its own workspace only (no SPC o W: in the
