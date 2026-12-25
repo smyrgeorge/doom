@@ -232,7 +232,9 @@ reviewer (`.agent-workspace/roles/reviewer.md`) reviews and pushes. An issue goe
   builder a worktree of `~/dev/agent-ui`, on the issue's branch, from the library's `main`, in
   `.agent-shell/repositories/builder-NAME/agent-ui`. The issue's first prompt names it.
   - Handed over, the branch goes to the reviewer's worktree (`reviewer-NAME/agent-ui`), the builder's removed. Only once
-    the builder has ended its turn, nothing uncommitted there: commit everything, then hand over and end your turn.
+    the builder has ended its turn or works on another issue, nothing uncommitted there and no command running in it:
+    commit everything, stop your commands, then hand over and end your turn. Until then the reviewer's loop leaves the
+    issue for later and takes the next.
   - Returned, it goes back to the builder's the same way.
   - agent-workspace removes it once the issue is closed and its branch is in the library's `main`, which `lib-push.sh`
     sees to.
