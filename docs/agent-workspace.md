@@ -94,10 +94,18 @@ The crew's issues are the project's [Beads](issues.md) issues.
 
 ## This project's crew
 
-[Scaling](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#scaling) is on for this project, with
-its default options. The committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the lead, ada.
-Scaling adds a builder, a reviewer, an investigator or a planner when an issue waits for one, and removes it again once
-it has been idle for long enough. The lead always stays.
+[Scaling](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#scaling) is on for this project. The
+committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the lead, ada. Scaling adds a builder, a
+reviewer, an investigator or a planner when an issue waits for one, and removes it again once it has been idle for long
+enough. The lead always stays.
+
+It's quicker here than by default; the other options are at their defaults:
+
+| Option | Here | Default | What it does |
+|---|---|---|---|
+| `add_after_minutes` | 5 | 10 | How long a role's issues wait before it gets one more agent. Its first comes at once |
+| `down_to_one_after_minutes` | 10 | 15 | How long a role is idle before it goes down to one agent |
+| `down_to_zero_after_minutes` | 30 | 60 | How long a role is idle before its last agent goes |
 
 - **Turn it off for everyone:** set `"enabled": false` under `scaling`, in the `settings` of
   `.agent-workspace/crew.json`.
