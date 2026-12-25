@@ -85,7 +85,7 @@ Mermaid diagrams (the `mermaid` component, and a `markdown` one's blocks) are dr
 
 A bug in Agent UI itself, reported by the agent (`agent-ui bug`, asking you first) or by you (`b` on a component,
 `M-x agent-ui-report-bug`), is filed into this config's [Beads issues](issues.md), labelled `agent-ui`, `build` and
-`flow:change` (a builder of this config's crew takes it), whatever project the session is in. A similar open bug gets a
+`flow:build` (a builder of this config's crew takes it), whatever project the session is in. A similar open bug gets a
 note instead. `RET` right after opens it in the issue view. The
 component types the agent makes and you keep (in `.agent-ui/kept/`) get an issue each, for their tests and docs.
 

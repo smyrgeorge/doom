@@ -49,14 +49,14 @@ them in their working copies, and the session here runs them.
 
 ## Its issue: in Beads, here
 
-- **Filed here:** this project's Beads (`bd`), labelled with the library, and `build` and `flow:change` for the
-  crew to take it: `bd create ... --labels agent-workflow,build,flow:change`. One spanning several gets each library's
+- **Filed here:** this project's Beads (`bd`), labelled with the library, and `build` and `flow:build` for the
+  crew to take it: `bd create ... --labels agent-workflow,build,flow:build`. One spanning several gets each library's
   label. The user may say not to open one; then don't.
 - **Its id stays out of the library's commits:** never in their messages. They're public repositories with their
   own history. This config's commits name it as they always do.
 - **Closed** once the change is pushed and in the user's Emacs.
 - **Agent UI's own bug reports** (`agent-ui bug`, `b` on a component) land here too, labelled `agent-ui`, `build` and
-  `flow:change`.
+  `flow:build`.
 
 ## Making the change
 
@@ -223,10 +223,10 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 ## In a crew
 
 This project's builders (`.agent-workspace/roles/builder.md`) change the libraries as they change this config, and its
-reviewer (`.agent-workspace/roles/reviewer.md`) reviews and pushes. An issue goes through the flow `change`: `build`,
-then `review`, which ends it or returns it to its builder.
+reviewer (`.agent-workspace/roles/reviewer.md`) reviews and pushes. An issue goes through the flow `build`: its step
+`build`, then `review`, which ends it or returns it to its builder.
 
-- **Its labels:** the library's, `flow:change`, and `build` or `review`, its step's. The library's label is no role's:
+- **Its labels:** the library's, `flow:build`, and `build` or `review`, its step's. The library's label is no role's:
   it stays through both steps, and gets each agent its worktree. `agent-ui` alone, without `build`, is taken by nobody.
 - **Their worktrees:** both roles list the four libraries as their `repositories`. An issue labelled `agent-ui` gets its
   builder a worktree of `~/dev/agent-ui`, on the issue's branch, from the library's `main`, in
