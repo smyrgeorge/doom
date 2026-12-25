@@ -97,7 +97,8 @@ The crew's issues are the project's [Beads](issues.md) issues.
 Every change, to this config or to the agent libraries (Agent UI, Agent workflow, Agent workspace, Agent workspace
 Telegram, in `~/dev`: [agent-libraries](ai-agents.md#agent-libraries)), is built by a builder,
 `.agent-workspace/roles/builder.md`, then reviewed and merged by [the reviewer](#this-projects-reviewer). It takes the
-package's builder's place. It loops on `build` issues, up to 2 of it at once.
+package's builder's place. It loops on `build` issues. Add as many as you want: no role of this
+project limits how many of it run.
 
 - It makes the change with its tests (a fix with a test that fails without it, a feature with its doc), commits it in
   small commits, and reviews its own diff against the issue: bugs first, then what's missing, then what could be simpler.
@@ -121,9 +122,9 @@ package's builder's place. It loops on `build` issues, up to 2 of it at once.
 
 ## This project's reviewer
 
-The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It loops on `review` issues, one in this
-project's crew and up to 2 at once. It checks a change against its issue, then merges or pushes it, loads it into your
-Emacs and closes the issue, without asking you. It can't edit files: a problem returns the issue to its builder.
+The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It loops on `review` issues, as many of
+it as you add. It checks a change against its issue, then merges or pushes it, loads it into your Emacs and closes the
+issue, without asking you. It can't edit files: a problem returns the issue to its builder.
 
 - It starts the checks first and reads the change while they run:
   - for this config, the merge tried outside your checkout (`/tmp/merge-doom-NAME`, detached at `main`) and the whole

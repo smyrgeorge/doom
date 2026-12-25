@@ -205,7 +205,7 @@ it's brought in by hand."
         (dolist (key '(:tools :deny))
           (dolist (tool (plist-get starter key))
             (ert-info ((format "%s %s" key tool)) (should (member tool (plist-get role key))))))
-        (dolist (key '(:labels :hands-to :leads :max :icon :colour))
+        (dolist (key '(:labels :hands-to :leads :icon :colour))
           (should (equal (plist-get role key) (plist-get starter key))))))))
 
 (ert-deftest agent-workspace-config/the-lead-acts-on-the-unstick-monitor ()
@@ -250,14 +250,22 @@ sleep and issues left for their word. It still edits nothing."
             (should (member tool (plist-get lead :deny)))))
       (remhash +test-root agent-workspace--roles-cache))))
 
+(ert-deftest agent-workspace-config/no-limit-on-a-role-s-agents ()
+  "None of this project's roles has a max: as many agents of each as you
+add (doom-1pq5)."
+  (dolist (file (directory-files (expand-file-name ".agent-workspace/roles" +test-root) t "\\.md\\'"))
+    (ert-info (file)
+      (let ((role (car (agent-workspace-role-read file))))
+        (should role)
+        (should-not (plist-get role :max))))))
+
 (ert-deftest agent-workspace-config/the-builder-builds-config-and-libraries ()
   "The builder's rules (doom-4iwn): this config's tests and commits; in its
 own worktree of each library, selected by its label, edits, make, and git a
 subcommand at a time, a rebase only on GitHub's main, never with git's
-options (doom-djc.75); lib-check.sh.  Up to 2 of it."
+options (doom-djc.75); lib-check.sh."
   (let* ((role (+test-awcfg--role "builder"))
          (rules (+test-awcfg--rules role)))
-    (should (eql (plist-get role :max) 2))
     (should (equal (plist-get role :hands-to) '("reviewer")))
     (should (equal (mapcar (lambda (repository)
                              (list (plist-get repository :label) (plist-get repository :name)
@@ -300,7 +308,6 @@ there, the merge into the main checkout and its load, a library checked,
 pushed with lib-push.sh and loaded; its worktrees of the libraries read."
   (let* ((role (+test-awcfg--role "reviewer"))
          (rules (+test-awcfg--rules role)))
-    (should (eql (plist-get role :max) 2))
     (should (equal (plist-get role :returns-to) '("builder")))
     (should (equal (plist-get role :repositories)
                    (plist-get (+test-awcfg--role "builder") :repositories)))
