@@ -99,7 +99,7 @@ committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the
 reviewer, an investigator or a planner when an issue waits for one, and removes it again once it has been idle for long
 enough. The lead always stays.
 
-It's quicker here than by default; the other options are at their defaults:
+It's quicker here than by default; the options not named here are at their defaults:
 
 | Option | Here | Default | What it does |
 |---|---|---|---|
@@ -107,6 +107,8 @@ It's quicker here than by default; the other options are at their defaults:
 | `down_to_one_after_minutes` | 10 | 15 | How long a role is idle before it goes down to one agent |
 | `down_to_zero_after_minutes` | 30 | 60 | How long a role is idle before its last agent goes |
 
+- **Builders come sooner:** a role's own options are under `roles`. The builder's `add_after_minutes` is 2, and its
+  `max` 3: issues to build wait 2 minutes for one more builder, up to 3 of them. Its other options are the crew's.
 - **Turn it off for everyone:** set `"enabled": false` under `scaling`, in the `settings` of
   `.agent-workspace/crew.json`.
 - **Turn it off on your machine alone:** add `"scaling": {"enabled": false}` to the `settings` of your own
