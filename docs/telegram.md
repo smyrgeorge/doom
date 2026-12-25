@@ -138,7 +138,7 @@ This config turns its mode on (the bot starts polling once Emacs is idle), and s
 | What | Here |
 |---|---|
 | The bot's token | In your system's keyring (`config/emacs/keyring.el`), not auth-source |
-| Your presence | [Presence](presence.md)'s: away (or quiet), your agents' answers and raised hands reach you there by themselves; `/away`, `/quiet` and `/here` from your phone set it |
+| Your presence | [Presence](presence.md)'s: away, your agents' answers and raised hands reach you there by themselves, a hand raised before you went away too, if it still waits; `/away`, `/quiet` and `/here` from your phone set it |
 | Voice notes | Transcribed here by [voice input](voice.md) |
 | What your agents run to reach you | [`cmd/telegram`](cmd.md#cmdtelegram), a file of their project, of the temp folder or of `/tmp` |
 | How they answer you there | The writing style's section Replies read in Telegram: short, for a phone |
