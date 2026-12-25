@@ -178,6 +178,23 @@ starter's does.
 The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
 starter's. When the starter lead changes, that test fails until its change is brought into this file by hand.
 
+## This project's flows
+
+Two [flows](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#flows), in
+`.agent-workspace/flows/`, one step each, with
+[what's inside it](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#whats-inside-a-step):
+its agent's commands say which part it's in, with nothing to report.
+
+| Flow | Its issues | Its step | The parts |
+|---|---|---|---|
+| `config` | This config's own | `build`, the builder's | `suite` (`tests/run.sh all`), `merge` (into your checkout, not the trial one), `load` (`scripts/config-reload.sh`) |
+| `library` | The agent libraries' | `change`, the maintainer's | `check` (`scripts/lib-check.sh`), `push` (`scripts/lib-push.sh`) |
+
+- An issue is in one by its label, beside its role's: `flow:config` with `build`, `flow:library` with the library's.
+  Without it, it's in no flow, and goes as before.
+- The issue reader's Flow section lists the parts with how long each took, a suite that failed and ran again both times.
+  The flow's bar, on the app's stage, shows once these files are there.
+
 ## This project's monitors
 
 A [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) acts on the crew by itself, when
@@ -252,6 +269,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/roles/maintainer.md` | [This project's maintainer](#this-projects-maintainer), the agent libraries' work |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds, reviews, runs the whole suite on it merged, and merges |
 | `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports, its answer reaching you in Telegram |
+| `.agent-workspace/flows/config.yml`, `library.yml` | [This project's flows](#this-projects-flows): the builder's and the maintainer's step, their parts |
 | `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
 | `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the agents a fresh clone starts, their roles, colours and loops, the layout and settings; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |

@@ -1,0 +1,11 @@
+# An issue of this config's own, labelled flow:config and build. Emacs follows its parts from the commands its builder
+# runs: a part's regexp matches one at its start, or after && or ;, not a grep for it or a watch on it.
+name: config
+description: A change to this config, built, run through the whole suite merged, and merged into main by its builder.
+jobs:
+  build:
+    role: builder
+    parts:
+      suite: '\(^\|&& \|; \)\(time \)?[^ "]*tests/run\.sh all'
+      merge: '\(^\|&& \|; \)git -C [^ ]*/\.config/doom merge --no-ff'
+      load: '\(^\|&& \|; \)[^ ]*scripts/config-reload\.sh '

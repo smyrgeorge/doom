@@ -9,7 +9,8 @@
 ;; answer reaching the user in Telegram; the maintainer pushing with
 ;; lib-push.sh, git push denied it); this project's crew
 ;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
-;; project's keys only; the package's starter monitors this project keeps as
+;; project's keys only; its flows (.agent-workspace/flows), their parts
+;; matching the commands its roles run; the package's starter monitors this project keeps as
 ;; they ship, unstick reporting a stalled agent to the lead,
 ;; restart-long-running starting the lead and the scribe again, fresh, and
 ;; leftover-background asking a looping agent to stop what it left running
@@ -327,6 +328,41 @@ started before its turn ends; its other rules there still."
                           "Nothing is merged until the whole suite passes."))
             (ert-info (rule) (should (string-search rule instructions)))))
       (remhash +test-root agent-workspace--roles-cache))))
+
+;; ====== THIS PROJECT'S FLOWS ======
+
+(ert-deftest agent-workspace-config/this-project-s-flows ()
+  "This project's flows (.agent-workspace/flows), read with no problem: the
+config's issues, the builder's; the libraries', the maintainer's.  Their
+parts match the commands those roles run, not one that only names them, nor
+the trial merge."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (should-not (agent-workspace-flow-problems +test-root))
+    (let ((flows (agent-workspace-flows +test-root)))
+      (should (equal (sort (mapcar #'car flows) #'string<) '("config" "library")))
+      (cl-flet ((part (role command)
+                  (let ((case-fold-search nil))
+                    (cl-loop for (_ . flow) in flows
+                             thereis (cl-loop for (_ . job) in (plist-get flow :jobs)
+                                              when (equal (plist-get job :role) role)
+                                              return (car (seq-find (lambda (part) (string-match-p (cdr part) command))
+                                                                    (plist-get job :parts))))))))
+        (pcase-dolist (`(,role ,command ,part)
+                       '(("builder" "/tmp/merge-doom-ken/tests/run.sh all" "suite")
+                         ("builder" "cd /tmp/merge-doom-ken && tests/run.sh all > /tmp/ken.log 2>&1" "suite")
+                         ("builder" "git log -1 main; time /tmp/merge-doom-ken/tests/run.sh all" "suite")
+                         ("builder" "tests/run.sh unit beads" nil)
+                         ("builder" "until ! pgrep -f \"/tmp/merge-doom-ken/tests/run.sh all\"; do sleep 15; done" nil)
+                         ("builder" "git -C /tmp/merge-doom-ken merge --no-ff --no-edit fix/a" nil)
+                         ("builder" "git -C /home/ann/.config/doom merge --no-ff --no-edit fix/a" "merge")
+                         ("builder" "git -C /home/ann/.config/doom merge --abort" nil)
+                         ("builder" "/home/ann/.config/doom/scripts/config-reload.sh fix/a" "load")
+                         ("builder" "grep -n exit scripts/config-reload.sh docs/tests.md" nil)
+                         ("maintainer" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
+                         ("maintainer" "/home/ann/.config/doom/scripts/lib-push.sh agent-ui" "push")
+                         ("maintainer" "sed -n 1,9p scripts/lib-push.sh" nil)))
+          (should (equal (list command (part role command)) (list command part))))))))
 
 (ert-deftest agent-workspace-config/its-keys ()
   "SPC o w opens the crew, in its own workspace only (no SPC o W: in the
