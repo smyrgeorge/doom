@@ -19,7 +19,10 @@
       "threads": "on-demand"
     },
     "scaling": {
-      "enabled": true
+      "enabled": true,
+      "add_after_minutes": 5,
+      "down_to_one_after_minutes": 10,
+      "down_to_zero_after_minutes": 30
     }
   }
 }

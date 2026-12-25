@@ -178,7 +178,9 @@ no layout's selected or open."
                                          (eq (plist-get agent :loop) t)))
                                  (plist-get data :agents))
                          '(("ada" "lead" nil))))
-          (should (equal (plist-get (plist-get data :settings) :scaling) '(:enabled t))))
+          (should (equal (plist-get (plist-get data :settings) :scaling)
+                         '(:enabled t :add_after_minutes 5 :down_to_one_after_minutes 10
+                           :down_to_zero_after_minutes 30))))
       (remhash +test-root agent-workspace--roles-cache))
     (should-not (seq-difference (cl-loop for key in data by #'cddr collect key)
                                 '(:version :agents :favourites :layout :settings)))
@@ -191,7 +193,8 @@ no layout's selected or open."
 
 (ert-deftest agent-workspace-config/this-project-s-scaling ()
   "Scaling is on for this project (doom-9hif.6), read as on a fresh clone
-\(no local crew.json): its default options, and no warning."
+\(no local crew.json): its own waiting times (doom-jyl5), the other options at
+their defaults, and no warning."
   (let ((agent-workspace-crew-file "no-local-crew/crew.json")
         (agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t)
@@ -205,8 +208,8 @@ no layout's selected or open."
         (cl-letf (((symbol-function 'display-warning)
                    (lambda (_type message &rest _) (push message warnings))))
           (should (equal (agent-workspace-scaling-options +test-root)
-                         '(:enabled t :add-after-minutes 10 :down-to-one-after-minutes 15
-                           :down-to-zero-after-minutes 60 :max-per-role 3 :max-agents 8
+                         '(:enabled t :add-after-minutes 5 :down-to-one-after-minutes 10
+                           :down-to-zero-after-minutes 30 :max-per-role 3 :max-agents 8
                            :max-test-suites 2 :exclude-roles nil :roles nil)))
           (should-not warnings))
       (remhash +test-root agent-workspace--roles-cache))))
