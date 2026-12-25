@@ -52,6 +52,8 @@ them in their working copies, and the session here runs them.
 - **Filed here:** this project's Beads (`bd`), labelled with the library, and `build` and `flow:build` for the
   crew to take it: `bd create ... --labels agent-workflow,build,flow:build`. One spanning several gets each library's
   label. The user may say not to open one; then don't.
+- **A rough one** (an idea, too big for one branch, the code not read yet) gets `plan` in place of `build`: a planner
+  completes it first, then it goes to a builder.
 - **Its id stays out of the library's commits:** never in their messages. They're public repositories with their
   own history. This config's commits name it as they always do.
 - **A fault whose cause isn't known** is an investigation first: the library's label, `investigation` (or `incident`)
@@ -227,11 +229,12 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 
 This project's builders (`.agent-workspace/roles/builder.md`) change the libraries as they change this config, and its
 reviewer (`.agent-workspace/roles/reviewer.md`) reviews and pushes. An issue goes through the flow `build`: its step
-`build`, then `review`, which ends it or returns it to its builder. A fix found by an investigation starts a step
-earlier, at `open`, until the user opens it.
+`build`, then `review`, which ends it or returns it to its builder. A fix found by an investigation starts
+earlier, at `open`, until the user opens it, and a rough issue at `plan`, until a planner has completed it.
 
-- **Its labels:** the library's, `flow:build`, and `build` or `review`, its step's. The library's label is no role's:
-  it stays through both steps, and gets each agent its worktree. `agent-ui` alone, without `build`, is taken by nobody.
+- **Its labels:** the library's, `flow:build`, and `build` or `review` (or `plan`), its step's. The library's label is no
+  role's: it stays through every step, and gets the builder and the reviewer their worktrees. `agent-ui` alone, without a
+  step's label, is taken by nobody.
 - **Their worktrees:** both roles list the four libraries as their `repositories`. An issue labelled `agent-ui` gets its
   builder a worktree of `~/dev/agent-ui`, on the issue's branch, from the library's `main`, in
   `.agent-shell/repositories/builder-NAME/agent-ui`. The issue's first prompt names it.
