@@ -107,15 +107,15 @@
 
 ;; Agent workspace: a crew of coding agents on one project, run from one app
 ;; (config/agent-workspace.el), its own package (github.com/smyrgeorge/
-;; agent-workspace), on agent-shell and Agent UI; its bin/ and starters/ with
-;; its Lisp. From its working copy in ~/dev/agent-workspace where there's one
-;; (its changes, as they're made); else from GitHub, not pinned: its latest
-;; commit (doom sync -u to update).
+;; agent-workspace), on agent-shell and Agent UI; its bin/, starters/, and the
+;; skill its agents read (skills/, docs/) with its Lisp. From its working copy
+;; in ~/dev/agent-workspace where there's one (its changes, as they're made);
+;; else from GitHub, not pinned: its latest commit (doom sync -u to update).
 (if (file-directory-p "~/dev/agent-workspace")
     (package! agent-workspace
-      :recipe (:local-repo "~/dev/agent-workspace" :files (:defaults "bin" "starters")))
+      :recipe (:local-repo "~/dev/agent-workspace" :files (:defaults "bin" "skills" "docs" "starters")))
   (package! agent-workspace
-    :recipe (:host github :repo "smyrgeorge/agent-workspace" :files (:defaults "bin" "starters"))))
+    :recipe (:host github :repo "smyrgeorge/agent-workspace" :files (:defaults "bin" "skills" "docs" "starters"))))
 
 ;; Agent workspace Telegram: a crew of coding agents in a Telegram group,
 ;; through a bot of yours that Emacs runs, its own package
