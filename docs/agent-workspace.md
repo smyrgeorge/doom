@@ -279,8 +279,10 @@ The crew's agents run at most 2 heavy test suites at once, so your machine stays
 `tests/run.sh all`. A third waits, saying who holds the places, and starts once one is free. A suite that ends or is
 killed gives its place back.
 
-- The limit is `max_test_suites` in `.agent-workspace/scaling.json`, or `agent-workspace-scaling-max-test-suites` in
-  your `config.el`.
+- The limit is `max_test_suites` in `crew.json`'s settings (`"settings": {"scaling": {"max_test_suites": 2}}`), yours
+  in `.agent-shell/agent-workspace/` over the project's in `.agent-workspace/`, or
+  `agent-workspace-scaling-max-test-suites` in your `config.el`. After an edit of `crew.json`, `gR` in the app reads
+  it.
 - One `lib-check.sh` still runs at a time. One waiting for another holds no place.
 - What you run yourself never waits for a place, and takes none.
 - `tests/run.sh` with a test's name, `unit` or `e2e` takes no place.
