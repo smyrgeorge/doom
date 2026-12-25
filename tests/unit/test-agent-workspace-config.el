@@ -379,7 +379,7 @@ watcher they started stopped before their turn ends."
 ;; ====== THIS PROJECT'S FLOWS ======
 
 (ert-deftest agent-workspace-config/this-project-s-flows ()
-  "This project's one flow (.agent-workspace/flows), change, read with no
+  "This project's one flow (.agent-workspace/flows), build, read with no
 problem: built by the builder, then reviewed by the reviewer, who ends it
 or returns it.  Its parts match the commands those roles run, not one that
 only names them, nor the trial merge."
@@ -387,7 +387,7 @@ only names them, nor the trial merge."
         (agent-workspace--roles-quiet t))
     (should-not (agent-workspace-flow-problems +test-root))
     (let ((flows (agent-workspace-flows +test-root)))
-      (should (equal (mapcar #'car flows) '("change")))
+      (should (equal (mapcar #'car flows) '("build")))
       (let ((jobs (plist-get (cdar flows) :jobs)))
         (should (equal (mapcar (lambda (job) (cons (car job) (plist-get (cdr job) :role))) jobs)
                        '(("build" . "builder") ("review" . "reviewer"))))

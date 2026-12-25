@@ -170,7 +170,7 @@ starter's. When the starter lead changes, that test fails until its change is br
 
 ## This project's flows
 
-One [flow](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#flows), `change`, in
+One [flow](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#flows), `build`, in
 `.agent-workspace/flows/`, for this config's issues and the agent libraries'. Each step has
 [what's inside it](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#whats-inside-a-step):
 its agent's commands say which part it's in, with nothing to report.
@@ -180,7 +180,7 @@ its agent's commands say which part it's in, with nothing to report.
 | `build` | A builder's | Done: on to `review` | `check` (`scripts/lib-check.sh`) |
 | `review` | The reviewer's | `merged`: the issue closes. `changes`: back to `build`, to the same builder | `check`, `push` (`scripts/lib-push.sh`), `suite` (`tests/run.sh all`), `merge` (into your checkout, not the trial one), `load` (`scripts/config-reload.sh`) |
 
-- A new issue is in it with the labels `build` and `flow:change`, and the library's when it changes one (`agent-ui`,
+- A new issue is in it with the labels `build` and `flow:build`, and the library's when it changes one (`agent-ui`,
   `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
   issue through both steps and gets each agent its worktree. Without `build`, no agent takes the issue.
 - The issue reader's Flow section lists the parts with how long each took, a suite that failed and ran again both times.
@@ -260,7 +260,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds every change, this config's and the agent libraries' |
 | `.agent-workspace/roles/reviewer.md` | [This project's reviewer](#this-projects-reviewer): reviews a change, then merges or pushes it and loads it, or returns it |
 | `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports, its answer reaching you in Telegram |
-| `.agent-workspace/flows/change.yml` | [This project's flows](#this-projects-flows): the builder's and the reviewer's steps, their parts |
+| `.agent-workspace/flows/build.yml` | [This project's flows](#this-projects-flows): the builder's and the reviewer's steps, their parts |
 | `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
 | `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the agents a fresh clone starts, their roles, colours and loops, the layout and settings; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |

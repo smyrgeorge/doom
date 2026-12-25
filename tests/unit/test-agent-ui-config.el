@@ -296,7 +296,7 @@ so."
       (should (equal (funcall agent-ui-bug-function "Agent UI: x" "y" "/elsewhere/" t) '(:id "doom-x" :new t))))
     (should (equal given (list "Agent UI: x" "y" :from doom-user-dir
                                ;; A builder's next work, in this project's flow (doom-4iwn).
-                               :labels '("agent-ui" "build" "flow:change") :among '("agent-ui") :new t)))))
+                               :labels '("agent-ui" "build" "flow:build") :among '("agent-ui") :new t)))))
 
 (defmacro +test-auc-with-projects (&rest body)
   "BODY with two git repos tracking their issues with bd, `library' (prefix

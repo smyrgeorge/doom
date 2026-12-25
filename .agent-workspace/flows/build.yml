@@ -1,8 +1,8 @@
 # An issue of this config's or of an agent library's (agent-ui, agent-workflow, agent-workspace,
-# agent-workspace-telegram), labelled flow:change and build, and the library's label beside them, which stays on it
+# agent-workspace-telegram), labelled flow:build and build, and the library's label beside them, which stays on it
 # through both steps. Emacs follows a step's parts from the commands its agent runs: a part's regexp matches one at its
 # start, or after && or ;, not a grep for it or a watch on it.
-name: change
+name: build
 description: A change to this config or to an agent library, built by a builder, then reviewed, merged or pushed, and loaded into Emacs by the reviewer.
 jobs:
   build:

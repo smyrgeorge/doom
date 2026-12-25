@@ -72,7 +72,7 @@
 ;; bug, the MCP tool bug: asking you first), or you do, b on the component
 ;; in its canvas (M-x agent-ui-report-bug anywhere). It goes into this
 ;; config's Beads issues (a bug, labelled agent-ui, and build and
-;; flow:change: a builder's of the crew takes it), never the project's
+;; flow:build: a builder's of the crew takes it), never the project's
 ;; (config/beads/file.el). A similar open one is looked for by agent-ui
 ;; alone: at its review, it isn't labelled build. A message, and a
 ;; notification while Emacs isn't in front (config/notify/agent-ui.el). Without issues here (or bd):
@@ -80,7 +80,7 @@
 (setq agent-ui-bug-function
       (lambda (title description _library new)
         (+my/beads-file-bug title description :from doom-user-dir
-                            :labels '("agent-ui" "build" "flow:change") :among '("agent-ui") :new new)))
+                            :labels '("agent-ui" "build" "flow:build") :among '("agent-ui") :new new)))
 
 ;; ====== KEY BINDINGS ======
 
