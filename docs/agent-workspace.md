@@ -62,7 +62,8 @@ The Activity panel's compose line is typed in insert state, and opens in it:
 Every session is told about Emacs by this config ([Your agent](agent-shell.md)), for any agent, including the ones that
 take no system prompt (`config/agent-shell/context.el`). A crew's agent's lines are part of that, so the package's own
 system prompt is off (`agent-workspace-system-prompt`): who the agent is and how it works in its crew, the project's
-roles and how it hands an issue on, its crew and how to message, then its role's instructions.
+roles and how it hands an issue on, where [the package's skill](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/getting-started.md#the-skill)
+on how a crew works is, its crew and how to message, then its role's instructions.
 
 ## Agents other than Claude Code
 
