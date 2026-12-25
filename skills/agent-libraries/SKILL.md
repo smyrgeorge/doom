@@ -54,6 +54,9 @@ them in their working copies, and the session here runs them.
   label. The user may say not to open one; then don't.
 - **Its id stays out of the library's commits:** never in their messages. They're public repositories with their
   own history. This config's commits name it as they always do.
+- **A fault whose cause isn't known** is an investigation first: the library's label, `investigation` (or `incident`)
+  and `flow:investigate`. Its fixes are filed in the flow `build` at its step `open` (`flow:build,step:open`,
+  `blocked`), the library's label on each, and wait there for the user's OK.
 - **Closed** once the change is pushed and in the user's Emacs.
 - **Agent UI's own bug reports** (`agent-ui bug`, `b` on a component) land here too, labelled `agent-ui`, `build` and
   `flow:build`.
@@ -224,7 +227,8 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 
 This project's builders (`.agent-workspace/roles/builder.md`) change the libraries as they change this config, and its
 reviewer (`.agent-workspace/roles/reviewer.md`) reviews and pushes. An issue goes through the flow `build`: its step
-`build`, then `review`, which ends it or returns it to its builder.
+`build`, then `review`, which ends it or returns it to its builder. A fix found by an investigation starts a step
+earlier, at `open`, until the user opens it.
 
 - **Its labels:** the library's, `flow:build`, and `build` or `review`, its step's. The library's label is no role's:
   it stays through both steps, and gets each agent its worktree. `agent-ui` alone, without `build`, is taken by nobody.

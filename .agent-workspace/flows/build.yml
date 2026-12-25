@@ -5,7 +5,12 @@
 name: build
 description: A change to this config or to an agent library, built by a builder, then reviewed, merged or pushed, and loaded into Emacs by the reviewer.
 jobs:
+  # The user's: a fix found by an investigation waits here until they open it.
+  # An issue filed to be built starts at build.
+  open:
+    role: user
   build:
+    needs: open
     role: builder
     parts:
       check: '\(^\|&& \|; \)[^ "]*scripts/lib-check\.sh agent-'

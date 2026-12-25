@@ -9,7 +9,8 @@
 ;; answer reaching the user in Telegram; the builder, building this config
 ;; and the agent libraries, neither merging nor pushing; the reviewer
 ;; merging and pushing with lib-push.sh, editing nothing; git push denied
-;; both); this project's crew
+;; both; the investigator the package's starter, filing each fix as an issue
+;; of its own); this project's crew
 ;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
 ;; project's keys only; its flows (.agent-workspace/flows), their parts
 ;; matching the commands its roles run; the package's starter monitors this project keeps as
@@ -186,27 +187,26 @@ no layout's selected or open."
     (should-not (plist-member (plist-get data :layout) :selected))
     (should-not (plist-member (plist-get data :layout) :open))))
 
-(ert-deftest agent-workspace-config/the-lead-is-the-starter-s-extended ()
-  "This config's lead is the package's starter lead, extended (doom-7nkl.7,
-since doom-q60c only by its Telegram note): its every line of
-instructions, tool and denied tool still there, so a change of the
-starter's fails here until it's brought in by hand."
-  (let ((agent-workspace-local-roles-directory "no-local-roles/")
-        (agent-workspace--roles-quiet t))
-    (remhash +test-root agent-workspace--roles-cache)
-    (unwind-protect
-        (let ((lead (alist-get "lead" (agent-workspace-roles +test-root) nil nil #'equal))
-              (starter (car (agent-workspace-role-read
-                             (expand-file-name "lead.md" agent-workspace-starter-roles-directory)))))
-          (should starter)
-          (dolist (line (split-string (plist-get starter :instructions) "\n" t))
-            (ert-info (line) (should (string-search line (plist-get lead :instructions)))))
-          (dolist (key '(:tools :deny))
-            (dolist (tool (plist-get starter key))
-              (ert-info ((format "%s %s" key tool)) (should (member tool (plist-get lead key))))))
-          (dolist (key '(:leads :max :icon :colour))
-            (should (equal (plist-get lead key) (plist-get starter key)))))
-      (remhash +test-root agent-workspace--roles-cache))))
+(ert-deftest agent-workspace-config/the-starters-extended ()
+  "This config's lead (doom-7nkl.7, since doom-q60c only by its Telegram
+note) and investigator (doom-ui3c, an investigation's several fixes) are
+the package's starters, extended: their every line of instructions, tool
+and denied tool still there, so a change of a starter's fails here until
+it's brought in by hand."
+  (dolist (name '("lead" "investigator"))
+    (ert-info (name)
+      (let ((role (+test-awcfg--role name))
+            (starter (car (agent-workspace-role-read
+                           (expand-file-name (concat name ".md") agent-workspace-starter-roles-directory)))))
+        (should starter)
+        (should (eq (plist-get role :origin) 'project))
+        (dolist (line (split-string (plist-get starter :instructions) "\n" t))
+          (ert-info (line) (should (string-search line (plist-get role :instructions)))))
+        (dolist (key '(:tools :deny))
+          (dolist (tool (plist-get starter key))
+            (ert-info ((format "%s %s" key tool)) (should (member tool (plist-get role key))))))
+        (dolist (key '(:labels :hands-to :leads :max :icon :colour))
+          (should (equal (plist-get role key) (plist-get starter key))))))))
 
 (ert-deftest agent-workspace-config/the-lead-acts-on-the-unstick-monitor ()
   "The lead's standing permission (doom-7nkl.7): only the unstick monitor's
@@ -379,18 +379,22 @@ watcher they started stopped before their turn ends."
 ;; ====== THIS PROJECT'S FLOWS ======
 
 (ert-deftest agent-workspace-config/this-project-s-flows ()
-  "This project's one flow (.agent-workspace/flows), build, read with no
-problem: built by the builder, then reviewed by the reviewer, who ends it
-or returns it.  Its parts match the commands those roles run, not one that
+  "This project's flows (.agent-workspace/flows), read with no problem.
+build: opened by the user, built by the builder, then reviewed by the
+reviewer, who ends it or returns it; investigate (doom-ui3c): the
+investigator's.  build's parts match the commands those roles run, not one that
 only names them, nor the trial merge."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (should-not (agent-workspace-flow-problems +test-root))
     (let ((flows (agent-workspace-flows +test-root)))
-      (should (equal (mapcar #'car flows) '("build")))
-      (let ((jobs (plist-get (cdar flows) :jobs)))
+      (should (equal (sort (mapcar #'car flows) #'string<) '("build" "investigate")))
+      (should (equal (mapcar (lambda (job) (cons (car job) (plist-get (cdr job) :role)))
+                             (plist-get (cdr (assoc "investigate" flows)) :jobs))
+                     '(("investigate" . "investigator"))))
+      (let ((jobs (plist-get (cdr (assoc "build" flows)) :jobs)))
         (should (equal (mapcar (lambda (job) (cons (car job) (plist-get (cdr job) :role))) jobs)
-                       '(("build" . "builder") ("review" . "reviewer"))))
+                       '(("open" . "user") ("build" . "builder") ("review" . "reviewer"))))
         (should (equal (mapcar #'car (plist-get (cdr (assoc "review" jobs)) :outcomes)) '("merged" "changes"))))
       (cl-flet ((part (role command)
                   (let ((case-fold-search nil))
@@ -416,6 +420,53 @@ only names them, nor the trial merge."
                          ("reviewer" "/home/ann/.config/doom/scripts/lib-push.sh agent-ui" "push")
                          ("reviewer" "sed -n 1,9p scripts/lib-push.sh" nil)))
           (should (equal (list command (part role command)) (list command part))))))))
+
+(ert-deftest agent-workspace-config/a-new-issue-s-start ()
+  "Where a new issue starts (doom-ui3c): one to build, at build, open, the
+builder's at once; a fix found by an investigation, at open, blocked, with
+no role's label, so no loop takes it, waiting for the user, who moves it on
+to the builders; an investigation, or an incident, at investigate."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (let ((starts (agent-workspace-flow-starts +test-root "build")))
+      (should (equal (cdr (assoc "open" starts))
+                     '(:labels ("flow:build" "step:open") :role-labels nil :status "blocked")))
+      (should (equal (cdr (assoc "build" starts))
+                     '(:labels ("build" "flow:build") :role-labels ("build") :status "open"))))
+    (should (equal (agent-workspace-flow-starts +test-root "investigate")
+                   '(("investigate" :labels ("investigation" "flow:investigate")
+                      :role-labels ("investigation" "incident") :status "open"))))
+    (cl-flet ((at (status &rest labels)
+                (let ((at (agent-workspace-issue-flow
+                           +test-root (list :id "doom-x" :status status :type "bug" :labels labels))))
+                  (list (plist-get at :flow) (plist-get at :job) (plist-get at :state)))))
+      (should (equal (at 'blocked "flow:build" "step:open" "agent-ui") '("build" "open" user)))
+      (should (equal (seq-take (at 'open "build" "flow:build") 2) '("build" "build")))
+      (should (equal (seq-take (at 'open "incident" "flow:investigate") 2) '("investigate" "investigate"))))
+    (let ((target (agent-workspace--flow-target
+                   +test-root (cdr (assoc "build" (agent-workspace-flows +test-root))) "open" "build" nil nil)))
+      (should (equal (plist-get target :left) '("step:open")))
+      (should (equal (plist-get target :labels) '("build"))))))
+
+(ert-deftest agent-workspace-config/an-investigation-s-fixes ()
+  "What the investigator is told (doom-ui3c): its first message, how a fix
+is filed at open of build, blocked, linked to the investigation; its role,
+that several fixes are several issues, none a builder's yet."
+  (let* ((agent-workspace-local-roles-directory "no-local-roles/")
+         (agent-workspace--roles-quiet t)
+         (agent-workspace-agents-talk t)
+         (told (agent-workspace--flow-told
+                (agent-workspace--make-agent :name "margaret" :role "investigator" :project +test-root)
+                '(:id "doom-x" :status in_progress :type "bug" :labels ("investigation" "flow:investigate")) nil))
+         (instructions (plist-get (+test-awcfg--role "investigator") :instructions)))
+    (dolist (text '("--labels flow:build,step:open --status blocked --deps related:doom-x" "bd close doom-x"))
+      (ert-info (text) (should (string-search text told))))
+    (dolist (rule '("An issue for each separate piece of work"
+                    "File them all before you close the investigation"
+                    "Never the label build, nor the status open"
+                    "gets the library's label too"
+                    "tell the user which fixes wait for their OK"))
+      (ert-info (rule) (should (string-search rule instructions))))))
 
 (ert-deftest agent-workspace-config/its-keys ()
   "SPC o w opens the crew, in its own workspace only (no SPC o W: in the
