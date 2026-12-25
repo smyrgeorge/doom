@@ -13,8 +13,9 @@
 ;; of its own; the planner the package's starter, completing a rough issue
 ;; for a builder at the build flow's step plan); this project's crew
 ;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
-;; project's keys only; its flows (.agent-workspace/flows), their parts
-;; matching the commands its roles run; the package's starter monitors this project keeps as
+;; project's keys only: the lead alone, scaling on; its flows
+;; (.agent-workspace/flows), their parts matching the commands its roles run;
+;; the package's starter monitors this project keeps as
 ;; they ship, unstick reporting a stalled agent to the lead,
 ;; restart-long-running starting the lead and the scribe again, fresh, and
 ;; leftover-background asking a looping agent to stop what it left running
@@ -171,13 +172,13 @@ no layout's selected or open."
           (dolist (agent (plist-get crew :agents))
             (ert-info ((plist-get agent :name))
               (should (assoc (plist-get agent :role) roles))))
-          ;; Two builders and a reviewer, looping (doom-4iwn).
+          ;; The lead alone, scaling adding the others (doom-9hif.6).
           (should (equal (mapcar (lambda (agent)
                                    (list (plist-get agent :name) (plist-get agent :role)
                                          (eq (plist-get agent :loop) t)))
                                  (plist-get data :agents))
-                         '(("ken" "builder" t) ("linus" "builder" t) ("edsger" "reviewer" t)
-                           ("margaret" "investigator" nil) ("ada" "lead" nil)))))
+                         '(("ada" "lead" nil))))
+          (should (equal (plist-get (plist-get data :settings) :scaling) '(:enabled t))))
       (remhash +test-root agent-workspace--roles-cache))
     (should-not (seq-difference (cl-loop for key in data by #'cddr collect key)
                                 '(:version :agents :favourites :layout :settings)))
@@ -187,6 +188,28 @@ no layout's selected or open."
         (should-not (plist-member agent :panels))))
     (should-not (plist-member (plist-get data :layout) :selected))
     (should-not (plist-member (plist-get data :layout) :open))))
+
+(ert-deftest agent-workspace-config/this-project-s-scaling ()
+  "Scaling is on for this project (doom-9hif.6), read as on a fresh clone
+\(no local crew.json): its default options, and no warning."
+  (let ((agent-workspace-crew-file "no-local-crew/crew.json")
+        (agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t)
+        ;; Read afresh, and nothing of it kept for the other tests.
+        (agent-workspace--crew-settings (make-hash-table :test #'equal))
+        (agent-workspace--crew-project-settings (make-hash-table :test #'equal))
+        (agent-workspace--scaling-said (make-hash-table :test #'equal))
+        (warnings nil))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (cl-letf (((symbol-function 'display-warning)
+                   (lambda (_type message &rest _) (push message warnings))))
+          (should (equal (agent-workspace-scaling-options +test-root)
+                         '(:enabled t :add-after-minutes 10 :down-to-one-after-minutes 15
+                           :down-to-zero-after-minutes 60 :max-per-role 3 :max-agents 8
+                           :max-test-suites 2 :exclude-roles nil :roles nil)))
+          (should-not warnings))
+      (remhash +test-root agent-workspace--roles-cache))))
 
 (ert-deftest agent-workspace-config/the-starters-extended ()
   "This config's lead (doom-7nkl.7, since doom-q60c only by its Telegram
