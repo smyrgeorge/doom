@@ -2,29 +2,6 @@
   "version": 2,
   "agents": [
     {
-      "name": "ken",
-      "role": "builder",
-      "colour": "magenta",
-      "loop": true
-    },
-    {
-      "name": "linus",
-      "role": "builder",
-      "colour": "blue",
-      "loop": true
-    },
-    {
-      "name": "edsger",
-      "role": "reviewer",
-      "colour": "yellow",
-      "loop": true
-    },
-    {
-      "name": "margaret",
-      "role": "investigator",
-      "colour": "green"
-    },
-    {
       "name": "ada",
       "role": "lead",
       "colour": "white"
@@ -40,6 +17,9 @@
   "settings": {
     "telegram": {
       "threads": "on-demand"
+    },
+    "scaling": {
+      "enabled": true
     }
   }
 }

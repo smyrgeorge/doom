@@ -92,6 +92,26 @@ The crew's issues are the project's [Beads](issues.md) issues.
 - The issue list draws each issue's type as the [issue list](issues.md#the-list) does: its icon in its colour, its
   first letter in a terminal (`config/beads/look.el`).
 
+## This project's crew
+
+[Scaling](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#scaling) is on for this project, with
+its default options. The committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the lead, ada.
+Scaling adds a builder, a reviewer, an investigator or a planner when an issue waits for one, and removes it again once
+it has been idle for long enough. The lead always stays.
+
+- **Turn it off for everyone:** set `"enabled": false` under `scaling`, in the `settings` of
+  `.agent-workspace/crew.json`.
+- **Turn it off on your machine alone:** add `"scaling": {"enabled": false}` to the `settings` of your own
+  `.agent-shell/agent-workspace/crew.json`. Yours wins.
+- Press `gR` in the app after an edit of either file: the crew reads them only then, and as it opens.
+- **With scaling off, nobody builds, reviews or investigates** until you add an agent for it (`c` in the app). The
+  agents scaling added before stay.
+- Your own `crew.json` keeps the agents it has: one that's no longer in the committed crew stays in yours until scaling
+  removes it or you forget it.
+
+The options, what scaling adds and removes, and pinning an agent to keep it are in the
+[package's docs](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#scaling).
+
 ## This project's builder
 
 Every change, to this config or to the agent libraries (Agent UI, Agent workflow, Agent workspace, Agent workspace
@@ -123,8 +143,9 @@ project limits how many of it run.
 ## This project's reviewer
 
 The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It loops on `review` issues, as many of
-it as you add. It checks a change against its issue, then merges or pushes it, loads it into your Emacs and closes the
-issue, without asking you. It can't edit files: a problem returns the issue to its builder.
+it as [scaling](#this-projects-crew) or you add. It checks a change against its issue, then merges or pushes it, loads
+it into your Emacs and closes the issue, without asking you. It can't edit files: a problem returns the issue to its
+builder.
 
 - It starts the checks first and reads the change while they run:
   - for this config, the merge tried outside your checkout (`/tmp/merge-doom-NAME`, detached at `main`) and the whole
@@ -158,8 +179,8 @@ starter's, as for the [lead](#this-projects-lead).
 ## This project's planner
 
 The planner, `.agent-workspace/roles/planner.md`, is the package's starter with one thing more: the step `plan` of the
-flow [build](#build), where it turns a rough issue into one a builder can work from alone. It can't edit files. This
-project's crew has none until you add one.
+flow [build](#build), where it turns a rough issue into one a builder can work from alone. It can't edit files.
+[Scaling](#this-projects-crew) adds one when an issue waits for it.
 
 - It reads the issue and the code it touches, then rewrites the title, the description, the design and the acceptance
   criteria. Your own words stay in the issue, unchanged, under "Original request".
@@ -223,7 +244,8 @@ its agent's commands say which part it's in, with nothing to report.
   - at `build` when it's complete: a builder can work from it alone. It waits for nobody. Agent UI's bug reports start
     there.
   - at `plan` when it's a rough idea, it looks too big for one branch, or nobody has read the code yet. A
-    [planner](#this-projects-planner) completes it first. With no planner in the crew, it waits for one.
+    [planner](#this-projects-planner) completes it first. With no planner in the crew, [scaling](#this-projects-crew)
+    adds one.
 - Such an issue has the labels `build` (or `plan`) and `flow:build`, and the library's when it changes one (`agent-ui`,
   `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
   issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, no agent
@@ -237,8 +259,8 @@ its agent's commands say which part it's in, with nothing to report.
 |---|---|---|
 | `investigate` | The investigator's | `fix`: its fixes are filed at `open` of `build`, and the investigation closes. `nothing`: it closes |
 
-- A new investigation has the labels `investigation` (or `incident`) and `flow:investigate`. The investigator doesn't
-  loop in this project's crew: give it the issue.
+- A new investigation has the labels `investigation` (or `incident`) and `flow:investigate`.
+  [Scaling](#this-projects-crew) adds an investigator for it, which takes it by itself.
 - The investigator files an issue for each separate piece of work, linked to the investigation, and tells you which
   wait for you.
 
@@ -334,7 +356,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/flows/build.yml` | [build](#build): your step, where a fix waits, then the builder's and the reviewer's, their parts |
 | `.agent-workspace/flows/investigate.yml` | [investigate](#investigate): the investigator's step, its fixes sent to `build` |
 | `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
-| `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the agents a fresh clone starts, their roles, colours and loops, the layout and settings; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
+| `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the lead, which a fresh clone starts, the layout and the settings, [scaling](#this-projects-crew) on; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |
