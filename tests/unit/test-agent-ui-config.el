@@ -294,7 +294,9 @@ so."
   (let (given)
     (cl-letf (((symbol-function '+my/beads-file-bug) (lambda (&rest args) (setq given args) '(:id "doom-x" :new t))))
       (should (equal (funcall agent-ui-bug-function "Agent UI: x" "y" "/elsewhere/" t) '(:id "doom-x" :new t))))
-    (should (equal given (list "Agent UI: x" "y" :from doom-user-dir :labels '("agent-ui") :new t)))))
+    (should (equal given (list "Agent UI: x" "y" :from doom-user-dir
+                               ;; A builder's next work, in this project's flow (doom-4iwn).
+                               :labels '("agent-ui" "build" "flow:change") :among '("agent-ui") :new t)))))
 
 (defmacro +test-auc-with-projects (&rest body)
   "BODY with two git repos tracking their issues with bd, `library' (prefix
@@ -359,6 +361,14 @@ found from FROM, a bug with its labels; a similar open one gets a note
         (should (equal again (list :id (plist-get filed :id) :new nil :dir library)))
         (should (string-match-p "Reported again, .*: Agent UI: a tile label overlaps!\n\nSeen again."
                                 (plist-get (car (+test-auc-issues library)) :notes))))
+      ;; Labels that change as it's worked on (a builder's, then the
+      ;; reviewer's): looked for among those that stay.
+      (let ((process-environment (seq-remove (lambda (v) (string-prefix-p "BEADS_DIR=" v)) process-environment))
+            (default-directory library))
+        (should (eql 0 (call-process "bd" nil nil nil "update" (plist-get filed :id) "--add-label" "review"))))
+      (should-not (plist-get (+my/beads-file-bug "Agent UI: a tile label overlaps" "x" :from from
+                                                 :labels '("agent-ui" "build") :among '("agent-ui"))
+                             :new))
       ;; New anyway; another, unlike it.
       (should (plist-get (+my/beads-file-bug "Agent UI: a tile label overlaps" "x" :from from :new t) :new))
       (should (plist-get (+my/beads-file-bug "Agent UI: the legend hides the plot" "x" :from from :labels '("agent-ui")) :new))

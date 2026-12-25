@@ -4,12 +4,19 @@
     {
       "name": "ken",
       "role": "builder",
-      "colour": "magenta"
+      "colour": "magenta",
+      "loop": true
     },
     {
       "name": "linus",
       "role": "builder",
       "colour": "blue",
+      "loop": true
+    },
+    {
+      "name": "edsger",
+      "role": "reviewer",
+      "colour": "yellow",
       "loop": true
     },
     {
@@ -21,17 +28,6 @@
       "name": "ada",
       "role": "lead",
       "colour": "white"
-    },
-    {
-      "name": "barbara",
-      "role": "maintainer",
-      "colour": "yellow"
-    },
-    {
-      "name": "grace",
-      "role": "maintainer",
-      "colour": "cyan",
-      "loop": true
     }
   ],
   "layout": {

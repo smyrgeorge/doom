@@ -10,7 +10,7 @@
 #   scripts/lib-check.sh agent-ui --no-wait          fail if another check runs
 #
 # What it checks: the commit of a crew's agent's own worktree of the library,
-# when the agent running it has one (scripts/lib-where.sh: the maintainer's,
+# when the agent running it has one (scripts/lib-where.sh: a builder's or a reviewer's,
 # on its issue's branch); else the working copy's.
 #
 # In order, stopping at the first that fails, its log's last lines shown,
@@ -47,7 +47,7 @@
 # worktree of each when that's on the same branch (its issue changes it too).
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
-# the crew's maintainers): the libraries' tests time their agents, and a
+# the crew's builders and reviewers): the libraries' tests time their agents, and a
 # second run beside them makes them miss (melpazoid's Docker runs beside
 # them all the same: a test it makes miss is a bug to fix). A second waits,
 # saying which holds the lock, then runs (--no-wait: it fails at once
@@ -60,7 +60,7 @@
 # LIB_CHECK_STAMPS/NAME/COMMIT/ (default ~/.cache/agent-libraries/checked), a
 # file a check. Once every check passed on the same commit (a --from run's
 # skipped ones in a run before it), a passed file goes there too. A folder a
-# commit: two commits checked one after the other (two maintainers' of the
+# commit: two commits checked one after the other (two builders' of the
 # same library) both stay passed. Not recorded: a checkout with changes, or
 # one changed while checked; --no-update's deps (not CI's dependencies). A
 # check failing takes back what passed on its commit, on no other. A commit's

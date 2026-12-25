@@ -9,7 +9,7 @@
 #
 # What it pushes: the branch of a crew's agent's own worktree of the
 # library, when the agent running it has one (scripts/lib-where.sh: the
-# maintainer's, on its issue's branch); else the working copy's main. It's
+# reviewer's, on its issue's branch); else the working copy's main. It's
 # pushed only when all of these hold; else it refuses, saying why, nothing
 # pushed:
 #
@@ -31,7 +31,7 @@
 #      made there, not on its GitHub, isn't lost when main is moved.
 #   6. scripts/lib-check.sh passed on that very commit, every check (it
 #      records each commit it passed on, LIB_CHECK_STAMPS/NAME/COMMIT/passed:
-#      another commit checked since, another maintainer's, takes nothing
+#      another commit checked since, another agent's, takes nothing
 #      from it).
 #
 # Then that commit is pushed (git push origin COMMIT:main: a commit made
@@ -80,7 +80,7 @@ lib_where "$name" lib-push.sh
 DIR=$LIB_DIR
 COPY=$LIB_COPY
 [ -f "$COPY/$name.el" ] || { ui_error "lib-push.sh: no working copy of $name in $LIBS_DIR"; exit 2; }
-# As git -C takes them in the maintainer's tools: ~/ for your home folder.
+# As git -C takes them in the builder's and the reviewer's tools: ~/ for your home folder.
 SHOWN=$(lib_shown "$DIR")
 COPY_SHOWN=$(lib_shown "$COPY")
 STAMPS=${LIB_CHECK_STAMPS:-$HOME/.cache/agent-libraries/checked}
@@ -102,7 +102,7 @@ c() { git -C "$COPY" "$@" </dev/null; }
 said() { g log -1 --format='%h %s' "$1"; }
 
 # The last commit lib-check.sh passed on in $commit's history (not another
-# branch's, another maintainer's): the one after the others there; nothing
+# branch's, another agent's): the one after the others there; nothing
 # if none.
 last_passed() {
   local file passed last=''

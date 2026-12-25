@@ -43,7 +43,7 @@
 ;; there, its branch rebased on its GitHub's main, the working copy's main
 ;; moved to it; refused, nothing pushed: uncommitted changes in it or in the
 ;; working copy, a commit of the working copy's main it hasn't, its
-;; agent-ui's commits not on its GitHub. Two maintainers' worktrees of the
+;; agent-ui's commits not on its GitHub. Two builders' worktrees of the
 ;; same library, each commit checked in turn: both pushed, no check again.
 ;; agent-workspace-telegram, built on agent-workspace: checked against its
 ;; working copy too (an agent's worktree of it on the same branch, else the
@@ -1172,19 +1172,19 @@ copy: 2, said."
 (defconst +test-lib--where (expand-file-name "scripts/lib-where.sh" +test-root))
 
 (defun +test-lib--worktree (libs name &optional agent branch from)
-  "AGENT's (default grace, a maintainer) worktree of NAME's working copy in
+  "AGENT's (default linus, a builder) worktree of NAME's working copy in
 LIBS (a repository: `+test-lib--github'), as agent-workspace makes it: in
-LIBS's repos/maintainer-AGENT/NAME, on BRANCH (default feat/doom-x-y) from
+LIBS's repos/builder-AGENT/NAME, on BRANCH (default feat/doom-x-y) from
 its main (or FROM, a branch). Its folder."
-  (let ((dir (expand-file-name (format "repos/maintainer-%s/%s" (or agent "grace") name) libs)))
+  (let ((dir (expand-file-name (format "repos/builder-%s/%s" (or agent "linus") name) libs)))
     (+test-lib--git (expand-file-name name libs) "worktree" "add" "-q" "-b" (or branch "feat/doom-x-y") dir
                     (or from "main"))
     dir))
 
 (defun +test-lib--agent (libs &optional agent)
-  "AGENT's (default grace) shell's environment, its worktrees in LIBS's
+  "AGENT's (default linus) shell's environment, its worktrees in LIBS's
 repos/."
-  (list (concat "AGENT_WORKSPACE_AGENT=" (or agent "grace")) (concat "AGENT_REPOSITORIES=" libs "repos")))
+  (list (concat "AGENT_WORKSPACE_AGENT=" (or agent "linus")) (concat "AGENT_REPOSITORIES=" libs "repos")))
 
 (defun +test-lib--where-run (root &rest env)
   "lib-where.sh's lib_where on agent-workflow, sourced as the scripts do
@@ -1230,7 +1230,7 @@ folders ROLE-NAME): 2. Their folder by default: the main checkout's
         (should (equal (apply where (+test-lib--agent libs)) (list copy mine "1" its-ui)))
         (+test-lib--git its-ui "checkout" "-q" "-b" "feat/doom-q-r")
         (should (equal (apply where (+test-lib--agent libs)) (list copy mine "1" ui))))
-      ;; big-ken's folder, maintainer-big-ken, ends as ken's does.
+      ;; big-ken's folder, builder-big-ken, ends as ken's does.
       (+test-lib--worktree libs "agent-workflow" "big-ken" "feat/doom-b-c")
       (let ((run (apply #'+test-lib--where-run +test-root (concat "AGENT_LIBS=" libs) (+test-lib--agent libs "ken"))))
         (should (eql (car run) 2))
@@ -1242,9 +1242,9 @@ folders ROLE-NAME): 2. Their folder by default: the main checkout's
       (+test-lib--git main "init" "-q")
       (+test-lib--git main "commit" "-q" "--allow-empty" "-m" "First")
       (+test-lib--git main "worktree" "add" "-q" "-b" "x" root)
-      (let ((dir (expand-file-name ".agent-shell/repositories/maintainer-grace/agent-workflow" main)))
+      (let ((dir (expand-file-name ".agent-shell/repositories/builder-linus/agent-workflow" main)))
         (+test-lib--git copy "worktree" "add" "-q" "-b" "feat/doom-d-e" dir "main")
-        (let ((run (+test-lib--where-run root (concat "AGENT_LIBS=" libs) "AGENT_WORKSPACE_AGENT=grace")))
+        (let ((run (+test-lib--where-run root (concat "AGENT_LIBS=" libs) "AGENT_WORKSPACE_AGENT=linus")))
           (should (eql (car run) 0))
           (should (equal (file-truename (nth 1 (split-string (cdr run) "\n" t))) (file-truename dir))))))))
 
@@ -1325,16 +1325,16 @@ working copy, the new file linked."
         (should (string-match-p "linked agent-workflow-new\\.el" (cdr run)))
         (should (string-search "(name \"agent-workflow\")" (cadr (+test-lib--forms libs))))))))
 
-(ert-deftest lib-scripts/two-maintainers-checks ()
-  "Two maintainers' worktrees of the same library, one's commit checked,
+(ert-deftest lib-scripts/two-builders-checks ()
+  "Two builders' worktrees of the same library, one's commit checked,
 then the other's: both pushed, without another check run (the second's
 branch on the first's, its GitHub's main not moved under it). A commit
 since the check, refused: the last pass of its history said, not the
-other maintainer's, checked after it."
+other builder's, checked after it."
   (let* ((libs (+test-lib--libs))
          (build (+test-lib--build libs))
          (copy (expand-file-name "agent-workflow/" libs))
-         (grace (+test-lib--agent libs))
+         (linus (+test-lib--agent libs))
          (ken (+test-lib--agent libs "ken")))
     (+test-lib--github libs "agent-ui")
     (+test-lib--github libs "agent-workflow")
@@ -1342,18 +1342,18 @@ other maintainer's, checked after it."
            (first (+test-lib--commit libs mine "a.txt" "a\n"))
            (theirs (+test-lib--worktree libs "agent-workflow" "ken" "feat/doom-z-w" "feat/doom-x-y"))
            (second (+test-lib--commit libs theirs "b.txt" "b\n")))
-      (should (eql (car (apply #'+test-lib--check libs grace)) 0))
+      (should (eql (car (apply #'+test-lib--check libs linus)) 0))
       (should (eql (car (apply #'+test-lib--check libs ken)) 0))
       (should (equal (+test-lib--stamped libs "passed") (sort (list first second) #'string<)))
-      ;; A commit of grace's since: refused, its last pass grace's, not ken's.
+      ;; A commit of linus's since: refused, its last pass linus's, not ken's.
       (let* ((since (+test-lib--commit libs mine "c.txt" "c\n"))
-             (run (apply #'+test-lib--push libs build grace)))
+             (run (apply #'+test-lib--push libs build linus)))
         (should (eql (car run) 1))
         (should (string-search (format "lib-check.sh hasn't passed on %s Change c.txt" (substring since 0 7)) (cdr run)))
         (should (string-search (format "it passed last on %s Change a.txt" (substring first 0 7)) (cdr run)))
         (+test-lib--git mine "reset" "-q" "--hard" first))
-      ;; grace's, checked before ken's: pushed.
-      (let ((run (apply #'+test-lib--push libs build grace)))
+      ;; linus's, checked before ken's: pushed.
+      (let ((run (apply #'+test-lib--push libs build linus)))
         (should (eql (car run) 0))
         (should (string-search "every check passed on it" (cdr run)))
         (should (equal (+test-lib--on-github libs "agent-workflow") first)))

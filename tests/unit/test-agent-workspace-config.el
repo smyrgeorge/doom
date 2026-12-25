@@ -6,8 +6,10 @@
 ;; a session is told (this config's, not the package's system prompt), its
 ;; permissions answered by its role's rules; this config's own roles (the
 ;; lead the package's starter, acting on the unstick monitor's reports, its
-;; answer reaching the user in Telegram; the maintainer pushing with
-;; lib-push.sh, git push denied it); this project's crew
+;; answer reaching the user in Telegram; the builder, building this config
+;; and the agent libraries, neither merging nor pushing; the reviewer
+;; merging and pushing with lib-push.sh, editing nothing; git push denied
+;; both); this project's crew
 ;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
 ;; project's keys only; its flows (.agent-workspace/flows), their parts
 ;; matching the commands its roles run; the package's starter monitors this project keeps as
@@ -76,18 +78,62 @@ it, its own table."
   (should (eq agent-workspace-issue-edit-function #'+my/agent-ui-open-issue))
   (should (eq agent-workspace-issue-types +my/beads--types-look)))
 
+(defconst +test-awcfg--libraries '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram")
+  "The agent libraries: each its label, and its folder in ~/dev.")
+
+(defun +test-awcfg--role (name)
+  "This project's role NAME, read afresh, no local one over it."
+  (let ((agent-workspace-local-roles-directory "no-local-roles/")
+        (agent-workspace--roles-quiet t))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect (alist-get name (agent-workspace-roles +test-root) nil nil #'equal)
+      (remhash +test-root agent-workspace--roles-cache))))
+
+(defun +test-awcfg--rules (role)
+  "ROLE's rules, its placeholders filled in: the main checkout /main, its
+branch main, the agent ken of the project doom, its worktrees of the
+libraries in ~/w."
+  (cl-flet ((fill (rules)
+              (mapcar (lambda (rule)
+                        (setq rule (replace-regexp-in-string "{worktree:\\([a-z-]+\\)}" "~/w/\\1" rule))
+                        (pcase-dolist (`(,word . ,value) '(("{main}" . "/main") ("{main-branch}" . "main")
+                                                           ("{project}" . "doom") ("{name}" . "ken")))
+                          (setq rule (string-replace word value rule)))
+                        rule)
+                      rules)))
+    (list :tools (fill (plist-get role :tools)) :deny (fill (plist-get role :deny)))))
+
+(defun +test-awcfg--command (rules command)
+  "What RULES answer to COMMAND: allow, reject or nil (asked)."
+  (+my/agent-shell-permission-by-rules
+   rules `((:kind . "execute") (:raw-input . ((command . ,command))))))
+
+(defun +test-awcfg--edit (rules file)
+  "What RULES answer to an edit of FILE: allow, reject or nil (asked)."
+  (+my/agent-shell-permission-by-rules
+   rules `((:kind . "edit") (:raw-input . ((file_path . ,(expand-file-name file)))))))
+
 (ert-deftest agent-workspace-config/this-config-s-roles ()
-  "This config's own roles (.agent-workspace/roles): the maintainer, the
-builder and the lead (doom-7nkl.7), the last two replacing the starter's;
-none of them left out, no problem."
+  "This config's own roles (.agent-workspace/roles): the builder, the
+reviewer (doom-4iwn) and the lead (doom-7nkl.7), each replacing the
+starter's; none of them left out, no problem; no maintainer. No label two
+roles', the agent libraries' none's: they stay on an issue as it goes from
+the builder to the reviewer."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (remhash +test-root agent-workspace--roles-cache)
     (unwind-protect
         (let ((roles (agent-workspace-roles +test-root)))
-          (should (eq (plist-get (alist-get "maintainer" roles nil nil #'equal) :origin) 'project))
-          (should (eq (plist-get (alist-get "builder" roles nil nil #'equal) :origin) 'project))
-          (should (eq (plist-get (alist-get "builder" roles nil nil #'equal) :replaces) 'starter))
+          (should-not (assoc "maintainer" roles))
+          (dolist (name '("builder" "reviewer"))
+            (ert-info (name)
+              (should (eq (plist-get (alist-get name roles nil nil #'equal) :origin) 'project))
+              (should (eq (plist-get (alist-get name roles nil nil #'equal) :replaces) 'starter))))
+          (should (equal (plist-get (alist-get "builder" roles nil nil #'equal) :labels) '("build")))
+          (should (equal (plist-get (alist-get "reviewer" roles nil nil #'equal) :labels) '("review")))
+          (let ((labels (cl-loop for (_ . role) in roles append (plist-get role :labels))))
+            (should (equal labels (seq-uniq labels)))
+            (should-not (seq-intersection labels +test-awcfg--libraries)))
           (let ((lead (alist-get "lead" roles nil nil #'equal)))
             (should lead)
             (should (eq (plist-get lead :origin) 'project))
@@ -122,7 +168,14 @@ no layout's selected or open."
                          (mapcar (lambda (agent) (plist-get agent :name)) (plist-get data :agents))))
           (dolist (agent (plist-get crew :agents))
             (ert-info ((plist-get agent :name))
-              (should (assoc (plist-get agent :role) roles)))))
+              (should (assoc (plist-get agent :role) roles))))
+          ;; Two builders and a reviewer, looping (doom-4iwn).
+          (should (equal (mapcar (lambda (agent)
+                                   (list (plist-get agent :name) (plist-get agent :role)
+                                         (eq (plist-get agent :loop) t)))
+                                 (plist-get data :agents))
+                         '(("ken" "builder" t) ("linus" "builder" t) ("edsger" "reviewer" t)
+                           ("margaret" "investigator" nil) ("ada" "lead" nil)))))
       (remhash +test-root agent-workspace--roles-cache))
     (should-not (seq-difference (cl-loop for key in data by #'cddr collect key)
                                 '(:version :agents :favourites :layout :settings)))
@@ -197,150 +250,148 @@ sleep and issues left for their word. It still edits nothing."
             (should (member tool (plist-get lead :deny)))))
       (remhash +test-root agent-workspace--roles-cache))))
 
-(ert-deftest agent-workspace-config/the-maintainer-pushes-with-lib-push ()
-  "The maintainer's rules (doom-djc.71): the main checkout's lib-check.sh,
-lib-push.sh and lib-reload.sh allowed, git in a library a subcommand at a
-time, the build issue for its config commits' merge filed and linked
-(doom-o1nb); git push refused in every form (a library's, by its full path too,
-chained after another); what lib-check.sh records not edited."
-  (let ((agent-workspace-local-roles-directory "no-local-roles/")
-        (agent-workspace--roles-quiet t))
-    (remhash +test-root agent-workspace--roles-cache)
-    (unwind-protect
-        (let* ((role (alist-get "maintainer" (agent-workspace-roles +test-root) nil nil #'equal))
-               (fill (lambda (rules)
-                       (mapcar (lambda (rule)
-                                 (replace-regexp-in-string
-                                  "{worktree:\\([a-z-]+\\)}" "~/w/\\1"
-                                  (string-replace "{main}" "/main" rule)))
-                               rules)))
-               (rules (list :tools (funcall fill (plist-get role :tools)) :deny (funcall fill (plist-get role :deny))))
-               (verdict (lambda (command)
-                          (+my/agent-shell-permission-by-rules
-                           rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
-          (dolist (command '("/main/scripts/lib-check.sh agent-ui" "/main/scripts/lib-push.sh agent-ui"
-                             "/main/scripts/lib-push.sh agent-workflow --sync" "/main/scripts/lib-reload.sh agent-ui"
-                             "git -C ~/w/agent-ui commit -m x" "git -C ~/w/agent-workflow rebase origin/main"
-                             ;; Its config commits' merge, a build issue for the builder (doom-o1nb).
-                             "bd create --type chore --labels build --title \"Merge doom-x's config commits: y\" --description z"
-                             "bd dep add doom-y doom-x --type related"))
-            (ert-info (command) (should (eq (funcall verdict command) 'allow))))
-          (dolist (command '("git push" "git push origin main" "git -C ~/dev/agent-ui push"
-                             "git -C ~/dev/agent-ui push origin main" "git -C /Users/me/dev/agent-ui push origin main"
-                             "git -C ~/w/agent-ui push origin main"
-                             "git -C ~/w/agent-ui commit -m x && git -C ~/w/agent-ui push origin main"))
-            (ert-info (command) (should (eq (funcall verdict command) 'reject))))
-          (let ((stamp (list (cons :kind "edit")
-                             (cons :raw-input (list (cons 'file_path (expand-file-name "~/.cache/agent-libraries/checked/agent-ui/passed")))))))
-            (should (eq (+my/agent-shell-permission-by-rules rules stamp) 'reject))))
-      (remhash +test-root agent-workspace--roles-cache))))
+(ert-deftest agent-workspace-config/the-builder-builds-config-and-libraries ()
+  "The builder's rules (doom-4iwn): this config's tests and commits; in its
+own worktree of each library, selected by its label, edits, make, and git a
+subcommand at a time, a rebase only on GitHub's main, never with git's
+options (doom-djc.75); lib-check.sh.  Up to 2 of it."
+  (let* ((role (+test-awcfg--role "builder"))
+         (rules (+test-awcfg--rules role)))
+    (should (eql (plist-get role :max) 2))
+    (should (equal (plist-get role :hands-to) '("reviewer")))
+    (should (equal (mapcar (lambda (repository)
+                             (list (plist-get repository :label) (plist-get repository :name)
+                                   (plist-get repository :path)))
+                           (plist-get role :repositories))
+                   (mapcar (lambda (name) (list name name (concat "~/dev/" name))) +test-awcfg--libraries)))
+    (dolist (command '("tests/run.sh unit beads" "git commit -m x" "git merge main" "git merge --abort"
+                       "/main/scripts/lib-check.sh agent-ui" "bd update doom-x --add-label agent-ui"))
+      (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))
+    (dolist (name +test-awcfg--libraries)
+      (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
+      (dolist (format '("git -C ~/w/%s status" "git -C ~/w/%s add x.el" "git -C ~/w/%s commit -m x"
+                        "git -C ~/w/%s rebase origin/main" "git -C ~/w/%s rebase --continue" "make -C ~/w/%s test"))
+        (let ((command (format format name)))
+          (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow)))))
+      (dolist (format '("git -C ~/dev/%s commit -m x" "git -C ~/dev/%s pull --rebase"
+                        "git -C ~/w/%s rebase --exec x origin/main" "git -C ~/w/%s -c core.pager=x log"))
+        (let ((command (format format name)))
+          (ert-info (command) (should-not (eq (+test-awcfg--command rules command) 'allow)))))
+      (should (eq (+test-awcfg--edit rules (format "~/w/%s/%s.el" name name)) 'allow))
+      (should (eq (+test-awcfg--edit rules (format "~/dev/%s/%s.el" name name)) 'reject)))))
 
-(ert-deftest agent-workspace-config/the-maintainer-in-its-own-worktrees ()
-  "The maintainer works in its own worktree of each library (doom-djc.75):
-its role lists the four as its repositories, each selected by its label;
-git, make and edits allowed in its worktrees, not in ~/dev, which only
-lib-push.sh changes (an edit there refused, git there not allowed by
-itself); a rebase only on GitHub's main, never with git's options. Up to 4
-maintainers at once (doom-jubm)."
-  (let ((agent-workspace-local-roles-directory "no-local-roles/")
-        (agent-workspace--roles-quiet t))
-    (remhash +test-root agent-workspace--roles-cache)
-    (unwind-protect
-        (let* ((role (alist-get "maintainer" (agent-workspace-roles +test-root) nil nil #'equal))
-               (fill (lambda (rules)
-                       (mapcar (lambda (rule)
-                                 (replace-regexp-in-string
-                                  "{worktree:\\([a-z-]+\\)}" "~/w/\\1"
-                                  (string-replace "{main}" "/main" rule)))
-                               rules)))
-               (rules (list :tools (funcall fill (plist-get role :tools)) :deny (funcall fill (plist-get role :deny))))
-               (verdict (lambda (command)
-                          (+my/agent-shell-permission-by-rules
-                           rules `((:kind . "execute") (:raw-input . ((command . ,command)))))))
-               (edit (lambda (file)
-                       (+my/agent-shell-permission-by-rules
-                        rules `((:kind . "edit") (:raw-input . ((file_path . ,(expand-file-name file)))))))))
-          (should (equal (mapcar (lambda (repository)
-                                   (list (plist-get repository :label) (plist-get repository :name)
-                                         (plist-get repository :path)))
-                                 (plist-get role :repositories))
-                         '(("agent-ui" "agent-ui" "~/dev/agent-ui")
-                           ("agent-workflow" "agent-workflow" "~/dev/agent-workflow")
-                           ("agent-workspace" "agent-workspace" "~/dev/agent-workspace")
-                           ("agent-workspace-telegram" "agent-workspace-telegram" "~/dev/agent-workspace-telegram"))))
-          ;; Up to 4 of it, as for the builders, each in worktrees of its own (doom-jubm).
-          (should (eql (plist-get role :max) 4))
-          (should (string-search "up to 4 maintainers" (plist-get role :instructions)))
-          (should-not (string-search "You're the maintainer" (plist-get role :instructions)))
-          (dolist (name '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram"))
-            (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
-            (dolist (command (list (format "git -C ~/w/%s status" name) (format "git -C ~/w/%s add x.el" name)
-                                   (format "git -C ~/w/%s commit -m x" name)
-                                   (format "git -C ~/w/%s rebase origin/main" name)
-                                   (format "git -C ~/w/%s rebase --continue" name)
-                                   (format "make -C ~/w/%s test" name)))
-              (ert-info (command) (should (eq (funcall verdict command) 'allow))))
-            (dolist (command (list (format "git -C ~/dev/%s commit -m x" name)
-                                   (format "git -C ~/dev/%s pull --rebase" name)
-                                   (format "git -C ~/w/%s rebase --exec x origin/main" name)
-                                   (format "git -C ~/w/%s -c core.pager=x log" name)))
-              (ert-info (command) (should-not (eq (funcall verdict command) 'allow))))
-            (should (eq (funcall edit (format "~/w/%s/%s.el" name name)) 'allow))
-            (should (eq (funcall edit (format "~/dev/%s/%s.el" name name)) 'reject))))
-      (remhash +test-root agent-workspace--roles-cache))))
+(ert-deftest agent-workspace-config/the-builder-neither-merges-nor-pushes ()
+  "Refused the builder (doom-4iwn): a merge into the main checkout, its
+load into Emacs, a library's push, git push in every form (chained after
+another command too), and what lib-check.sh records edited."
+  (let ((rules (+test-awcfg--rules (+test-awcfg--role "builder"))))
+    (dolist (command '("git -C /main merge --no-ff --no-edit feat/doom-x-y" "git -C /main merge feat/doom-x-y"
+                       "/main/scripts/config-reload.sh feat/doom-x-y" "/main/scripts/lib-push.sh agent-ui"
+                       "scripts/lib-push.sh agent-ui" "git push" "git push origin main"
+                       "git -C /main push origin main" "git -C ~/dev/agent-ui push"
+                       "git -C ~/w/agent-ui push origin main"
+                       "git -C ~/w/agent-ui commit -m x && git -C ~/w/agent-ui push origin main"))
+      (ert-info (command) (should (eq (+test-awcfg--command rules command) 'reject))))
+    (should (eq (+test-awcfg--edit rules "~/.cache/agent-libraries/checked/agent-ui/abc/passed") 'reject))))
 
-(ert-deftest agent-workspace-config/the-builder-loads-its-merge ()
-  "The builder's rules (doom-djc.73): its merges, then the main checkout's
-config-reload.sh allowed; git push refused."
-  (let ((agent-workspace-local-roles-directory "no-local-roles/")
-        (agent-workspace--roles-quiet t))
-    (remhash +test-root agent-workspace--roles-cache)
-    (unwind-protect
-        (let* ((role (alist-get "builder" (agent-workspace-roles +test-root) nil nil #'equal))
-               (fill (lambda (rules) (mapcar (lambda (rule) (string-replace "{main}" "/main" rule)) rules)))
-               (rules (list :tools (funcall fill (plist-get role :tools)) :deny (funcall fill (plist-get role :deny))))
-               (verdict (lambda (command)
-                          (+my/agent-shell-permission-by-rules
-                           rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
-          (should (string-search "{main}/scripts/config-reload.sh BRANCH" (plist-get role :instructions)))
-          (dolist (command '("git -C /main merge --no-ff --no-edit feat/doom-x-y"
-                             "/main/scripts/config-reload.sh feat/doom-x-y"))
-            (ert-info (command) (should (eq (funcall verdict command) 'allow))))
-          (dolist (command '("git push" "git -C /main push origin main" "/main/scripts/restart.sh"))
-            (ert-info (command) (should-not (eq (funcall verdict command) 'allow)))))
-      (remhash +test-root agent-workspace--roles-cache))))
+(ert-deftest agent-workspace-config/the-reviewer-merges-and-pushes ()
+  "The reviewer's rules (doom-4iwn): the trial merge and the whole suite
+there, the merge into the main checkout and its load, a library checked,
+pushed with lib-push.sh and loaded; its worktrees of the libraries read."
+  (let* ((role (+test-awcfg--role "reviewer"))
+         (rules (+test-awcfg--rules role)))
+    (should (eql (plist-get role :max) 2))
+    (should (equal (plist-get role :returns-to) '("builder")))
+    (should (equal (plist-get role :repositories)
+                   (plist-get (+test-awcfg--role "builder") :repositories)))
+    (dolist (command '("git worktree add --detach /tmp/merge-doom-ken main"
+                       "git -C /tmp/merge-doom-ken merge --no-ff --no-edit feat/doom-x-y"
+                       "/tmp/merge-doom-ken/tests/run.sh all" "git worktree remove /tmp/merge-doom-ken"
+                       "git -C /main merge --no-ff --no-edit feat/doom-x-y" "git -C /main merge --abort"
+                       "/main/scripts/config-reload.sh feat/doom-x-y"
+                       "/main/scripts/lib-check.sh agent-ui" "/main/scripts/lib-push.sh agent-workflow --sync"
+                       "/main/scripts/lib-reload.sh agent-ui"
+                       "ls ~/.cache/agent-libraries/checked/agent-ui/abc/passed"
+                       "bd close doom-x --reason y"))
+      (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))
+    (dolist (name +test-awcfg--libraries)
+      (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
+      (dolist (format '("git -C ~/w/%s log main..HEAD" "git -C ~/w/%s diff main...HEAD"))
+        (let ((command (format format name)))
+          (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))))))
 
-(ert-deftest agent-workspace-config/the-builder-stops-what-it-started ()
-  "The builder's rules (doom-hyao): it follows the suite by its run, not a
-watch that never ends, and stops every background command and watcher it
-started before its turn ends; its other rules there still."
-  (let ((agent-workspace-local-roles-directory "no-local-roles/")
-        (agent-workspace--roles-quiet t))
-    (remhash +test-root agent-workspace--roles-cache)
-    (unwind-protect
-        (let ((instructions (plist-get (alist-get "builder" (agent-workspace-roles +test-root) nil nil #'equal)
-                                       :instructions)))
-          (dolist (rule '("its output read once it ends"
-                          "not by watching its log with a command that never ends (tail -f)"
-                          "Before your turn ends (an issue closed, a hand raised, a question asked), stop every background command and watcher you started"
-                          "Check that none is left"
-                          "{main}/scripts/config-reload.sh BRANCH"
-                          "Nothing is merged until the whole suite passes."))
-            (ert-info (rule) (should (string-search rule instructions)))))
-      (remhash +test-root agent-workspace--roles-cache))))
+(ert-deftest agent-workspace-config/the-reviewer-edits-nothing ()
+  "Refused the reviewer (doom-4iwn): every edit (so agent-workspace gives
+it only the worktrees the issue's branch is in), and git push in every
+form; a commit in a library, a restart: not allowed by themselves."
+  (let* ((role (+test-awcfg--role "reviewer"))
+         (rules (+test-awcfg--rules role)))
+    (dolist (tool '("Edit" "Write" "NotebookEdit"))
+      (should (member tool (plist-get role :deny)))
+      (should-not (member tool (plist-get role :tools))))
+    (dolist (file '("~/w/agent-ui/agent-ui.el" "~/dev/agent-ui/agent-ui.el" "/main/config.el"
+                    "~/.cache/agent-libraries/checked/agent-ui/abc/passed"))
+      (ert-info (file) (should (eq (+test-awcfg--edit rules file) 'reject))))
+    (dolist (command '("git push" "git push origin main" "git -C /main push origin main"
+                       "git -C ~/dev/agent-ui push" "git -C ~/w/agent-ui push origin main"
+                       "git reset --hard main" "git branch -D feat/doom-x-y"))
+      (ert-info (command) (should (eq (+test-awcfg--command rules command) 'reject))))
+    (dolist (command '("git -C ~/w/agent-ui commit -m x" "git commit -m x" "/main/scripts/restart.sh"))
+      (ert-info (command) (should-not (eq (+test-awcfg--command rules command) 'allow))))))
+
+(ert-deftest agent-workspace-config/returns-kept-low ()
+  "What keeps an issue from going back and forth (doom-4iwn): the builder
+reviews its own diff first and hands over with everything committed; the
+reviewer starts the checks first, returns only a real problem, reviews
+again only what changed, and asks the user after two returns."
+  (let ((builder (plist-get (+test-awcfg--role "builder") :instructions))
+        (reviewer (plist-get (+test-awcfg--role "reviewer") :instructions)))
+    (dolist (rule '("review your own diff before you hand it over, against the issue"
+                    "bugs first, then what's missing (tests, docs), then what could be simpler"
+                    "Commit everything first, in every worktree"
+                    "end your turn at once"))
+      (ert-info (rule) (should (string-search rule builder))))
+    (dolist (rule '("Start the checks first, then read the diff while they run"
+                    "only if its commit has no pass recorded"
+                    "Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, a conflict, or a failing check."
+                    "write it in the issue's notes and merge"
+                    "A second review covers what changed since the first"
+                    "The full checks still run."
+                    "Returned N, reviewed at COMMIT"
+                    "At most two returns"
+                    "the libraries first, then this config"
+                    "only once the whole suite passed on the trial merge"))
+      (ert-info (rule) (should (string-search rule reviewer))))))
+
+(ert-deftest agent-workspace-config/they-stop-what-they-started ()
+  "The builder's and the reviewer's rules (doom-hyao): a long run followed
+by itself, not a watch that never ends, and every background command and
+watcher they started stopped before their turn ends."
+  (dolist (name '("builder" "reviewer"))
+    (ert-info (name)
+      (let ((instructions (plist-get (+test-awcfg--role name) :instructions)))
+        (dolist (rule '("its output read once it ends"
+                        "not by watching its log with a command that never ends"
+                        "top every background command and watcher you started"
+                        "one still running keeps you waiting, not free"))
+          (ert-info (rule) (should (string-search rule instructions))))))))
 
 ;; ====== THIS PROJECT'S FLOWS ======
 
 (ert-deftest agent-workspace-config/this-project-s-flows ()
-  "This project's flows (.agent-workspace/flows), read with no problem: the
-config's issues, the builder's; the libraries', the maintainer's.  Their
-parts match the commands those roles run, not one that only names them, nor
-the trial merge."
+  "This project's one flow (.agent-workspace/flows), change, read with no
+problem: built by the builder, then reviewed by the reviewer, who ends it
+or returns it.  Its parts match the commands those roles run, not one that
+only names them, nor the trial merge."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (should-not (agent-workspace-flow-problems +test-root))
     (let ((flows (agent-workspace-flows +test-root)))
-      (should (equal (sort (mapcar #'car flows) #'string<) '("config" "library")))
+      (should (equal (mapcar #'car flows) '("change")))
+      (let ((jobs (plist-get (cdar flows) :jobs)))
+        (should (equal (mapcar (lambda (job) (cons (car job) (plist-get (cdr job) :role))) jobs)
+                       '(("build" . "builder") ("review" . "reviewer"))))
+        (should (equal (mapcar #'car (plist-get (cdr (assoc "review" jobs)) :outcomes)) '("merged" "changes"))))
       (cl-flet ((part (role command)
                   (let ((case-fold-search nil))
                     (cl-loop for (_ . flow) in flows
@@ -349,19 +400,21 @@ the trial merge."
                                               return (car (seq-find (lambda (part) (string-match-p (cdr part) command))
                                                                     (plist-get job :parts))))))))
         (pcase-dolist (`(,role ,command ,part)
-                       '(("builder" "/tmp/merge-doom-ken/tests/run.sh all" "suite")
-                         ("builder" "cd /tmp/merge-doom-ken && tests/run.sh all > /tmp/ken.log 2>&1" "suite")
-                         ("builder" "git log -1 main; time /tmp/merge-doom-ken/tests/run.sh all" "suite")
+                       '(("reviewer" "/tmp/merge-doom-ken/tests/run.sh all" "suite")
+                         ("reviewer" "cd /tmp/merge-doom-ken && tests/run.sh all > /tmp/ken.log 2>&1" "suite")
+                         ("reviewer" "git log -1 main; time /tmp/merge-doom-ken/tests/run.sh all" "suite")
+                         ("reviewer" "tests/run.sh unit beads" nil)
+                         ("reviewer" "until ! pgrep -f \"/tmp/merge-doom-ken/tests/run.sh all\"; do sleep 15; done" nil)
+                         ("reviewer" "git -C /tmp/merge-doom-ken merge --no-ff --no-edit fix/a" nil)
+                         ("reviewer" "git -C /home/ann/.config/doom merge --no-ff --no-edit fix/a" "merge")
+                         ("reviewer" "git -C /home/ann/.config/doom merge --abort" nil)
+                         ("reviewer" "/home/ann/.config/doom/scripts/config-reload.sh fix/a" "load")
+                         ("reviewer" "grep -n exit scripts/config-reload.sh docs/tests.md" nil)
+                         ("builder" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
                          ("builder" "tests/run.sh unit beads" nil)
-                         ("builder" "until ! pgrep -f \"/tmp/merge-doom-ken/tests/run.sh all\"; do sleep 15; done" nil)
-                         ("builder" "git -C /tmp/merge-doom-ken merge --no-ff --no-edit fix/a" nil)
-                         ("builder" "git -C /home/ann/.config/doom merge --no-ff --no-edit fix/a" "merge")
-                         ("builder" "git -C /home/ann/.config/doom merge --abort" nil)
-                         ("builder" "/home/ann/.config/doom/scripts/config-reload.sh fix/a" "load")
-                         ("builder" "grep -n exit scripts/config-reload.sh docs/tests.md" nil)
-                         ("maintainer" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
-                         ("maintainer" "/home/ann/.config/doom/scripts/lib-push.sh agent-ui" "push")
-                         ("maintainer" "sed -n 1,9p scripts/lib-push.sh" nil)))
+                         ("reviewer" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
+                         ("reviewer" "/home/ann/.config/doom/scripts/lib-push.sh agent-ui" "push")
+                         ("reviewer" "sed -n 1,9p scripts/lib-push.sh" nil)))
           (should (equal (list command (part role command)) (list command part))))))))
 
 (ert-deftest agent-workspace-config/its-keys ()
