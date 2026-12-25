@@ -24,8 +24,8 @@ them in their working copies, and the session here runs them.
 - **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`). `packages.el`
   installs each from there (`:local-repo`) when the folder exists.
 - **A crew's agent's own worktrees:** a builder, then the reviewer, gets a worktree of a library for an issue
-  labelled with it, on the issue's branch, in `.agent-shell/repositories/ROLE-NAME/LIBRARY` of the main checkout. It works
-  there, never in `~/dev`: the scripts find its worktree by its name (`AGENT_WORKSPACE_AGENT`), and `lib-push.sh`
+  labelled with it, on the issue's branch, in `.agent-shell/repositories/ROLE-NAME/LIBRARY` of the main checkout. It
+  works there, never in `~/dev`: the scripts find its worktree by its name (`AGENT_WORKSPACE_AGENT`), and `lib-push.sh`
   moves `~/dev/NAME`'s `main` to what it pushed ([In a crew](#in-a-crew)).
 - **What Emacs loads:** straight's build folder, `~/.config/emacs/.local/straight/build-VERSION/NAME/`: links to the
   working copy's files and `.elc` compiled there. The working copy's own `.elc` (from `make`) aren't loaded. A new file
@@ -305,8 +305,8 @@ warning.
 - [ ] Its docs and skills, if users or agents do something new
 - [ ] Committed in your worktree of it (or `~/dev/NAME`), a concern each, no Beads id
 - [ ] `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
-- [ ] `scripts/lib-push.sh NAME` (in the crew, the reviewer's, as all that follows): pushed, `~/dev/NAME`'s `main` moved to it, reloaded, its effect checked in the
-  user's Emacs, a canvas still opening
+- [ ] `scripts/lib-push.sh NAME` (in the crew, the reviewer's, as all that follows): pushed, `~/dev/NAME`'s `main`
+  moved to it, reloaded, its effect checked in the user's Emacs, a canvas still opening
 - [ ] This config's users of it updated: `.agent-workflow/`, `config/agent-*.el`, its docs here
 - [ ] Its Beads issue closed
 - [ ] Told the user: the commits pushed (hashes), what's in their Emacs now, what's left

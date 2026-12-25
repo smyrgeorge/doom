@@ -74,8 +74,8 @@
 ;; config's Beads issues (a bug, labelled agent-ui, and build and
 ;; flow:change: a builder's of the crew takes it), never the project's
 ;; (config/beads/file.el). A similar open one is looked for by agent-ui
-;; alone: at its review, it isn't labelled build. A message, and a notification while Emacs isn't
-;; in front (config/notify/agent-ui.el). Without issues here (or bd):
+;; alone: at its review, it isn't labelled build. A message, and a
+;; notification while Emacs isn't in front (config/notify/agent-ui.el). Without issues here (or bd):
 ;; nothing filed, the report given back, to report by hand.
 (setq agent-ui-bug-function
       (lambda (title description _library new)
