@@ -247,6 +247,18 @@ crew act, so it runs only once you trust it. Until then the Activity panel says 
 The crew's app shows the monitors in a bar on the stage, after the pulse's
 ([The monitors](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md#the-monitors)).
 
+## Test suites at once
+
+The crew's agents run at most 2 heavy test suites at once, so your machine stays usable: `scripts/lib-check.sh` and
+`tests/run.sh all`. A third waits, saying who holds the places, and starts once one is free. A suite that ends or is
+killed gives its place back.
+
+- The limit is `max_test_suites` in `.agent-workspace/scaling.json`, or `agent-workspace-scaling-max-test-suites` in
+  your `config.el`.
+- One `lib-check.sh` still runs at a time. One waiting for another holds no place.
+- What you run yourself never waits for a place, and takes none.
+- `tests/run.sh` with a test's name, `unit` or `e2e` takes no place.
+
 ## On its worktree's files
 
 - A file of an agent's worktree has the agent's avatar at the start of its tab, `▌A` ([Tabs per window](editor.md#tabs-per-window)).

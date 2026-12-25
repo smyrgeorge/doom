@@ -52,7 +52,13 @@
 # them all the same: a test it makes miss is a bug to fix). A second waits,
 # saying which holds the lock, then runs (--no-wait: it fails at once
 # instead); a lock left by a check that died is taken over. LIB_CHECK_LOCK
-# (default ~/.cache/agent-libraries/lib-check.lock) is the lock.
+# (default ~/.cache/agent-libraries/lib-check.lock) is the lock. Beside the
+# tests' timing, two would share the clones in .deps/ (an agent's worktree's
+# are links to the working copy's), which `deps' resets.
+#
+# Run by an agent of a crew, a check is one of the crew's test suites too: with
+# the lock, it waits for a place (scripts/suite-place.sh; --no-wait: it
+# fails). The lock first, so a check waiting for it takes no place.
 #
 # What it passed on, for scripts/lib-push.sh, which pushes that commit and no
 # other: a check passing on a commit, nothing uncommitted before it and after
@@ -79,6 +85,8 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/scripts/ui.sh"
 # shellcheck source=scripts/lib-where.sh
 . "$ROOT/scripts/lib-where.sh"
+# shellcheck source=scripts/suite-place.sh
+. "$ROOT/scripts/suite-place.sh"
 
 LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
 STEPS="deps compile alone lint test melpazoid"
@@ -488,6 +496,12 @@ else
   checkout='the working copy'
 fi
 take_lock
+if [ "$wait" = 0 ]; then
+  suite_place "$ROOT" "lib-check.sh $name" --no-wait || { ui_error "lib-check.sh: no place for a test suite (--no-wait)"; exit 1; }
+else
+  suite_place "$ROOT" "lib-check.sh $name"
+fi
+SECONDS=0  # what it says it took: its checks, not its wait
 prune
 ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
 commit=$(clean_commit)

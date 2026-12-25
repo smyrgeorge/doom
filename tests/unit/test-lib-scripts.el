@@ -176,7 +176,10 @@ A lock and stamps of its own unless ENV gives them: never the user's."
                 "LIB_CHECK_POLL" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
                 ;; An agent's shell's: its worktrees of the libraries not
                 ;; looked for unless a test gives them.
-                "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES")
+                "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES"
+                ;; No agent-workspace to ask for a place for a test suite:
+                ;; the user's crew's never taken.
+                "DOOM_EMACS_DIR=/no/such/doom")
           process-environment))
 
 (defun +test-lib--run (script &rest args)
@@ -456,6 +459,53 @@ check that died is taken over. A check lets go of it as it ends."
       (should (eql (car run) 0))
       (should (string-search "a check that ended without letting go held the lock: agent-ui (pid 999999" (cdr run)))
       (should-not (file-exists-p lock)))))
+
+(defun +test-lib--suite-doom (libs script)
+  "A folder Doom built agent-workspace in, beside LIBS, for DOOM_EMACS_DIR:
+its bin/agent-workspace SCRIPT (sh), its arguments noted in LIBS's
+suite.log, and whether lib-check's lock (LIB_CHECK_LOCK) was held."
+  (let ((doom (expand-file-name "doom" libs)))
+    (+test-lib--write (expand-file-name ".local/straight/build-1/agent-workspace/bin/agent-workspace" doom)
+                      (format "#!/bin/sh\n{ echo \"$*\"; [ -d \"$LIB_CHECK_LOCK\" ] && echo locked; } >>%ssuite.log\n%s\n"
+                              libs script)
+                      #o755)
+    (concat "DOOM_EMACS_DIR=" doom)))
+
+(defun +test-lib--suite-log (libs)
+  "What `+test-lib--suite-doom''s agent-workspace noted in LIBS: its lines."
+  (let ((log (expand-file-name "suite.log" libs)))
+    (and (file-exists-p log)
+         (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t))))
+
+(ert-deftest lib-scripts/a-check-takes-a-crew-s-place ()
+  "Run by an agent of a crew, a check asks agent-workspace for a place for a
+test suite once it holds its lock, then runs; --no-wait, none free: it
+fails, its lock let go. One that can't be asked for: said, the check run.
+Run by the user: none asked for."
+  (let* ((lock (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+         (env (list "AGENT_WORKSPACE_AGENT=ken" "AGENT_REPOSITORIES=/no/such/folder" (concat "LIB_CHECK_LOCK=" lock)))
+         (asked (concat "suite --project " (directory-file-name (expand-file-name +test-root))
+                        " --name lib-check.sh agent-workflow")))
+    (let* ((libs (+test-lib--libs))
+           (run (apply #'+test-lib--check libs (+test-lib--suite-doom libs "exit 0") env)))
+      (should (eql (car run) 0))
+      (should (equal (+test-lib--suite-log libs) (list asked "locked"))))
+    (let* ((libs (+test-lib--libs))
+           (run (apply #'+test-lib--check libs "--no-wait"
+                       (+test-lib--suite-doom libs "echo 'No place: ken runs it' >&2; exit 1") env)))
+      (should (eql (car run) 1))
+      (should (string-search "No place: ken runs it" (cdr run)))
+      (should (equal (+test-lib--suite-log libs) (list (concat asked " --no-wait") "locked")))
+      (should-not (+test-lib--calls libs))
+      (should-not (file-exists-p lock)))
+    (let* ((libs (+test-lib--libs))
+           (run (apply #'+test-lib--check libs (+test-lib--suite-doom libs "exit 2") env)))
+      (should (eql (car run) 0))
+      (should (string-search "no place asked for lib-check.sh agent-workflow" (cdr run))))
+    (let* ((libs (+test-lib--libs))
+           (run (+test-lib--check libs (+test-lib--suite-doom libs "exit 1"))))
+      (should (eql (car run) 0))
+      (should-not (+test-lib--suite-log libs)))))
 
 (ert-deftest lib-scripts/check-wrong-uses ()
   "No library, one not of the four, two, a --from not a check, no

@@ -42,18 +42,26 @@
 # crashed shown under its file's result, from macOS's crash report of it
 # (CRASH_REPORTS, default ~/Library/Logs/DiagnosticReports; none on Linux);
 # a crash of WebKit's display link (CoreVideo's, not the config's) runs it
-# once more (`run_file'). Exits 1 if a test failed.
+# once more (`run_file'). Run by an agent of a crew, `all' waits for one of
+# the crew's places for test suites first, saying who holds them
+# (scripts/suite-place.sh); by you, never. Exits 1 if a test failed.
 
 
 TESTS=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=scripts/ui.sh
 . "$TESTS/../scripts/ui.sh"
+# shellcheck source=scripts/suite-place.sh
+. "$TESTS/../scripts/suite-place.sh"
 KIND=${1:-unit}
 [ $# -gt 0 ] && shift
 case "$KIND" in
   unit|e2e|all) ;;
   *) set -- "$KIND" "$@"; KIND=all ;;
 esac
+# The whole suite, before anything is made for the run.
+if [ "$KIND" = all ] && [ $# -eq 0 ]; then
+  suite_place "$(cd "$TESTS/.." && pwd)" "tests/run.sh all"
+fi
 EMACS=${EMACS:-emacs}
 if [ -z "${EMACS_GUI:-}" ]; then
   EMACS_GUI=/Applications/Emacs.app/Contents/MacOS/Emacs
