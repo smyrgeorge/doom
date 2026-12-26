@@ -85,11 +85,11 @@ redrawn once bd answered, with what bd added meanwhile (its bar too)."
             (should (< (- (float-time) start) 1)))
           (should +my/beads--fetching)
           (should-not (string-match-p "Added by Claude" (+test-beads--text list)))
-          (should (string-match-p "1 total" (+test-beads--bar))))
+          (should (string-match-p "1 total" (+test-beads--counts))))
         (+test-beads--settle list))
       (should (string-match-p "Added by Claude" (+test-beads--text list)))
       (with-current-buffer list
-        (should (string-match-p "2 total" (+test-beads--bar)))))))
+        (should (string-match-p "2 total" (+test-beads--counts)))))))
 
 (ert-deftest beads/a-refresh-on-its-way-not-started-again ()
   "Asked again while on its way: the same one; gr meanwhile: waited for, and

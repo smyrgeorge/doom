@@ -62,8 +62,8 @@ What the rows show:
 - Labels follow the title as tags.
 - An epic shows its progress (`3/11`, counting its closed issues). Its open issues are listed under it, without the lead
   they share with it (`Agent workspace: `).
-- The bar under the list counts the project's issues. In a narrow pane it counts them by icon first (`○5 ◔1 ⊘1 ✓1`:
-  ready, in progress, blocked, closed).
+- The mode line shows the list's name, and on the right the project's issues counted by icon (`○5 ◔1 ⊘1 ✓1`: ready, in
+  progress, blocked, closed). Hover over them for the counts in words. In a narrow pane the name is cut, not the counts.
 
 How it behaves:
 

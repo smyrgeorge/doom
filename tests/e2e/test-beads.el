@@ -1,13 +1,18 @@
 ;;; tests/e2e/test-beads.el -*- lexical-binding: t; -*-
 ;; config/beads.el in a GUI Emacs: the issue list's notices (what it hides)
 ;; laid over its column titles by the banner's child frame, the titles kept in
-;; the row under them; an issue's view in narrow panes, on screen. The real bd
+;; the row under them; the list's mode line; an issue's view in narrow panes, on screen. The real bd
 ;; (skipped without it), in a temp git repo with a temp HOME.
 ;; run.sh: slow (~20 s beside the others: started first).
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
-(+test-load "config/emacs" "config/banner" "config/tiling" "config/beads")
+(+test-load "config/emacs" "config/banner" "config/editor" "config/tiling" "config/beads")
 (require 'beads)
+(require 'doom-modeline)
+
+;; As Doom: its mode line's accent bar, no scroll bars.
+(setq doom-modeline-bar-width 3)
+(scroll-bar-mode -1)
 
 (defun +test-beads-e2e--run (program &rest args)
   (with-temp-buffer
@@ -98,6 +103,44 @@ also `repo'), a temp HOME; skipped without bd. Beads' buffers killed after."
 (defun +test-beads-e2e--row (window pos)
   "The screen row of POS in WINDOW."
   (cdr (posn-col-row (posn-at-point pos window))))
+
+;; doom-th3j
+(ert-deftest e2e-beads/the-list-s-mode-line ()
+  "In panes of 100, 40 and 25 columns, selected or not: the list's mode line
+as tall as a file's, its name on the left (cut at 40 and 25), its four counts whole
+on the right, nothing past the window's edge."
+  (+test-beads-e2e-with-project
+    (+test-e2e-frame-reset)
+    (+test-beads-e2e--run "bd" "create" "Still open" "--quiet")
+    (+my/beads-project)
+    (let* ((buffer (window-buffer))
+           (window (selected-window)))
+      (should (with-current-buffer buffer (derived-mode-p 'beads-list-mode)))
+      ;; As many as a big project's.
+      (with-current-buffer buffer
+        (setq +my/beads--stats '((total_issues . 1640) (ready_issues . 5) (in_progress_issues . 2)
+                                 (blocked_issues . 0) (closed_issues . 1623))))
+      (dolist (columns '(100 40 25))
+        (delete-other-windows window)
+        (let ((other (split-window window columns 'right)))
+          (set-window-buffer other (+test-buffer "other"))
+          (with-current-buffer (window-buffer other)
+            (doom-modeline-set-modeline 'main))
+          (dolist (selected (list window other))
+            (select-window selected)
+            (force-mode-line-update t)
+            (redisplay t)
+            (+test-sleep 0.1)
+            (should (= (window-mode-line-height window) (window-mode-line-height other)))
+            (with-selected-window window
+              (let* ((format (doom-modeline-format--beads))
+                     (left (format-mode-line (car format)))
+                     (right (format-mode-line (nth 2 format))))
+                (should (equal (substring-no-properties right) "○5 ◔2 ⊘0 ✓1623 "))
+                (should (string-search (if (= columns 25) "*" "*Beads: ") left))
+                (should (eq (< columns 100) (and (string-search "…" left) t)))
+                (should (<= (+ (+my/modeline--string-width left) (+my/modeline--string-width right))
+                            (+my/modeline--room)))))))))))
 
 ;; doom-o5t.14
 (ert-deftest e2e-beads/an-issue-in-a-narrow-pane ()
