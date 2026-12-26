@@ -168,7 +168,7 @@ cmd/agent-workspace loop linus on                       # as L; off turns it off
 | `new` | `{"ok":true,"name":"ada","role":"builder","worktree":...,"branch":"agent/ada",...}` |
 | `crew` | `{"ok":true,"made":[{"name":"ken","role":"reviewer",...}]}`, or `"made":[]` when the crew lacks nothing |
 | `send` | `{"ok":true,"events":[{"id":1,"to":"ada","state":"queued"}]}` |
-| `status` | `{"ok":true,"agents":[...],"conflicts":[...],"offers":[...],"talk":"ask"}` |
+| `status` | `{"ok":true,"agents":[...],"conflicts":[...],"offers":[...],"talk":"ask","pause":null,"scaling":{"on":true,...}}` |
 | `give`, `wake`, `sleep`, `loop` | The agent, as `new` has it. `give` adds `"prompt":"sent"` or `"queued"`, and `loop` adds `"loop":true` |
 
 - With `--project DIR` (every command takes it; `send` before its text), the reply says the project it used:
