@@ -109,7 +109,9 @@ sides LEFT (showing SHOWN, one of NAMES) and RIGHT; else the last one."
 ;; the position and the right side cut at its edge. The right side's segments
 ;; now go first, from its left (the check, last, kept longest); then the
 ;; buffer's name is cut with …: the name and the position always shown,
-;; nothing past the window's edge.
+;; nothing past the window's edge. A right side with text whose
+;; `+my/modeline-keep' property is t (the Beads list's counts,
+;; config/beads/bar.el) stays whole: the name is cut for it.
 
 (defun +my/modeline--space (space old width)
   "SPACE, a layout's (aligning its right side, OLD wide), for a right side
@@ -134,11 +136,21 @@ WIDTH wide."
           (apply #'propertize "…" (text-properties-at (car span) left))
           (substring left (cdr span))))
 
+(defun +my/modeline--cut-length (left span room)
+  "How many characters of the buffer's name (at SPAN in LEFT) to keep for LEFT,
+cut (`+my/modeline--cut'), to be ROOM wide at most: one at least."
+  (let ((length (- (cdr span) (car span) 1)))
+    (while (and (> length 1)
+                (> (+my/modeline--string-width (+my/modeline--cut left span length)) room))
+      (cl-decf length))
+    length))
+
 (defun +my/modeline--narrower (format left)
   "FORMAT, a narrow layout's, its left side drawn LEFT, that text shown
 \(`+my/modeline--with-left'): as it is if it has room in the selected
-window; else its right side's segments dropped (see above), else its left
-side alone, the name cut. What was chosen is kept for the window while its
+window; else, its right side to be kept (see above), the name cut for it;
+else its right side's segments dropped, else its left side alone, the name
+cut. What was chosen is kept for the window while its
 width and the sides' are the same (the right side's as doom-modeline worked
 it out, in the space's `display')."
   (let* ((rhs (nth 2 format))
@@ -152,27 +164,30 @@ it out, in the space's `display')."
                           (left-width (+my/modeline--string-width left))
                           (dropped 0)
                           (segments rhs)
-                          (width (+my/modeline--string-width right)))
-                     (while (and segments (> (+ left-width width) room))
+                          (width (+my/modeline--string-width right))
+                          (span (+my/modeline--name-span left))
+                          (keep (and span (> (+ left-width width) room)
+                                     (text-property-any 0 (length right) '+my/modeline-keep t right))))
+                     (while (and segments (not keep) (> (+ left-width width) room))
                        (setq segments (cdr segments)
                              dropped (1+ dropped)
                              width (+my/modeline--string-width (format-mode-line (cons "" segments)))))
                      (cdr (set-window-parameter
                            nil '+my/modeline-narrower
                            (cons key
-                                 (cond ((zerop dropped) nil)
+                                 (cond (keep
+                                        (list 'name (+my/modeline--cut-length left span (- room width))))
+                                       ((zerop dropped) nil)
                                        ((<= (+ left-width width) room)
                                         (list 'drop dropped (+my/modeline--string-width right) width))
-                                       ((when-let* ((span (+my/modeline--name-span left)))
-                                          (let ((length (- (cdr span) (car span) 1)))
-                                            (while (and (> length 1)
-                                                        (> (+my/modeline--string-width (+my/modeline--cut left span length))
-                                                           room))
-                                              (cl-decf length))
-                                            (list 'cut length))))
+                                       (span
+                                        (list 'cut (+my/modeline--cut-length left span room)))
                                        (t (list 'cut nil))))))))))
     (pcase choice
       ('nil (+my/modeline--with-left format left))
+      (`(name ,length)
+       (+my/modeline--with-left
+        format (+my/modeline--cut left (+my/modeline--name-span left) length)))
       (`(drop ,dropped ,old ,width)
        (list (+my/modeline--verbatim left) (+my/modeline--space (nth 1 format) old width)
              (nthcdr dropped rhs)))

@@ -502,6 +502,18 @@ cut with …, the position kept; nothing past the window's edge."
       ;; The name's properties kept (its clicks, its help).
       (should (string-prefix-p "Buffer name" (get-text-property 2 'help-echo line))))))
 
+(ert-deftest modeline/narrower-a-right-side-kept ()
+  "A right side to be kept (`+my/modeline-keep'): whole, the name cut for it."
+  (+test-modeline--narrow 30
+    (let* ((format (+test-modeline--narrow-format '(space :align-to (- right (10)))))
+           (right (append (list (propertize "check" '+my/modeline-keep t)) (cdr (nth 2 format)))))
+      (setf (nth 2 format) right)
+      ;; Chosen, then as chosen.
+      (dotimes (_ 2)
+        (let ((result (+my/modeline--narrower format +test-modeline--narrow-left)))
+          (should (equal (substring-no-properties (car result)) "<<Agreem…  1:0 50%%"))
+          (should (equal (cdr result) (cdr format))))))))
+
 ;; ====== LOADED ======
 
 (defun +test-modeline--forms (file)
