@@ -183,13 +183,13 @@ The investigator, `.agent-workspace/roles/investigator.md`, is the package's sta
 investigation leads to several fixes, each an issue that waits for your OK ([investigate](#investigate)). It finds a
 fault's cause and writes it into the issue. It can't edit files.
 
-The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
-starter's, as for the [lead](#this-projects-lead).
+The file starts as a copy of the starter's, but for how it hands its issue on: that's the flow's. A test checks the
+rest, as for the [lead](#this-projects-lead).
 
 ## This project's planner
 
-The planner, `.agent-workspace/roles/planner.md`, is the package's starter with one thing more: the step `plan` of the
-flow [build](#build), where it turns a rough issue into one a builder can work from alone. It can't edit files.
+The planner, `.agent-workspace/roles/planner.md`, takes the place of the package's. It does the step `plan` of the flow
+[build](#build), where it turns a rough issue into one a builder can work from alone. It can't edit files.
 [Scaling](#this-projects-crew) adds one when an issue waits for it.
 
 - It reads the issue and the code it touches, then rewrites the title, the description, the design and the acceptance
@@ -198,12 +198,11 @@ flow [build](#build), where it turns a rough issue into one a builder can work f
 - The issue is clear: it goes to a builder, without asking you.
 - A decision is yours: it raises its hand and asks. It adds no scope and fills no gap with a guess. The issue stays at
   `plan` until you answer.
-- The issue is too big for one branch: it proposes a split. Once you agree, it files each part at `build`, linked and in
-  the order they need, and closes the original.
-- An epic labelled `plan` that's in no flow is split into children, as the starter does: it shows you the plan first.
+- The issue is too big for one branch, an epic say: it proposes a split. Once you agree, it files each part at `build`,
+  linked and in the order they need, and closes the original.
 
-The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
-starter's, as for the [lead](#this-projects-lead).
+Its tools and denied tools are the starter's. Its instructions are its own: the starter's split an epic into children,
+outside any flow. A test fails when the starter's change, as for the [lead](#this-projects-lead).
 
 ## This project's lead
 
@@ -225,14 +224,18 @@ starter's does.
   word.
 - Its tools are the starter lead's, `ps`, `pgrep`, `lsof` and `kill` among them. Editing stays denied.
 
-The file starts as a copy of the starter's, and a test checks that it keeps every line, tool and denied tool of the
-starter's. When the starter lead changes, that test fails until its change is brought into this file by hand.
+The file starts as a copy of the starter's, without its rule on moving a crew to flows (done here), and moving an issue
+on or back by its flow's steps. A test checks that it keeps every other line, tool and denied tool of the starter's.
+When the starter lead changes, that test fails until its change is brought into this file by hand.
 
 ## This project's flows
 
 Two [flows](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#flows), in
 `.agent-workspace/flows/`, for this config's issues and the agent libraries': `build`, for a change, and `investigate`,
 for a fault whose cause isn't known.
+
+The crew's issues move by these alone. An agent given an issue in no flow (no `flow:` label) doesn't start on it: it
+leaves it as it is and tells you. Give the issue the labels of a flow's step, and it goes on from there.
 
 ### build
 

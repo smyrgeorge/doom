@@ -10,8 +10,9 @@
 ;; and the agent libraries, neither merging nor pushing; the reviewer
 ;; merging and pushing with lib-push.sh, editing nothing; git push denied
 ;; both; the investigator the package's starter, filing each fix as an issue
-;; of its own; the planner the package's starter, completing a rough issue
-;; for a builder at the build flow's step plan); this project's crew
+;; of its own; the planner completing a rough issue for a builder at the
+;; build flow's step plan; its issues moved by the flows alone, no role with
+;; hands-to or returns-to); this project's crew
 ;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
 ;; project's keys only: the lead alone, scaling on; its flows
 ;; (.agent-workspace/flows), their parts matching the commands its roles run;
@@ -217,26 +218,40 @@ and no warning."
           (should-not warnings))
       (remhash +test-root agent-workspace--roles-cache))))
 
+(defconst +test-awcfg--starter-lines-out
+  '(("lead" "e19c63af" "- When the user asks to move the crew to flows" "- When the user asks, move an issue on or back:")
+    ("investigator" "964c59bb" "Write what you found into the issue")
+    ("planner" "dea5dba0" "You're a planner:" "- Read it (bd show ID --json)" "- Plan its children:" "- Their order:"
+     "- Show the user the plan" "- Once they agree: file each child" "- Then tell the user what you filed:"))
+  "The starters' lines this project's roles leave out or reword (doom-nzud).
+Each (ROLE HASH START...): how each line starts, and the start of the SHA-1
+of them all, a line each.  They say how an issue moves without a flow.")
+
 (ert-deftest agent-workspace-config/the-starters-extended ()
   "This config's lead (doom-7nkl.7, since doom-q60c only by its Telegram
 note), investigator (doom-ui3c, an investigation's several fixes) and
-planner (doom-p0rl, the build flow's step plan) are
-the package's starters, extended: their every line of instructions, tool
-and denied tool still there, so a change of a starter's fails here until
-it's brought in by hand."
-  (dolist (name '("lead" "investigator" "planner"))
+planner (doom-p0rl, the build flow's step plan) come from the package's
+starters: every tool and denied tool still there, and every line of
+instructions but those of `+test-awcfg--starter-lines-out', themselves
+unchanged in the starter, so a change of a starter's fails here until it's
+brought in by hand."
+  (pcase-dolist (`(,name ,hash . ,out) +test-awcfg--starter-lines-out)
     (ert-info (name)
       (let ((role (+test-awcfg--role name))
             (starter (car (agent-workspace-role-read
                            (expand-file-name (concat name ".md") agent-workspace-starter-roles-directory)))))
         (should starter)
         (should (eq (plist-get role :origin) 'project))
-        (dolist (line (split-string (plist-get starter :instructions) "\n" t))
-          (ert-info (line) (should (string-search line (plist-get role :instructions)))))
+        (let* ((lines (split-string (plist-get starter :instructions) "\n" t))
+               (left (seq-filter (lambda (line) (seq-some (lambda (start) (string-prefix-p start line)) out)) lines)))
+          (should (length= left (length out)))
+          (should (equal (substring (sha1 (string-join left "\n")) 0 8) hash))
+          (dolist (line (seq-difference lines left))
+            (ert-info (line) (should (string-search line (plist-get role :instructions))))))
         (dolist (key '(:tools :deny))
           (dolist (tool (plist-get starter key))
             (ert-info ((format "%s %s" key tool)) (should (member tool (plist-get role key))))))
-        (dolist (key '(:labels :hands-to :leads :icon :colour))
+        (dolist (key '(:labels :leads :icon :colour))
           (should (equal (plist-get role key) (plist-get starter key))))))))
 
 (ert-deftest agent-workspace-config/the-lead-acts-on-the-unstick-monitor ()
@@ -297,7 +312,6 @@ subcommand at a time, a rebase only on GitHub's main, never with git's
 options (doom-djc.75); lib-check.sh."
   (let* ((role (+test-awcfg--role "builder"))
          (rules (+test-awcfg--rules role)))
-    (should (equal (plist-get role :hands-to) '("reviewer")))
     (should (equal (mapcar (lambda (repository)
                              (list (plist-get repository :label) (plist-get repository :name)
                                    (plist-get repository :path)))
@@ -339,7 +353,6 @@ there, the merge into the main checkout and its load, a library checked,
 pushed with lib-push.sh and loaded; its worktrees of the libraries read."
   (let* ((role (+test-awcfg--role "reviewer"))
          (rules (+test-awcfg--rules role)))
-    (should (equal (plist-get role :returns-to) '("builder")))
     (should (equal (plist-get role :repositories)
                    (plist-get (+test-awcfg--role "builder") :repositories)))
     (dolist (command '("git worktree add --detach /tmp/merge-doom-ken main"
@@ -415,6 +428,33 @@ watcher they started stopped before their turn ends."
           (ert-info (rule) (should (string-search rule instructions))))))))
 
 ;; ====== THIS PROJECT'S FLOWS ======
+
+(ert-deftest agent-workspace-config/its-issues-move-by-the-flows ()
+  "This project's own roles hand issues on by the flows alone (doom-nzud):
+none has hands-to or returns-to; each that takes issues has a step in a
+flow, and says what to do with an issue in none, once; none is told how to
+hand on but by the issue's flow."
+  (let* ((agent-workspace-local-roles-directory "no-local-roles/")
+         (agent-workspace--roles-quiet t)
+         (agent-workspace-agents-talk t)
+         (steps (cl-loop for (_ . flow) in (agent-workspace-flows +test-root)
+                         append (mapcar (lambda (job) (plist-get (cdr job) :role)) (plist-get flow :jobs))))
+         (files (directory-files (expand-file-name ".agent-workspace/roles" +test-root) t "\\.md\\'")))
+    (should files)
+    (dolist (file files)
+      (ert-info (file)
+        (let* ((role (car (agent-workspace-role-read file)))
+               (name (plist-get role :name))
+               (instructions (plist-get role :instructions)))
+          (should-not (plist-get role :hands-to))
+          (should-not (plist-get role :returns-to))
+          (should-not (string-search "as you're told" instructions))
+          (should-not (agent-workspace--handover-told
+                       (agent-workspace--make-agent :name "jo" :role name :project +test-root)))
+          (when (plist-get role :labels)
+            (should (member name steps))
+            (should (= 2 (length (split-string instructions "An issue in no flow (it has no flow: label): don't start \
+on it. Leave its labels, status and assignee as they are, tell the user it's in no flow, and end your turn."))))))))))
 
 (ert-deftest agent-workspace-config/this-project-s-flows ()
   "This project's flows (.agent-workspace/flows), read with no problem.
