@@ -254,7 +254,7 @@ tools."
 
 (ert-deftest beads/bd-its-warnings-kept-out-of-its-json ()
   "bd's warning before its JSON (beads.role unset, as in a project fetched with
-bd bootstrap): the issues read all the same, the list's bar its counts; a
+bd bootstrap): the issues read all the same, the list's counts too; a
 failure says bd's error."
   (+test-beads-with-project
     (let ((id (+test-beads--create "Read through a warning")))
@@ -294,7 +294,7 @@ by the background refresh alike; invalid JSON still said (doom-ijuj.30)."
           (should (equal (alist-get 'title (beads-client-show id)) "Read by Emacs's parser")))))))
 
 (ert-deftest beads/bd-the-list-s-counts ()
-  "The list's bar and the S view: bd's counts (open, in progress, blocked,
+  "The list's mode line and the S view: bd's counts (open, in progress, blocked,
 closed), not 0s."
   (+test-beads-with-project
     (let ((blocked (+test-beads--create "Blocked"))
@@ -314,19 +314,22 @@ closed), not 0s."
                             (buffer-list))))
         (with-current-buffer list
           (should (string-match-p "4 total | 2 open | 1 in progress | 1 blocked | 1 ready"
-                                  (+test-beads--bar)))))
+                                  (+test-beads--counts)))))
       (beads-stats)
       (let ((text (+test-beads--text "*Beads Stats*")))
         (should (string-match-p "Total Issues: +4" text))
         (should (string-match-p "Closed: +1" text))
         (should (string-match-p "Blocked: +1" text))))))
 
-;; doom-o5t.15
-(ert-deftest beads/bd-the-bar-in-a-narrow-pane ()
-  "The list's bar: its counts in words after its name where that fits; else
-first, short, as the list's icons (○ ready, ◔ in progress, ⊘ blocked, ✓
-closed), then its name: seen at 40 columns (beads.el's, 84 columns, cut
-there)."
+;; doom-th3j
+(ert-deftest beads/bd-the-list-s-mode-line ()
+  "The list's mode line: doom-modeline's bar and evil state, its name; on the
+right its counts as the list's icons, in their colours (○ ready, ◔ in
+progress, ⊘ blocked, ✓ closed), in words in their help. Drawn, it runs no bd;
+without counts (turned off, bd failing) it's the same without them."
+  (require 'doom-modeline)
+  (should (equal (cdr (assq 'beads doom-modeline--modelines))
+                 '((bar modals beads-name) (beads-counts " "))))
   (+test-beads-with-project
     (let ((blocked (+test-beads--create "Blocked"))
           (blocker (+test-beads--create "Blocker"))
@@ -337,17 +340,32 @@ there)."
       (beads-client-close done "Done")
       (+my/beads-project)
       (with-current-buffer (+test-beads--list)
-        (should (equal mode-line-format '((:eval (+my/beads--bar)))))
-        (let ((full (+my/beads--bar 1000))
-              (short (+my/beads--bar 40)))
-          (should (equal (substring-no-properties full)
-                         (concat " " (buffer-name) "   4 total | 2 open | 1 in progress | 1 blocked | 1 ready")))
-          (should (equal (substring-no-properties short) (concat " ○1 ◔1 ⊘1 ✓1  " (buffer-name))))
-          (should (eq (get-text-property 1 'face short) 'success)))
-        ;; Drawn in its window (40 columns or so here): by its width.
-        (let ((window (get-buffer-window (current-buffer))))
-          (should (< (window-total-width window) (string-width (+my/beads--bar 1000))))
-          (should (string-prefix-p " ○1 ◔1 ⊘1 ✓1  " (with-selected-window window (+my/beads--bar)))))))))
+        ;; Its segments: batch Emacs formats no mode line (all of it:
+        ;; tests/e2e/test-beads.el).
+        (cl-flet ((name () (substring-no-properties (doom-modeline-segment--beads-name)))
+                  (counts () (doom-modeline-segment--beads-counts)))
+          (should (equal mode-line-format (list "%e" (doom-modeline 'beads))))
+          (should (string-search (buffer-name) (name)))
+          (let ((right (counts)))
+            (should (equal (substring-no-properties right) "○1 ◔1 ⊘1 ✓1"))
+            (should (equal (mapcar (lambda (at) (get-text-property at 'face right)) '(0 3 6 9))
+                           '(success beads-status-in-progress beads-status-blocked beads-status-closed)))
+            (should (equal (get-text-property 0 'help-echo right)
+                           "4 total | 2 open | 1 in progress | 1 blocked | 1 ready | 1 closed")))
+          (cl-letf (((symbol-function 'beads-client-stats) (lambda (&rest _) (error "bd asked")))
+                    ((symbol-function 'call-process) (lambda (&rest _) (error "A program run"))))
+            (should (string-search "✓1" (counts))))
+          (cl-letf (((symbol-function 'beads-client-stats)
+                     (lambda (&rest _) (signal 'beads-client-error '("bd broke")))))
+            (beads-list--update-mode-line))
+          (should-not (counts))
+          (beads-list--update-mode-line)
+          (should (string-search "✓1" (counts)))
+          (let ((beads-list-show-header-stats nil))
+            (beads-list--update-mode-line))
+          (should-not (counts))
+          (should (string-search (buffer-name) (name)))
+          (should (equal mode-line-format (list "%e" (doom-modeline 'beads)))))))))
 
 ;; ====== WHAT THE LIST HIDES ======
 

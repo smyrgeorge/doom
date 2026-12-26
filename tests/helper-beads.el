@@ -2,7 +2,7 @@
 ;; What test-beads*.el share: config/beads.el loaded (beads.el, mended for
 ;; bd 1.x, not with it), a temp git repo with a temp HOME made a bd project
 ;; (`+test-bd-init', tests/helper.el: one bd init copied), the real bd run in
-;; it; the list's rows, bar, notices read back. Each test-beads*.el file runs
+;; it; the list's rows, counts, notices read back. Each test-beads*.el file runs
 ;; in an Emacs of its own, side by side (tests/run.sh): split for that.
 
 ;; ====== LOADING ======
@@ -106,10 +106,9 @@ are narrow (see `beads/bd-a-narrow-pane-the-title-s-room')."
     (set-file-modes script #o755)
     script))
 
-(defun +test-beads--bar ()
-  "The current issue list's bottom bar in full (as in a wide window), its
-counts."
-  (substring-no-properties (+my/beads--bar 1000)))
+(defun +test-beads--counts ()
+  "The current issue list's counts in words (its mode line's, their help)."
+  (get-text-property 0 'help-echo (+my/beads--mode-line-counts)))
 
 (defun +test-beads--bulk (open closed)
   "OPEN + CLOSED new issues (t-1...), imported into bd at once: the first
