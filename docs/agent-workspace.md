@@ -104,8 +104,8 @@ It's quicker here than by default; the options not named here are at their defau
 | Option | Here | Default | What it does |
 |---|---|---|---|
 | `add_after_minutes` | 5 | 10 | How long a role's issues wait before it gets one more agent. Its first comes at once |
-| `down_to_one_after_minutes` | 10 | 15 | How long a role is idle before it goes down to one agent |
-| `down_to_zero_after_minutes` | 30 | 60 | How long a role is idle before its last agent goes |
+| `down_to_one_after_minutes` | 10 | 15 | How long an agent is idle before it goes, while its role has several, those at work counted |
+| `down_to_zero_after_minutes` | 30 | 60 | How long the last agent of a role is idle before it goes too |
 
 - **Builders come sooner:** a role's own options are under `roles`. The builder's `add_after_minutes` is 2, and its
   `max` 3: issues to build wait 2 minutes for one more builder, up to 3 of them. Its other options are the crew's.
