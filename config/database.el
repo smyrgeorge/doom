@@ -9,9 +9,9 @@
 ;; USQL
 ;; usql (github.com/xo/usql) is one command-line client for the three
 ;; databases: psql's \ commands on every one of them (\dt, \d TABLE, \l...),
-;; transactions, history. scripts/tools.sh builds it with only their drivers
-;; (the standard Go ones: pgx, go-sql-driver/mysql, a pure Go SQLite). No
-;; psql or mysql client needed.
+;; transactions, history. scripts/tools.sh installs it: Homebrew's on macOS,
+;; its release's binary on Linux; v0.22.1 or later, the first release with
+;; password_command (PASSWORDS below). No psql or mysql client needed.
 (defvar +my/database-usql "usql"
   "usql's command.")
 
