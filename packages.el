@@ -63,7 +63,7 @@
 ;; with these commits; the tests on GitHub build the same.
 (package! shell-maker :pin "6745635b4f5e62c3fe07a0f09b8dd4d92b79839d")
 (package! acp :pin "d88257acea098a4777366a42c177a27f0b2ca103")
-(package! agent-shell :pin "9e8538df78865a07a21131a401e0e5ff662e4804")
+(package! agent-shell :pin "d261294793f82565c6f95f49c9b0ea1ccd7a530c")
 
 ;; Nyan Cat in a session's mode line, where you are in the conversation
 ;; (config/agent-shell/nyan.el); not in other buffers.
@@ -134,7 +134,7 @@
 ;; commit it was checked with (tests/unit/test-beads.el); vui, its UI library,
 ;; the one it was checked with too.
 (package! vui :recipe (:host github :repo "d12frosted/vui.el")
-  :pin "004dd852746d8af838107dd7e3f44c5bbea04d79")
+  :pin "a3f75d00eca4590ac067179f4a2a368ce6a0a739")
 (package! beads :recipe (:host codeberg :repo "ctietze/beads.el" :files ("lisp/*.el"))
   :pin "f7ab243c3bd8c175a5bd9e68847d0d9b1b678735")
 
@@ -150,7 +150,7 @@
 ;; purpose. Its master, not its release branch (release-0.8.0, TDLib 1.8.0,
 ;; unchanged since 2022). What it needs (visual-fill-column, transient) comes
 ;; with it; its server/ and contrib/ (Org links, dired) too.
-(package! telega :pin "08ba2e493f1f1145e4f2940bf9c5784253fdc9d0")
+(package! telega :pin "895ed4bf09def8197800949c2cb776deda33fa95")
 
 ;; Voice input: whisper.el records (ffmpeg), runs whisper.cpp and puts the
 ;; text where recording started (config/voice.el). Not on MELPA. Pinned:
