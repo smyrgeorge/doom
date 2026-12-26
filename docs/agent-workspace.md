@@ -207,11 +207,11 @@ outside any flow. A test fails when the starter's change, as for the [lead](#thi
 ## This project's lead
 
 This config's lead, `.agent-workspace/roles/lead.md`, is the package's starter lead, which acts on the
-[`unstick` monitor](#this-projects-monitors)'s reports of a stalled agent without waiting for your word, with one thing
-more: its answer on one reaches you in Telegram while you're away. Everything else it does only when you say so, as the
-starter's does.
+[`stuck-on-issue` monitor](#this-projects-monitors)'s reports of a stalled agent without waiting for your word, with
+one thing more: its answer on one reaches you in Telegram while you're away. Everything else it does only when you say
+so, as the starter's does.
 
-- Only a message from the `unstick` monitor about a stalled agent. Not one another agent sends or passes on, not
+- Only a message from the `stuck-on-issue` monitor about a stalled agent. Not one another agent sends or passes on, not
   another monitor's, not a stall it notices itself.
 - Without asking, it checks the agent (its state, its command and how long it has run against its usual time, the crew's
   and the Activity panel's logs), and nudges it: a message saying what looks wrong and what to do, steered into its turn
@@ -281,17 +281,16 @@ its agent's commands say which part it's in, with nothing to report.
 
 A [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) acts on the crew by itself, when
 something happens to an agent or on a schedule. Every crew has the package's three
-[starters](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md#the-starters), `unstick`,
-`restart-long-running` and `leftover-background`, and this project adds two of its own, in
-`.agent-workspace/monitors/`:
+[starters](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md#the-starters), `stuck-on-issue`,
+`idle-too-long` and `stuck-on-leftover`, and this project adds two of its own, in `.agent-workspace/monitors/`:
 
 | Monitor | When | What it does |
 |---|---|---|
-| `unstick` (a starter) | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the crew's lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
-| `prune-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The Activity panel says which it deleted; with none, nothing: its firing is only in the crew's log |
+| `stuck-on-issue` (a starter) | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the crew's lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
+| `merged-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The Activity panel says which it deleted; with none, nothing: its firing is only in the crew's log |
 | `beads-too-big` | Every 30 minutes, if the Beads database's journal is 150 MB or more | Cleans up the project's Beads database with `bd gc --skip-decay --full`, so that `bd` answers faster: every issue and the whole history stay. Not while an agent works (or waits on its background work) or a `bd` command runs: then it tries again the next time. The Activity panel says the size before and after, or why it failed; with nothing to do, nothing: its firing is only in the crew's log |
-| `leftover-background` (a starter) | A looping agent holding no issue, its turn over, has waited 5 minutes on something it left running in the background (a command, a watcher): its loop takes no issue until it's stopped | Asks the agent to stop it unless it's still needed, and say which. Again once it has waited 5 minutes after the turn that ask starts, 10 minutes apart at the soonest, 3 times in all; then you're told, and it's asked no more until it rests. It never stops a process itself |
-| `restart-long-running` (a starter) | The lead or the scribe (the roles with no labels, which never loop) has been at the desk or done for 10 minutes since its last turn ended | Starts it again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes, so its next turn doesn't read a long one again. The Activity panel (and the Telegram Activity topic) says it: `ada started again, fresh: 10m idle`. Not while its hand is raised, an event or a prompt is queued for it, it waits on its background work or its prompt has text typed in it: then it waits for its next rest |
+| `stuck-on-leftover` (a starter) | A looping agent holding no issue, its turn over, has waited 5 minutes on something it left running in the background (a command, a watcher): its loop takes no issue until it's stopped | Asks the agent to stop it unless it's still needed, and say which. Again once it has waited 5 minutes after the turn that ask starts, 10 minutes apart at the soonest, 3 times in all; then you're told, and it's asked no more until it rests. It never stops a process itself |
+| `idle-too-long` (a starter) | The lead or the scribe (the roles with no labels, which never loop) has been at the desk or done for 10 minutes since its last turn ended | Starts it again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes, so its next turn doesn't read a long one again. The Activity panel (and the Telegram Activity topic) says it: `ada started again, fresh: 10m idle`. Not while its hand is raised, an event or a prompt is queued for it, it waits on its background work or its prompt has text typed in it: then it waits for its next rest |
 
 A file of a starter's name in `.agent-workspace/monitors/` changes it for the team (`:extends t` and only the keys to
 change), replaces it, or turns it off (`:off t`); one in `.agent-shell/agent-workspace/monitors/`, for you alone
@@ -365,11 +364,11 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds every change, this config's and the agent libraries' |
 | `.agent-workspace/roles/reviewer.md` | [This project's reviewer](#this-projects-reviewer): reviews a change, then merges or pushes it and loads it, or returns it |
-| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `unstick` monitor's reports, its answer reaching you in Telegram |
+| `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `stuck-on-issue` monitor's reports, its answer reaching you in Telegram |
 | `.agent-workspace/roles/investigator.md` | [This project's investigator](#this-projects-investigator): the starter investigator, filing each fix as an issue of its own |
 | `.agent-workspace/flows/build.yml` | [build](#build): your step, where a fix waits, then the builder's and the reviewer's, their parts |
 | `.agent-workspace/flows/investigate.yml` | [investigate](#investigate): the investigator's step, its fixes sent to `build` |
-| `.agent-workspace/monitors/prune-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
+| `.agent-workspace/monitors/merged-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
 | `.agent-workspace/monitors/beads-too-big.el` | [This project's monitors](#this-projects-monitors): the Beads database cleaned up when its journal has grown, while the crew is idle |
 | `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the lead, which a fresh clone starts, the layout and the settings, [scaling](#this-projects-crew) on; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
