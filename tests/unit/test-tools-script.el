@@ -57,7 +57,7 @@ case \"$2\" in */git) printf '\\t/gone/libgit2.1.9.dylib (compatibility version 
 
 (defconst +test-tools-script--unset
   '("EMACS_VERSION" "XWIDGETS" "NO_DOOM" "DRY_RUN" "OS" "ARCH" "EMACS" "DOOM_INIT" "AGENTS" "CONFIG_EL"
-    "EMACSDIR" "DOOMLOCALDIR")
+    "EMACSDIR" "DOOMLOCALDIR" "HOMEBREW_PREFIX")
   "What the scripts read from their environment, unset for each run (a bare
 name in `process-environment'): a test sets what it means to, not what
 the shell running the tests had (CI's).")
@@ -73,7 +73,9 @@ ARGS give a PATH."
                   env
                 (cons (concat "PATH=" (+test-tools-script--fake-bin) ":" (getenv "PATH")) env))))
     (with-temp-buffer
-      (let* ((process-environment
+      (let* (;; Whole: a test's HOME would make its ~ another folder.
+             (default-directory (expand-file-name default-directory))
+             (process-environment
               (append env
                       (list (concat "OS=" os) (concat "DOOM_INIT=" init)
                             (concat "EMACS=" (expand-file-name invocation-name invocation-directory))
@@ -374,25 +376,139 @@ newest release (on Linux with gcc too: its SQLite driver is C); checked."
                (+test-tools-script--run "macos" (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1")))
     (should-not (+test-tools-script--names-p "sqls" output))))
 
-(ert-deftest tools-script/usql-pinned-with-three-drivers ()
-  "usql (config/database.el), whatever init.el enables: Go from the
-system, then usql by go install at the commit pinned, with only its
-PostgreSQL, MySQL and SQLite drivers (build tags); checked."
-  (dolist (os '("macos" "apt" "dnf"))
-    (pcase-let ((`(,status . ,output)
-                 (+test-tools-script--run os (+test-tools-script--init ":lang emacs-lisp") "DRY_RUN=1")))
-      (should (equal (list os status (unless (eql status 0) output)) (list os 0 nil)))
-      (should (string-match-p
-               "GOTOOLCHAIN=auto go install -tags no_drivers,pgx,mysql,moderncsqlite github\\.com/xo/usql@[0-9a-f]\\{40\\}$"
-               output))
-      (should (string-match-p "^  ✔ github\\.com/xo/usql +at [0-9a-f]\\{12\\}$" output))
-      (should (string-match-p "^  [✔✖] usql +databases" output))
-      (should (string-match-p "^  [✔✖] go +building" output))
-      ;; Linux: secret-tool, which reads the keyring's passwords.
-      (should (eq (and (string-match-p "^  [✔✖] secret-tool +database passwords" output) t)
-                  (not (equal os "macos"))))
-      (when (equal os "apt")
-        (should (string-match-p "apt-get install .*libsecret-tools" output))))))
+;; Before: built from a commit of its main branch by go install, until a
+;; release had password_command.
+(ert-deftest tools-script/usql-from-its-releases ()
+  "usql (config/database.el), whatever init.el enables: Homebrew's, by its
+tap's full name; on Linux its release's static binary for the machine
+(another one: said), its sha256 pinned, unless that version is there;
+never built, so no Go for it. Checked."
+  (let ((init (+test-tools-script--init ":lang emacs-lisp"))
+        (home (make-temp-file (+test-tmp-file "tools-script/home-") t)))
+    (dolist (case '(("macos" "arm64") ("apt" "x86_64" "amd64") ("apt" "aarch64" "arm64") ("dnf" "x86_64" "amd64")
+                    ("apt" "riscv64")))
+      (pcase-let* ((`(,os ,arch ,release) case)
+                   (`(,status . ,output)
+                    (+test-tools-script--run os init "DRY_RUN=1" (concat "ARCH=" arch) (concat "HOME=" home))))
+        ;; telega's server has no build for riscv64 either: said, not fatal.
+        (should (equal (list case status (unless (eql status 0) output)) (list case 0 nil)))
+        (should (eq (and (string-search "$ brew install xo/xo/usql\n" output) t) (equal os "macos")))
+        (should (eq (and (string-match (concat "\\$ curl -fsSL https://github\\.com/xo/usql/releases/download/"
+                                               "v\\([0-9.]+\\)/usql_static-\\1-linux-\\([a-z0-9]+\\)\\.tar\\.bz2$")
+                                       output)
+                         t)
+                    (and release t)))
+        (when release
+          (should (equal (match-string 2 output) release))
+          (should (string-match-p "^  \\$ check its sha256: [0-9a-f]\\{64\\}$" output))
+          (should (string-search (format "$ install usql_static as %s/.local/bin/usql\n" home) output))
+          ;; What downloads and unpacks it.
+          (should (string-match-p "install -y -q .*\\_<curl bzip2\\_>" output)))
+        (when (equal arch "riscv64")
+          (should (string-search "✖ usql: no release for riscv64" output)))
+        (should (string-match-p "^  [✔✖] usql +databases" output))
+        (should-not (string-search "go install" output))
+        (should-not (string-match-p "^  [✔✖] go " output))
+        ;; Linux: secret-tool, which reads the keyring's passwords.
+        (should (eq (and (string-match-p "^  [✔✖] secret-tool +database passwords" output) t)
+                    (not (equal os "macos"))))
+        (when (equal os "apt")
+          (should (string-match-p "apt-get install .*libsecret-tools" output)))
+        ;; That version there: left.
+        (when (equal case '("apt" "x86_64" "amd64"))
+          (string-match "usql_static-\\([0-9.]+\\)-linux" output)
+          (let ((there (make-temp-file (+test-tmp-file "tools-script/home-") t)))
+            (+test-tools-script--program (expand-file-name ".local/bin/usql" there)
+                                         (format "echo 'usql %s'" (match-string 1 output)))
+            (let ((again (cdr (+test-tools-script--run os init "DRY_RUN=1" "ARCH=x86_64" (concat "HOME=" there)))))
+              (should (string-match-p "^  ✔ usql [0-9.]+ +up to date$" again))
+              (should-not (string-search "usql_static" again)))))))))
+
+(defun +test-tools-script--program (file script)
+  "FILE made, a program (its folder too): SCRIPT its sh body."
+  (make-directory (file-name-directory file) t)
+  (with-temp-file file (insert "#!/bin/sh\n" script "\n"))
+  (set-file-modes file #o755))
+
+(ert-deftest tools-script/a-release-s-binary-checked-then-installed ()
+  "release_install (scripts/os.sh): the archive's file installed into
+~/.local/bin under the program's name, over the one there; an archive with
+another sha256, or none downloaded: refused, the one there left, nothing
+left behind."
+  (skip-unless (executable-find "sha256sum"))
+  (let* ((home (make-temp-file (+test-tmp-file "tools-script/home-") t))
+         (bin (make-temp-file (+test-tmp-file "tools-script/curl-bin-") t))
+         (tmp (make-temp-file (+test-tmp-file "tools-script/release-tmp-") t))
+         (source (make-temp-file (+test-tmp-file "tools-script/release-") t))
+         (archive (expand-file-name "tool.tar.gz" source))
+         (installed (expand-file-name ".local/bin/tool" home)))
+    (+test-tools-script--program (expand-file-name "tool_static" source) "echo new")
+    (should (eql 0 (call-process "tar" nil nil nil "-czf" archive "-C" source "tool_static")))
+    (+test-tools-script--program installed "echo old")
+    ;; A curl giving that archive (its -o FILE), but for a URL without one.
+    (+test-tools-script--program
+     (expand-file-name "curl" bin)
+     (concat "while [ $# -gt 1 ]; do [ \"$1\" = -o ] && out=$2; shift; done\n"
+             "case $1 in */gone) exit 22 ;; esac\n"
+             "cp " (shell-quote-argument archive) " \"$out\""))
+    (cl-flet ((install (url sha256)
+                (with-temp-buffer
+                  (let ((status (call-process
+                                 "bash" nil t nil "-c"
+                                 (format "HOME=%s PATH=%s:$PATH TMPDIR=%s OS=apt; . %s; release_install tool %s %s tool_static"
+                                         (shell-quote-argument home) (shell-quote-argument bin)
+                                         (shell-quote-argument tmp)
+                                         (shell-quote-argument (expand-file-name "scripts/os.sh" +test-root))
+                                         url sha256))))
+                    (list status (buffer-string)))))
+              (says () (string-trim (shell-command-to-string (shell-quote-argument installed)))))
+      (let ((sha256 (with-temp-buffer
+                      (set-buffer-multibyte nil)
+                      (insert-file-contents-literally archive)
+                      (secure-hash 'sha256 (current-buffer)))))
+        (pcase-let ((`(,status ,output) (install "https://example.com/tool" (make-string 64 ?0))))
+          (should (eql status 1))
+          (should (string-search "sha256 isn't the one pinned: refused" output))
+          (should (equal (says) "old")))
+        (should (eql 1 (car (install "https://example.com/gone" sha256))))
+        (should (equal (says) "old"))
+        (should (equal (list 0 "new")
+                       (list (car (install "https://example.com/tool" sha256)) (says))))
+        (should (equal (directory-files (file-name-directory installed) nil "tool") '("tool")))
+        (should-not (directory-files tmp nil directory-files-no-dot-files-regexp))))))
+
+(ert-deftest tools-script/a-tap-s-formula ()
+  "Homebrew's `list' names a tap's formula alone, its `outdated' with its
+tap: installed by its full name, left once there, upgraded when outdated."
+  (dolist (case '((nil nil "brew install xo/xo/usql")
+                  (("usql") nil nil)
+                  (("usql") ("xo/xo/usql") "brew upgrade xo/xo/usql")))
+    (let ((bin (+test-tools-script--fake-bin (nth 0 case) (nth 1 case))))
+      (with-temp-buffer
+        (should (eql 0 (call-process "bash" nil t nil "-c"
+                                     (format "PATH=%s:$PATH OS=macos; . %s; brew_latest xo/xo/usql"
+                                             (shell-quote-argument bin)
+                                             (shell-quote-argument (expand-file-name "scripts/os.sh" +test-root))))))
+        (should (equal (list case (seq-filter (lambda (call) (string-match-p "^brew \\(install\\|upgrade\\) " call))
+                                              (+test-tools-script--calls bin)))
+                       (list case (and (nth 2 case) (list (nth 2 case))))))))))
+
+(ert-deftest tools-script/usql-s-old-build-removed ()
+  "macOS: the usql once built into ~/.local/bin, removed once Homebrew's is
+there (either may come first on PATH); not before, nor one that isn't that
+build."
+  (let ((init (+test-tools-script--init ":lang emacs-lisp")))
+    (dolist (case '(("usql 0.0.0-dev" t t) ("usql 0.0.0-dev" nil nil) ("usql 0.22.1" t nil)))
+      (pcase-let ((`(,version ,homebrew ,removed) case)
+                  (home (make-temp-file (+test-tmp-file "tools-script/home-") t))
+                  (prefix (make-temp-file (+test-tmp-file "tools-script/prefix-") t)))
+        (+test-tools-script--program (expand-file-name ".local/bin/usql" home) (format "echo '%s'" version))
+        (when homebrew
+          (+test-tools-script--program (expand-file-name "bin/usql" prefix) "echo 'usql 0.22.1'"))
+        (let ((output (cdr (+test-tools-script--run "macos" init "DRY_RUN=1" (concat "HOME=" home)
+                                                    (concat "HOMEBREW_PREFIX=" prefix)))))
+          (should (equal (list case (and (string-search (format "$ rm -f %s/.local/bin/usql\n" home) output) t))
+                         (list case removed))))))))
 
 ;; The database tests' files are made by it (test-database.el).
 (ert-deftest tools-script/sqlite3-for-the-databases ()
@@ -407,16 +523,6 @@ dnf's sqlite; checked."
         ("apt" (should (string-match-p "apt-get install .*\\_<sqlite3\\_>" output)))
         ("dnf" (should (string-match-p "dnf install -y -q .*\\_<sqlite\\_>" output)))
         ("macos" (should-not (string-match-p "brew install .*sqlite" output)))))))
-
-(ert-deftest tools-script/go-build-tags ()
-  "go_install (scripts/os.sh): the build tags after # (comma-separated)
-given to go install, the package without them."
-  (with-temp-buffer
-    (call-process "bash" nil t nil "-c"
-                  (format "OS=macos DRY_RUN=1; . %s; go_install example.com/a@v1#x,y example.com/b@v2"
-                          (shell-quote-argument (expand-file-name "scripts/os.sh" +test-root))))
-    (should (string-match-p "go install -tags x,y example\\.com/a@v1$" (buffer-string)))
-    (should (string-match-p "GOTOOLCHAIN=auto go install example\\.com/b@v2$" (buffer-string)))))
 
 (ert-deftest tools-script/telega-s-server-last ()
   "telega's server (scripts/telega.sh), whatever init.el enables: its own

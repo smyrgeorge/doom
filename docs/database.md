@@ -9,7 +9,7 @@ Try it: `M-x +my/example-database`.
 ![A query's rows in the results grid at the bottom of its file's pane, a usql session beside them](../examples/database.png)
 
 usql is one command-line client for the three databases. psql's `\` commands work on each of them: `\dt`, `\d TABLE`,
-`\l`. `scripts/tools.sh` builds it with only their drivers. You need no psql or mysql client.
+`\l`. `scripts/tools.sh` installs it (v0.22.1 or later is needed). You need no psql or mysql client.
 
 ## Connections
 

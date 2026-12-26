@@ -65,11 +65,11 @@ esac
 #   font:NAME, or node:NAME (a global npm package without a command: a
 #   library node scripts use).
 # MACOS, APT, DNF: how this system gets it, space-separated:
-#   brew:NAME cask:NAME apt:NAME dnf:NAME   the system's packages
+#   brew:NAME cask:NAME apt:NAME dnf:NAME   the system's packages (brew:USER/TAP/NAME: a tap's)
 #   npm:NAME uv:NAME pipx:NAME              npm -g, uv tool, pipx
 #   rustup:COMPONENT                        rustup's components
-#   go:PACKAGE@VERSION[#TAG,TAG...]         go install (~/.local/bin); @latest: its newest release;
-#                                           the build tags after #
+#   go:PACKAGE@VERSION                      go install (~/.local/bin); @latest: its newest release
+#   release:PROGRAM                         its release's binary (~/.local/bin): its row in RELEASES
 #   builtin                                 the system has it (Xcode's tools)
 #   manual:WHERE                            no package: install it by hand
 #   -                                       not needed on this system
@@ -96,13 +96,10 @@ TOOLS=(
   "config            | wl-copy          | -                     | apt:wl-clipboard      | dnf:wl-clipboard       | copying images, Wayland (config/emacs/os.el)"
   "config            | xclip            | -                     | apt:xclip             | dnf:xclip              | copying images, X11 (config/emacs/os.el)"
   "config            | mutool           | -                     | apt:mupdf-tools       | dnf:mupdf              | PDFs without xwidgets: DocView"
-  "config            | go               | brew:go               | apt:golang-go         | dnf:golang             | building the Go tools here (go install)"
-  # usql (config/database.el): one client for PostgreSQL, MySQL and SQLite,
-  # built with only their drivers (SQLite's pure Go one, no cgo). Pinned to a
-  # commit of its main branch: no release has password_command yet (v0.21.6
-  # hasn't; added 2026-11-29), which the database's passwords need. Once one
-  # has it: Homebrew's (xo/xo/usql) on macOS, the release binary on Linux.
-  # Upgraded on purpose, its changelog read.
+  # usql: one client for PostgreSQL, MySQL and SQLite. Homebrew's on macOS,
+  # from its author's tap; its release's static build on Linux (RELEASES):
+  # the other one needs a newer glibc than most distributions have.
+  "config            | usql             | brew:xo/xo/usql       | apt:curl apt:bzip2 release:usql | dnf:curl dnf:bzip2 release:usql | databases: sessions and queries (config/database.el)"
   "config            | secret-tool      | -                     | apt:libsecret-tools   | dnf:libsecret          | database passwords from the keyring (config/database/password-command)"
   "config            | sqlite3          | builtin               | apt:sqlite3           | dnf:sqlite             | SQLite's shell: a database made and looked at by hand; the database tests' files (tests/unit/test-database.el)"
   # Telegram (config/telegram.el): telega's server, TDLib prebuilt and
@@ -115,7 +112,6 @@ TOOLS=(
   "config            | ffmpeg           | brew:ffmpeg           | apt:ffmpeg            | dnf:ffmpeg-free        | Telegram's voice and video notes (config/telegram.el)"
   "config            | dwebp            | brew:webp             | apt:webp              | dnf:libwebp-tools      | Telegram's stickers (config/telegram.el)"
   "config            | qrencode         | brew:qrencode         | apt:qrencode          | dnf:qrencode           | Telegram's login and its bot's pairing by QR code (config/telegram.el)"
-  "config            | usql             | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | go:github.com/xo/usql@8c49b0cfc0bd81beb41f943e51c81fe6b7e20fca#no_drivers,pgx,mysql,moderncsqlite | databases: sessions and queries (config/database.el)"
 
   # Your coding agent (config/agent-shell.el): its ACP adapter, or its CLI
   # speaking ACP (agent-shell's *-acp-command). Claude Code logs in with its
@@ -135,6 +131,7 @@ TOOLS=(
   ":tools docker     | docker           | manual:docker.com     | manual:docker.com     | manual:docker.com      | docker.el"
   ":tools docker +lsp | docker-langserver | npm:dockerfile-language-server-nodejs | npm:dockerfile-language-server-nodejs | npm:dockerfile-language-server-nodejs | Dockerfile's server (it formats too)"
   ":tools lsp        | npm              | brew:node             | apt:nodejs apt:npm    | dnf:nodejs dnf:nodejs-npm | lsp-mode installs some servers with npm"
+  ":tools lsp        | go               | brew:go               | apt:golang-go         | dnf:golang             | building sqls (go install)"
   # sqls at its newest release (a tag, not its main branch), as the tools here are.
   ":tools lsp        | sqls             | go:github.com/sqls-server/sqls@latest | apt:gcc go:github.com/sqls-server/sqls@latest | dnf:gcc go:github.com/sqls-server/sqls@latest | SQL's server: PostgreSQL, MySQL, SQLite (config/lsp/sql.el)"
   ":tools make       | make             | builtin               | apt:make              | dnf:make               | make tasks"
@@ -180,6 +177,18 @@ TOOLS=(
   ":lang web         | prettier         | npm:prettier          | npm:prettier          | npm:prettier           | formatting (a project's own first)"
   ":lang web +lsp    | vscode-html-language-server | npm:vscode-langservers-extracted | npm:vscode-langservers-extracted | npm:vscode-langservers-extracted | HTML's and CSS's servers"
   ":lang yaml +lsp   | yaml-language-server | npm:yaml-language-server | npm:yaml-language-server | npm:yaml-language-server | YAML's server"
+)
+
+# The release binaries (release:PROGRAM, Linux's), each pinned:
+# PROGRAM | VERSION (as PROGRAM --version says it) | URL | FILE (in the
+# archive) | AMD64'S SHA256 | ARM64'S SHA256
+# {version} and {arch} (amd64, arm64) in URL stand for this one's. Upgraded
+# on purpose, its changelog read: the version and both sha256 (GitHub shows
+# each asset's on the release's page).
+RELEASES=(
+  # From v0.22.1: the first with password_command, which the databases'
+  # passwords need.
+  "usql | 0.22.1 | https://github.com/xo/usql/releases/download/v{version}/usql_static-{version}-linux-{arch}.tar.bz2 | usql_static | 248b6e7f4cc5b10944f455bb31de2b2497cded354358ad297e53eb5de61fb3c1 | 7a16ab8b42e327d89dfca5a179a20794a4f17ebcfe4f89dc914b39abde869b1e"
 )
 
 # Modules (and +lsp flags) that need nothing outside Emacs, or nothing more
@@ -352,7 +361,7 @@ case "$OS" in
 esac
 
 # Per installer, what to install; the rows that apply here.
-BREW=() CASK=() SYSTEM=() PIPX=() RUSTUP=() NPM=() UV=() GO=() APPLIES=()
+BREW=() CASK=() SYSTEM=() PIPX=() RUSTUP=() NPM=() UV=() GO=() RELEASE=() APPLIES=()
 
 for row in "${TOOLS[@]}"; do
   IFS='|' read -r when program macos apt dnf why <<<"$row"
@@ -374,6 +383,7 @@ for row in "${TOOLS[@]}"; do
       npm:*) NPM+=("${spec#*:}") ;;
       uv:*) UV+=("${spec#*:}") ;;
       go:*) GO+=("${spec#*:}") ;;
+      release:*) RELEASE+=("${spec#*:}") ;;
       builtin|manual:*) ;;
       *) ui_error "tools.sh: bad installer \"$spec\" in TOOLS ($program)"; exit 2 ;;
     esac
@@ -407,6 +417,55 @@ dedupe() { # dedupe ARRAY: its values, each once (word list)
 }
 
 # ====== INSTALL OR UPDATE ======
+
+# release PROGRAM: its release's binary (its row in RELEASES), unless this
+# version is there already.
+release() {
+  local program=$1 row name version url file amd64 arm64 arch sha256 padded
+  for row in "${RELEASES[@]}"; do
+    IFS='|' read -r name version url file amd64 arm64 <<<"$row"
+    trim name "$name"
+    [ "$name" = "$program" ] && break
+  done
+  if [ "$name" != "$program" ]; then
+    ui_error "tools.sh: no \"$program\" row in RELEASES"
+    exit 2
+  fi
+  trim version "$version"; trim url "$url"; trim file "$file"
+  case "${ARCH:-$(uname -m)}" in
+    x86_64|amd64) arch=amd64; trim sha256 "$amd64" ;;
+    aarch64|arm64) arch=arm64; trim sha256 "$arm64" ;;
+    *)
+      ui_fail "$program: no release for ${ARCH:-$(uname -m)}"
+      OS_SKIPPED+=("$program (its release)")
+      return 0 ;;
+  esac
+  url=${url//\{version\}/$version}
+  url=${url//\{arch\}/$arch}
+  printf -v padded '%-30s' "$program $version"
+  if [ "$("$HOME/.local/bin/$program" --version 2>/dev/null || true)" = "$program $version" ]; then
+    ui_ok "$padded $(ui_dim 'up to date')"
+  elif release_install "$program" "$url" "$sha256" "$file"; then
+    ui_ok "$padded $(ui_green installed)"
+  else
+    ui_fail "$program: couldn't install it"
+    OS_SKIPPED+=("$program ($url)")
+  fi
+}
+
+# usql_old_build: the usql this script built before Homebrew's had
+# password_command (go install, into ~/.local/bin), removed once Homebrew's
+# is there: left, it's the one run where ~/.local/bin comes first on PATH.
+# Only that build ("0.0.0-dev"): another there is yours.
+usql_old_build() {
+  local old=$HOME/.local/bin/usql prefix
+  [ -x "$old" ] || return 0
+  prefix=${HOMEBREW_PREFIX:-$(brew --prefix 2>/dev/null || true)}
+  [ -n "$prefix" ] && [ -x "$prefix/bin/usql" ] || return 0
+  [ "$("$old" --version 2>/dev/null || true)" = "usql 0.0.0-dev" ] || return 0
+  run rm -f "$old"
+  ui_ok "$(printf '%-30s' usql) $(ui_dim "the old build in ~/.local/bin removed: Homebrew's now")"
+}
 
 # mmdc_browser: mermaid-cli's headless Chrome. puppeteer downloads it as it's
 # installed, unless npm runs no install scripts (npm 11 runs only those
@@ -469,6 +528,7 @@ if [ -z "$CHECK_ONLY" ]; then
       if [ ${#BREW[@]} -gt 0 ]; then
         echo; ui_step "Homebrew $(ui_dim "(${#BREW[@]} packages)")"
         brew_latest "${BREW[@]}"
+        usql_old_build
       fi
       if [ ${#CASK[@]} -gt 0 ]; then
         echo; ui_step "Homebrew casks $(ui_dim "(${#CASK[@]})")"
@@ -556,16 +616,19 @@ if [ -z "$CHECK_ONLY" ]; then
     echo; ui_step "go install $(ui_dim "(${#GO[@]} tools, into ~/.local/bin)")"
     for tool in "${GO[@]}"; do
       if go_install "$tool"; then
-        version=${tool%%#*}
-        version=${version##*@}
+        version=${tool##*@}
         [ "$version" = latest ] && version='at its latest'
-        [ ${#version} -eq 40 ] && version="at ${version:0:12}"   # a commit: pinned
         ui_ok "$(printf '%-30s' "${tool%@*}") $(ui_dim "$version")"
       else
         ui_fail "$tool: go install failed"
         OS_SKIPPED+=("$tool (go)")
       fi
     done
+  fi
+
+  if [ ${#RELEASE[@]} -gt 0 ]; then
+    echo; ui_step "Release binaries $(ui_dim "(${#RELEASE[@]}, into ~/.local/bin)")"
+    for tool in "${RELEASE[@]}"; do release "$tool"; done
   fi
 
   # Last: telega's server (scripts/telega.sh), with npm and cc from above.

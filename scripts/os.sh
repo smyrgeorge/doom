@@ -53,16 +53,18 @@ quiet() {
 
 # brew_latest [--cask] NAME...: each installed if it isn't, upgraded if it's
 # outdated, else said to be up to date (Homebrew asked once what's installed
-# and what's outdated). Formulae: first, their installed dependencies that
-# are outdated upgraded too, each said to be one. A failure is noted
-# (`os_summary'), not fatal.
+# and what's outdated). A tap's by its full name (USER/TAP/NAME), which taps
+# and trusts it (that formula alone). Formulae: first, their installed
+# dependencies that are outdated upgraded too, each said to be one. A
+# failure is noted (`os_summary'), not fatal.
 brew_latest() {
-  local cask=() name installed outdated padded installed_tools=() dependency
+  local cask=() name short installed outdated padded installed_tools=() dependency
   if [ "${1:-}" = --cask ]; then
     cask=(--cask)
     shift
   fi
-  # A line each, between newlines: a name matched without a grep each.
+  # A line each, between newlines: a name matched without a grep each. A
+  # tap's formula: `brew list' gives its short name, `brew outdated' its full.
   installed=$'\n'$(brew list ${cask[@]+"${cask[@]}"} -1 2>/dev/null || true)$'\n'
   outdated=$'\n'$(brew outdated ${cask[@]+"${cask[@]}"} --quiet 2>/dev/null || true)$'\n'
   # A tool up to date breaks when a library it uses moves on without it:
@@ -74,7 +76,7 @@ brew_latest() {
   # installed already: the match with it is enough.
   if [ ${#cask[@]} -eq 0 ]; then
     for name in "$@"; do
-      [[ "$installed" == *$'\n'"$name"$'\n'* ]] && installed_tools+=("$name")
+      [[ "$installed" == *$'\n'"${name##*/}"$'\n'* ]] && installed_tools+=("$name")
     done
     if [ ${#installed_tools[@]} -gt 0 ]; then
       for dependency in $(brew deps --union --formula "${installed_tools[@]}" 2>/dev/null || true); do
@@ -92,15 +94,16 @@ brew_latest() {
     fi
   fi
   for name in "$@"; do
+    short=${name##*/}
     printf -v padded '%-30s' "$name"
-    if [[ "$installed" != *$'\n'"$name"$'\n'* ]]; then
+    if [[ "$installed" != *$'\n'"$short"$'\n'* ]]; then
       if run brew install ${cask[@]+"${cask[@]}"} "$name"; then
         ui_ok "$padded $(ui_green installed)"
       else
         ui_fail "$name: couldn't install it"
         OS_SKIPPED+=("$name")
       fi
-    elif [[ "$outdated" == *$'\n'"$name"$'\n'* ]]; then
+    elif [[ "$outdated" == *$'\n'"$name"$'\n'* || "$outdated" == *$'\n'"$short"$'\n'* ]]; then
       if run brew upgrade ${cask[@]+"${cask[@]}"} "$name"; then
         ui_ok "$padded $(ui_green upgraded)"
       else
@@ -165,21 +168,44 @@ uv_tool() {
   done
 }
 
-# go_install PACKAGE@VERSION[#TAG,TAG...]...: go install, each at the
-# version given (@latest: its newest release; a commit: pinned), built with
-# the build tags after # (usql's drivers), into ~/.local/bin: on PATH (uv's
-# tools are there too), where Go's own ~/go/bin often isn't.
+# go_install PACKAGE@VERSION...: go install, each at the version given
+# (@latest: its newest release), into ~/.local/bin: on PATH (uv's tools are
+# there too), where Go's own ~/go/bin often isn't.
 # GOTOOLCHAIN=auto: the Go a package asks for, fetched when this one is older
 # (Debian's and Ubuntu's golang-go pin theirs).
 go_install() {
-  local spec package tags
+  local package
   [ -n "${DRY_RUN:-}" ] || mkdir -p "$HOME/.local/bin"
-  for spec in "$@"; do
-    package=${spec%%#*}
-    tags=
-    [ "$spec" = "$package" ] || tags=${spec#*#}
-    quiet env GOBIN="$HOME/.local/bin" GOTOOLCHAIN=auto go install ${tags:+-tags "$tags"} "$package"
+  for package in "$@"; do
+    quiet env GOBIN="$HOME/.local/bin" GOTOOLCHAIN=auto go install "$package"
   done
+}
+
+# release_install PROGRAM URL SHA256 FILE: a release's archive downloaded,
+# checked, its FILE installed as PROGRAM into ~/.local/bin. Another archive
+# than the one pinned (its sha256): refused, what was there left as it was.
+release_install() {
+  local program=$1 url=$2 sha256=$3 file=$4 bin=$HOME/.local/bin work status=0
+  if [ -n "${DRY_RUN:-}" ]; then
+    ui_cmd "curl -fsSL $url"
+    ui_cmd "check its sha256: $sha256"
+    ui_cmd "install $file as $bin/$program"
+    return 0
+  fi
+  work=$(mktemp -d "${TMPDIR:-/tmp}/release.XXXXXX") || return 1
+  # Moved into place, from the same folder: whole, or not there; one running
+  # keeps its own.
+  { quiet curl -fsSL --retry 3 --retry-all-errors -o "$work/archive" "$url" &&
+      ui_cmd "check its sha256: $sha256" &&
+      (cd "$work" && echo "$sha256  archive" | sha256sum -c - >/dev/null 2>&1 ||
+         { ui_fail "$program: the archive's sha256 isn't the one pinned: refused"; exit 1; }) &&
+      quiet tar -xf "$work/archive" -C "$work" "$file" &&
+      mkdir -p "$bin" &&
+      cp -f "$work/$file" "$bin/.$program.new" &&
+      chmod 755 "$bin/.$program.new" &&
+      mv -f "$bin/.$program.new" "$bin/$program"; } || status=1
+  rm -rf "$work" "$bin/.$program.new"
+  return $status
 }
 
 # os_summary: what's left to install by hand, if anything.

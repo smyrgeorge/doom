@@ -917,7 +917,7 @@ read only, query_only; never a password."
     (should (equal urls
                    (list "postgres://me@db:5432/app?sslmode=disable&default_transaction_read_only=on&statement_timeout=30000"
                          "mysql://me@db/shop?transaction_read_only=1&max_execution_time=30000"
-                         (concat "sqlite:file:" root "a%20b%3F%23%25.db?mode=ro&_pragma=query_only(1)"))))))
+                         (concat "sqlite:file:" root "a%20b%3F%23%25.db?mode=ro&_query_only=1&_pragma=query_only(1)"))))))
 
 (ert-deftest database/agent-one-statement-no-backslash ()
   "The agent's SQL: one statement, a ; only at its end (whatever its
@@ -1001,6 +1001,16 @@ an unknown connection said, exit status 1."
                      (call-process "sqlite3" nil t nil (expand-file-name "app.db" root) "select count(*) from users")
                      (string-trim (buffer-string)))
                    "4"))
+    ;; Nor another file written: query_only on, whichever SQLite driver
+    ;; this usql has (each its own parameter for it, ignored by the other).
+    (let ((copy (expand-file-name "copy.db" root)))
+      (pcase-let ((`(,status ,_ ,err) (+test-database--request root "query" :sql (format "vacuum into '%s'" copy))))
+        (should (equal status "1"))
+        (should (string-search "readonly database" err)))
+      ;; SQLite makes it before refusing: nothing in it.
+      (should (member (file-attribute-size (file-attributes copy)) '(nil 0))))
+    (should (equal (nth 1 (+test-database--request root "query" :sql "select query_only from pragma_query_only"))
+                   "query_only\n1\n"))
     (pcase-let ((`(,status ,_ ,err) (+test-database--request root "query" :sql "select 1; delete from users")))
       (should (equal status "1"))
       (should (string-search "one statement at a time" err)))

@@ -32,11 +32,15 @@ password."
     (pcase (plist-get connection :backend)
       ('sqlite
        ;; A file: URI: a plain path's ?mode=ro is ignored (checked: an
-       ;; INSERT went through).
+       ;; INSERT went through). mode=ro is that file's alone: query_only keeps
+       ;; the statement from writing another (VACUUM INTO, one attached).
+       ;; Each SQLite driver has its own name for it and ignores the other's,
+       ;; silently: _query_only is the releases' usql's (sqlite3), _pragma
+       ;; that of a usql with moderncsqlite.
        (concat "sqlite:file:"
                (replace-regexp-in-string "[%?# ]" (lambda (c) (format "%%%02X" (string-to-char c)))
                                          (expand-file-name (plist-get connection :file)))
-               "?mode=ro&_pragma=query_only(1)"))
+               "?mode=ro&_query_only=1&_pragma=query_only(1)"))
       (backend
        (let* ((url (+my/database-url (plist-put (copy-sequence connection) :params nil)))
               (params (append (+my/database--agent-params connection)
