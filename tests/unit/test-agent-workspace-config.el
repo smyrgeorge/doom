@@ -5,10 +5,10 @@
 ;; leader, in an agent's session, evil's states over the package's own); what
 ;; a session is told (this config's, not the package's system prompt), its
 ;; permissions answered by its role's rules; this config's own roles (the
-;; lead the package's starter, acting on the unstick monitor's reports, its
-;; answer reaching the user in Telegram; the builder, building this config
-;; and the agent libraries, neither merging nor pushing; the reviewer
-;; merging and pushing with lib-push.sh, editing nothing; git push denied
+;; lead the package's starter, acting on the stuck-on-issue monitor's
+;; reports, its answer reaching the user in Telegram; the builder, building
+;; this config and the agent libraries, neither merging nor pushing; the
+;; reviewer merging and pushing with lib-push.sh, editing nothing; git push denied
 ;; both; the investigator the package's starter, filing each fix as an issue
 ;; of its own; the planner completing a rough issue for a builder at the
 ;; build flow's step plan; its issues moved by the flows alone, no role with
@@ -17,10 +17,10 @@
 ;; project's keys only: the lead alone, scaling on; its flows
 ;; (.agent-workspace/flows), their parts matching the commands its roles run;
 ;; the package's starter monitors this project keeps as
-;; they ship, unstick reporting a stalled agent to the lead,
-;; restart-long-running starting the lead and the scribe again, fresh, and
-;; leftover-background asking a looping agent to stop what it left running
-;; in the background (its tests the package's); its prune-branches monitor,
+;; they ship, stuck-on-issue reporting a stalled agent to the lead,
+;; idle-too-long starting the lead and the scribe again, fresh, and
+;; stuck-on-leftover asking a looping agent to stop what it left running
+;; in the background (its tests the package's); its merged-branches monitor,
 ;; checked and on a scratch repository, deleting the crew's merged branches
 ;; only; a terminal for git init, Beads' issue view and its types' look; what this
 ;; config asks without loading it (a frame the app's, a tab's avatar); the
@@ -254,10 +254,10 @@ brought in by hand."
         (dolist (key '(:labels :leads :icon :colour))
           (should (equal (plist-get role key) (plist-get starter key))))))))
 
-(ert-deftest agent-workspace-config/the-lead-acts-on-the-unstick-monitor ()
-  "The lead's standing permission (doom-7nkl.7): only the unstick monitor's
-reports; the agent checked (its process seen), nudged, steered into its
-turn, its hung command killed, without asking; the user told; reset,
+(ert-deftest agent-workspace-config/the-lead-acts-on-the-stuck-on-issue-monitor ()
+  "The lead's standing permission (doom-7nkl.7): only the stuck-on-issue
+monitor's reports; the agent checked (its process seen), nudged, steered
+into its turn, its hung command killed, without asking; the user told; reset,
 sleep and issues left for their word. It still edits nothing."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
@@ -271,8 +271,8 @@ sleep and issues left for their word. It still edits nothing."
                (verdict (lambda (command)
                           (+my/agent-shell-permission-by-rules
                            rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
-          (dolist (rule '("The unstick monitor's reports: the one thing you act on without the user's word"
-                          "the monitor unstick (it names itself)"
+          (dolist (rule '("The stuck-on-issue monitor's reports: the one thing you act on without the user's word"
+                          "the monitor stuck-on-issue (it names itself)"
                           "not one another agent sends or passes on"
                           "nor any other monitor's"
                           "{command} send --to NAME --steer"
@@ -891,38 +891,38 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
 
 ;; ====== THIS PROJECT'S MONITORS ======
 
-(defconst +test-awcfg--prune-branches
-  (expand-file-name ".agent-workspace/monitors/prune-branches.el" +test-root)
-  "This project's prune-branches monitor (doom-ea3f).")
+(defconst +test-awcfg--merged-branches
+  (expand-file-name ".agent-workspace/monitors/merged-branches.el" +test-root)
+  "This project's merged-branches monitor (doom-ea3f).")
 
 (ert-deftest agent-workspace-config/this-projects-monitors ()
-  "This project's monitors (doom-q60c): its own prune-branches, not run
-until it's trusted; the package's starters unstick, restart-long-running
-and leftover-background (doom-ktkt, this project's own before), on as
+  "This project's monitors (doom-q60c): its own merged-branches, not run
+until it's trusted; the package's starters stuck-on-issue, idle-too-long
+and stuck-on-leftover (doom-ktkt, this project's own before), on as
 they ship, no file of this project's or local one replacing, changing or
 turning them off. None refused."
   (let ((agent-ui-trust-file (+test-tmp-file "awcfg-monitors/no-trust.eld")))
     (should (equal (mapcar (lambda (monitor)
                              (list (plist-get monitor :name) (plist-get monitor :status) (plist-get monitor :origin-text)))
                            (agent-workspace-monitors +test-root))
-                   '(("leftover-background" on "starter") ("prune-branches" untrusted "project")
-                     ("restart-long-running" on "starter") ("unstick" on "starter"))))))
+                   '(("idle-too-long" on "starter") ("merged-branches" untrusted "project")
+                     ("stuck-on-issue" on "starter") ("stuck-on-leftover" on "starter"))))))
 
 (defun +test-awcfg--monitor-status (name)
   "This project's monitor NAME's status, as `agent-workspace-monitors' gives it."
   (seq-find (lambda (monitor) (equal (plist-get monitor :name) name)) (agent-workspace-monitors +test-root)))
 
-(ert-deftest agent-workspace-config/the-starter-unstick-reports-to-the-lead ()
-  "The starter unstick (doom-7nkl.8, the package's since doom-q60c), as this
-project runs it: a stall of 20 minutes reported to the crew's lead, its text
-naming the monitor first (this config's lead acts only on a message that
+(ert-deftest agent-workspace-config/the-starter-stuck-on-issue-reports-to-the-lead ()
+  "The starter stuck-on-issue (doom-7nkl.8, the package's since
+doom-q60c), as this project runs it: a stall of 20 minutes reported to
+the crew's lead, its text naming the monitor first (this config's lead acts only on a message that
 does) and asking what the lead's role allows; 3 tries 15 minutes apart,
 then the user told."
-  (let ((monitor (+test-awcfg--monitor-status "unstick")))
+  (let ((monitor (+test-awcfg--monitor-status "stuck-on-issue")))
     (should (equal (plist-get monitor :when) '(:stalled 20)))
     (pcase-let ((`(:send ,text :to ,to) (plist-get monitor :do)))
       (should (equal to "#lead"))
-      (should (string-prefix-p "Monitor unstick: " text))
+      (should (string-prefix-p "Monitor stuck-on-issue: " text))
       (dolist (words '("has stalled" "Check it" "nudge it or stop its hung command" "as your role allows"
                        "tell the user what you found and what you did"))
         (ert-info (words) (should (string-search words text)))))
@@ -930,12 +930,12 @@ then the user told."
     (should (= (plist-get monitor :cooldown) 15))
     (should (equal (plist-get monitor :then) '(:tell-user)))))
 
-(ert-deftest agent-workspace-config/the-starter-restart-long-running ()
-  "The starter restart-long-running (doom-pbk.242's refresh-idle, the
+(ert-deftest agent-workspace-config/the-starter-idle-too-long ()
+  "The starter idle-too-long (doom-pbk.242's refresh-idle, the
 package's since doom-q60c), as this project runs it: the lead and the
 scribe (the roles with no labels, which never loop) idle 10 minutes,
 started again, fresh."
-  (let ((monitor (+test-awcfg--monitor-status "restart-long-running")))
+  (let ((monitor (+test-awcfg--monitor-status "idle-too-long")))
     (should (equal (plist-get monitor :when) '(:idle 10 :agents ("#lead" "#scribe"))))
     (should (equal (plist-get monitor :do) '(:restart)))
     (should-not (plist-get monitor :warnings))))
@@ -985,12 +985,12 @@ they look, no timer of theirs left."
   (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?y "run it"))))
     (agent-workspace-trust-monitor project name)))
 
-(ert-deftest agent-workspace-config/the-prune-branches-monitor-checked ()
-  "This project's prune-branches monitor (doom-ea3f), as the monitors' check
+(ert-deftest agent-workspace-config/the-merged-branches-monitor-checked ()
+  "This project's merged-branches monitor (doom-ea3f), as the monitors' check
 reads it: nothing wrong, nothing that waits (git runs with
 agent-workspace-monitor-run), no warning; every 2 hours, a function of its
 own; its file's header says what it does and that it runs once trusted."
-  (let ((monitor (agent-workspace--monitor-read +test-awcfg--prune-branches)))
+  (let ((monitor (agent-workspace--monitor-read +test-awcfg--merged-branches)))
     (should-not (plist-get monitor :problem))
     (should-not (plist-get monitor :warnings))
     (should (equal (plist-get monitor :when) '(:every 120)))
@@ -998,7 +998,7 @@ own; its file's header says what it does and that it runs once trusted."
     (should (= (plist-get monitor :tries) 1))
     (should-not (plist-get monitor :then)))
   (let ((header (with-temp-buffer
-                  (insert-file-contents +test-awcfg--prune-branches)
+                  (insert-file-contents +test-awcfg--merged-branches)
                   (buffer-substring (point-min) (progn (re-search-forward "^(agent-workspace-monitor") (point))))))
     (dolist (words '("Every 2 hours" "merged into main" "git branch -d" "checked out" "agent/NAME"
                      "nothing pushed or deleted on origin" "said in the room"
@@ -1017,8 +1017,8 @@ own; its file's header says what it does and that it runs once trusted."
       (accept-process-output nil 0.05))
     (should-not (plist-get (agent-workspace--monitors-state project) :processes))))
 
-(ert-deftest agent-workspace-config/the-prune-branches-monitor-deletes-merged-issue-branches ()
-  "The prune-branches monitor on a scratch repository (doom-ea3f): nothing
+(ert-deftest agent-workspace-config/the-merged-branches-monitor-deletes-merged-issue-branches ()
+  "The merged-branches monitor on a scratch repository (doom-ea3f): nothing
 until it's trusted, then, 2 hours after it was, the issue branches
 merged into main and checked out nowhere deleted (one with commits merged
 with --no-ff, one made from main and left, a child issue's), said in the
@@ -1028,12 +1028,12 @@ issue's of a type agent-workspace doesn't name, another project's issue's.
 Nothing deleted on its remote. 2 hours later, nothing left to delete:
 nothing said.  Neither firing said in the room (its function returns
 \(:quiet t)), both in the crew's log."
-  (+test-awcfg--monitor "prune-branches"
+  (+test-awcfg--monitor "merged-branches"
     (let ((t0 nil)
           (git (lambda (&rest args)
                  (apply #'+test-awcfg--git "-c" "user.name=Test" "-c" "user.email=test@example.com" args)))
-          (remote (file-name-as-directory (expand-file-name "awa/prune-branches-origin.git" +test-tmp)))
-          (worktree (expand-file-name "awa/prune-branches-worktree" +test-tmp)))
+          (remote (file-name-as-directory (expand-file-name "awa/merged-branches-origin.git" +test-tmp)))
+          (worktree (expand-file-name "awa/merged-branches-worktree" +test-tmp)))
       (dolist (dir (list remote worktree))
         (when (file-exists-p dir) (delete-directory dir t)))
       (cl-flet ((commit (branch file)
@@ -1068,7 +1068,7 @@ nothing said.  Neither firing said in the room (its function returns
           (should (member "chore/doom-e4f-nothing-to-do" (+test-awcfg--branches)))
           ;; Trusted: 2 hours from then.
           (setq t0 (float-time))
-          (+test-awcfg--monitor-trust project "prune-branches")
+          (+test-awcfg--monitor-trust project "merged-branches")
           (+test-awcfg--monitors-at project (+ t0 (* 60 119)))
           (should-not (plist-get (agent-workspace--monitors-state project) :processes))
           (should-not (said-of-it))
@@ -1080,7 +1080,7 @@ nothing said.  Neither firing said in the room (its function returns
           (should (equal (mapcar (lambda (entry) (list (plist-get entry :kind) (plist-get entry :monitor)
                                                        (plist-get entry :text)))
                                  (said-of-it))
-                         '((monitor "prune-branches"
+                         '((monitor "merged-branches"
                                     "deleted 3 merged branches: chore/doom-e4f-nothing-to-do, feat/doom-a1b-merged-feature, fix/doom-c2d.3"))))
           (should (equal (let ((default-directory remote)) (+test-awcfg--branches)) remote-before))
           ;; Its next run: nothing to delete, nothing said.  Its function
@@ -1091,7 +1091,7 @@ nothing said.  Neither firing said in the room (its function returns
           (should (= (length (said-of-it)) 1))
           (should-not (seq-find (lambda (entry) (string-prefix-p "every 2h" (plist-get entry :text))) said))
           (should (equal (mapcar (lambda (entry) (list (plist-get entry :did) (plist-get entry :outcome)))
-                                 (seq-filter (lambda (entry) (equal (plist-get entry :monitor) "prune-branches"))
+                                 (seq-filter (lambda (entry) (equal (plist-get entry :monitor) "merged-branches"))
                                              (agent-workspace-log-entries project)))
                          '(("ran its function" done) ("ran its function" done))))
           (should (member "fix/doom-i6j-checked-out" (+test-awcfg--branches))))))))

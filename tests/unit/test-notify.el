@@ -647,15 +647,15 @@ shown, nil (the echo area says it)."
   (let ((opened nil))
     (cl-letf (((symbol-function 'agent-workspace-open) (lambda () (push default-directory opened))))
       (+test-notify nil
-        (should (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor unstick: linus stalled 1h, after 3 tries" nil))
+        (should (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor stuck-on-issue: linus stalled 1h, after 3 tries" nil))
         (should (equal (mapcar #'butlast +test-notify--shown)
-                       '(("Agent crew" "Monitor unstick: linus stalled 1h, after 3 tries"))))
+                       '(("Agent crew" "Monitor stuck-on-issue: linus stalled 1h, after 3 tries"))))
         (funcall (nth 2 (car +test-notify--shown)))
         (should (equal opened '("/tmp/project/")))
         (let ((+my/notify-off '(agent-workspace-monitor)))
-          (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor unstick: again" nil))))
+          (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor stuck-on-issue: again" nil))))
       (+test-notify t
-        (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor unstick: here" nil))
+        (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor stuck-on-issue: here" nil))
         (should-not +test-notify--shown)))))
 
 (ert-deftest notify/crew-claude-s-kinds-leave-them ()

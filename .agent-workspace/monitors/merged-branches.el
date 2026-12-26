@@ -1,4 +1,4 @@
-;;; prune-branches.el --- Monitor: delete the crew's merged branches -*- lexical-binding: t; -*-
+;;; merged-branches.el --- Monitor: delete the crew's merged branches -*- lexical-binding: t; -*-
 ;; Every 2 hours, the crew's issue branches fully merged into main are
 ;; deleted: local ones only, nothing pushed or deleted on origin. An issue's
 ;; branch is TYPE/doom-ID-..., as agent-workspace names it (feat/, fix/,
@@ -36,7 +36,7 @@
                monitor
                (append '("sh" "-c"
                          "for b; do git branch -d \"$b\" >/dev/null 2>&1 && printf '%s\\n' \"$b\"; done; exit 0"
-                         "prune-branches")
+                         "merged-branches")
                        branches)
                (lambda (deleted)
                  (when-let* ((deleted (and (stringp deleted) (split-string deleted "\n" t))))
