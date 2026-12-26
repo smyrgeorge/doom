@@ -22,7 +22,8 @@
 ;; leftover-background asking a looping agent to stop what it left running
 ;; in the background (its tests the package's); its prune-branches monitor,
 ;; checked and on a scratch repository, deleting the crew's merged branches
-;; only; a terminal for git init, Beads' issue view and its types' look; what this
+;; only; its beads-too-big monitor, checked and with a bd of the test's,
+;; cleaning up a big Beads database while nobody works; a terminal for git init, Beads' issue view and its types' look; what this
 ;; config asks without loading it (a frame the app's, a tab's avatar); the
 ;; app's display rule under Doom's popups; Z sleeps, s is evil-snipe's.
 
@@ -896,8 +897,8 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
   "This project's prune-branches monitor (doom-ea3f).")
 
 (ert-deftest agent-workspace-config/this-projects-monitors ()
-  "This project's monitors (doom-q60c): its own prune-branches, not run
-until it's trusted; the package's starters unstick, restart-long-running
+  "This project's monitors (doom-q60c): its own beads-too-big and
+prune-branches, not run until they're trusted; the package's starters unstick, restart-long-running
 and leftover-background (doom-ktkt, this project's own before), on as
 they ship, no file of this project's or local one replacing, changing or
 turning them off. None refused."
@@ -905,7 +906,8 @@ turning them off. None refused."
     (should (equal (mapcar (lambda (monitor)
                              (list (plist-get monitor :name) (plist-get monitor :status) (plist-get monitor :origin-text)))
                            (agent-workspace-monitors +test-root))
-                   '(("leftover-background" on "starter") ("prune-branches" untrusted "project")
+                   '(("beads-too-big" untrusted "project")
+                     ("leftover-background" on "starter") ("prune-branches" untrusted "project")
                      ("restart-long-running" on "starter") ("unstick" on "starter"))))))
 
 (defun +test-awcfg--monitor-status (name)
@@ -1095,3 +1097,114 @@ nothing said.  Neither firing said in the room (its function returns
                                              (agent-workspace-log-entries project)))
                          '(("ran its function" done) ("ran its function" done))))
           (should (member "fix/doom-i6j-checked-out" (+test-awcfg--branches))))))))
+
+(defconst +test-awcfg--beads-too-big
+  (expand-file-name ".agent-workspace/monitors/beads-too-big.el" +test-root)
+  "This project's beads-too-big monitor (doom-a63g).")
+
+(ert-deftest agent-workspace-config/the-beads-too-big-monitor-checked ()
+  "This project's beads-too-big monitor (doom-a63g), as the monitors' check
+reads it: nothing wrong, nothing that waits, no warning; every 30 minutes,
+a function of its own.  Its command keeps the issues closed long ago
+\(--skip-decay: without it bd gc deletes them), pushes nothing, and
+squashes no history."
+  (let ((monitor (agent-workspace--monitor-read +test-awcfg--beads-too-big))
+        (text (+test-awcfg--text +test-awcfg--beads-too-big)))
+    (should-not (plist-get monitor :problem))
+    (should-not (plist-get monitor :warnings))
+    (should (equal (plist-get monitor :when) '(:every 30)))
+    (should (eq (car (plist-get monitor :do)) 'lambda))
+    (should (string-search "bd --sandbox gc --skip-decay --full --force --json" text))
+    (should-not (string-match-p "bd [^\n]*\\(?:flatten\\|compact\\)" text))
+    (should (string-search "It runs once trusted: M-x agent-workspace-trust-monitor." text))))
+
+(defun +test-awcfg--program (file &rest lines)
+  "A shell script FILE of LINES, its folder made."
+  (make-directory (file-name-directory file) t)
+  (write-region (string-join (cons "#!/bin/sh" lines) "\n") nil file)
+  (set-file-modes file #o755))
+
+(defun +test-awcfg--text (file)
+  "FILE's text."
+  (with-temp-buffer (insert-file-contents file) (buffer-string)))
+
+(ert-deftest agent-workspace-config/the-beads-too-big-monitor-cleans-up ()
+  "The beads-too-big monitor (doom-a63g), bd and pgrep the test's own.
+Nothing run, nothing said: with no journal, a small one, an agent working,
+waking or waiting on its background work, a bd running.  Else bd gc run on
+the project's own database, Emacs not waiting for it, the sizes said once
+it ends; its failure said with its reason, and its being killed."
+  (+test-awcfg--monitor "beads-too-big"
+    (let* ((process-environment (copy-sequence process-environment))
+           (bin (expand-file-name "bin/" project))
+           (ran (expand-file-name "ran" project))
+           (go (expand-file-name "go" project))
+           (busy (expand-file-name "busy" project))
+           (beads (expand-file-name ".beads" project))
+           (journal (expand-file-name (concat "embeddeddolt/doom/.dolt/noms/" (make-string 32 ?v)) beads))
+           (time (float-time))
+           (agent (agent-workspace--make-agent :name "jo" :role "builder" :project project :state 'desk)))
+      (setenv "PATH" (concat bin ":" (getenv "PATH")))
+      (setenv "BEADS_DIR" "/not/this/one")
+      (+test-awcfg--program (concat bin "pgrep") (format "echo \"$*\" > '%s.pgrep'" ran) (format "test -e '%s'" busy))
+      ;; bd: it ends once the test says so.
+      (+test-awcfg--program (concat bin "bd")
+                            (format "echo \"$BEADS_DIR $*\" >> '%s'" ran)
+                            (format "while ! test -e '%s'; do sleep 0.02; done" go)
+                            "echo 'a warning' >&2"
+                            "echo '{\"dolt_gc\": {\"size_before_bytes\": 692400000, \"size_after_bytes\": 243000000}}'")
+      (make-directory (file-name-directory journal) t)
+      (cl-labels ((journal-of (bytes)
+                    ;; Sparse: no space taken.
+                    (should (eql 0 (call-process "dd" nil nil nil "if=/dev/zero" (concat "of=" journal)
+                                                 "bs=1" "count=0" (format "seek=%d" bytes)))))
+                  (fire () (+test-awcfg--monitors-at project (cl-incf time (* 60 31))))
+                  (of-it ()
+                    (mapcar (lambda (entry) (list (plist-get entry :level) (plist-get entry :text)))
+                            (seq-filter (lambda (entry) (equal (plist-get entry :monitor) "beads-too-big")) said)))
+                  (nothing (why)
+                    (ert-info (why)
+                      (fire)
+                      (+test-awcfg--monitors-done project)
+                      (should-not (file-exists-p ran))
+                      (should-not (of-it)))))
+        (agent-workspace--monitors-start project)
+        (+test-awcfg--monitor-trust project "beads-too-big")
+        (setq said nil)
+        (puthash (agent-workspace--root project) (list agent) agent-workspace--crews)
+        (nothing "no journal")
+        (journal-of 149999999)
+        (nothing "a small journal")
+        (journal-of 150000000)
+        (dolist (state '(working waking waiting))
+          (setf (agent-workspace-agent-state agent) state)
+          (nothing (symbol-name state)))
+        (setf (agent-workspace-agent-state agent) 'desk)
+        (should-not (file-exists-p (concat ran ".pgrep")))
+        (write-region "" nil busy)
+        (nothing "a bd running")
+        (should (equal (+test-awcfg--text (concat ran ".pgrep")) "-x bd\n"))
+        (delete-file busy)
+        ;; Nobody works: run, Emacs back while bd still runs.
+        (fire)
+        (should (plist-get (agent-workspace--monitors-state project) :processes))
+        (should-not (of-it))
+        (write-region "" nil go)
+        (+test-awcfg--monitors-done project)
+        (should (equal (+test-awcfg--text ran)
+                       (concat beads " --sandbox gc --skip-decay --full --force --json\n")))
+        (should (equal (of-it)
+                       '((nil "cleaned up the Beads database, its journal at 150 MB: 692 MB → 243 MB"))))
+        ;; bd fails: why.
+        (setq said nil)
+        (+test-awcfg--program (concat bin "bd") "echo 'Error: the database is locked' >&2" "echo 'Hint: wait' >&2" "exit 1")
+        (fire)
+        (+test-awcfg--monitors-done project)
+        (should (equal (of-it) '((error "couldn't clean up the Beads database: Error: the database is locked"))))
+        ;; Killed, as after its 10 minutes.
+        (setq said nil)
+        (+test-awcfg--program (concat bin "bd") "exec sleep 30")
+        (fire)
+        (mapc #'delete-process (plist-get (agent-workspace--monitors-state project) :processes))
+        (+test-awcfg--monitors-done project)
+        (should (equal (of-it) '((error "couldn't clean up the Beads database: stopped before it ended"))))))))
