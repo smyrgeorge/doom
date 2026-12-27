@@ -28,8 +28,8 @@
 #
 # Its files are read from this checkout, the one your Emacs loads its config
 # from. EMACSCLIENT (default emacsclient) reaches your Emacs. Exit status: 0
-# loaded (or nothing to), 1 a file failed (said which), 2 a wrong use, 3 no
-# Emacs to reach.
+# loaded (or nothing to), 1 a file failed (said which), 2 a wrong use (your
+# Emacs loading another config too), 3 no Emacs to reach (or gone meanwhile).
 
 set -euo pipefail
 
@@ -154,7 +154,7 @@ if [ ${#load[@]} -gt 0 ]; then
   dir=${dir%/}
   if [ "$(cd "$dir" 2>/dev/null && pwd -P)" != "$(cd "$ROOT" && pwd -P)" ]; then
     ui_error "config-reload.sh: your Emacs loads its config from $dir, not $ROOT: $dir/scripts/config-reload.sh"
-    exit 1
+    exit 2
   fi
   # Each file as it was, for what a second load doesn't redo (a default
   # changed): a new one has none.
@@ -168,6 +168,10 @@ if [ ${#load[@]} -gt 0 ]; then
   form="(progn (load \"$ROOT/config/emacs/reload.el\" nil t t) (+my/reload '(${list# }) \"$old\" \"$report\"))"
   if ! failed=$("$EMACSCLIENT" --eval "$form" 2>"$errors"); then
     ui_fail "$(tr '\n' ' ' <"$errors")"
+    "$EMACSCLIENT" --timeout=10 --eval t >/dev/null 2>&1 || {
+      ui_error "config-reload.sh: your Emacs went away as it loaded them"
+      exit 3
+    }
     ui_error "config-reload.sh: your Emacs didn't load them (config/emacs/reload.el): nothing loaded"
     exit 1
   fi

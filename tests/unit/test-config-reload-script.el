@@ -11,7 +11,8 @@
 ;; run. A file failing: said, the others loaded, 1. FILE...: those, as they
 ;; are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in; nothing of Emacs's changed: said, no Emacs
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
-;; uses: 2.
+;; uses: 2. scripts/flow-load.sh, a flow's step the coordinator runs: the
+;; branch's merge loaded, each exit status, run twice.
 
 (require 'server)
 
@@ -76,7 +77,7 @@ a side commit: a long history, as this config's."
 Emacs side, config.el loading config/a.el, which loads config/a/one.el;
 packages.el, init.el. Its folder."
   (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "config-reload/config-") t))))
-    (dolist (file '("scripts/config-reload.sh" "scripts/ui.sh" "config/emacs/reload.el"))
+    (dolist (file '("scripts/config-reload.sh" "scripts/flow-load.sh" "scripts/ui.sh" "config/emacs/reload.el"))
       (make-directory (file-name-directory (expand-file-name file dir)) t)
       (copy-file (expand-file-name file +test-root) (expand-file-name file dir)))
     (+test-crs--git dir "init" "-q")
@@ -315,7 +316,7 @@ script named, nothing loaded."
     (+test-crs (setup dir other)
       (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'other)")))
       (let ((run (+test-crs--run dir (plist-get setup :socket))))
-        (should (eql (car run) 1))
+        (should (eql (car run) 2))
         (should (string-match-p (concat "loads its config from " (regexp-quote (directory-file-name other)) ", not") (cdr run))))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-old)))))
 
@@ -328,3 +329,64 @@ with no parent: 2."
       (let ((run (apply #'+test-crs--run dir "/nonexistent/socket" args)))
         (should (eql (car run) 2))
         (should (string-match-p "config-reload\\.sh: " (cdr run)))))))
+
+;; ====== FLOW-LOAD ======
+
+(defun +test-crs--load (dir socket &rest env)
+  "DIR's scripts/flow-load.sh run for the branch feature, its Emacs
+SOCKET's, ENV over its environment: (STATUS . OUTPUT)."
+  (with-temp-buffer
+    (let ((process-environment
+           (append env
+                   (list "AGENT_WORKSPACE_BRANCH=feature" "AGENT_WORKSPACE_ISSUE=doom-x"
+                         (concat "EMACS_SOCKET_NAME=" socket)
+                         (concat "EMACSCLIENT=" (or +test-crs--client "emacsclient"))
+                         "NO_COLOR=1")
+                   process-environment)))
+      (cons (call-process "bash" nil t nil (expand-file-name "scripts/flow-load.sh" dir))
+            (buffer-string)))))
+
+(ert-deftest config-reload-script/a-flow-s-load ()
+  "The branch's merge loaded, though another commit landed since and a
+file has the branch's name, what waits for a restart said; again: 0. A
+file failing: 1."
+  (let ((dir (+test-crs--config)))
+    (+test-crs (setup dir)
+      (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'merged)")
+                              ("packages.el" . ";; packages, changed")))
+      (+test-crs--commit dir "Another since" '(("feature" . "a file")))
+      (dotimes (_ 2)
+        (let ((run (+test-crs--load dir (plist-get setup :socket))))
+          (should (eql (car run) 0))
+          (should (+test-crs--said run "  ✔ config/a/one\\.el ("))
+          (should (+test-crs--said run "==> Waits for a restart"))))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'merged))
+      (+test-crs--git dir "checkout" "-q" "feature" "--")
+      (+test-crs--commit dir "Broken" '(("config/a/one.el" . "(error \"Broken one\")")))
+      (+test-crs--git dir "checkout" "-q" "main")
+      (+test-crs--git dir "merge" "-q" "--no-ff" "--no-edit" "refs/heads/feature")
+      (should (eql (car (+test-crs--load dir (plist-get setup :socket))) 1)))))
+
+(ert-deftest config-reload-script/a-flow-s-load-of-nothing ()
+  "No branch, none of that name, one with nothing of its own, one changing
+the docs alone: 0, no Emacs reached. Not merged, or no
+AGENT_WORKSPACE_BRANCH: 2. No Emacs: 3."
+  (let ((dir (+test-crs--config))
+        (loads (lambda (dir &rest env) (apply #'+test-crs--load dir "/nonexistent/socket" env))))
+    (+test-crs--git dir "branch" "feature")
+    (dolist (env '(nil ("AGENT_WORKSPACE_BRANCH=") ("AGENT_WORKSPACE_BRANCH=feat/other")))
+      (let ((run (apply loads dir env)))
+        (should (eql (car run) 0))
+        (should (string-search "nothing to load" (cdr run)))))
+    (should (eql (car (funcall loads dir "AGENT_WORKSPACE_BRANCH")) 2))
+    (+test-crs--git dir "branch" "-D" "feature")
+    (+test-crs--merge dir '(("docs/a.md" . "a")))
+    (should (eql (car (funcall loads dir)) 0))
+    (+test-crs--git dir "checkout" "-q" "feature")
+    (+test-crs--commit dir "More" '(("config/a/one.el" . "(defun +test-crs-one () 'more)")))
+    (+test-crs--git dir "checkout" "-q" "main")
+    (let ((run (funcall loads dir)))
+      (should (eql (car run) 2))
+      (should (string-search "feature isn't merged into main" (cdr run))))
+    (+test-crs--git dir "merge" "-q" "--no-ff" "--no-edit" "feature")
+    (should (eql (car (funcall loads dir)) 3))))
