@@ -25,19 +25,27 @@ file being read, :outcome done or silence, :cancelled), or nil.")
 
 ;; ====== IT STARTS ======
 
-(defun +my/voice--recording-a (&rest _)
-  "After `whisper--record-audio': a recording (or a file read) under way,
-its notice shown, Esc and C-g cancelling it, its end followed."
-  (when (whisper-recording-p)
-    (setq +my/voice--job (list :buffer whisper--point-buffer :start (float-time)
-                               :state 'recording :file whisper--ffmpeg-input-file)
-          +my/voice--shown nil)
-    (add-function :around (process-sentinel whisper--recording-process) #'+my/voice--recorded)
-    (+my/voice--keys-off)
-    (setq +my/voice--keys-exit (set-transient-map +my/voice-cancel-map #'whisper-recording-p))
-    (+my/voice--tick)))
+(defun +my/voice--recording-a (record &rest args)
+  "Around `whisper--record-audio' (RECORD, its ARGS): a recording (or a file
+read) under way, its notice shown, Esc and C-g cancelling it, its end
+followed. Its process new, not live: ffmpeg failing at once may have exited
+already, its sentinel still to run."
+  (let ((before whisper--recording-process))
+    (prog1 (apply record args)
+      (unless (eq whisper--recording-process before)
+        (+my/voice--recording-follow)))))
 
-(advice-add 'whisper--record-audio :after #'+my/voice--recording-a)
+(defun +my/voice--recording-follow ()
+  "The recording just started, followed to its end."
+  (setq +my/voice--job (list :buffer whisper--point-buffer :start (float-time)
+                             :state 'recording :file whisper--ffmpeg-input-file)
+        +my/voice--shown nil)
+  (add-function :around (process-sentinel whisper--recording-process) #'+my/voice--recorded)
+  (+my/voice--keys-off)
+  (setq +my/voice--keys-exit (set-transient-map +my/voice-cancel-map #'whisper-recording-p))
+  (+my/voice--tick))
+
+(advice-add 'whisper--record-audio :around #'+my/voice--recording-a)
 
 (defun +my/voice--transcribing-a (&rest _)
   "After `whisper--transcribe-audio': transcribing."

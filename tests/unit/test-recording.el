@@ -4,8 +4,9 @@
 ;; cancelling a recording (nothing transcribed, its audio gone, the keys as
 ;; before after); then nothing heard (the microphone) or ffmpeg or
 ;; whisper-cli failing, said. Stand-in ffmpeg (records FAKE_SPEECH until
-;; interrupted; FAKE_FFMPEG_FAIL: fails at once) and whisper-cli (says the
-;; recording back; slow, silence, fail: as it says).
+;; interrupted; FAKE_FFMPEG_FAIL: fails at once, FAKE_FFMPEG_QUIET: saying
+;; nothing) and whisper-cli (says the recording back; slow, silence, fail: as
+;; it says).
 
 (defvar +test-recording--directory
   (file-name-as-directory (make-temp-file (+test-tmp-file "recording/whisper-") t))
@@ -24,7 +25,7 @@
 (+test-recording--write
  (expand-file-name "ffmpeg" +test-recording--bin)
  "#!/bin/sh
-[ -n \"$FAKE_FFMPEG_FAIL\" ] && { echo ':default: Input/output error' >&2; exit 1; }
+[ -n \"$FAKE_FFMPEG_FAIL\" ] && { [ -n \"$FAKE_FFMPEG_QUIET\" ] || echo ':default: Input/output error' >&2; exit 1; }
 trap 'exit 255' INT TERM
 for out; do :; done
 printf '%s\\n' \"$FAKE_SPEECH\" > \"$out\"
@@ -181,6 +182,32 @@ audio deleted, the notice and the mode line's glyph gone, Esc as before."
     (let ((debug-on-error nil))
       (+test-recording--start "x" "FAKE_FFMPEG_FAIL=1")
       (should (+test-wait-for (lambda () (eq (cadr (+test-recording--notice)) 'error)) 5)))
+    (should (equal (car (+test-recording--notice))
+                   "Voice input: ffmpeg couldn't record (exited abnormally with code 1)"))
+    (should-not (+test-recording--escape))
+    (should-not +my/voice--job)))
+
+(defun +test-recording--ended-a (&rest _)
+  "The recording's process has exited, its sentinel still to run."
+  (let ((end (+ (float-time) 5)))
+    ;; `call-process' runs no sentinel, as `sleep-for' would.
+    (while (and (process-live-p whisper--recording-process) (< (float-time) end))
+      (call-process "sleep" nil nil nil "0.05"))
+    (should-not (process-live-p whisper--recording-process))))
+
+(ert-deftest recording/ffmpeg-failing-at-once-said ()
+  "ffmpeg gone before its recording is followed (a busy machine): said too,
+whisper.el's error in its sentinel not let out."
+  (with-temp-buffer
+    (switch-to-buffer (current-buffer))
+    ;; Innermost: before config/voice/recording.el's own advice goes on. Quiet:
+    ;; on macOS a process doesn't exit while its terminal has output unread.
+    (advice-add 'whisper--record-audio :after #'+test-recording--ended-a '((depth . 100)))
+    (unwind-protect
+        (let ((debug-on-error nil))
+          (+test-recording--start "x" "FAKE_FFMPEG_FAIL=1" "FAKE_FFMPEG_QUIET=1")
+          (should (+test-wait-for (lambda () (eq (cadr (+test-recording--notice)) 'error)) 5)))
+      (advice-remove 'whisper--record-audio #'+test-recording--ended-a))
     (should (equal (car (+test-recording--notice))
                    "Voice input: ffmpeg couldn't record (exited abnormally with code 1)"))
     (should-not (+test-recording--escape))
