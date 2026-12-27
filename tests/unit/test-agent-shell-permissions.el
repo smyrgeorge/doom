@@ -67,6 +67,16 @@ to the session's folder (/x from there too; //x absolute); ** any folders,
     (should (+my/agent-shell-rule-matches-p "Edit(docs/**/*.md)" (edit "/w/docs/x/y/a.md") "/w/"))
     (should-not (+my/agent-shell-rule-matches-p "Edit(docs/**/*.md)" (edit "/w/docsa.md") "/w/"))))
 
+(ert-deftest agent-shell-permissions/a-glob-over-lines ()
+  "A * in a command's rule is any text, new lines too: a flag denied after a
+text of several lines (doom-ezai)."
+  (let ((rules '(:tools ("Bash(bd:*)") :deny ("Bash(bd update * --status*)")))
+        (verdict (lambda (rules command)
+                   (+my/agent-shell-permission-by-rules
+                    rules `((:kind . "execute") (:raw-input . ((command . ,command))))))))
+    (should (eq (funcall verdict rules "bd update p-1 --notes \"a\nb\" --status open") 'reject))
+    (should (eq (funcall verdict rules "bd update p-1 --notes \"a\nb\"") 'allow))))
+
 (ert-deftest agent-shell-permissions/deny-first-then-tools ()
   "A deny rule matching: reject; else a tools one: allow; else nil (asked)."
   (let ((rules '(:tools ("Read" "Bash(git:*)") :deny ("Bash(git push:*)"))))

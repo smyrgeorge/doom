@@ -122,7 +122,7 @@ filepath, fileName, notebook_path), its diffs', its locations'."
                                  (append (map-elt tool-call :locations) nil)))))))
 
 (defun +my/agent-shell--glob-regexp (glob &optional paths)
-  "GLOB as an anchored regexp: * anything (in PATHS: but /), ** anything;
+  "GLOB as an anchored regexp: * anything (in PATHS: but /), a new line too, ** anything;
 in PATHS, **/ any folders, none too (**/.env the top's, docs/**/*.md
 docs/a.md)."
   (let ((i 0) (n (length glob)) (out nil))
@@ -131,9 +131,9 @@ docs/a.md)."
        ((and paths (string-prefix-p "**/" (substring glob i)))
         (push "\\(?:.*/\\)?" out) (cl-incf i 3))
        ((string-prefix-p "**" (substring glob i))
-        (push ".*" out) (cl-incf i 2))
+        (push "[^z-a]*" out) (cl-incf i 2))
        ((eq (aref glob i) ?*)
-        (push (if paths "[^/]*" ".*") out) (cl-incf i))
+        (push (if paths "[^/]*" "[^z-a]*") out) (cl-incf i))
        (t (push (regexp-quote (string (aref glob i))) out) (cl-incf i))))
     (concat "\\`" (apply #'concat (nreverse out)) "\\'")))
 
