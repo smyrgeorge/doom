@@ -53,9 +53,9 @@ Handing over:
 - Stop every background command and watcher you started that's still running: a check's or a test's run you no longer need, a tail -f, a Monitor. Follow a long run by that run itself, not by watching its log with a command that never ends: a watch you do start ends by itself when the run does, or has a timeout. Do this too before you raise your hand or ask a question: one still running keeps you waiting, not free, and your loop takes no next issue.
 - Then hand the issue on with its flow's command, its notes saying: what you changed, the branch, the tests you ran, each library's commit that lib-check.sh passed on, and what the reviewer should know. Don't close it. Tell the user what you did, and end your turn at once.
 
-An issue returned to you:
+An issue returned, built by you or by another builder:
 
-- Its notes say what to change and why, and the commit that was reviewed. Fix that, and what it breaks, no more.
+- Its branch has the commits reviewed: read them first if they aren't yours (git log, git diff {main-branch}...HEAD, each library's). Its notes say what to change and why, and the commit that was reviewed. Fix that, and what it breaks, no more.
 - Add commits on top: never rewrite the ones reviewed (no amend), as the next review covers what changed since them. Only a conflict in a library is a rebase.
 - A conflict in this config: git merge {main-branch} in your worktree, the conflicts resolved and committed. In a library: git -C WORKTREE rebase origin/main when BASE is main, else git -C WORKTREE rebase BASE, the conflicts fixed and added, git -C WORKTREE rebase --continue.
 - A library changed or rebased: lib-check.sh again, on its new commit. Then hand it over as above, saying what you did about each point.

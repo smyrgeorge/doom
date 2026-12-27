@@ -142,7 +142,8 @@ project limits how many of it run.
 - An issue that changes both keeps both, under the one issue.
 - Then it hands the issue to the reviewer, with everything committed and what it started in the background stopped, and
   ends its turn.
-- An issue returned to it says what to change in its notes. It adds commits on top of those reviewed.
+- An issue returned goes to the first builder free, not always the one who built it. Its notes say what to change. The
+  builder adds commits on top of those reviewed.
 - It can't merge into your checkout, run `scripts/lib-push.sh` or `scripts/config-reload.sh`, or push: its role denies
   them. `~/dev` stays yours: it never edits there, nor in `~/.cache/agent-libraries/`, where `lib-check.sh` records what
   it passed on.
@@ -155,8 +156,8 @@ project limits how many of it run.
 
 The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It loops on `review` issues, as many of
 it as [scaling](#this-projects-crew) or you add. It checks a change against its issue, then merges or pushes it, loads
-it into your Emacs and closes the issue, without asking you. It can't edit files: a problem returns the issue to its
-builder.
+it into your Emacs and closes the issue, without asking you. It can't edit files: a problem returns the issue to the
+builders.
 
 - It starts the checks first and reads the change while they run:
   - for this config, the merge tried outside your checkout (`/tmp/merge-doom-NAME`, detached at `main`) and the whole

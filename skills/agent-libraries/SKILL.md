@@ -267,7 +267,7 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 
 This project's builders (`.agent-workspace/roles/builder.md`) change the libraries as they change this config, and its
 reviewer (`.agent-workspace/roles/reviewer.md`) reviews and pushes. An issue goes through the flow `build`: its step
-`build`, then `review`, which ends it or returns it to its builder. A fix found by an investigation starts
+`build`, then `review`, which ends it or returns it to the builders. A fix found by an investigation starts
 earlier, at `open`, until the user opens it, and a rough issue at `plan`, until a planner has completed it.
 
 - **Its labels:** the library's, `flow:build`, and `build` or `review` (or `plan`), its step's. The library's label is no
@@ -280,7 +280,8 @@ earlier, at `open`, until the user opens it, and a rough issue at `plan`, until 
     the builder has ended its turn or works on another issue, nothing uncommitted there and no command running in it:
     commit everything, stop your commands, then hand over and end your turn. Until then the reviewer's loop leaves the
     issue for later and takes the next.
-  - Returned, it goes back to the builder's the same way.
+  - Returned, it goes the same way to the worktree of the builder who takes it: the first one free, not always the one
+    who built it.
   - agent-workspace removes it once the issue is closed and its branch is in the library's BASE, which `lib-push.sh`
     sees to.
 - **The builder:** changes, tests, commits, runs `lib-check.sh`, and hands over, the commit it passed on in the notes. It
@@ -292,7 +293,7 @@ earlier, at `open`, until the user opens it, and a rough issue at `plan`, until 
   - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it.
   - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. `lib-push.sh` rebases its
     branch on it and refuses: the reviewer runs `lib-check.sh` again, then pushes. Its commits conflicting: the reviewer
-    returns it, and its builder rebases them.
+    returns it, and the builder who takes it rebases them.
   - `lib-check.sh` records what passed on each commit: a check of another commit of the same library leaves it passed.
 - **`~/dev` is the user's:** what their Emacs loads. No agent of the crew edits there (their roles deny it); only
   `lib-push.sh` changes it, moving a library's BASE to what it pushed or landed. Uncommitted changes there, or a commit
