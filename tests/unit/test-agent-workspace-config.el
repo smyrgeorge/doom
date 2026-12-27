@@ -98,10 +98,11 @@ it, its own table."
 (defun +test-awcfg--rules (role)
   "ROLE's rules, its placeholders filled in: the main checkout /main, its
 branch main, the agent ken of the project doom, its worktrees of the
-libraries in ~/w."
+libraries in ~/w, their working copies on feat/big."
   (cl-flet ((fill (rules)
               (mapcar (lambda (rule)
                         (setq rule (replace-regexp-in-string "{worktree:\\([a-z-]+\\)}" "~/w/\\1" rule))
+                        (setq rule (replace-regexp-in-string "{branch:[a-z-]+}" "feat/big" rule))
                         (pcase-dolist (`(,word . ,value) '(("{main}" . "/main") ("{main-branch}" . "main")
                                                            ("{project}" . "doom") ("{name}" . "ken")))
                           (setq rule (string-replace word value rule)))
@@ -310,8 +311,8 @@ add (doom-1pq5)."
 (ert-deftest agent-workspace-config/the-builder-builds-config-and-libraries ()
   "The builder's rules (doom-4iwn): this config's tests and commits; in its
 own worktree of each library, selected by its label, edits, make, and git a
-subcommand at a time, a rebase only on GitHub's main, never with git's
-options (doom-djc.75); lib-check.sh."
+subcommand at a time, a rebase only on GitHub's main or on the branch the
+library's working copy is on (doom-x2se), never with git's options (doom-djc.75); lib-check.sh."
   (let* ((role (+test-awcfg--role "builder"))
          (rules (+test-awcfg--rules role)))
     (should (equal (mapcar (lambda (repository)
@@ -325,15 +326,44 @@ options (doom-djc.75); lib-check.sh."
     (dolist (name +test-awcfg--libraries)
       (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
       (dolist (format '("git -C ~/w/%s status" "git -C ~/w/%s add x.el" "git -C ~/w/%s commit -m x"
-                        "git -C ~/w/%s rebase origin/main" "git -C ~/w/%s rebase --continue" "make -C ~/w/%s test"))
+                        "git -C ~/w/%s rebase origin/main" "git -C ~/w/%s rebase feat/big"
+                        "git -C ~/w/%s diff feat/big...HEAD" "git -C ~/w/%s rebase --continue" "make -C ~/w/%s test"))
         (let ((command (format format name)))
           (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow)))))
       (dolist (format '("git -C ~/dev/%s commit -m x" "git -C ~/dev/%s pull --rebase"
-                        "git -C ~/w/%s rebase --exec x origin/main" "git -C ~/w/%s -c core.pager=x log"))
+                        "git -C ~/w/%s rebase --exec x origin/main" "git -C ~/w/%s rebase --exec x feat/big"
+                        "git -C ~/w/%s rebase feat/big --exec x" "git -C ~/w/%s rebase feat/other" "git -C ~/w/%s -c core.pager=x log"))
         (let ((command (format format name)))
           (ert-info (command) (should-not (eq (+test-awcfg--command rules command) 'allow)))))
       (should (eq (+test-awcfg--edit rules (format "~/w/%s/%s.el" name name)) 'allow))
       (should (eq (+test-awcfg--edit rules (format "~/dev/%s/%s.el" name name)) 'reject)))))
+
+(ert-deftest agent-workspace-config/the-branch-a-library-is-on ()
+  "{branch:NAME} in a role (doom-x2se): the branch the working copy of its
+repository NAME is on, as it is now; none on a detached HEAD (the rule
+naming it left out), or for no repository of the role's. The builder's and
+the reviewer's roles name each library's."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "awcfg-branch-") t)))
+         (head (expand-file-name "lib/.git/HEAD" dir))
+         (agent (agent-workspace--make-agent :name "ken" :role "builder" :project dir))
+         (agent-workspace-role-function
+          (lambda (&rest _)
+            (list :name "builder" :repositories '((:label "lib" :name "lib" :path "lib"))
+                  :tools '("Read" "Bash(git rebase {branch:lib})" "Bash(git rebase {branch:other})")
+                  :instructions "On {branch:lib}.")))
+         (filled (lambda (text)
+                   (make-directory (file-name-directory head) t)
+                   (with-temp-file head (insert text))
+                   (let ((role (agent-workspace-role-filled agent)))
+                     (cons (plist-get role :instructions) (plist-get role :tools))))))
+    (should (equal (funcall filled "ref: refs/heads/main\n") '("On main." "Read" "Bash(git rebase main)")))
+    (should (equal (funcall filled "ref: refs/heads/feat/big\n")
+                   '("On feat/big." "Read" "Bash(git rebase feat/big)")))
+    (should (equal (funcall filled "0123456789012345678901234567890123456789\n") '("On {branch:lib}." "Read"))))
+  (dolist (role '("builder" "reviewer"))
+    (dolist (name +test-awcfg--libraries)
+      (ert-info ((format "%s %s" role name))
+        (should (string-search (format "{branch:%s}" name) (plist-get (+test-awcfg--role role) :instructions)))))))
 
 (ert-deftest agent-workspace-config/the-builder-neither-merges-nor-pushes ()
   "Refused the builder (doom-4iwn): a merge into the main checkout, its
@@ -369,7 +399,8 @@ pushed with lib-push.sh and loaded; its worktrees of the libraries read."
       (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))
     (dolist (name +test-awcfg--libraries)
       (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
-      (dolist (format '("git -C ~/w/%s log main..HEAD" "git -C ~/w/%s diff main...HEAD"))
+      (dolist (format '("git -C ~/w/%s log main..HEAD" "git -C ~/w/%s diff main...HEAD"
+                        "git -C ~/w/%s log feat/big..HEAD" "git -C ~/w/%s diff feat/big...HEAD"))
         (let ((command (format format name)))
           (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))))))
 
