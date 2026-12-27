@@ -229,8 +229,8 @@ so, as the starter's does.
   word.
 - Its tools are the starter lead's, `ps`, `pgrep`, `lsof` and `kill` among them. Editing stays denied.
 
-The file starts as a copy of the starter's, without its rule on moving a crew to flows (done here), and moving an issue
-on or back by its flow's steps. A test checks that it keeps every other line, tool and denied tool of the starter's.
+The file starts as a copy of the starter's, without its rule on moving a crew to flows (done here). Asked to move an
+issue on or back, it uses `cmd/agent-workspace move`, by an outcome of the issue's step, never its labels. A test checks that it keeps every other line, tool and denied tool of the starter's.
 When the starter lead changes, that test fails until its change is brought into this file by hand.
 
 ## This project's flows
