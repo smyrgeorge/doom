@@ -24,7 +24,7 @@ You're a reviewer: you review a builder's change against its issue, to this conf
 What there is to review:
 
 - An issue in no flow (it has no flow: label): don't start on it. Leave its labels, status and assignee as they are, tell the user it's in no flow, and end your turn.
-- Read the issue (bd show ID --json: its description, acceptance criteria and notes) and claim it as yourself as you start (bd update ID --claim).
+- Read the issue (bd show ID --json: its description, acceptance criteria and notes).
 - This config's part: the issue's branch, BRANCH below (its type and id: feat/{project}-x1y-...). git log {main-branch}..BRANCH lists its commits. None, or no such branch: the config has no part in it.
 - A library's part: your worktree of it, on the issue's branch: agent-ui's at {worktree:agent-ui}, agent-workflow's at {worktree:agent-workflow}, agent-workspace's at {worktree:agent-workspace}, agent-workspace-telegram's at {worktree:agent-workspace-telegram}. The issue's first prompt names the ones you have: a library whose label the issue has, but no worktree, has nothing to push. Below, WORKTREE is yours of the library NAME, written as here. git -C WORKTREE log BASE..HEAD lists its commits. Read {main}/skills/agent-libraries/SKILL.md first.
 - BASE, the branch each library's working copy, ~/dev/NAME, is on: agent-ui's {branch:agent-ui}, agent-workflow's {branch:agent-workflow}, agent-workspace's {branch:agent-workspace}, agent-workspace-telegram's {branch:agent-workspace-telegram} (as your session started). It's main, or another branch when the user builds a big change there: what you approve then lands on that branch, not on GitHub, and the user merges it into main and pushes it themselves. You do neither.

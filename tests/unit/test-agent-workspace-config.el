@@ -224,8 +224,8 @@ and no warning."
 (defconst +test-awcfg--starter-lines-out
   '(("lead" "e23ec9cb" "- When the user asks to move the crew to flows")
     ("investigator" "964c59bb" "Write what you found into the issue")
-    ("planner" "dea5dba0" "You're a planner:" "- Read it (bd show ID --json)" "- Plan its children:" "- Their order:"
-     "- Show the user the plan" "- Once they agree: file each child" "- Then tell the user what you filed:"))
+    ("planner" "0c551e44" "You're a planner:" "- Read it (bd show ID --json)" "- Plan its children:" "- Their order:"
+     "- Show the user the plan" "- Once they agree: file each child" "- Then tell the user what you filed"))
   "The starters' lines this project's roles leave out or reword (doom-nzud).
 Each (ROLE HASH START...): how each line starts, and the start of the SHA-1
 of them all, a line each.  They say how an issue moves without a flow.")
@@ -299,6 +299,21 @@ sleep and issues left for their word. It still edits nothing."
             (should (member tool (plist-get lead :deny)))))
       (remhash +test-root agent-workspace--roles-cache))))
 
+(ert-deftest agent-workspace-config/none-but-the-lead-moves-issues-with-bd ()
+  "None of this project's roles but the lead is told to claim, close, label
+or assign an issue with bd, which agent-workspace denies them (doom-ezai):
+a library's label is put on by the repository command."
+  (dolist (file (directory-files (expand-file-name ".agent-workspace/roles" +test-root) t "\\.md\\'"))
+    (ert-info (file)
+      (let ((role (car (agent-workspace-role-read file))))
+        (should role)
+        (unless (plist-get role :leads)
+          (should-not (string-match-p
+                       "claim it\\|bd \\(?:close\\|reopen\\|assign\\|label\\)\\|--\\(?:claim\\|add-label\\|remove-label\\|set-labels\\|assignee\\)"
+                       (plist-get role :instructions)))))))
+  (dolist (name '("builder" "planner"))
+    (should (string-search "{command} repository NAME" (plist-get (+test-awcfg--role name) :instructions)))))
+
 (ert-deftest agent-workspace-config/no-limit-on-a-role-s-agents ()
   "None of this project's roles has a max: as many agents of each as you
 add (doom-1pq5)."
@@ -321,7 +336,7 @@ library's working copy is on (doom-x2se), never with git's options (doom-djc.75)
                            (plist-get role :repositories))
                    (mapcar (lambda (name) (list name name (concat "~/dev/" name))) +test-awcfg--libraries)))
     (dolist (command '("tests/run.sh unit beads" "git commit -m x" "git merge main" "git merge --abort"
-                       "/main/scripts/lib-check.sh agent-ui" "bd update doom-x --add-label agent-ui"))
+                       "/main/scripts/lib-check.sh agent-ui" "bd update doom-x --title x"))
       (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))
     (dolist (name +test-awcfg--libraries)
       (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))

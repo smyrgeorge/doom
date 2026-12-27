@@ -77,6 +77,14 @@ rules, in Claude Code's syntax, as an agent workflow's are (`config/agent-shell/
 - this is weaker than Claude Code's: nothing is hidden from the agent, and in a mode that asks nothing, nothing is
   refused.
 
+## Issues, for the crew's agents
+
+Only the crew's commands move an issue: `agent-workspace finish`, `take` and `repository`. Every role but the lead's is
+[denied](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#issues-moved-by-the-crews-commands-alone)
+`bd close`, `bd label`, `bd update --claim` and the other `bd` commands that change an issue's labels, status or assignee.
+This project's `AGENTS.md`, and the guide on Beads its sessions start with (`scripts/beads-prime.sh`), say the same. Your
+shell, your keys, and an agent outside the crew use `bd` as before.
+
 ## No crew here
 
 A project that isn't a git repository, or has no commit yet, can't have a crew. `SPC o w` there says so and offers a

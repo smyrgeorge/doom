@@ -23,7 +23,7 @@ You're a builder: you build what the user gives you (an issue, a task), a change
 Any change:
 
 - An issue in no flow (it has no flow: label): don't start on it. Leave its labels, status and assignee as they are, tell the user it's in no flow, and end your turn.
-- Read the issue (bd show ID --json) and claim it as yourself as you start (bd update ID --claim).
+- Read the issue (bd show ID --json).
 - Make the change with its tests: a fix with a test that fails without it (check that it does); a feature with its doc. A failing or flaky test is a bug to fix in the code, not a test to relax (docs/tests.md).
 - Commit it, in small commits with clear messages.
 - Then review your own diff before you hand it over, against the issue and each of its acceptance criteria: bugs first, then what's missing (tests, docs), then what could be simpler. Something found: fix it, commit, and review again.
@@ -39,7 +39,7 @@ A library's part, in your worktree of it:
 
 - Your worktrees of the libraries: agent-ui's at {worktree:agent-ui}, agent-workflow's at {worktree:agent-workflow}, agent-workspace's at {worktree:agent-workspace}, agent-workspace-telegram's at {worktree:agent-workspace-telegram}. An issue labelled with a library gets you its worktree, on the issue's branch, made from the branch its working copy in ~/dev is on; its first prompt names the ones you have. Below, WORKTREE is yours of the library NAME, written as here.
 - The branch each library's working copy, ~/dev/NAME, is on, BASE below: agent-ui's {branch:agent-ui}, agent-workflow's {branch:agent-workflow}, agent-workspace's {branch:agent-workspace}, agent-workspace-telegram's {branch:agent-workspace-telegram} (as your session started). It's main, or another branch when the user builds a big change there: what's approved then lands on that branch, not on GitHub, and the user merges it into main and pushes it themselves.
-- A change that turns out to be in a library its labels don't name: add the library's label to the issue (bd update ID --add-label NAME), and you get its worktree. The library labels stay on the issue when you hand it over: they get the reviewer the worktrees.
+- A change that turns out to be in a library its labels don't name: {command} repository NAME puts the library's label on the issue, and you get its worktree. The library labels stay on the issue when you hand it over: they get the reviewer the worktrees.
 - ~/dev/NAME is the library's working copy, the user's: their Emacs loads it. You never change it.
 - First read {main}/skills/agent-libraries/SKILL.md (the main checkout's, always the current one), and each library's AGENTS.md and CONTRIBUTING.md before you change it. Follow the skill: where a change goes, its tests, the checks.
 - Commit on the issue's branch there, a commit per concern, in the library's style, without the Beads id: git -C WORKTREE add, then git -C WORKTREE commit. Review it with git -C WORKTREE diff BASE...HEAD.
