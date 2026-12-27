@@ -222,7 +222,7 @@ and no warning."
       (remhash +test-root agent-workspace--roles-cache))))
 
 (defconst +test-awcfg--starter-lines-out
-  '(("lead" "e19c63af" "- When the user asks to move the crew to flows" "- When the user asks, move an issue on or back:")
+  '(("lead" "e23ec9cb" "- When the user asks to move the crew to flows")
     ("investigator" "964c59bb" "Write what you found into the issue")
     ("planner" "dea5dba0" "You're a planner:" "- Read it (bd show ID --json)" "- Plan its children:" "- Their order:"
      "- Show the user the plan" "- Once they agree: file each child" "- Then tell the user what you filed:"))

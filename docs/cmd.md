@@ -158,6 +158,7 @@ cmd/agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's
 cmd/agent-workspace send --project ~/.config/doom --to ada --from cron "Nightly run failed"   # from any folder
 cmd/agent-workspace status                              # the crew as it is
 cmd/agent-workspace give doom-a1b --to grace            # as t: claimed as grace, sent now or after her turn
+cmd/agent-workspace move doom-a1b --outcome approved     # as x: an issue nobody works on, moved on
 cmd/agent-workspace sleep linus                         # as Z
 cmd/agent-workspace wake linus
 cmd/agent-workspace loop linus on                       # as L; off turns it off
