@@ -53,7 +53,8 @@
 ;; - agent-workspace-monitor: a crew's monitor tells you something (after its
 ;;   last try, or its (:tell-user)), a click opening its crew;
 ;; - agent-workspace-question: a crew asks you what to do (an agent reported
-;;   no outcome of its issue), a click opening its Activity panel.
+;;   no outcome of its issue, a merge of the crew's own waits for you), a click
+;;   opening its Activity panel.
 ;; And agent workflows' (config/notify/agent-workflow.el):
 ;; - agent-workflow-needs-you: a run waits for you (an approval, the loop
 ;;   guard, retries used up, its budget...), a click opening its pane.

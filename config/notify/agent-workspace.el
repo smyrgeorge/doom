@@ -22,7 +22,7 @@
 (+my/notify-define 'agent-workspace-message "Agent crew" "An agent of a crew's message, in its own words")
 (+my/notify-define 'agent-workspace-napping "Agent crew" "A looping agent of a crew found nothing left to take: it naps")
 (+my/notify-define 'agent-workspace-monitor "Agent crew" "A monitor of a crew tells you: after its last try, or as it says")
-(+my/notify-define 'agent-workspace-question "Agent crew" "A crew asks you what to do: an agent reported no outcome of its issue")
+(+my/notify-define 'agent-workspace-question "Agent crew" "A crew asks you what to do: an agent reported no outcome of its issue, or a merge of the crew's own waits for you")
 
 (defvar +my/notify-crew-quiet 10
   "Seconds after a notification of an agent before another of the same kind
