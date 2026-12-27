@@ -276,6 +276,14 @@ refused, nothing made."
               (select-window hint))
             (with-timeout (20 (ert-fail "c then full: still asking"))
               (execute-kbd-macro (vconcat "c" "full" (kbd "RET"))))
+            ;; Each starts once its worktree is made, in the background.
+            (should (+test-wait-for (lambda ()
+                                      (let ((agents (agent-workspace-agents project)))
+                                        (and (= (length agents) 3)
+                                             (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'desk))
+                                                          agents))))
+                                    20))
+            ;; Then the stage and the room drawn.
             (+test-sleep 0.5)
             (let ((agents (agent-workspace-agents project)))
               (should (equal (mapcar (lambda (agent) (list (agent-workspace-agent-name agent)
