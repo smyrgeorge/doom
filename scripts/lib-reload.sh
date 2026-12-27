@@ -41,7 +41,9 @@
 # EMACSCLIENT (default emacsclient) reaches your Emacs; AGENT_LIBS (default
 # ~/dev) has the working copies; PACKAGES (default: this config's packages.el)
 # has their recipes; DOOM (default ~/.config/emacs/bin/doom) syncs. Exit
-# status: 0 loaded, 1 not (said why), 2 a wrong use, 3 no Emacs to reach.
+# status: 0 loaded, 1 not (said why), 2 a wrong use, 3 no Emacs to reach; for
+# scripts/flow-publish.sh (LIB_ISSUE_BRANCH set), 12, not 1, when it's the
+# library's own code that doesn't compile or load.
 
 set -euo pipefail
 
@@ -73,6 +75,9 @@ LIBS_DIR=${LIBS_DIR%/}
 DIR=$LIBS_DIR/$name
 [ -f "$DIR/$name.el" ] || { ui_error "lib-reload.sh: no working copy of $name in $LIBS_DIR"; exit 2; }
 EMACSCLIENT=${EMACSCLIENT:-emacsclient}
+# Its own code not compiling or loading.
+broken=1
+[ -z "${LIB_ISSUE_BRANCH:-}" ] || broken=12
 PACKAGES=${PACKAGES:-$ROOT/packages.el}
 DOOM=${DOOM:-$HOME/.config/emacs/bin/doom}
 
@@ -261,7 +266,7 @@ else
   ui_fail "it didn't compile: $log"
   tail -n 20 "$log" | sed 's/^/    /'
   ui_error "lib-reload.sh: $name not loaded: your Emacs runs it as it was"
-  exit 1
+  exit "$broken"
 fi
 
 # ====== LOADED ======
@@ -407,7 +412,7 @@ case $said in
   error:*)
     ui_fail "$said"
     ui_error "lib-reload.sh: $name half loaded: run it again once fixed, or restart Emacs"
-    exit 1 ;;
+    exit "$broken" ;;
 esac
 IFS='|' read -r summary again kept faces_again faces_kept <<<"$said"
 ui_ok "$summary"

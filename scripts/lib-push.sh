@@ -60,7 +60,10 @@
 # lib-check.sh passed on; lib-reload.sh's own (EMACSCLIENT...) go on to it.
 # Exit status: 0 pushed or landed (or nothing to) and loaded, 1 refused or
 # failed (said why), 2 a wrong use, 3 no Emacs to load it into (pushed or
-# landed all the same).
+# landed all the same). For scripts/flow-publish.sh (LIB_ISSUE_BRANCH set), told
+# apart from the other failures: 10 its commit is to check first (rebased, or
+# no pass recorded), 11 its commits conflict, 12 pushed or landed, but it
+# doesn't compile or load in your Emacs.
 
 set -euo pipefail
 
@@ -110,6 +113,15 @@ done_word=pushed
 refuse() {
   ui_error "lib-push.sh: $name not $done_word: $*"
   exit 1
+}
+
+# Refused as STATUS says when flow-publish.sh asks (above), as 1 to anyone else.
+refuse_as() {
+  local status=$1
+  shift
+  [ -n "${LIB_ISSUE_BRANCH:-}" ] || status=1
+  ui_error "lib-push.sh: $name not $done_word: $*"
+  exit "$status"
 }
 
 # git in the checkout pushed from (the agent's worktree, or the working
@@ -162,7 +174,7 @@ checked() {
   if [ ! -f "$STAMPS/$commit/passed" ]; then
     last=$(last_passed)
     [ -z "$last" ] || ui_info "it passed last on $(said "$last")"
-    refuse "lib-check.sh hasn't passed on $(said "$commit") (every check, nothing uncommitted): lib-check.sh $name, then lib-push.sh $name"
+    refuse_as 10 "lib-check.sh hasn't passed on $(said "$commit") (every check, nothing uncommitted): lib-check.sh $name, then lib-push.sh $name"
   fi
   ui_ok "every check passed on it"
 }
@@ -174,7 +186,7 @@ if [ "$LIB_WORKTREE" = 1 ]; then
   own_repository "$DIR" "your worktree"
   [ -e "$COPY/.git" ] && [ "$(common_dir "$DIR")" = "$(common_dir "$COPY")" ] ||
     refuse "your worktree isn't one of $COPY_SHOWN"
-  branch=$(lib_branch "$DIR")
+  branch=$LIB_BRANCH
   [ -n "$branch" ] || refuse "your worktree is on a detached HEAD, not its issue's branch"
   if uncommitted "$DIR"; then
     refuse "uncommitted changes in your worktree: commit them, then lib-check.sh $name"
@@ -250,12 +262,12 @@ push_main() {
     moved=$(g rev-list --count "$commit..$remote")
     if ! g rebase -q refs/remotes/origin/main >/dev/null 2>&1; then
       g rebase --abort >/dev/null 2>&1 || true
-      refuse "its GitHub's main moved ($moved new commits), and its commits don't rebase on it without conflicts: left as they were. Rebase them (git -C $SHOWN rebase origin/main), then lib-check.sh $name"
+      refuse_as 11 "its GitHub's main moved ($moved new commits), and its commits don't rebase on it without conflicts: left as they were. Rebase them (git -C $SHOWN rebase origin/main), then lib-check.sh $name"
     fi
     commit=$(g rev-parse HEAD)
     remote=$(g rev-parse refs/remotes/origin/main)
     if [ "$commit" != "$remote" ]; then
-      refuse "its GitHub's main moved ($moved new commits): rebased on it, now at $(said "$commit"). lib-check.sh $name on it, then lib-push.sh $name"
+      refuse_as 10 "its GitHub's main moved ($moved new commits): rebased on it, now at $(said "$commit"). lib-check.sh $name on it, then lib-push.sh $name"
     fi
     ui_info "its GitHub's main moved ($moved new commits), none of yours: brought up to it"
   fi
@@ -306,11 +318,11 @@ land() {
     moved=$(g rev-list --count "$commit..$tip")
     if ! g rebase -q "refs/heads/$target" >/dev/null 2>&1; then
       g rebase --abort >/dev/null 2>&1 || true
-      refuse "$COPY_SHOWN's $target moved ($moved new commits), and its commits don't rebase on it without conflicts: left as they were. Rebase them (git -C $SHOWN rebase $target), then lib-check.sh $name"
+      refuse_as 11 "$COPY_SHOWN's $target moved ($moved new commits), and its commits don't rebase on it without conflicts: left as they were. Rebase them (git -C $SHOWN rebase $target), then lib-check.sh $name"
     fi
     commit=$(g rev-parse HEAD)
     if [ "$commit" != "$tip" ]; then
-      refuse "$COPY_SHOWN's $target moved ($moved new commits): rebased on it, now at $(said "$commit"). lib-check.sh $name on it, then lib-push.sh $name"
+      refuse_as 10 "$COPY_SHOWN's $target moved ($moved new commits): rebased on it, now at $(said "$commit"). lib-check.sh $name on it, then lib-push.sh $name"
     fi
     ui_info "$COPY_SHOWN's $target moved ($moved new commits), none of yours: brought up to it"
   fi
@@ -358,6 +370,8 @@ case $status in
   0) ;;
   3) ui_error "lib-push.sh: $name $where, not loaded: no Emacs to reach; lib-reload.sh $name once it runs"
      exit 3 ;;
+  12) ui_error "lib-push.sh: $name $where, not loaded: it doesn't compile or load in your Emacs"
+     exit 12 ;;
   *) ui_error "lib-push.sh: $name $where, not loaded: lib-reload.sh $name once fixed"
      exit 1 ;;
 esac

@@ -1,4 +1,5 @@
 ;;; tests/unit/test-lib-scripts.el -*- lexical-binding: t; -*-
+;; run.sh: split 2
 ;; scripts/lib-check.sh, scripts/lib-push.sh and scripts/lib-reload.sh: the
 ;; agent libraries' checks before a push, the commit they passed on pushed,
 ;; and one brought into your running Emacs (skills/agent-libraries/). On a
@@ -54,6 +55,11 @@
 ;; working copy's), pushed only once its commits are on its GitHub; its
 ;; GitHub empty (a new library's), its first push; melpazoid's license
 ;; finding (GitHub's API seeing none) taken as information until then.
+;; scripts/flow-publish.sh, a flow's step the coordinator runs, not an agent:
+;; an issue's branch of each library pushed or landed, in order, from
+;; worktrees of its own, removed after; checked again when rebased, its
+;; branch moved with the worktree that has it; each exit status; run twice,
+;; two at once, after one killed.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -181,6 +187,9 @@ A lock and stamps of its own unless ENV gives them: never the user's."
                 ;; An agent's shell's: its worktrees of the libraries not
                 ;; looked for unless a test gives them.
                 "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES"
+                ;; Nor a flow's step's.
+                "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_ISSUE" "LIB_ISSUE_BRANCH" "LIB_ISSUE_WORKTREES"
+                "LIB_CHECK_FAILED" "LIB_PUBLISH_DIR" "LIB_PUBLISH_POLL" "MELPAZOID_DOCKER"
                 ;; No agent-workspace to ask for a place for a test suite:
                 ;; the user's crew's never taken.
                 "DOOM_EMACS_DIR=/no/such/doom")
@@ -1899,3 +1908,299 @@ one error or warning (as melpazoid marks them, in colour)."
     ;; Its GitHub not empty.
     (+test-lib--git dir "push" "-q" "origin" "main")
     (funcall failed (concat +test-lib--clean-report license))))
+
+;; ====== FLOW-PUBLISH ======
+
+(defconst +test-lib--publish (expand-file-name "scripts/flow-publish.sh" +test-root))
+
+(defun +test-lib--publish-client (libs)
+  "A stand-in emacsclient in LIBS for every library there: each has a
+build folder (builds/NAME), its main file linked. Each load noted in
+loads.log, its library named; failing with LOAD_FAILS set, no server with
+NO_SERVER. Its file."
+  (dolist (file (file-expand-wildcards (concat libs "agent-*/agent-*.el")))
+    (let ((name (file-name-base file)))
+      (when (equal name (file-name-nondirectory (directory-file-name (file-name-directory file))))
+        (make-directory (concat libs "builds/" name) t)
+        (make-symbolic-link file (format "%sbuilds/%s/%s.el" libs name name) t))))
+  (+test-lib--write (concat libs "packages.el")
+                    (mapconcat (lambda (name) (format "(package! %s :recipe (:local-repo \"~/dev/%s\"))\n" name name))
+                               '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram") ""))
+  (+test-lib--write (concat libs "publish-client")
+                    (format "#!/bin/sh
+[ -n \"$NO_SERVER\" ] && exit 1
+libs=%s
+case \"$2\" in
+  *locate-library*)
+    name=$(printf '%%s' \"$2\" | sed 's/.*locate-library \"\\([^\"]*\\)\".*/\\1/')
+    printf '\"%%s|%%s\"\\n' \"${libs}builds/$name/$name.elc\" %s ;;
+  *)
+    printf '%%s' \"$2\" | sed -n 's/.*(name \"\\([^\"]*\\)\").*/\\1/p' >> \"${libs}loads.log\"
+    if [ -n \"$LOAD_FAILS\" ]; then echo '\"error: broken\"'; else echo '\"1 of its files\"'; fi ;;
+esac
+"
+                            (shell-quote-argument libs) (shell-quote-argument +test-lib--emacs))
+                    #o755))
+
+(defun +test-lib--publish (libs &rest env)
+  "flow-publish.sh on LIBS for the branch feat/doom-x-y, ENV (VAR=value
+each) over its environment: (STATUS . OUTPUT). Its worktrees are gone
+after, whatever its status."
+  (let ((run (apply #'+test-lib--run +test-lib--publish
+                    (append env
+                            (list "AGENT_WORKSPACE_BRANCH=feat/doom-x-y" "AGENT_WORKSPACE_ISSUE=doom-x"
+                                  (concat "AGENT_LIBS=" libs)
+                                  (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                                  (concat "LIB_PUBLISH_DIR=" libs "publish")
+                                  "LIB_PUBLISH_POLL=0.1"
+                                  (concat "LOG_DIR=" libs "logs")
+                                  (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--clean-report))
+                                  (concat "PACKAGES=" libs "packages.el")
+                                  (concat "EMACSCLIENT=" (+test-lib--publish-client libs)))))))
+    (should-not (file-exists-p (concat libs "publish")))
+    (should-not (string-search "/publish/" (+test-lib--git (concat libs "agent-workflow") "worktree" "list")))
+    run))
+
+(defun +test-lib--loads (libs)
+  "The libraries loaded into the stand-in Emacs, in order; forgotten then."
+  (let ((log (concat libs "loads.log")))
+    (when (file-exists-p log)
+      (prog1 (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t)
+        (delete-file log)))))
+
+(defun +test-lib--pass (libs name commit)
+  "Every check of NAME recorded as passed on COMMIT, in LIBS."
+  (+test-lib--write (format "%sstamps/%s/%s/passed" libs name commit) ""))
+
+(defun +test-lib--theirs (libs file text)
+  "FILE holding TEXT pushed to agent-workflow's GitHub (of LIBS) by another."
+  (let ((other (concat libs "other/")))
+    (unless (file-exists-p other)
+      (+test-lib--git libs "clone" "-q" (concat libs "github/agent-workflow.git") other))
+    (+test-lib--git other "pull" "-q" "--rebase" "origin" "main")
+    (+test-lib--commit libs other file text)
+    (+test-lib--git other "push" "-q" "origin" "main")))
+
+(defun +test-lib--issue (libs &optional from)
+  "agent-ui and agent-workflow of LIBS on their GitHubs, and a commit on
+agent-workflow's branch feat/doom-x-y (from main, or FROM) in linus's
+worktree: that worktree."
+  (+test-lib--github libs "agent-ui")
+  (+test-lib--github libs "agent-workflow")
+  (when from
+    (+test-lib--git (concat libs "agent-workflow") "checkout" "-q" "-b" from))
+  (let ((dir (+test-lib--worktree libs "agent-workflow" nil nil from)))
+    (+test-lib--commit libs dir "a.txt" "a\n")
+    dir))
+
+(ert-deftest lib-scripts/publish-in-order ()
+  "Each library with the issue's branch pushed, then loaded: agent-ui
+first, agent-workspace before agent-workspace-telegram, which is checked
+against them; a library without it left. Again: nothing pushed, 0."
+  (let ((libs (+test-lib--libs))
+        (names '("agent-ui" "agent-workspace" "agent-workspace-telegram")))
+    (+test-lib--telegram libs)
+    (dolist (name (cons "agent-workflow" names)) (+test-lib--github libs name))
+    (let ((left (+test-lib--on-github libs "agent-workflow"))
+          (heads (mapcar (lambda (name)
+                           (let ((head (+test-lib--commit libs (+test-lib--worktree libs name) "a.txt" "a\n")))
+                             (+test-lib--pass libs name head)
+                             head))
+                         names)))
+      (let ((run (+test-lib--publish libs)))
+        (should (eql (car run) 0))
+        (should (equal (+test-lib--loads libs) names))
+        (should (string-search "==> Published, and in your Emacs\n  ✔ agent-ui, on its GitHub's main: " (cdr run))))
+      (should (equal (mapcar (lambda (name) (+test-lib--on-github libs name)) names) heads))
+      (should (equal (+test-lib--on-github libs "agent-workflow") left))
+      (let ((run (+test-lib--publish libs)))
+        (should (eql (car run) 0))
+        (should-not (string-search "==> Pushed" (cdr run)))
+        (should (equal (+test-lib--loads libs) names))))))
+
+(ert-deftest lib-scripts/publish-nothing ()
+  "No library with the branch, or an issue with none: 0, nothing made. No
+AGENT_WORKSPACE_BRANCH, main, not a branch's name, an argument: 2. A
+branch's name is data: no command of it runs."
+  (let ((libs (+test-lib--libs)))
+    (+test-lib--issue libs)
+    (dolist (case '((0 "no library has a branch feat/other" "AGENT_WORKSPACE_BRANCH=feat/other")
+                    (0 "doom-x has no branch" "AGENT_WORKSPACE_BRANCH=")
+                    (2 "no AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_BRANCH")
+                    (2 "not an issue's branch: main" "AGENT_WORKSPACE_BRANCH=main")
+                    (2 "not an issue's branch: a..b" "AGENT_WORKSPACE_BRANCH=a..b")
+                    (2 "it takes no argument" "agent-ui")))
+      (let ((run (if (equal (nth 2 case) "AGENT_WORKSPACE_BRANCH")
+                     (+test-lib--run +test-lib--publish (concat "AGENT_LIBS=" libs))
+                   (+test-lib--publish libs (nth 2 case)))))
+        (should (eql (car run) (car case)))
+        (should (string-search (nth 1 case) (cdr run)))))
+    (let ((name "feat/$(touch${IFS}ran)`touch${IFS}ran`;touch${IFS}ran"))
+      (+test-lib--git (concat libs "agent-workflow") "branch" name "feat/doom-x-y")
+      (let ((default-directory libs))
+        (should (eql (car (+test-lib--publish libs (concat "AGENT_WORKSPACE_BRANCH=" name))) 2)))
+      (should-not (file-exists-p (concat libs "ran"))))
+    (should-not (+test-lib--loads libs))))
+
+(ert-deftest lib-scripts/publish-checks-what-it-rebased ()
+  "GitHub's main moved: the branch rebased on it, checked, then pushed. The
+branch moved to it with the worktree that has it, nothing uncommitted
+there, so that it's in main; without such a worktree too. No pass
+recorded: checked first."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (copy (concat libs "agent-workflow")))
+    (+test-lib--theirs libs "c.txt" "c\n")
+    (+test-lib--pass libs "agent-workflow" (+test-lib--git dir "rev-parse" "HEAD"))
+    (let ((run (+test-lib--publish libs)))
+      (should (eql (car run) 0))
+      (should (string-search "rebased on it, now at" (cdr run)))
+      (should (string-search "for lib-push.sh: every check passed on" (cdr run))))
+    (let ((head (+test-lib--on-github libs "agent-workflow")))
+      (should (equal (+test-lib--git dir "log" "--format=%s" "-3") "Change a.txt\nChange c.txt\nFirst"))
+      (dolist (at (list (+test-lib--git dir "rev-parse" "HEAD") (+test-lib--git copy "rev-parse" "main")))
+        (should (equal at head))))
+    (should (equal (+test-lib--git dir "status" "--porcelain") ""))
+    (should (equal (+test-lib--git dir "symbolic-ref" "--short" "HEAD") "feat/doom-x-y"))
+    ;; No worktree has it.
+    (+test-lib--commit libs dir "b.txt" "b\n")
+    (+test-lib--git dir "checkout" "-q" "--detach")
+    (+test-lib--theirs libs "d.txt" "d\n")
+    (should (eql (car (+test-lib--publish libs)) 0))
+    (should (equal (+test-lib--git copy "rev-parse" "feat/doom-x-y") (+test-lib--on-github libs "agent-workflow")))))
+
+(ert-deftest lib-scripts/publish-lands ()
+  "The working copy on another branch: landed there and loaded, that branch
+moved meanwhile or not, nothing pushed, GitHub not reached. Again: 0."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs "feat/coordinator"))
+         (copy (concat libs "agent-workflow"))
+         (remote (concat libs "github/agent-workflow.git"))
+         (refs (+test-lib--refs libs))
+         (main (+test-lib--git copy "rev-parse" "main")))
+    (+test-lib--commit libs "agent-workflow" "c.txt" "c\n")
+    (rename-file remote (concat remote ".away"))
+    (dotimes (_ 2)
+      (let ((run (+test-lib--publish libs)))
+        (should (eql (car run) 0))
+        (should (string-search "agent-workflow, on feat/coordinator, nothing pushed: " (cdr run)))
+        (should (equal (+test-lib--loads libs) '("agent-workflow")))))
+    (rename-file (concat remote ".away") remote)
+    (should (equal (+test-lib--refs libs) refs))
+    (should (equal (+test-lib--git copy "rev-parse" "main") main))
+    (should (equal (+test-lib--git copy "log" "--format=%s" "-3" "feat/coordinator")
+                   "Change a.txt\nChange c.txt\nFirst"))
+    (should (equal (+test-lib--git dir "rev-parse" "HEAD") (+test-lib--git copy "rev-parse" "feat/coordinator")))))
+
+(ert-deftest lib-scripts/publish-the-change-s-fault ()
+  "1, saying why: a check fails (what was published before it said), it
+doesn't load in Emacs, its commits conflict with GitHub's, the branch left
+as it was."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (first (+test-lib--on-github libs "agent-workflow")))
+    (+test-lib--pass libs "agent-ui" (+test-lib--commit libs (+test-lib--worktree libs "agent-ui") "a.txt" "a\n"))
+    (let ((run (+test-lib--publish libs "FAIL_AT=lint")))
+      (should (eql (car run) 1))
+      (should (string-match-p "flow-publish.sh: agent-workflow: lint failed on [0-9a-f]+ Change a.txt" (cdr run)))
+      (should (string-search "published already: agent-ui, on its GitHub's main: " (cdr run))))
+    (should (eql (car (+test-lib--publish libs "FAIL_AT=melpazoid" "MELPAZOID_DOCKER=true")) 1))
+    (should (equal (+test-lib--on-github libs "agent-workflow") first))
+    (let ((run (+test-lib--publish libs "LOAD_FAILS=1")))
+      (should (eql (car run) 1))
+      (should (string-match-p "agent-ui: published at .*, but it doesn't compile or load in your Emacs" (cdr run))))
+    (+test-lib--theirs libs "c.txt" "theirs\n")
+    (let* ((mine (+test-lib--commit libs dir "c.txt" "mine\n"))
+           (run (+test-lib--publish libs)))
+      (should (eql (car run) 1))
+      (should (string-search "agent-workflow: its commits conflict with main's" (cdr run)))
+      (should (equal (+test-lib--git dir "rev-parse" "HEAD") mine)))))
+
+(ert-deftest lib-scripts/publish-asks-the-user ()
+  "Neither 0 nor 1, nothing pushed: something uncommitted in the working
+copy, its dependencies or GitHub not reached, melpazoid without Docker, the
+issue's branch in the working copy itself, another branch's commits in
+it. No Emacs: 3, pushed; run again with one, loaded."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (copy (concat libs "agent-workflow/"))
+         (remote (concat libs "github/agent-workflow.git"))
+         (first (+test-lib--on-github libs "agent-workflow"))
+         (asks (lambda (says &rest env)
+                 (let ((run (apply #'+test-lib--publish libs env)))
+                   (should (eql (car run) 2))
+                   (should (string-search says (cdr run)))
+                   (should-not (+test-lib--loads libs))))))
+    (+test-lib--write (concat copy "notes.txt") "x\n")
+    (funcall asks "uncommitted changes in ")
+    (delete-file (concat copy "notes.txt"))
+    (funcall asks "its dependencies not brought up to date" "FAIL_AT=deps")
+    (funcall asks "Docker, which it runs in, doesn't answer" "FAIL_AT=melpazoid" "MELPAZOID_DOCKER=false")
+    (rename-file remote (concat remote ".away"))
+    (funcall asks "its GitHub not reached")
+    (rename-file (concat remote ".away") remote)
+    ;; Made from a big change's branch, the working copy back on main.
+    (+test-lib--git copy "branch" "feat/coordinator" "feat/doom-x-y")
+    (funcall asks "feat/doom-x-y has commits of feat/coordinator that main hasn't")
+    (+test-lib--git copy "branch" "-D" "feat/coordinator")
+    (+test-lib--git dir "checkout" "-q" "--detach")
+    (+test-lib--git copy "checkout" "-q" "feat/doom-x-y")
+    (funcall asks "is on feat/doom-x-y itself")
+    (+test-lib--git copy "checkout" "-q" "main")
+    (should (equal (+test-lib--on-github libs "agent-workflow") first))
+    (let ((run (+test-lib--publish libs "NO_SERVER=1")))
+      (should (eql (car run) 3))
+      (should (string-search "no Emacs to load it into" (cdr run))))
+    (should (equal (+test-lib--on-github libs "agent-workflow") (+test-lib--git dir "rev-parse" "HEAD")))
+    (should (eql (car (+test-lib--publish libs)) 0))
+    (should (equal (+test-lib--loads libs) '("agent-workflow")))))
+
+(ert-deftest lib-scripts/publish-one-at-a-time ()
+  "What one killed left (its folder, a worktree in it) removed, then it
+goes on; another that runs waited for."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (work (concat libs "publish/"))
+         (gone (let ((process (start-process "gone" nil "true")))
+                 (while (process-live-p process) (accept-process-output process 0.1))
+                 (process-id process))))
+    (+test-lib--pass libs "agent-workflow" (+test-lib--git dir "rev-parse" "HEAD"))
+    (+test-lib--write (concat work "holder") (format "%d\n" gone))
+    (+test-lib--git (concat libs "agent-workflow") "worktree" "add" "-q" "--detach" (concat work "agent-workflow"))
+    (let ((run (+test-lib--publish libs)))
+      (should (eql (car run) 0))
+      (should (string-search (format "one that ended without cleaning up (pid %d)" gone) (cdr run))))
+    ;; One that ends in a second.
+    (let ((other (start-process "other" nil "sh" "-c" "sleep 1; rm -rf \"$1\"" "sh" work)))
+      (+test-lib--write (concat work "holder") (format "%d\n" (process-id other)))
+      (let ((run (+test-lib--publish libs)))
+        (should (eql (car run) 0))
+        (should (string-search (format "waiting: another publishes (pid %d)" (process-id other)) (cdr run)))))))
+
+(ert-deftest lib-scripts/publish-stopped ()
+  "Stopped (TERM) while a check compiles: it ends at once, what it ran
+stopped, its worktrees gone, nothing pushed."
+  (let* ((libs (+test-lib--libs))
+         (_ (+test-lib--issue libs))
+         (first (+test-lib--on-github libs "agent-workflow"))
+         (pid-file (concat libs "publish/agent-workflow/compile.pid"))
+         (process-environment
+          (+test-lib--environment
+           (list "AGENT_WORKSPACE_BRANCH=feat/doom-x-y" (concat "AGENT_LIBS=" libs)
+                 (concat "LIB_CHECK_STAMPS=" libs "stamps") (concat "LIB_PUBLISH_DIR=" libs "publish")
+                 (concat "LOG_DIR=" libs "logs") "SLEEP_AT=compile")))
+         (process (make-process :name "publish" :noquery t :connection-type 'pipe
+                                :command (list "bash" +test-lib--publish)))
+         pid)
+    (should (+test-wait-for (lambda ()
+                              (and (file-exists-p pid-file)
+                                   (> (setq pid (with-temp-buffer (insert-file-contents pid-file)
+                                                                  (string-to-number (buffer-string))))
+                                      0)))
+                            30))
+    (signal-process process 'TERM)
+    (should (+test-wait-for (lambda () (not (process-live-p process))) 20))
+    (should (eql (process-exit-status process) 130))
+    (should (+test-wait-for (lambda () (not (process-attributes pid))) 5))
+    (should-not (file-exists-p (concat libs "publish")))
+    (should (equal (+test-lib--on-github libs "agent-workflow") first))))

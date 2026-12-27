@@ -88,7 +88,8 @@
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
 # EMACS (default emacs) compiles and tests; LOG_DIR (default
-# $TMPDIR/lib-check/NAME) gets a log a check. Exit status: 0 every check
+# $TMPDIR/lib-check/NAME) gets a log a check. LIB_CHECK_FAILED (a file, for
+# scripts/flow-publish.sh) gets the checks that failed, named. Exit status: 0 every check
 # passed, 1 one didn't, 2 a wrong use.
 
 set -euo pipefail
@@ -461,6 +462,7 @@ ended() {
 }
 
 failed() {
+  [ -z "${LIB_CHECK_FAILED:-}" ] || printf '%s\n' "$1" >"$LIB_CHECK_FAILED"
   ui_error "lib-check.sh: $name: $1 failed"
   exit 1
 }

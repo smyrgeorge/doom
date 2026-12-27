@@ -318,13 +318,46 @@ earlier, at `open`, until the user opens it, and a rough issue at `plan`, until 
   or the lead gives a builder an issue on the user's word.
 - **A change to a role's tools** reaches its agents' sessions as they start again (`r` in the crew app).
 
+## Steps of a flow: `scripts/flow-publish.sh` and `scripts/flow-load.sh`
+
+Two scripts for a flow's `run:` steps, which agent-workspace's coordinator runs in the main checkout once a change is
+approved. No flow runs them yet: until this project's `build` does, the reviewer pushes, merges and loads as above. You
+don't run them: an agent uses `lib-check.sh` and `lib-push.sh`.
+
+| Script | What it does | Nothing to do (exit 0) |
+|---|---|---|
+| `flow-publish.sh` | `lib-push.sh` on each library that has the issue's branch, agent-ui first, agent-workspace before agent-workspace-telegram: pushed, or landed on BASE when that isn't `main`, then loaded | No library has the branch |
+| `flow-load.sh` | `config-reload.sh` on the merge that brought the issue's branch into this config; says what waits for a restart | No such branch, or nothing of its own in it |
+
+- **The issue's branch** is `AGENT_WORKSPACE_BRANCH` in their environment, never an argument. Empty: the issue has none.
+- **Their exit status:**
+
+  | Status | Means | `flow-publish.sh` | `flow-load.sh` |
+  |---|---|---|---|
+  | 0 | Done, or nothing to do | | |
+  | 1 | The change's fault: back to its builder | A check fails, its commits conflict with BASE's, it doesn't compile or load in Emacs | A file fails to load |
+  | 3 | No Emacs to load it into: ask the user | Published all the same | Nothing loaded |
+  | 2, any other | Ask the user | Uncommitted changes or a commit of its own in `~/dev/NAME`, no network, no Docker | The branch isn't merged, Emacs loads another config |
+
+- **Run twice, they pass:** what's published or merged already is only loaded again.
+- **`flow-publish.sh` works in worktrees of its own,** in `~/.cache/agent-libraries/publish/` (`LIB_PUBLISH_DIR`),
+  removed as it ends. The scripts find them by `LIB_ISSUE_WORKTREES` and `LIB_ISSUE_BRANCH`, which it alone sets. One
+  runs at a time; a second waits.
+- **BASE moved, or no pass recorded:** it runs `lib-check.sh`, then `lib-push.sh` again, 3 checks of a library at most.
+  A rebased branch is moved to its new commits, in the agent's worktree that has it too.
+- **It stops at the first library that fails,** and says which were published before it: they stay so, and the builder
+  fixes the rest with commits on top.
+- **BASE is `main`, but the branch has commits of another branch not merged into `main`** (it was made while
+  `~/dev/NAME` was on a big change's): it pushes nothing, and asks.
+
 ## A new library
 
 Laid out as the others (README, LICENSE, `Makefile` with `deps`, `compile`, `lint`, `test` and `melpazoid`, `scripts/`,
 `tests/`, `docs/`, CI, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`), its working copy cloned into `~/dev/NAME`. Then
 this config lists it wherever the others are:
 
-- `scripts/lib-check.sh`, `lib-push.sh`, `lib-reload.sh` (`LIBS`) and `sync.sh` (`DEV_REPOS`), with their headers.
+- `scripts/lib-check.sh`, `lib-push.sh`, `lib-reload.sh`, `flow-publish.sh` (`LIBS`) and `sync.sh` (`DEV_REPOS`),
+  with their headers.
   A library built on another than agent-ui: `lib-where.sh` finds that one's checkout, `lib-check.sh` gives it to
   `make`, `lib-push.sh` wants its commits on its GitHub first.
 - `packages.el` (from `~/dev/NAME` when it's there), the repos dashboard (`.agent-ui/dashboards/repos.el`), CI's
