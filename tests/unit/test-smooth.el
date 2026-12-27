@@ -20,8 +20,9 @@
               (defun +test-smooth--doom-scroll-down-a (fn &optional arg)
                 (if good-scroll-mode (good-scroll-move (- (* (or arg 1) (line-pixel-height)))) (funcall fn arg)))))
 
-;; As config.el: the stripe (its scroll limit), then the editor.
-(+test-load "config/emacs/childframe" "config/stripe" "config/editor")
+;; As config.el: garbage collection (its looks wait for a glide), the stripe
+;; (its scroll limit), then the editor.
+(+test-load "config/emacs" "config/emacs/childframe" "config/stripe" "config/editor")
 
 (require 'mwheel)
 (require 'ultra-scroll)
@@ -453,6 +454,7 @@ whole buffer."
 (ert-deftest smooth/gcmh-waits-for-the-glide ()
   (skip-unless (require 'gcmh nil t))
   (let ((+my/smooth--timer (timer-create))
+        (+my/gc-idle-garbage 0)               ; collecting (config/emacs/gc.el)
         (collected 0)
         later)
     (cl-letf (((symbol-function 'run-at-time) (lambda (_time _repeat fn) (push fn later)))
@@ -463,6 +465,35 @@ whole buffer."
       (setq +my/smooth--timer nil)
       (funcall (pop later))
       (should (= collected 1)))))
+
+(ert-deftest smooth/later-looks-for-garbage-wait-for-the-glide ()
+  "The looks gcmh takes again and again while idle (config/emacs/gc.el): none
+collects during a glide, they go on after it."
+  (skip-unless (require 'gcmh nil t))
+  (let ((+my/smooth--timer nil)
+        (+my/gc-idle-garbage 0)
+        (+my/gc-idle-check 0.02)
+        (gcmh-last-gc-time gcmh-last-gc-time)
+        (gc-cons-threshold gc-cons-threshold)
+        (gcmh-idle-timer nil)
+        (collected 0))
+    (cl-letf (((symbol-function 'garbage-collect) (lambda () (cl-incf collected))))
+      (unwind-protect
+          (progn
+            (gcmh-mode 1)
+            (gcmh-idle-garbage-collect)
+            (should (= collected 1))
+            (setq +my/smooth--timer (timer-create))   ; a glide
+            (sleep-for 0.3)
+            (should (= collected 1))
+            (setq +my/smooth--timer nil)              ; over
+            (with-timeout (10)
+              (while (< collected 3) (sleep-for 0.02)))
+            (should (>= collected 3)))
+        (gcmh-mode -1)
+        (setq +my/smooth--timer nil)
+        (sleep-for 0.15)                              ; one waiting still: its last
+        (when (timerp gcmh-idle-timer) (cancel-timer gcmh-idle-timer))))))
 
 ;; ====== SCROLL LIMIT ======
 

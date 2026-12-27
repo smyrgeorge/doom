@@ -114,34 +114,37 @@ Set before this config loads (config.el).")
 ;; Emacs runs, its own while Emacs is suspended (C-x C-z) or gone; no menu bar;
 ;; hover help in the echo area, never in a tooltip.
 
-;; GARBAGE COLLECTION
-;; gcmh (Doom) lets garbage pile up while you work (256 MB, below), collects
-;; once you've been idle a moment, then drops the limit to 800 KB until the
-;; next command. But work keeps happening "idle" (a language server's replies,
-;; highlighting, redraws after opening a file), and at 800 KB it collected
-;; every few redraws, ~70 ms each (the heap is big): opening a file stuttered
-;; for a second after it showed. 32 MB while idle: rarely a collection then.
-(setq gcmh-low-cons-threshold (* 32 1024 1024))
-
-;; gcmh also collects every time you've been idle a few seconds (10 times its
-;; last collection's length: ~3 s), however little garbage there is: a
-;; collection walks the whole heap (~250 MB live: ~150-360 ms), ~30 MB of
-;; garbage or 128. One every ~19 s, an hour in two days; a scroll started
-;; during one waited for it. It now collects when idle only once there's this
-;; much garbage (config/emacs/gc.el): half as many, a few ms longer each.
+;; GARBAGE COLLECTION (config/emacs/gc.el)
+;; A collection walks the whole live heap, and the garbage adds to it: ~65 ms
+;; with 64 MB of garbage, ~90 with 256, ~130 with 512 (a heap like this one's),
+;; a quarter more on a busy machine. So they run at pauses, before much piled
+;; up: Emacs left alone a moment after a command, and every few seconds from
+;; then on (`+my/gc-idle-check'), collects if there's this much garbage. Work
+;; goes on with nobody typing (agents' answers, a language server's replies),
+;; and its garbage goes at the next check. Less than this isn't worth a
+;; collection: it costs nearly as much.
 (defvar +my/gc-idle-garbage (* 64 1024 1024)
   "Bytes allocated since the last collection before gcmh collects when idle
 \(0: every time).")
 
-;; While you work, gcmh collects once 256 MB were allocated. Doom's 64 MB was
-;; the gate's own: a collection always came first, wherever 64 MB ran out
-;; (mid-scroll, mid-typing), and the idle one never ran. Well above the gate,
-;; the garbage left over at a pause is collected at a later one. A collection
-;; costs about as much after 256 MB of garbage as after 64 (it walks the live
-;; heap); Emacs holds up to 256 MB more meanwhile. Set once gcmh loads, after
-;; Doom's own.
+(defvar +my/gc-idle-check 5
+  "Seconds between two looks for garbage enough, while no command runs.")
+
+;; Between pauses, a collection comes wherever this much garbage was made
+;; (mid-scroll, mid-typing). Well above the gate above, so the pauses take
+;; most: at Doom's 64 MB, the gate's own, a collection always came first and
+;; the idle one never ran. The same limit while idle (gcmh's low one): lower
+;; than the gate, collections would come mid-redraw again, before any check
+;; found enough. And the same while a language server runs: Doom's LSP module
+;; doubles it then, for collections half as many but longer.
+(defvar +my/gc-limit (* 256 1024 1024)
+  "Bytes allocated since the last collection before Emacs collects wherever
+it is.")
+
+(setq gcmh-low-cons-threshold +my/gc-limit)
+;; Set once gcmh loads, after Doom's own.
 (after! gcmh
-  (setq gcmh-high-cons-threshold (* 256 1024 1024)))
+  (setq gcmh-high-cons-threshold +my/gc-limit))
 
 ;; PROFILING (config/emacs/profiling/)
 ;; SPC h T (Doom's profiler toggle, taken over) starts Emacs's CPU and memory
