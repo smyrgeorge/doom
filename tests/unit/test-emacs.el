@@ -1,7 +1,6 @@
 ;;; tests/unit/test-emacs.el -*- lexical-binding: t; -*-
-;; config/emacs.el's garbage collection: it waits for 32 MB while idle (gcmh's
-;; low threshold), instead of gcmh's 800 KB, and for 256 MB while you work
-;; (gcmh's high one), instead of Doom's 64 MB. Its parts' tests: test-os.el,
+;; config/emacs.el's garbage collection: it waits for 256 MB, idle (gcmh's low
+;; threshold, 800 KB its own) or while you work (gcmh's high one, Doom's 64 MB). Its parts' tests: test-os.el,
 ;; test-libraries.el, test-profiling.el, test-compile.el, test-gc.el.
 
 (defun +test-emacs--doom-gcmh ()
@@ -37,22 +36,23 @@
 
 ;; ====== GARBAGE COLLECTION ======
 
-(ert-deftest emacs/idle-threshold-32mb ()
+(ert-deftest emacs/idle-threshold-is-the-limit ()
   (should-not +test-emacs--gcmh-loaded-first)
-  (should (= gcmh-low-cons-threshold (* 32 1024 1024))))
+  (should (= gcmh-low-cons-threshold (* 256 1024 1024))))
 
 (ert-deftest emacs/gcmh-keeps-it ()
   "gcmh's own default (800 KB) doesn't replace it once gcmh loads."
   (should (= (eval (car (get 'gcmh-low-cons-threshold 'standard-value))) 800000))
-  (should (= gcmh-low-cons-threshold (* 32 1024 1024))))
+  (should (= gcmh-low-cons-threshold (* 256 1024 1024))))
 
-(ert-deftest emacs/idle-collection-leaves-32mb ()
-  "After collecting while idle, the next collection waits for 32 MB."
+(ert-deftest emacs/idle-collection-leaves-the-limit ()
+  "After collecting while idle, the next collection waits for the limit: a
+lower one, under the gate, would come mid-work before a look found enough."
   (let ((gc-cons-threshold gc-cons-threshold)
         (+my/gc-idle-garbage 0))            ; collecting (config/emacs/gc.el)
     (cl-letf (((symbol-function 'garbage-collect) #'ignore))
       (gcmh-idle-garbage-collect))
-    (should (= gc-cons-threshold (* 32 1024 1024)))))
+    (should (= gc-cons-threshold (* 256 1024 1024)))))
 
 (ert-deftest emacs/working-threshold-256mb ()
   "While commands run, 256 MB: Doom's 64 MB (its setup run first, as in Doom:
@@ -89,13 +89,13 @@ wherever 64 MB ran out, and none at a pause."
     (should (= mid-work 0))
     (should (= at-pauses 1))))
 
-(ert-deftest emacs/gcmh-mode-off-leaves-32mb ()
+(ert-deftest emacs/gcmh-mode-off-leaves-the-limit ()
   (let ((gc-cons-threshold gc-cons-threshold))
     (unwind-protect
         (progn (gcmh-mode 1)
                (should (= gc-cons-threshold gcmh-high-cons-threshold))
                (gcmh-mode -1)
-               (should (= gc-cons-threshold (* 32 1024 1024))))
+               (should (= gc-cons-threshold (* 256 1024 1024))))
       (gcmh-mode -1))))
 
 (ert-deftest emacs/config-el-loads-it-first ()
