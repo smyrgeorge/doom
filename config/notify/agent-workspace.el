@@ -6,7 +6,9 @@
 ;; loops and found nothing left), or sends you a message of its own; each
 ;; named by the agent ("ada (builder)"), a click opening its crew's app with
 ;; it selected, its pane open. A crew's monitor tells you something (after its
-;; last try, or its (:tell-user)), a click opening its crew. agent-shell's own
+;; last try, or its (:tell-user)), a click opening its crew. The crew asks
+;; you something itself (an agent reported no outcome of its issue, twice), a
+;; click opening its Activity panel, where it's answered. agent-shell's own
 ;; kinds leave a crew's sessions to these (no notification twice).
 ;; Once per change of state, and not again for the same agent and kind
 ;; within `+my/notify-crew-quiet' seconds. Its hooks set before its parts
@@ -20,6 +22,7 @@
 (+my/notify-define 'agent-workspace-message "Agent crew" "An agent of a crew's message, in its own words")
 (+my/notify-define 'agent-workspace-napping "Agent crew" "A looping agent of a crew found nothing left to take: it naps")
 (+my/notify-define 'agent-workspace-monitor "Agent crew" "A monitor of a crew tells you: after its last try, or as it says")
+(+my/notify-define 'agent-workspace-question "Agent crew" "A crew asks you what to do: an agent reported no outcome of its issue")
 
 (defvar +my/notify-crew-quiet 10
   "Seconds after a notification of an agent before another of the same kind
@@ -104,6 +107,20 @@ opening the crew. Non-nil if shown (else the echo area says it). In
                           (agent-workspace-open)))))
 
 (add-hook 'agent-workspace-monitor-tell-functions #'+my/notify-crew--monitor-tell)
+
+;; ITS QUESTIONS (the coordinator's, answered in its Activity panel)
+(defun +my/notify-crew--question-h (question what)
+  "QUESTION, a crew's to you, opened (WHAT): a notification, a click opening
+the crew's Activity panel, where its answers are. In
+`agent-workspace-question-functions'."
+  (when (eq what 'opened)
+    (+my/notify 'agent-workspace-question (plist-get question :text)
+                :action (lambda ()
+                          (let ((default-directory (plist-get question :project)))
+                            (agent-workspace-open)
+                            (agent-workspace-activity-pane-open))))))
+
+(add-hook 'agent-workspace-question-functions #'+my/notify-crew--question-h)
 
 ;; AGENT-SHELL'S KINDS LEAVE THEM TO THESE
 (defun +my/notify-crew--own-p (buffer)

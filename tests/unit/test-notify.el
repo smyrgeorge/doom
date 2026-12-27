@@ -48,6 +48,7 @@ none off, what's shown recorded in `+test-notify--shown'."
   (should (equal (mapcar #'car +my/notify-kinds)
                  '(telegram-chat telegram-mention telegram-message
                    database-query-done agent-workflow-message agent-workflow-needs-you
+                   agent-workspace-question
                    agent-workspace-monitor agent-workspace-napping agent-workspace-message
                    agent-workspace-stuck agent-workspace-done agent-workspace-hand
                    agent-ui-question agent-ui-bug agent-shell-question agent-shell-permission
@@ -576,9 +577,10 @@ forgotten; a click's selection recorded in `selected'."
 
 (ert-deftest notify/crew-kinds ()
   (dolist (kind '(agent-workspace-hand agent-workspace-done agent-workspace-stuck agent-workspace-message
-                  agent-workspace-napping agent-workspace-monitor))
+                  agent-workspace-napping agent-workspace-monitor agent-workspace-question))
     (should (assq kind +my/notify-kinds)))
   (should (memq #'+my/notify-crew--monitor-tell agent-workspace-monitor-tell-functions))
+  (should (memq #'+my/notify-crew--question-h agent-workspace-question-functions))
   (should (memq #'+my/notify-crew--state-h agent-workspace-state-change-functions))
   (should (memq #'+my/notify-crew--nap-h agent-workspace-nap-functions))
   (should (memq #'+my/notify-crew--watch agent-workspace-session-functions))
@@ -656,6 +658,26 @@ shown, nil (the echo area says it)."
           (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor stuck-on-issue: again" nil))))
       (+test-notify t
         (should-not (+my/notify-crew--monitor-tell "/tmp/project/" "Monitor stuck-on-issue: here" nil))
+        (should-not +test-notify--shown)))))
+
+(ert-deftest notify/crew-asks-you ()
+  "A crew's question to you opens: its text, a click opening its crew's
+Activity panel; closed, or Emacs in front: nothing."
+  (let ((opened nil)
+        (question '(:id "1" :project "/tmp/project/" :issue "demo-1" :agent "ada"
+                    :text "ada (builder) holds demo-1, with no outcome reported. What now?")))
+    (cl-letf (((symbol-function 'agent-workspace-open) (lambda () (push default-directory opened)))
+              ((symbol-function 'agent-workspace-activity-pane-open) (lambda () (push 'panel opened))))
+      (+test-notify nil
+        (run-hook-with-args 'agent-workspace-question-functions question 'opened)
+        (should (equal (mapcar #'butlast +test-notify--shown)
+                       '(("Agent crew" "ada (builder) holds demo-1, with no outcome reported. What now?"))))
+        (funcall (nth 2 (car +test-notify--shown)))
+        (should (equal opened '(panel "/tmp/project/")))
+        (run-hook-with-args 'agent-workspace-question-functions question 'closed)
+        (should (= (length +test-notify--shown) 1)))
+      (+test-notify t
+        (run-hook-with-args 'agent-workspace-question-functions question 'opened)
         (should-not +test-notify--shown)))))
 
 (ert-deftest notify/crew-claude-s-kinds-leave-them ()
