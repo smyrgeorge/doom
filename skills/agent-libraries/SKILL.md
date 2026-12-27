@@ -23,10 +23,13 @@ them in their working copies, and the session here runs them.
 
 - **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`). `packages.el`
   installs each from there (`:local-repo`) when the folder exists.
+- **On another branch than `main`:** the user builds a big change there, and merges it into `main` and pushes it
+  themselves once it's complete. Until then every approved change of that library lands on that branch, and nothing of
+  it goes to GitHub ([On another branch](#on-another-branch)). Below, BASE is the branch the working copy is on.
 - **A crew's agent's own worktrees:** a builder, then the reviewer, gets a worktree of a library for an issue
   labelled with it, on the issue's branch, in `.agent-shell/repositories/ROLE-NAME/LIBRARY` of the main checkout. It
   works there, never in `~/dev`: the scripts find its worktree by its name (`AGENT_WORKSPACE_AGENT`), and `lib-push.sh`
-  moves `~/dev/NAME`'s `main` to what it pushed ([In a crew](#in-a-crew)).
+  moves `~/dev/NAME`'s BASE to what it pushed or landed ([In a crew](#in-a-crew)).
 - **What Emacs loads:** straight's build folder, `~/.config/emacs/.local/straight/build-VERSION/NAME/`: links to the
   working copy's files and `.elc` compiled there. The working copy's own `.elc` (from `make`) aren't loaded. A new file
   isn't there until it's linked.
@@ -59,7 +62,7 @@ them in their working copies, and the session here runs them.
 - **A fault whose cause isn't known** is an investigation first: the library's label, `investigation` (or `incident`)
   and `flow:investigate`. Its fixes are filed in the flow `build` at its step `open` (`flow:build,step:open`,
   `blocked`), the library's label on each, and wait there for the user's OK.
-- **Closed** once the change is pushed and in the user's Emacs.
+- **Closed** once the change is pushed (or landed on BASE) and in the user's Emacs.
 - **Agent UI's own bug reports** (`agent-ui bug`, `b` on a component) land here too, labelled `agent-ui`, `build` and
   `flow:build`.
 
@@ -167,7 +170,8 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main mo
   pushed:
   - Your worktree, when you push from one: on its branch, nothing uncommitted.
   - The working copy is on `main`, nothing uncommitted (untracked files git ignores aside). From your worktree, that's
-    the user's to fix: ask them.
+    the user's to fix: ask them. On another branch, it lands there instead ([On another branch](#on-another-branch)); on
+    a detached HEAD, it refuses.
   - For agent-workflow, agent-workspace and agent-workspace-telegram: the commits of the agent-ui they were checked
     against are all on its GitHub; for agent-workspace-telegram, agent-workspace's too. Their CI tests them against
     their GitHub's. Push agent-ui first, then agent-workspace.
@@ -182,7 +186,7 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main mo
 - **Then:** it pushes that commit (`git push origin COMMIT:main`: one made since isn't pushed), says the commits pushed,
   moves the working copy's `main` to it (`git merge --ff-only`: your branch is then in `main`), and runs
   `lib-reload.sh NAME` (`--sync`: `lib-reload.sh --sync`). Nothing to push: `main` moved to it, and the reload.
-- **Exit status:** 0 pushed (or nothing to) and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to
+- **Exit status:** 0 pushed or landed (or nothing to) and loaded, 1 refused or failed, 2 a wrong use, 3 no Emacs to
   load it into (`lib-reload.sh NAME` once there's one).
 - **Git in a library as `git -C WORKTREE …`**, from this config's folder: `git -C WORKTREE commit ...`, WORKTREE as
   your role's instructions write it (`~/` for the home folder). That's the form the crew's builders are allowed.
@@ -197,9 +201,27 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main mo
 - **This config's own changes** (its scripts, workflows, docs) are committed here only when the user asks, as this
   repository's `AGENTS.md` says.
 
+### On another branch
+
+`~/dev/NAME` on another branch than `main` (`feat/coordinator`, say): the same command, `scripts/lib-push.sh NAME`, lands
+the commit there. It reads the branch from the working copy: back on `main`, it pushes again.
+
+- **What it does:** moves that branch to the commit (`git merge --ff-only`), then runs `lib-reload.sh NAME`. It pushes
+  nothing, neither `main` nor that branch, and says so. It doesn't ask GitHub anything.
+- **What it still wants:** your worktree on its branch, nothing uncommitted there or in the working copy, and
+  `lib-check.sh` passed on that very commit. The commits of agent-ui and agent-workspace needn't be on their GitHub.
+- **That branch moved:** it rebases yours on it (`git rebase BASE`) and refuses: `lib-check.sh` again, on the new commit,
+  then `lib-push.sh`. Conflicts: it leaves it as it was, for you to rebase (`git -C WORKTREE rebase BASE`, fix, `add`,
+  `rebase --continue`).
+- **Compare with BASE, not `main`:** `git -C WORKTREE diff BASE...HEAD`, `log BASE..HEAD`.
+- **Never merge it into `main`, nor push it:** the user does both. Once they have merged it, `lib-push.sh` on `main`
+  pushes it as any commit.
+- **The working copy back on `main` with that branch not merged:** a worktree made from the branch still has its commits,
+  and `lib-push.sh` would push them. `log main..HEAD` shows them: ask the user first.
+
 ## Into the user's Emacs: `scripts/lib-reload.sh NAME`
 
-`lib-push.sh` runs it after a push. Alone, it loads the working copy as it is, pushed or not.
+`lib-push.sh` runs it after a push or a landing. Alone, it loads the working copy as it is, pushed or not.
 
 ```sh
 scripts/lib-reload.sh agent-workflow         # the working copy's code in the running Emacs
@@ -252,29 +274,29 @@ earlier, at `open`, until the user opens it, and a rough issue at `plan`, until 
   role's: it stays through every step, and gets the builder and the reviewer their worktrees. `agent-ui` alone, without a
   step's label, is taken by nobody.
 - **Their worktrees:** both roles list the four libraries as their `repositories`. An issue labelled `agent-ui` gets its
-  builder a worktree of `~/dev/agent-ui`, on the issue's branch, from the library's `main`, in
+  builder a worktree of `~/dev/agent-ui`, on the issue's branch, from BASE, in
   `.agent-shell/repositories/builder-NAME/agent-ui`. The issue's first prompt names it.
   - Handed over, the branch goes to the reviewer's worktree (`reviewer-NAME/agent-ui`), the builder's removed. Only once
     the builder has ended its turn or works on another issue, nothing uncommitted there and no command running in it:
     commit everything, stop your commands, then hand over and end your turn. Until then the reviewer's loop leaves the
     issue for later and takes the next.
   - Returned, it goes back to the builder's the same way.
-  - agent-workspace removes it once the issue is closed and its branch is in the library's `main`, which `lib-push.sh`
+  - agent-workspace removes it once the issue is closed and its branch is in the library's BASE, which `lib-push.sh`
     sees to.
 - **The builder:** changes, tests, commits, runs `lib-check.sh`, and hands over, the commit it passed on in the notes. It
   can't push or load (`lib-push.sh` is denied it).
 - **The reviewer:** reviews the commits, and runs `lib-check.sh` only when the commit has no pass recorded (the
-  builder's run counts). Then `lib-push.sh`, which pushes and loads. It can't edit: a conflict, a failing check or a bug
-  returns the issue.
+  builder's run counts). Then `lib-push.sh`, which pushes (or lands on BASE) and loads. It can't edit: a conflict, a
+  failing check or a bug returns the issue.
 - **Several at once:** on different libraries, or the same one.
   - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it.
-  - Two issues on the same library: for the second, GitHub's `main` has moved. `lib-push.sh` rebases its branch on it and
-    refuses: the reviewer runs `lib-check.sh` again, then pushes. Its commits conflicting: the reviewer returns it, and
-    its builder rebases them.
+  - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. `lib-push.sh` rebases its
+    branch on it and refuses: the reviewer runs `lib-check.sh` again, then pushes. Its commits conflicting: the reviewer
+    returns it, and its builder rebases them.
   - `lib-check.sh` records what passed on each commit: a check of another commit of the same library leaves it passed.
 - **`~/dev` is the user's:** what their Emacs loads. No agent of the crew edits there (their roles deny it); only
-  `lib-push.sh` changes it, moving a library's `main` to what it pushed. Uncommitted changes there, or a commit of
-  its own on `main`, make `lib-push.sh` refuse: the user's to sort out.
+  `lib-push.sh` changes it, moving a library's BASE to what it pushed or landed. Uncommitted changes there, or a commit
+  of its own on `main`, make `lib-push.sh` refuse: the user's to sort out.
 - **An issue that changes this config too** (a library's users here: `.agent-workflow/`, `config/agent-*.el`, docs) stays
   one issue: the builder commits that part on its branch here, and the reviewer pushes the libraries first, then merges
   it.
@@ -282,7 +304,9 @@ earlier, at `open`, until the user opens it, and a rough issue at `plan`, until 
 - **Their tools:**
   - The builder's: reading and editing its worktrees of the libraries (`{worktree:agent-ui}`... in its role), `make -C`
     there, `lib-check.sh`, and git there, a rule per subcommand: status, diff, log, show, add, commit,
-    `apply --cached`, and `rebase` only as `rebase origin/main`, `--continue` or `--abort`. A `*` before the subcommand
+    `apply --cached`, and `rebase` only as `rebase origin/main`, `rebase BASE`, `--continue` or `--abort`. BASE is
+    `{branch:NAME}` in its role: the branch `~/dev/NAME` is on as its session starts (`config/agent-workspace/doom.el`).
+    The working copy moved to another branch since: its sessions see it as they start again. A `*` before the subcommand
     would allow git's `-c`, which runs anything unasked; `rebase --exec` too.
   - The reviewer's: reading its worktrees, git's status, diff, log and show there, and the three scripts.
   - The scripts run from the main checkout's `scripts/`.
@@ -330,8 +354,8 @@ warning.
 - [ ] Its docs and skills, if users or agents do something new
 - [ ] Committed in your worktree of it (or `~/dev/NAME`), a concern each, no Beads id
 - [ ] `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
-- [ ] `scripts/lib-push.sh NAME` (in the crew, the reviewer's, as all that follows): pushed, `~/dev/NAME`'s `main`
-  moved to it, reloaded, its effect checked in the user's Emacs, a canvas still opening
+- [ ] `scripts/lib-push.sh NAME` (in the crew, the reviewer's, as all that follows): pushed (or landed), `~/dev/NAME`'s
+  BASE moved to it, reloaded, its effect checked in the user's Emacs, a canvas still opening
 - [ ] This config's users of it updated: `.agent-workflow/`, `config/agent-*.el`, its docs here
 - [ ] Its Beads issue closed
-- [ ] Told the user: the commits pushed (hashes), what's in their Emacs now, what's left
+- [ ] Told the user: the commits pushed, or landed and where (hashes), what's in their Emacs now, what's left
