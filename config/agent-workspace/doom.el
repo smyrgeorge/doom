@@ -1,9 +1,8 @@
 ;;; $DOOMDIR/config/agent-workspace/doom.el -*- lexical-binding: t; -*-
 ;; What ties the agent workspace (its package) to this config: its keys in
-;; evil's states, what this config asks of it without loading it, what its
-;; roles may name ({branch:NAME}), a terminal offered to start git, the app's
-;; display rule kept under Doom's popups. Loaded from
-;; config/agent-workspace.el.
+;; evil's states, what this config asks of it without loading it, {branch:NAME}
+;; in its roles, a terminal offered to start git, the app's display rule kept
+;; under Doom's popups. Loaded from config/agent-workspace.el.
 
 (defvar +popup--display-buffer-alist)
 (defvar agent-workspace--display-rule)
