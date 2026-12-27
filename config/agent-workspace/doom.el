@@ -1,17 +1,20 @@
 ;;; $DOOMDIR/config/agent-workspace/doom.el -*- lexical-binding: t; -*-
 ;; What ties the agent workspace (its package) to this config: its keys in
-;; evil's states, what this config asks of it without loading it, a terminal
-;; offered to start git, the app's display rule kept under Doom's popups.
-;; Loaded from config/agent-workspace.el.
+;; evil's states, what this config asks of it without loading it, {branch:NAME}
+;; in its roles, a terminal offered to start git, the app's display rule kept
+;; under Doom's popups. Loaded from config/agent-workspace.el.
 
 (defvar +popup--display-buffer-alist)
 (defvar agent-workspace--display-rule)
 (defvar agent-workspace-keymaps)
+(defvar agent-workspace-role-placeholders)
 (defvar agent-workspace-compose-mode-map)
 (declare-function agent-workspace-agent-context "agent-workspace-session")
 (declare-function agent-workspace-keymap-bindings "agent-workspace-keys")
 (declare-function agent-workspace-frame-p "agent-workspace-app")
 (declare-function agent-workspace-tab-prefix "agent-workspace-names")
+(declare-function agent-workspace-role "agent-workspace-core")
+(declare-function agent-workspace-agent-project "agent-workspace-core")
 
 ;; ITS KEYS IN EVIL'S STATES
 ;; The package binds the app's keys in its views' maps
@@ -62,6 +65,30 @@ nil for any other session, the workspace not loaded (no crew then)."
   "BUFFER's tab's avatar, if it visits a file of an agent's worktree
 \(`agent-workspace-tab-prefix'); nil, the workspace not loaded."
   (and (featurep 'agent-workspace-names) (agent-workspace-tab-prefix buffer)))
+
+;; WHAT ITS ROLES MAY NAME
+;; {branch:NAME} in a role (its tools, deny, instructions): the branch the
+;; working copy of its repository NAME is on, as its session starts. The
+;; agent libraries' builder rebases its branch on it without asking
+;; (.agent-workspace/roles/builder.md), the rule naming that one branch: no *,
+;; which would allow git's --exec.
+(defun +my/agent-workspace-repository-branch (agent name)
+  "The branch the working copy of AGENT's role's repository NAME is on.
+nil if its role lists no repository NAME, or it's on none (a detached HEAD,
+not a repository). Read from its .git/HEAD, git not run."
+  (when-let* ((repository (seq-find (lambda (one) (equal (plist-get one :name) name))
+                                    (plist-get (agent-workspace-role agent) :repositories)))
+              (head (expand-file-name ".git/HEAD" (expand-file-name (plist-get repository :path)
+                                                                    (agent-workspace-agent-project agent))))
+              ((file-readable-p head)))
+    (with-temp-buffer
+      (insert-file-contents head)
+      (and (looking-at "ref: refs/heads/\\(.+\\)$")
+           (match-string 1)))))
+
+(after! agent-workspace-session
+  (setf (alist-get "branch:" agent-workspace-role-placeholders nil nil #'equal)
+        #'+my/agent-workspace-repository-branch))
 
 ;; NO CREW HERE: a terminal offered, git init (or the first commit) typed in it.
 (defun +my/agent-workspace-git-init (dir reason)

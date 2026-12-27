@@ -196,11 +196,15 @@ are in `~/dev`, and this config loads them from there.
 - **Pushed once the checks pass:** an agent commits, runs `scripts/lib-check.sh` on that commit, then
   `scripts/lib-push.sh` pushes it to the library's `main` without asking. melpazoid must report no finding.
   `lib-push.sh` pushes only the commit every check passed on: never `git push` by hand.
+- **A big change on a branch of its own:** switch the library's working copy to it (`git -C ~/dev/NAME switch -c
+  feat/big`). From then on, agents start from that branch, and `lib-push.sh` lands each approved commit on it and loads
+  it, pushing nothing. Merge it into `main` when it's complete, then check and push it with the same scripts. Back on
+  `main`, `lib-push.sh` pushes again.
 - **Into your Emacs:** `lib-push.sh` then runs `scripts/lib-reload.sh`, which loads the change into your running Emacs,
   without a restart.
 - **In the crew:** a [builder](agent-workspace.md#this-projects-builder) takes a library's issue and works in its own
   worktree of it, then the [reviewer](agent-workspace.md#this-projects-reviewer) reviews and pushes it. Neither edits
-  `~/dev`: `lib-push.sh` moves a library's `main` there to what it pushed.
+  `~/dev`: `lib-push.sh` moves a library's branch there to what it pushed or landed.
 - **How:** the agent reads the skill on its own (this config's `AGENTS.md` points to it), or start it in a session
   with `/doom-agent-libraries` and the change ([the / menu](#in-a-sessions--menu)).
 
@@ -248,12 +252,15 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   it passed. A check failing takes back what passed on its commit, on no other. A commit's record untouched for 30
   days goes.
 - `lib-push.sh` pushes the library's `main`, or an agent's worktree's branch, only when nothing there is uncommitted
-  and every check passed on its commit. The working copy must be on `main` with nothing uncommitted, and its `main`
+  and every check passed on its commit. The working copy must have nothing uncommitted, and its `main`
   can't have a commit the pushed one hasn't. For Agent workflow and Agent workspace, the commits of the Agent UI they
   were checked against must be on its GitHub first. If GitHub's `main` moved, it rebases on it and stops: check the
   new commit, then push. Otherwise it pushes that commit, lists the commits, moves the working copy's `main` to it,
   then runs `lib-reload.sh` (`--sync` passed on). Refusing, it says why and pushes nothing. Its exit status: 0 pushed
   and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to load it into.
+- With the working copy on another branch, `lib-push.sh` moves that branch to the commit instead, and doesn't ask GitHub
+  anything. Nothing uncommitted and every check passed still hold. If that branch moved, it rebases on it and stops, as
+  for GitHub's `main`. On a detached HEAD, it refuses.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
   your Emacs has loaded of the library (what it loads on first use too: agent-ui's types) and empties its caches.
 - A variable whose default changed in the library (a table's new entry, a new default) gets its new one, as a restart

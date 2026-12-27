@@ -32,7 +32,7 @@
 ;; back, on its commit alone), each commit's kept beside the others' (a
 ;; commit's untouched for 30 days gone). lib-push: that commit pushed, its
 ;; commits said, reloaded (nothing
-;; to push: reloaded; no Emacs: 3); refused, nothing pushed: not on main,
+;; to push: reloaded; no Emacs: 3); refused, nothing pushed: a detached HEAD,
 ;; uncommitted changes, agent-ui's commits not on its GitHub, no check
 ;; passed on HEAD (an older commit's, a --from run's), its GitHub moved
 ;; (rebased; conflicts: left as it was); wrong uses. An agent's own worktree
@@ -46,6 +46,9 @@
 ;; working copy, a commit of the working copy's main it hasn't, its
 ;; agent-ui's commits not on its GitHub. Two builders' worktrees of the
 ;; same library, each commit checked in turn: both pushed, no check again.
+;; The working copy on another branch than main: the commit landed on that
+;; branch and loaded, nothing pushed; refused as for main; merged into main
+;; by the user, pushed.
 ;; agent-workspace-telegram, built on agent-workspace: checked against its
 ;; working copy too (an agent's worktree of it on the same branch, else the
 ;; working copy's), pushed only once its commits are on its GitHub; its
@@ -1131,7 +1134,7 @@ the same."
           (should (string-search "agent-workflow pushed, not loaded: no Emacs to reach" (cdr run))))))))
 
 (ert-deftest lib-scripts/a-push-refused ()
-  "Refused, saying why, nothing pushed nor reloaded: not on main,
+  "Refused, saying why, nothing pushed nor reloaded: on a detached HEAD,
 uncommitted changes, agent-ui's commits not on its GitHub, no passing
 check of HEAD (one of an older commit; a --from run whose skipped checks
 passed on another), its GitHub's main moved (rebased on it, to check
@@ -1151,9 +1154,9 @@ again; conflicts: left as it was)."
     (let ((first (+test-lib--on-github libs "agent-workflow"))
           (checked (+test-lib--commit libs "agent-workflow" "a.txt" "a\n")))
       (should (eql (car (+test-lib--check libs)) 0))
-      ;; Not on main.
-      (+test-lib--git dir "checkout" "-q" "-b" "other")
-      (funcall refused "on other, not main")
+      ;; Not on a branch.
+      (+test-lib--git dir "checkout" "-q" "--detach")
+      (funcall refused "on a detached HEAD, not a branch")
       (+test-lib--git dir "checkout" "-q" "main")
       ;; Uncommitted changes, a file untracked too.
       (+test-lib--write (expand-file-name "a.txt" dir) "changed\n")
@@ -1518,8 +1521,8 @@ other builder's, checked after it."
 (ert-deftest lib-scripts/a-push-from-an-agent-s-worktree-refused ()
   "From an agent's worktree, refused, saying why, nothing pushed nor
 reloaded, the working copy's main where it was: uncommitted changes in the
-worktree, or in the working copy (the user's); the working copy not on
-main, or its main with a commit the branch hasn't; the agent's agent-ui
+worktree, or in the working copy (the user's); the working copy on a
+detached HEAD, or its main with a commit the branch hasn't; the agent's agent-ui
 worktree's commits not on its GitHub. Its GitHub moved: the branch
 rebased, checked again, then pushed; its commits conflicting: left as they
 were."
@@ -1551,9 +1554,9 @@ were."
       (funcall refused (format "uncommitted changes in %s, whose main it moves: the user's"
                                (directory-file-name copy)))
       (delete-file (expand-file-name "notes.txt" copy))
-      ;; The working copy not on main.
-      (+test-lib--git copy "checkout" "-q" "-b" "other")
-      (funcall refused "is on other, not main")
+      ;; The working copy on a detached HEAD.
+      (+test-lib--git copy "checkout" "-q" "--detach")
+      (funcall refused "is on a detached HEAD, not a branch")
       (+test-lib--git copy "checkout" "-q" "main")
       ;; A commit of the working copy's main the branch hasn't.
       (let ((own (+test-lib--commit libs "agent-workflow" "own.txt" "own\n")))
@@ -1592,6 +1595,165 @@ were."
                                    dir))
           (should (equal (+test-lib--git dir "rev-parse" "HEAD") mine))
           (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))
+
+;; ====== THE WORKING COPY ON ANOTHER BRANCH ======
+
+(defun +test-lib--refs (libs)
+  "Every ref of agent-workflow's GitHub (of LIBS), with its commit."
+  (+test-lib--git (expand-file-name "github/agent-workflow.git" libs) "for-each-ref"))
+
+(ert-deftest lib-scripts/landed-on-the-working-copy-s-branch ()
+  "The working copy on another branch than main: an agent's commit every
+check passed on lands on that branch and is loaded; nothing is pushed, its
+GitHub not even reached, agent-ui's commits not on theirs no matter. Again:
+nothing to land, loaded. No Emacs: 3, landed all the same. The user merges
+the branch into main: pushed from there, as any commit of main."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (copy (expand-file-name "agent-workflow/" libs))
+         (remote (expand-file-name "github/agent-workflow.git" libs))
+         (agent (+test-lib--agent libs)))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--commit libs "agent-ui" "agent-ui.el" "(provide 'agent-ui) ;; new\n")
+    (+test-lib--git copy "checkout" "-q" "-b" "feat/big")
+    (let* ((refs (+test-lib--refs libs))
+           (first (+test-lib--git copy "rev-parse" "main"))
+           (started (+test-lib--commit libs "agent-workflow" "started.txt" "x\n"))
+           (dir (+test-lib--worktree libs "agent-workflow" nil nil "feat/big"))
+           (head (+test-lib--commit libs dir "agent-workflow-new.el"
+                                    ";;; agent-workflow-new.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workflow-new)\n")))
+      (should (eql (car (apply #'+test-lib--check libs agent)) 0))
+      ;; Its GitHub out of reach: not asked.
+      (rename-file remote (concat remote ".away"))
+      (let ((run (apply #'+test-lib--push libs build agent)))
+        (should (eql (car run) 0))
+        (should (string-search (format "on feat/big, nothing uncommitted: %s Change started.txt" (substring started 0 7))
+                               (cdr run)))
+        (should (string-search (format "    %s Change agent-workflow-new.el\n  ✔ 1 commit(s) to land" (substring head 0 7))
+                               (cdr run)))
+        (should (string-search "nothing pushed to its GitHub: feat/big is the user's to merge into main and push" (cdr run)))
+        (should (string-search (format "feat/big\n  ✔ moved to %s Change agent-workflow-new.el" (substring head 0 7))
+                               (cdr run)))
+        (should (string-search "your branch is in its feat/big: your worktree goes once the issue is closed" (cdr run)))
+        (should-not (string-search "==> Pushed" (cdr run)))
+        (should (string-match-p "linked agent-workflow-new\\.el" (cdr run)))
+        (should (string-search "(name \"agent-workflow\")" (cadr (+test-lib--forms libs)))))
+      (should (equal (+test-lib--git copy "symbolic-ref" "--short" "HEAD") "feat/big"))
+      (should (equal (+test-lib--git copy "rev-parse" "feat/big") head))
+      (should (equal (+test-lib--git copy "rev-parse" "main") first))
+      (should (equal (+test-lib--git copy "status" "--porcelain") ""))
+      ;; Again, from the worktree and from the working copy itself.
+      (dolist (env (list agent nil))
+        (delete-file (expand-file-name "forms.log" libs))
+        (let ((run (apply #'+test-lib--push libs build env)))
+          (should (eql (car run) 0))
+          (should (string-search (format "nothing to land: it's at %s" (substring head 0 7)) (cdr run)))
+          (should (= (length (+test-lib--forms libs)) 2))))
+      ;; Another, no Emacs to load it into.
+      (let ((next (+test-lib--commit libs dir "b.txt" "b\n")))
+        (should (eql (car (apply #'+test-lib--check libs agent)) 0))
+        (let ((run (apply #'+test-lib--push libs build "NO_SERVER=1" agent)))
+          (should (eql (car run) 3))
+          (should (string-search "'s feat/big, not loaded: no Emacs to reach" (cdr run)))
+          (should (equal (+test-lib--git copy "rev-parse" "feat/big") next))))
+      (rename-file (concat remote ".away") remote)
+      (should (equal (+test-lib--refs libs) refs))
+      ;; The user merges it into main: checked and pushed as today, main alone.
+      (+test-lib--git (expand-file-name "agent-ui" libs) "push" "-q" "origin" "main")
+      (+test-lib--git copy "checkout" "-q" "main")
+      (+test-lib--git copy "merge" "-q" "--no-ff" "-m" "The big change" "feat/big")
+      (let ((merge (+test-lib--git copy "rev-parse" "HEAD")))
+        (let ((run (+test-lib--push libs build)))
+          (should (eql (car run) 1))
+          (should (string-search (format "lib-check.sh hasn't passed on %s The big change" (substring merge 0 7)) (cdr run))))
+        (should (equal (+test-lib--refs libs) refs))
+        (should (eql (car (+test-lib--check libs)) 0))
+        (let ((run (+test-lib--push libs build)))
+          (should (eql (car run) 0))
+          (should (string-search "4 commit(s) to push" (cdr run)))
+          (should (string-search (format "==> Pushed\n  ✔ %s The big change\n" (substring merge 0 7)) (cdr run))))
+        (should (equal (+test-lib--git remote "for-each-ref" "--format=%(objectname) %(refname)")
+                       (concat merge " refs/heads/main")))))))
+
+(ert-deftest lib-scripts/landing-refused ()
+  "The working copy on another branch, refused, saying why, nothing landed,
+pushed nor loaded: uncommitted changes in the worktree or in the working
+copy, no recorded pass (from the worktree, or from the working copy
+itself), a detached HEAD; the branch moved: the agent's rebased on it, its
+commits kept, checked again, then landed; its commits conflicting: left as
+they were."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (copy (expand-file-name "agent-workflow/" libs))
+         (agent (+test-lib--agent libs))
+         (refused (lambda (says &optional env)
+                    (let ((branches (+test-lib--git copy "for-each-ref" "refs/heads/main" "refs/heads/feat/big"))
+                          (refs (+test-lib--refs libs))
+                          (run (apply #'+test-lib--push libs build env)))
+                      (should (eql (car run) 1))
+                      (should (string-search says (cdr run)))
+                      (should (string-match-p "lib-push\\.sh: agent-workflow not \\(landed\\|pushed\\): " (cdr run)))
+                      (should (equal (+test-lib--git copy "for-each-ref" "refs/heads/main" "refs/heads/feat/big") branches))
+                      (should (equal (+test-lib--refs libs) refs))
+                      (should-not (+test-lib--forms libs))
+                      (cdr run)))))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--git copy "checkout" "-q" "-b" "feat/big")
+    (let* ((dir (+test-lib--worktree libs "agent-workflow" nil nil "feat/big"))
+           (head (+test-lib--commit libs dir "a.txt" "a\n")))
+      ;; No recorded pass.
+      (funcall refused (format "not landed: lib-check.sh hasn't passed on %s Change a.txt" (substring head 0 7)) agent)
+      (should (eql (car (apply #'+test-lib--check libs agent)) 0))
+      ;; Uncommitted changes, in the worktree, then in the working copy.
+      (+test-lib--write (expand-file-name "notes.txt" dir) "x\n")
+      (funcall refused "uncommitted changes in your worktree" agent)
+      (delete-file (expand-file-name "notes.txt" dir))
+      (+test-lib--write (expand-file-name "notes.txt" copy) "x\n")
+      (funcall refused (format "uncommitted changes in %s, whose feat/big it moves: the user's" (directory-file-name copy))
+               agent)
+      (delete-file (expand-file-name "notes.txt" copy))
+      ;; A detached HEAD.
+      (+test-lib--git copy "checkout" "-q" "--detach")
+      (funcall refused "is on a detached HEAD, not a branch" agent)
+      (+test-lib--git copy "checkout" "-q" "feat/big")
+      ;; The branch moved: rebased on it, then checked, then landed.
+      (let ((theirs (+test-lib--commit libs "agent-workflow" "c.txt" "c\n")))
+        (funcall refused "not landed: lib-check.sh hasn't passed on")
+        (let ((said (funcall refused "'s feat/big moved (1 new commits): rebased on it, now at " agent)))
+          (should (string-search "lib-check.sh agent-workflow on it, then lib-push.sh agent-workflow" said)))
+        (should (equal (+test-lib--git dir "log" "--format=%s" "-3") "Change a.txt\nChange c.txt\nFirst"))
+        (funcall refused "lib-check.sh hasn't passed on" agent)
+        (should (eql (car (apply #'+test-lib--check libs agent)) 0))
+        (should (eql (car (apply #'+test-lib--push libs build agent)) 0))
+        (should (equal (+test-lib--git copy "rev-parse" "feat/big") (+test-lib--git dir "rev-parse" "HEAD")))
+        (should (equal (+test-lib--git copy "rev-parse" "feat/big~1") theirs))
+        (delete-file (expand-file-name "forms.log" libs)))
+      ;; Moved, its commits conflicting: left as they were.
+      (+test-lib--commit libs "agent-workflow" "c.txt" "theirs\n")
+      (let ((mine (+test-lib--commit libs dir "c.txt" "mine\n")))
+        (funcall refused (format "left as they were. Rebase them (git -C %s rebase feat/big), then lib-check.sh agent-workflow"
+                                 dir)
+                 agent)
+        (should (equal (+test-lib--git dir "rev-parse" "HEAD") mine))
+        (should (equal (+test-lib--git dir "status" "--porcelain") ""))))))
+
+(ert-deftest lib-scripts/pushed-first-on-another-branch ()
+  "A library on main, checked against agent-ui's commits not on its GitHub,
+agent-ui's working copy on another branch: refused, saying they're the
+user's to merge and push, not to run lib-push.sh, which wouldn't push them."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs)))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--git (expand-file-name "agent-ui" libs) "checkout" "-q" "-b" "feat/big")
+    (+test-lib--commit libs "agent-ui" "agent-ui.el" "(provide 'agent-ui) ;; new\n")
+    (let ((run (+test-lib--push libs build)))
+      (should (eql (car run) 1))
+      (should (string-search "its working copy is on feat/big, the user's to merge into main and push first" (cdr run)))
+      (should-not (string-search "lib-push.sh agent-ui first" (cdr run)))
+      (should-not (+test-lib--forms libs)))))
 
 ;; ====== A LIBRARY BUILT ON AGENT-WORKSPACE ======
 

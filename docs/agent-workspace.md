@@ -147,8 +147,9 @@ project limits how many of it run.
   them. `~/dev` stays yours: it never edits there, nor in `~/.cache/agent-libraries/`, where `lib-check.sh` records what
   it passed on.
 - Git in its worktrees of the libraries is allowed one subcommand at a time (`git -C WORKTREE commit`), a rebase only on
-  `origin/main`: a `*` before the subcommand would allow git's `-c`, which runs anything without asking. Everything else
-  it runs is checked first, as any agent's.
+  `origin/main` or on the branch `~/dev/NAME` is on (`{branch:NAME}` in its role, as its session starts): a `*` before
+  the subcommand would allow git's `-c`, which runs anything without asking. Everything else it runs is checked first,
+  as any agent's.
 
 ## This project's reviewer
 
@@ -171,6 +172,9 @@ builder.
 - `lib-push.sh` pushes only the commit `lib-check.sh` passed on. GitHub's `main` moved: it rebases the branch and
   refuses, and the reviewer checks the new commit, then pushes. `~/dev/NAME` with uncommitted changes, or a commit of its
   own on `main`: it refuses, and the reviewer asks you.
+- `~/dev/NAME` on another branch than `main` (you build a big change there): `lib-push.sh` lands the commit on that
+  branch and loads it, and pushes nothing. You merge that branch into `main` and push it when it's complete. See
+  [agent-libraries](ai-agents.md#agent-libraries).
 - It never runs `git push` (denied in every form), never pushes this config, and never restarts Emacs: those stay yours.
 
 Both read the libraries' skill and run the scripts from your main checkout. A change to a role's tools reaches its
