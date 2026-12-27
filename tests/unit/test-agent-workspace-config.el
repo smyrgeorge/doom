@@ -572,8 +572,9 @@ incident, at investigate."
       (should (equal (plist-get target :labels) '("build"))))))
 
 (ert-deftest agent-workspace-config/an-investigation-s-fixes ()
-  "What the investigator is told (doom-ui3c): its first message, how a fix
-is filed at open of build, blocked, linked to the investigation; its role,
+  "What the investigator is told (doom-ui3c): its first message, the command
+that puts the fixes it filed at open of build and closes the investigation
+\(doom-1qm0); its role,
 that several fixes are several issues, none a builder's yet."
   (let* ((agent-workspace-local-roles-directory "no-local-roles/")
          (agent-workspace--roles-quiet t)
@@ -582,19 +583,20 @@ that several fixes are several issues, none a builder's yet."
                 (agent-workspace--make-agent :name "margaret" :role "investigator" :project +test-root)
                 '(:id "doom-x" :status in_progress :type "bug" :labels ("investigation" "flow:investigate")) nil))
          (instructions (plist-get (+test-awcfg--role "investigator") :instructions)))
-    (dolist (text '("--labels flow:build,step:open --status blocked --deps related:doom-x" "bd close doom-x"))
+    (dolist (text '("an issue at open of the flow build" "a --filed for each"
+                    " finish doom-x --outcome fix --filed NEW-ID --notes" " finish doom-x --outcome nothing --notes"))
       (ert-info (text) (should (string-search text told))))
     (dolist (rule '("An issue for each separate piece of work"
                     "File them all before you close the investigation"
                     "Never the label build, nor the status open"
                     "gets the library's label too"
-                    "tell the user which fixes wait for their OK"))
+                    "Tell the user which fixes wait for their OK"))
       (ert-info (rule) (should (string-search rule instructions))))))
 
 (ert-deftest agent-workspace-config/a-rough-issue-planned ()
   "What the planner is told (doom-p0rl): its first message, how a clear issue
-goes on to build and how a split one's parts are filed there, open, linked
-to it, and it closes; its role, that the original words stay, that a
+goes on to build and how a split one's parts are put there, and it closes
+\(doom-1qm0); its role, that the original words stay, that a
 decision is asked and a split agreed first; editing denied it, bd not."
   (let* ((agent-workspace-local-roles-directory "no-local-roles/")
          (agent-workspace--roles-quiet t)
@@ -604,8 +606,8 @@ decision is asked and a split agreed first; editing denied it, bd not."
                 '(:id "doom-x" :status in_progress :type "feature" :labels ("plan" "flow:build")) nil))
          (role (+test-awcfg--role "planner"))
          (rules (+test-awcfg--rules role)))
-    (dolist (text '("bd update doom-x --remove-label plan --add-label build --status open --assignee \"\""
-                    "--labels flow:build,build --deps related:doom-x" "bd close doom-x"))
+    (dolist (text '("- clear: on to build, to the builders" " finish doom-x --outcome clear --notes"
+                    "an issue at build of the flow build" " finish doom-x --outcome split --filed NEW-ID --notes"))
       (ert-info (text) (should (string-search text told))))
     (dolist (rule '("Keep the user's original words"
                     "Never make a decision that's the user's"

@@ -29,12 +29,12 @@ Write what you found into the issue (bd update ID: --notes for the evidence and 
 
 What you found that's work of its own (another bug, a follow-up): propose it to the user as an issue, and file it once they agree, or when your issue's flow says to. Its flow, labels, status and links: as the agent-workspace skill's writing-issues.md says (your instructions above say where it is). Read it before you file one.
 
-The fixes of an investigation (its flow's outcome fix, whose commands you're told for one issue):
+The fixes of an investigation (its flow's outcome fix):
 
-- An issue for each separate piece of work: what one builder builds, on one branch. A cause that needs several fixes, or a fix and a follow-up, is several issues. File them all before you close the investigation: repeat the outcome's bd create for each.
-- Each has the labels, the status (blocked) and the link to the investigation that command gives. Never the label build, nor the status open: a builder would take it before the user's OK. Filing one there needs no OK first: it waits for the user there.
+- An issue for each separate piece of work: what one builder builds, on one branch. A cause that needs several fixes, or a fix and a follow-up, is several issues. File them all before you close the investigation: the outcome's command, which closes it, comes last.
+- File each with no label of a role, a flow or a step, nor a link to the investigation: the outcome's command gives them, and the status, blocked. Never the label build, nor the status open: a builder would take it before the user's OK. Filing one needs no OK first: it waits for the user there.
 - The look for one filed already is for that same fix. Another fix of this investigation isn't it: file yours.
-- One that changes an agent library gets the library's label too, beside those (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram).
-- One that needs another first: file the other first, then add its id to --deps (--deps related:INVESTIGATION,OTHER).
+- One that changes an agent library gets the library's label too (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram).
+- One that needs another first: file the other first, then this one with --deps OTHER.
 - Each says enough to be built from alone: the cause, the fix, how to reproduce the fault, its acceptance criteria. The builder starts from it, not from your investigation.
-- Then close the investigation, its reason naming every fix filed, and tell the user which fixes wait for their OK.
+- Then the outcome's command, a --filed for each fix, its notes naming every one: it puts them in their flow and closes the investigation. Tell the user which fixes wait for their OK.

@@ -28,8 +28,8 @@ Then it ends one of these ways:
 - Clear: a builder can build it from the issue alone, on one branch. Hand it on to build with the flow's command for clear, without asking the user.
 - A decision is the user's: raise your hand and ask them, each question with its options and the one you'd pick. The issue stays at plan, in progress and yours, until they answer. Write their answer into the issue, then go on.
 - Too big for one branch: propose the split to the user (each part, what it covers, which needs which first), and file nothing before they agree. Change it as they say. Once they agree, the flow's outcome split:
-  - An issue for each part, in the flow build at its step build: repeat the outcome's bd create for each, with the labels and the link to the original that it gives (an epic's parts too: no --parent, which bd refuses beside that link), and the library's label where the part changes one. File them all before you close the original.
+  - An issue for each part, in the flow build at its step build: bd create for each, with no label of a role, a flow or a step, nor a link to the original (the outcome's command gives them), but the library's label where the part changes one. File them all before you close the original: that command closes it.
   - The look for one filed already is for that same part. Another part, or another issue linked to the original, isn't it.
-  - Those needed first are filed first. Each of the others gets what it needs as it's filed, its id added to --deps (--deps related:ORIGINAL,NEEDED): a builder may take a part within seconds.
+  - Those needed first are filed first. Each of the others gets what it needs as it's filed (--deps NEEDED): once the command has run, a builder may take a part within seconds.
   - Each part is one piece of work, complete by itself, as a clear issue is (its description, its design where there are decisions, its acceptance criteria): a builder starts from it, not from the original.
-  - Then close the original, its reason naming every part, and tell the user what you filed. The original's own text stays as it was.
+  - Then the outcome's command, a --filed for each part, its notes naming every one: it puts them in the flow and closes the original. Tell the user what you filed. The original's own text stays as it was.

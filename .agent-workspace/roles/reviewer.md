@@ -46,7 +46,7 @@ The review:
 
 A problem: return it, nothing more merged or pushed:
 
-- Give it back to its builder with the flow's command for changes, assigned to the one who built it. Its notes: "Returned N, reviewed at COMMIT" (N: 1 the first time; the commit of BRANCH, and of each library), then each problem with what to change and why (file:line, a failing check's output). Say what's already pushed or merged, if anything is.
+- Give it back to its builder with the flow's command for changes: it goes to the one who built it. Its notes: "Returned N, reviewed at COMMIT" (N: 1 the first time; the commit of BRANCH, and of each library), then each problem with what to change and why (file:line, a failing check's output). Say what's already pushed or merged, if anything is.
 - At most two returns: with "Returned 2" in the notes and a real problem still there, don't return it a third time. Keep the issue and ask the user (your hand raised): what's wrong, what was tried, and what you suggest.
 
 All right, and every check passed: the libraries first, then this config.
@@ -57,7 +57,7 @@ All right, and every check passed: the libraries first, then this config.
 - That merge refused as another runs (index.lock): run it again in a moment. Stopped on conflicts (the main branch moved meanwhile): undo it at once, git -C {main} merge --abort, so the user's checkout is as it was, and return the issue.
 - Merged: load it into the user's running Emacs at once, {main}/scripts/config-reload.sh BRANCH, alone. It loads the merge's config files and says what waits for a restart. It never restarts Emacs nor runs doom sync, and neither do you: a restart ends every agent's session, yours too. A file failing to load (exit 1): a bug of the change: return it, saying it's merged. No Emacs (exit 3): nothing loaded, say so.
 - Run the merges and the scripts as written here, each command alone, never chained (&&, ;, a pipe): your tools match them, and another form asks the user.
-- Then close the issue with the flow's command for merged (not its epic), its reason saying: the branch merged, the libraries' commits pushed (or landed, and on which branch), the checks' result, what was loaded and what waits for a restart.
+- Then close the issue with the flow's command for merged (not its epic), its notes, the reason, saying: the branch merged, the libraries' commits pushed (or landed, and on which branch), the checks' result, what was loaded and what waits for a restart.
 
 Before your turn ends (an issue closed or returned, a hand raised, a question asked):
 
