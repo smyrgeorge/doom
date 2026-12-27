@@ -29,7 +29,9 @@ issues with Beads (a .beads/ folder there)."
 ;; config's own .claude/settings.json has it) gives Claude Code the guide
 ;; already, 7 KB: claude-agent-acp loads the user's, the project's and its
 ;; local settings, as Claude Code in a terminal does. Another agent reads
-;; none of them: it's given the guide.
+;; none of them: it's given the guide. The guide says to claim and close issues
+;; with bd, which a crew's agent is denied (config/agent-workspace.el): its own
+;; is scripts/beads-prime.sh's, which the hook of this config runs too.
 (defun +my/agent-shell-beads--claude-settings (root)
   "Claude Code's settings files for a session in ROOT: the project's, its
 local ones, the user's."
@@ -52,7 +54,7 @@ starts (see above)."
                    (seq-some (lambda (hook)
                                (let ((command (alist-get 'command hook)))
                                  (and (stringp command)
-                                      (string-match-p "\\bbd prime\\b" command))))
+                                      (string-match-p "\\bbd prime\\b\\|/beads-prime\\.sh\\b" command))))
                              (alist-get 'hooks matcher)))
                  (alist-get 'SessionStart (alist-get 'hooks settings)))))
    (+my/agent-shell-beads--claude-settings root)))
@@ -62,6 +64,20 @@ starts (see above)."
 \(`+my/agent-shell-context-config'), or none is said (the default agent):
 only Claude Code reads Claude Code's settings."
   (memq (map-elt +my/agent-shell-context-config :identifier) '(nil claude-code)))
+
+(declare-function +my/agent-workspace-agent-context "agent-workspace/doom")
+
+(defun +my/agent-shell-beads--guide (root)
+  "Beads' guide for the session starting in ROOT: bd prime's; a crew's agent's,
+scripts/beads-prime.sh's."
+  (if (and (fboundp '+my/agent-workspace-agent-context) (+my/agent-workspace-agent-context))
+      (with-temp-buffer
+        ;; It only looks at whether there's a name.
+        (let ((default-directory root)
+              (process-environment (cons "AGENT_WORKSPACE_AGENT=crew" process-environment)))
+          (when (eql 0 (call-process (expand-file-name "scripts/beads-prime.sh" doom-user-dir) nil '(t nil) nil))
+            (string-trim (buffer-string)))))
+    (+my/agent-shell-beads--bd root "prime")))
 
 (defun +my/agent-shell-beads-context ()
   "For a session in a project tracking its issues with Beads: what its agent
@@ -74,7 +90,7 @@ above); else nil."
                                  (and +my/agent-shell-beads-prime
                                       (not (and (+my/agent-shell-beads--claude-code-p)
                                                 (+my/agent-shell-beads--primed-p root)))
-                                      (+my/agent-shell-beads--bd root "prime"))))
+                                      (+my/agent-shell-beads--guide root))))
                  "\n\n")))
 
 (add-hook '+my/agent-shell-context-functions #'+my/agent-shell-beads-context t)

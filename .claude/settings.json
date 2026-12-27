@@ -4,7 +4,7 @@
       {
         "hooks": [
           {
-            "command": "bd prime --hook-json",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/scripts/beads-prime.sh --hook-json",
             "type": "command"
           }
         ],

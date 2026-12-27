@@ -139,6 +139,8 @@ the agent runs refreshes the issue lists and issues you have open, so its change
 - A session started in the project is told it uses Beads, with Beads' own guide for agents (`bd prime`).
 - Some projects' Claude Code settings run `bd prime` as a session starts, with a SessionStart hook. This config's
   `.claude/settings.json` does. Claude Code then gets the guide from there, not twice.
+- An agent of a [crew](agent-workspace.md) gets another guide, `scripts/beads-prime.sh`: it moves issues with the crew's
+  commands, never with `bd`. This config's hook runs the script, which gives any other session `bd prime`'s guide.
 - Another agent reads none of those settings, and is given the guide.
 
 ## Profiling Emacs

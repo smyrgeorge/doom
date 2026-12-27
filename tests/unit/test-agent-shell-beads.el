@@ -158,6 +158,40 @@ the user's (doom-zoa). Claude Code's only: another agent gets the guide."
         (insert "{not json"))
       (should-not (+my/agent-shell-beads--primed-p root)))))
 
+(ert-deftest agent-shell-beads/a-crew-s-agent-s-guide ()
+  "scripts/beads-prime.sh, this config's SessionStart hook: bd prime outside a
+crew; in one, a guide without bd's claim and close, the memories after it.
+An agent that reads no such settings is given the same (doom-ezai)."
+  (let ((script (expand-file-name "scripts/beads-prime.sh" +test-root))
+        (moves "--claim\\|bd close\\|bd unclaim\\|--assignee\\|bd defer"))
+    (should (string-search "/scripts/beads-prime.sh"
+                           (with-temp-buffer
+                             (insert-file-contents (expand-file-name ".claude/settings.json" +test-root))
+                             (buffer-string))))
+    (+test-asb-with-bd
+      (+test-asb--run "bd" "remember" "--key" "a-fact" "The lexer is slow")
+      (let ((run (lambda (name &rest args)
+                   (let ((process-environment (cons (concat "AGENT_WORKSPACE_AGENT" (and name (concat "=" name)))
+                                                    process-environment)))
+                     (apply #'+test-asb--run script args)))))
+        (let ((outside (funcall run nil)))
+          (should (string-match-p "bd close" outside))
+          (should (string-search "The lexer is slow" outside)))
+        ;; Its arguments go to bd prime.
+        (should (string-prefix-p "{" (funcall run nil "--hook-json")))
+        (let ((crew (funcall run "ada" "--hook-json")))
+          (should (string-prefix-p "# Beads, in a crew" crew))
+          (should-not (string-match-p moves crew))
+          (should (string-search "agent-workspace finish" crew))
+          (should (string-search "The lexer is slow" crew))))
+      (let ((+my/agent-shell-context-config '((:identifier . codex))))
+        (cl-letf (((symbol-function '+my/agent-workspace-agent-context) (lambda () "You are ada.")))
+          (let ((text (+my/agent-shell-beads-context)))
+            (should (string-search "# Beads, in a crew" text))
+            (should-not (string-match-p moves text))))
+        (cl-letf (((symbol-function '+my/agent-workspace-agent-context) #'ignore))
+          (should (string-match-p "bd close" (+my/agent-shell-beads-context))))))))
+
 (ert-deftest agent-shell-beads/context-in-the-system-prompt ()
   "A session started in the project: what it's told has it, after the
 editor's text."

@@ -5,21 +5,31 @@ This file provides instructions and context for AI coding agents working on this
 <!-- BEGIN BEADS INTEGRATION v:1 profile:minimal hash:1105d646 -->
 ## Beads Issue Tracker
 
-This project uses **bd (beads)** for issue tracking. Run `bd prime` to see full workflow context and commands.
+This project uses **bd (beads)** for issue tracking. Run `scripts/beads-prime.sh` to see full workflow context and commands.
 
 ### Quick Reference
 
 ```bash
 bd ready              # Find available work
 bd show <id>          # View issue details
-bd update <id> --claim  # Claim work
-bd close <id>         # Complete work
+bd update <id> --claim  # Claim work (not in a crew)
+bd close <id>         # Complete work (not in a crew)
+```
+
+**An agent of the crew** (`AGENT_WORKSPACE_AGENT` is in its environment) never claims, closes, labels or assigns an issue
+with `bd`: those commands are denied every role but the lead's. Its issue is claimed for it. It uses the
+`agent-workspace` commands, at the path its instructions give:
+
+```bash
+agent-workspace finish --outcome <name> --notes "..."  # Your part is done: hands the issue on, or closes it
+agent-workspace take <id>                              # The user asked you to work on it, and you hold none
+agent-workspace repository <name>                      # Your issue changes another repository too
 ```
 
 ### Rules
 
 - Use `bd` for ALL task tracking — do NOT use TodoWrite, TaskCreate, or markdown TODO lists
-- Run `bd prime` for detailed command reference and session close protocol
+- Run `scripts/beads-prime.sh` for detailed command reference: `bd prime`, or in a crew what its agents do instead
 - Use `bd remember` for persistent knowledge — do NOT use MEMORY.md files
 
 **Architecture in one line:** issues live in a local Dolt DB; sync uses `refs/dolt/data` on your git remote; `.beads/issues.jsonl` is a passive export. See https://github.com/gastownhall/beads/blob/main/docs/core-concepts/sync-concepts.md for details and anti-patterns.
@@ -30,7 +40,7 @@ The managed Beads block is task-tracking guidance, not permission to override re
 
 - **Conservative (default)**: Use `bd` for task tracking. Do not run git commits, git pushes, or Dolt remote sync unless explicitly asked. At handoff, report changed files, validation, and suggested next commands.
 - **Minimal**: Keep tool instruction files as pointers to `bd prime`; use the same conservative git policy unless active instructions say otherwise.
-- **Team-maintainer**: Only when the repository explicitly opts in, agents may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
+- **Team-maintainer**: Only when the repository explicitly opts in, agents outside the crew may close beads, run quality gates, commit, and push as part of session close. A current "do not commit" or "do not push" instruction still wins.
 
 ## Session Completion
 
@@ -38,7 +48,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 1. **File issues for remaining work** - Create beads for anything that needs follow-up
 2. **Run quality gates** (if code changed) - Tests, linters, builds
-3. **Update issue status** - Close finished work, update in-progress items
+3. **Update issue status** - Close finished work, update in-progress items (in the crew: `agent-workspace finish`)
 4. **Handle git/sync by active profile**:
    ```bash
    # Conservative/minimal/default: report status and proposed commands; wait for approval.

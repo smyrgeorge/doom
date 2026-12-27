@@ -94,6 +94,7 @@ that its buffer isn't modified."
 ;;   creating, closing issues, dependencies), with what it's told; the guide
 ;;   left out for Claude Code where the project's Claude Code settings give
 ;;   it already (a SessionStart hook running bd prime, as this config's has);
+;;   a crew's agent has a guide of its own (scripts/beads-prime.sh);
 ;; - each bd command the agent runs refreshes the issue lists and issues open in
 ;;   Emacs for that project, so its changes show as it makes them;
 ;; - C-c C-i (SPC m i) in agent-shell picks one of the project's open issues
