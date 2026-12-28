@@ -56,10 +56,10 @@
 # left as it is.
 #
 # --quick: a change checked while it's built and reviewed, the full check
-# left to what publishes it (scripts/flow-publish.sh). compile, alone, lint,
-# at once, then make test on the test files that cover what changed since the branch
-# the working copy is on (scripts/lib-tests.sh), and the TESTs named (a path,
-# a name, or short: minimap). No melpazoid, and no deps: nothing fetched, an
+# left to what publishes it (scripts/flow-publish.sh). compile, alone and
+# lint, at once, then make test on the test files that cover what changed
+# since the branch the working copy is on (scripts/lib-tests.sh), and the
+# TESTs named (a path, a name, or short: minimap). No melpazoid, and no deps: nothing fetched, an
 # agent's worktree's .deps/ set up as --link-deps does. It says the test
 # files it ran, and the files changed that none covers. JOBS (default 4):
 # test files at once, for the libraries whose tests run so.
