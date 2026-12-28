@@ -32,7 +32,8 @@
 #   alone      each file of the package compiled alone, as melpazoid does: a
 #              function of another file called without its declare-function
 #   lint       make lint: package-lint and checkdoc
-#   test       make test
+#   test       make test, the times of its files (TEST_TIMES) kept a library,
+#              not a checkout: a new worktree's run starts the slowest first
 #   melpazoid  make melpazoid (Docker), and no finding in its report: a
 #              section "with ..." (its forward declarations, package and
 #              layout are information). A new library's GitHub empty, its
@@ -87,6 +88,11 @@
 # one changed while checked; --no-update's deps (not CI's dependencies). A
 # check failing takes back what passed on its commit, on no other. A commit's
 # folder untouched for 30 days goes, as a check starts.
+#
+# LIB_CHECK_TIMES (default ~/.cache/agent-libraries/times) has a file a
+# library, NAME: how long its tests took in the last runs, in any checkout
+# (agent-workspace's and agent-workspace-telegram's scripts/test.sh read and
+# write it; the others' don't time theirs).
 #
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
@@ -395,7 +401,12 @@ check_alone() {
 
 check_lint() { make lint "${MAKE_ARGS[@]}"; }
 
-check_test() { make test "${MAKE_ARGS[@]}"; }
+# Its files' times, whatever the checkout: the library's scripts/test.sh
+# orders and splits its files by them, and keeps this run's there.
+TIMES=${LIB_CHECK_TIMES:-$HOME/.cache/agent-libraries/times}
+TIMES=${TIMES%/}/$name
+
+check_test() { TEST_TIMES=$TIMES make test "${MAKE_ARGS[@]}"; }
 
 # Said in its log, and by the run, when melpazoid's license finding is
 # taken as information (license_before_first_push).

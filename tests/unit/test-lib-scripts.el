@@ -50,6 +50,7 @@
 ;; The working copy on another branch than main: the commit landed on that
 ;; branch and loaded, nothing pushed; refused as for main; merged into main
 ;; by the user, pushed.
+;; Its tests' times: a file a library, the same from any checkout of it.
 ;; The checks that wait for the lock: in the order they arrived, one stopped
 ;; or killed losing its turn.
 ;; agent-workspace-telegram, built on agent-workspace: checked against its
@@ -174,12 +175,15 @@ clone of a remote of the test's). The folder."
 
 (defun +test-lib--environment (env)
   "ENV (VAR=value each) before the scripts' defaults: a `process-environment'.
-A lock and stamps of its own unless ENV gives them: never the user's."
+A lock, stamps and times of its own unless ENV gives them: never the
+user's."
   (append env
           (unless (seq-some (lambda (var) (string-prefix-p "LIB_CHECK_LOCK=" var)) env)
             (list (concat "LIB_CHECK_LOCK=" (make-temp-name (+test-tmp-file "lib-scripts/lock-")))))
           (unless (seq-some (lambda (var) (string-prefix-p "LIB_CHECK_STAMPS=" var)) env)
             (list (concat "LIB_CHECK_STAMPS=" (make-temp-name (+test-tmp-file "lib-scripts/stamps-")))))
+          (unless (seq-some (lambda (var) (string-prefix-p "LIB_CHECK_TIMES=" var)) env)
+            (list (concat "LIB_CHECK_TIMES=" (make-temp-name (+test-tmp-file "lib-scripts/times-")))))
           (list "NO_COLOR=1" (concat "EMACS=" +test-lib--emacs)
                 ;; Who rebases, in lib-push.sh.
                 "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
@@ -1472,6 +1476,32 @@ branch, .deps/agent-ui linked to it."
         (should (equal (car (+test-lib--calls libs)) (concat "deps AGENT_UI=" ui)))
         (should (+test-lib--stamp libs (+test-lib--git copy "rev-parse" "HEAD") "passed"))
         (should (+test-lib--stamp libs head "passed"))))))
+
+(ert-deftest lib-scripts/its-tests-times-shared ()
+  "The tests given the file of their library's times (TEST_TIMES), the
+same from the working copy and an agent's new worktree of it: what one
+run keeps there, the next reads."
+  (let* ((libs (+test-lib--libs))
+         (copy (expand-file-name "agent-workflow/" libs))
+         (times (concat "LIB_CHECK_TIMES=" libs "times"))
+         (file (concat libs "times/agent-workflow"))
+         (text (lambda (file) (with-temp-buffer (insert-file-contents file) (buffer-string)))))
+    ;; Its tests: the times there copied to read.log, then this run's added.
+    (+test-lib--write (expand-file-name "Makefile" copy)
+                      (string-replace "\ntest:\n" "
+test:
+\t@mkdir -p \"$$(dirname \"$$TEST_TIMES\")\"; touch \"$$TEST_TIMES\"
+\t@cat \"$$TEST_TIMES\" > read.log; pwd >> \"$$TEST_TIMES\"
+" +test-lib--makefile))
+    (+test-lib--github libs "agent-workflow")
+    (should (eql (car (+test-lib--check libs times)) 0))
+    (let ((dir (+test-lib--worktree libs "agent-workflow"))
+          (kept (funcall text file)))
+      (should (string-search "agent-workflow" kept))
+      (should (eql (car (apply #'+test-lib--check libs times (+test-lib--agent libs))) 0))
+      (should (equal (funcall text (expand-file-name "read.log" dir)) kept))
+      (should (string-prefix-p kept (funcall text file)))
+      (should-not (equal (funcall text file) kept)))))
 
 ;; A worktree's .deps/, set up without a check, and repaired.
 
