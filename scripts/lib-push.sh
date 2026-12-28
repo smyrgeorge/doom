@@ -9,9 +9,9 @@
 #   scripts/lib-push.sh agent-workflow --sync  lib-reload.sh --sync
 #
 # What it pushes: the branch of a crew's agent's own worktree of the
-# library, when the agent running it has one (scripts/lib-where.sh: the
-# reviewer's, on its issue's branch); else the working copy's main. It's
-# pushed only when all of these hold; else it refuses, saying why, nothing
+# library, when the agent running it has one (scripts/lib-where.sh), or
+# scripts/flow-publish.sh's, on the issue's branch; else the working copy's
+# main. It's pushed only when all of these hold; else it refuses, saying why, nothing
 # pushed:
 #
 #   1. The agent's worktree, if it pushes from one: a worktree of the

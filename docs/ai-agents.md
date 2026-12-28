@@ -203,8 +203,9 @@ are in `~/dev`, and this config loads them from there.
 - **Into your Emacs:** `lib-push.sh` then runs `scripts/lib-reload.sh`, which loads the change into your running Emacs,
   without a restart.
 - **In the crew:** a [builder](agent-workspace.md#this-projects-builder) takes a library's issue and works in its own
-  worktree of it, then the [reviewer](agent-workspace.md#this-projects-reviewer) reviews and pushes it. Neither edits
-  `~/dev`: `lib-push.sh` moves a library's branch there to what it pushed or landed.
+  worktree of it, then the [reviewer](agent-workspace.md#this-projects-reviewer) reviews it. Once approved, it's
+  pushed and loaded [with no agent](agent-workspace.md#once-its-approved). Neither agent edits `~/dev`: `lib-push.sh`
+  moves a library's branch there to what it pushed or landed.
 - **How:** the agent reads the skill on its own (this config's `AGENTS.md` points to it), or start it in a session
   with `/doom-agent-libraries` and the change ([the / menu](#in-a-sessions--menu)).
 
@@ -261,9 +262,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - With the working copy on another branch, `lib-push.sh` moves that branch to the commit instead, and doesn't ask GitHub
   anything. Nothing uncommitted and every check passed still hold. If that branch moved, it rebases on it and stops, as
   for GitHub's `main`. On a detached HEAD, it refuses.
-- `scripts/flow-publish.sh` publishes an issue's branch of every library that has it, with these scripts, as a step of
-  a [flow](agent-workspace.md) with no agent in it. It checks again what it had to rebase. Its exit status: 0 published
-  (or nothing to), 1 the change's fault, anything else a question for you. No flow runs it yet.
+- `scripts/flow-publish.sh` publishes an issue's branch of every library that has it, with these scripts, as the step
+  `publish` of the crew's [flow](agent-workspace.md#once-its-approved), with no agent in it. It checks again what it had
+  to rebase. Its exit status: 0 published (or nothing to), 1 the change's fault, anything else a question for you.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
   your Emacs has loaded of the library (what it loads on first use too: agent-ui's types) and empties its caches.
 - A variable whose default changed in the library (a table's new entry, a new default) gets its new one, as a restart

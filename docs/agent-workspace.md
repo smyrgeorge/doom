@@ -134,14 +134,14 @@ The options, what scaling adds and removes, and pinning an agent to keep it are 
 
 Every change, to this config or to the agent libraries (Agent UI, Agent workflow, Agent workspace, Agent workspace
 Telegram, in `~/dev`: [agent-libraries](ai-agents.md#agent-libraries)), is built by a builder,
-`.agent-workspace/roles/builder.md`, then reviewed and merged by [the reviewer](#this-projects-reviewer). It takes the
-package's builder's place. It loops on `build` issues. Add as many as you want: no role of this
-project limits how many of it run.
+`.agent-workspace/roles/builder.md`, then reviewed by [the reviewer](#this-projects-reviewer), and merged or pushed
+[with no agent](#once-its-approved). It takes the package's builder's place. It loops on `build` issues. Add as many as
+you want: no role of this project limits how many of it run.
 
 - It makes the change with its tests (a fix with a test that fails without it, a feature with its doc), commits it in
   small commits, and reviews its own diff against the issue: bugs first, then what's missing, then what could be simpler.
-- For this config, it works on its branch and runs the tests that cover the change (`tests/run.sh unit NAME`). The whole
-  suite is the reviewer's.
+- For this config, it works on its branch and runs the tests that cover the change (`tests/run.sh unit NAME`), which it
+  names in its notes. The whole suite runs once the change is approved, on the merged code.
 - For a library, it works in its own worktree of it: its role lists the four as its
   [repositories](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#other-repositories), each
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
@@ -150,8 +150,8 @@ project limits how many of it run.
 - An issue that changes both keeps both, under the one issue.
 - Then it hands the issue to the reviewer, with everything committed and what it started in the background stopped, and
   ends its turn.
-- An issue returned goes to the first builder free, not always the one who built it. Its notes say what to change. The
-  builder adds commits on top of those reviewed.
+- An issue returned, by the reviewer or by a step that failed after it, goes to the first builder free, not always the
+  one who built it. Its notes say what to change. The builder adds commits on top of those reviewed.
 - It can't merge into your checkout, run `scripts/lib-push.sh` or `scripts/config-reload.sh`, or push: its role denies
   them. `~/dev` stays yours: it never edits there, nor in `~/.cache/agent-libraries/`, where `lib-check.sh` records what
   it passed on.
@@ -163,28 +163,18 @@ project limits how many of it run.
 ## This project's reviewer
 
 The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It loops on `review` issues, as many of
-it as [scaling](#this-projects-crew) or you add. It checks a change against its issue, then merges or pushes it, loads
-it into your Emacs and closes the issue, without asking you. It can't edit files: a problem returns the issue to the
-builders.
+it as [scaling](#this-projects-crew) or you add. It checks a change against its issue, then approves it or returns it to
+the builders, without asking you. It can't edit files, and it doesn't merge, push or load anything: its role denies it.
+What it approves goes on [with no agent](#once-its-approved).
 
-- It starts the checks first and reads the change while they run:
-  - for this config, the merge tried outside your checkout (`/tmp/merge-doom-NAME`, detached at `main`) and the whole
-    suite there (`tests/run.sh all`);
-  - for a library, `scripts/lib-check.sh`, only if its commit has no pass recorded.
-- Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, a conflict
-  or a failing check. A matter of taste goes in the issue's notes, and the change is merged.
-- A return says what to change and why, and the commit reviewed. The next review covers what changed since then, the
-  full checks run again. After two returns of an issue, it asks you instead of returning it a third time.
-- All right, it pushes the libraries first (`scripts/lib-push.sh`, which moves `~/dev`'s `main` and loads the change into
-  your Emacs), then merges the branch into `main` in your checkout (`--no-ff`) and loads the merge
-  ([`scripts/config-reload.sh`](config-reload.md)).
-- `lib-push.sh` pushes only the commit `lib-check.sh` passed on. GitHub's `main` moved: it rebases the branch and
-  refuses, and the reviewer checks the new commit, then pushes. `~/dev/NAME` with uncommitted changes, or a commit of its
-  own on `main`: it refuses, and the reviewer asks you.
-- `~/dev/NAME` on another branch than `main` (you build a big change there): `lib-push.sh` lands the commit on that
-  branch and loads it, and pushes nothing. You merge that branch into `main` and push it when it's complete. See
-  [agent-libraries](ai-agents.md#agent-libraries).
-- It never runs `git push` (denied in every form), never pushes this config, and never restarts Emacs: those stay yours.
+- It looks at the checks first:
+  - for this config, the builder's notes name the tests that cover the change. The whole suite runs later, on the merged
+    code.
+  - for a library, `scripts/lib-check.sh` passed on its commit, as recorded. With no pass recorded, it runs it.
+- Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, or a
+  failing check. A matter of taste goes in the issue's notes, and the change is approved.
+- Its notes say which commit it reviewed. A return says what to change and why too. The next review covers what changed
+  since then. After two returns of an issue, it asks you instead of returning it a third time.
 
 Both read the libraries' skill and run the scripts from your main checkout. A change to a role's tools reaches its
 agent's session as it starts again (`r`). The [lead](#this-projects-lead) changes nothing itself: a change you give it
@@ -261,7 +251,10 @@ its agent's commands say which part it's in, with nothing to report.
 | `open` | Yours | You open the fix: on to `build` | |
 | `plan` | A planner's | `clear`: on to `build`. `split`: its parts are filed at `build`, and the issue closes | |
 | `build` | A builder's | Done: on to `review` | `check` (`scripts/lib-check.sh`) |
-| `review` | The reviewer's | `merged`: the issue closes. `changes`: back to `build`, to the same builder | `check`, `push` (`scripts/lib-push.sh`), `suite` (`tests/run.sh all`), `merge` (into your checkout, not the trial one), `load` (`scripts/config-reload.sh`) |
+| `review` | The reviewer's | `approved`: on to `publish`. `changes`: back to `build`, to the first builder free | `check` (`scripts/lib-check.sh`) |
+| `publish` | Nobody's: runs `scripts/flow-publish.sh` | Done: on to `merge`. Failed: back to `build` | |
+| `merge` | Nobody's: merges the branch, once `tests/run.sh all` passes on the merge | Done: on to `load`. Failed: back to `build` | |
+| `load` | Nobody's: runs `scripts/flow-load.sh` | Done: the issue closes. Failed: back to `build` | |
 
 - A fix found by an investigation starts at `open`, `blocked`, and no builder takes it. The flow's pane lists it under
   "Waiting for you". Press `x` on it to open it: a builder takes it next.
@@ -276,8 +269,35 @@ its agent's commands say which part it's in, with nothing to report.
   `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
   issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, no agent
   takes the issue.
-- The issue reader's Flow section lists the parts with how long each took, a suite that failed and ran again both times.
+- The issue reader's Flow section lists the parts with how long each took, a check that failed and ran again both times.
   The flow's bar, on the app's stage, shows once the file is there.
+
+#### Once it's approved
+
+The crew's
+[coordinator](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#a-step-that-code-does)
+does the last three steps itself, one issue at a time, in your main checkout:
+
+1. **`publish`:** each agent library the issue changed is pushed to its GitHub's `main`, `~/dev/NAME` moved to it, and
+   loaded into your Emacs. With `~/dev/NAME` on another branch (you build a big change there), it lands on that branch
+   and is loaded, and nothing is pushed: you merge that branch into `main` and push it when it's complete. If that
+   branch or `main` moved meanwhile, the change is rebased and checked again first. The libraries go first because this
+   config's tests load them from `~/dev`. See [agent-libraries](ai-agents.md#agent-libraries).
+2. **`merge`:** the issue's branch is merged into `main` in your checkout, once the whole suite passes on the merged
+   code, tried in a worktree of its own. It's never pushed: that's yours.
+3. **`load`:** the merge is loaded into your Emacs ([Reloading the config](config-reload.md)). The step's log says what
+   waits for a restart, which is yours too.
+
+- An issue that changes only this config passes `publish`, and one that changes only a library passes `merge` and
+  `load`: there's nothing to do there.
+- **A step that fails** sends the issue back to `build`, with what failed in its notes: a check, a conflict, the suite,
+  a file that doesn't load. What the steps before it did stays: a library already pushed is fixed with commits on top.
+  The third time the same step fails for an issue, you're asked.
+- **You're asked** in the Activity panel when it isn't the change's fault: uncommitted changes in `~/dev/NAME` or in the
+  merge's way, no network, no Docker. `Try again` runs the step again.
+- **The first time, and after each change of `build.yml`,** you're asked before a step runs what the file names: `Run
+  it` trusts the file as it is.
+- Each command's output is in `.agent-shell/agent-workspace/steps/ISSUE.STEP.log`.
 
 ### investigate
 
@@ -332,7 +352,8 @@ killed gives its place back.
   `agent-workspace-scaling-max-test-suites` in your `config.el`. After an edit of `crew.json`, `gR` in the app reads
   it.
 - One `lib-check.sh` still runs at a time. One waiting for another holds no place.
-- What you run yourself never waits for a place, and takes none.
+- What you run yourself never waits for a place, and takes none. Neither do the flow's own steps
+  ([publish and merge](#once-its-approved)): they run one at a time.
 - `tests/run.sh` with a test's name, `unit` or `e2e` takes no place.
 
 ## On its worktree's files
@@ -379,10 +400,10 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `config/agent-workspace.el` | This config's layer over it: settings, keys, hooks |
 | `config/agent-workspace/doom.el` | Its keys in evil's states, what a session is told, a terminal for `git init`, its rule under Doom's popups |
 | `.agent-workspace/roles/builder.md` | [This project's builder](#this-projects-builder): builds every change, this config's and the agent libraries' |
-| `.agent-workspace/roles/reviewer.md` | [This project's reviewer](#this-projects-reviewer): reviews a change, then merges or pushes it and loads it, or returns it |
+| `.agent-workspace/roles/reviewer.md` | [This project's reviewer](#this-projects-reviewer): reviews a change, then approves it or returns it |
 | `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `stuck-on-issue` monitor's reports, its answer reaching you in Telegram |
 | `.agent-workspace/roles/investigator.md` | [This project's investigator](#this-projects-investigator): the starter investigator, filing each fix as an issue of its own |
-| `.agent-workspace/flows/build.yml` | [build](#build): your step, where a fix waits, then the builder's and the reviewer's, their parts |
+| `.agent-workspace/flows/build.yml` | [build](#build): your step, where a fix waits, then the builder's and the reviewer's, their parts, then those that no agent does |
 | `.agent-workspace/flows/investigate.yml` | [investigate](#investigate): the investigator's step, its fixes sent to `build` |
 | `.agent-workspace/monitors/merged-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |
 | `.agent-workspace/monitors/beads-too-big.el` | [This project's monitors](#this-projects-monitors): the Beads database cleaned up when its journal has grown, while the crew is idle |
@@ -397,5 +418,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `config.el` | Events from outside off, for now |
 | `cmd/agent-workspace` | The package's command line (its `bin/agent-workspace`), for this config's docs and scripts |
 | `examples/agent-workspace.el` | `M-x +my/example-agent-workspace`, with its stand-in agents |
+| `scripts/flow-publish.sh`, `scripts/flow-load.sh` | What the flow's steps `publish` and `load` run ([Once it's approved](#once-its-approved)) |
 | `tests/unit/test-agent-workspace-config.el` | Tests of this config's layer (the package has its own) |
+| `tests/unit/test-agent-workspace-flow.el` | Tests of what comes once a change is approved, on the flow's own file |
 | `tests/e2e/test-agent-workspace.el`, `tests/e2e/test-agent-workspace-sidebar.el` | The app and the crew under treemacs in a GUI Emacs, with this config |

@@ -47,5 +47,6 @@ loads, changed before that package loaded.
 It loads from the checkout your Emacs loads its config from, and refuses to run from another. Exit status: 0 loaded (or
 nothing to load), 1 a file failed, 2 a wrong use (from another checkout too), 3 no Emacs running.
 
-`scripts/flow-load.sh` runs it on the merge of an issue's branch (`AGENT_WORKSPACE_BRANCH`), as a step of a
-[flow](agent-workspace.md) with no agent in it. An issue with no change to this config passes. No flow runs it yet.
+`scripts/flow-load.sh` runs it on the merge of an issue's branch (`AGENT_WORKSPACE_BRANCH`), as the last step of
+the crew's flow, with no agent in it ([Once it's approved](agent-workspace.md#once-its-approved)). An issue with no
+change to this config passes.
