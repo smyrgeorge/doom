@@ -71,21 +71,24 @@ its app open in the frame; sessions plain buffers; closed after."
 
 (ert-deftest e2e-agent-workspace/lines-to-the-edge ()
   "A bar's line reaches its window's right edge, its avatar an image; the open
-pane's header line is the agent's."
-  (+test-e2e-aw
-    (let ((bar (get-buffer-window (agent-workspace--bar-buffer sam)))
-          (pane (get-buffer-window (agent-workspace-agent-buffer ada))))
-      (should (window-live-p bar))
-      (should (window-live-p pane))
-      (should (= (window-total-height bar) 1))
-      (should (>= (+test-e2e-aw--line-width bar) (- (window-body-width bar t) (frame-char-width))))
-      (with-current-buffer (window-buffer bar)
-        (goto-char (point-min))
-        (should (text-property-search-forward 'display nil (lambda (_ value) (eq (car-safe value) 'image)))))
-      (should (string-match-p "▌A ada · builder"
-                              (substring-no-properties
-                               (with-selected-window pane
-                                 (format-mode-line (window-parameter pane 'header-line-format) nil pane))))))))
+pane's header line is the agent's, its role in it: a frame wide enough for
+a pane of 90 columns beside the issue list, half the frame's (a line under
+90 has no role)."
+  (let ((+test-e2e-frame-size '(230 . 50)))
+    (+test-e2e-aw
+      (let ((bar (get-buffer-window (agent-workspace--bar-buffer sam)))
+            (pane (get-buffer-window (agent-workspace-agent-buffer ada))))
+        (should (window-live-p bar))
+        (should (window-live-p pane))
+        (should (= (window-total-height bar) 1))
+        (should (>= (+test-e2e-aw--line-width bar) (- (window-body-width bar t) (frame-char-width))))
+        (with-current-buffer (window-buffer bar)
+          (goto-char (point-min))
+          (should (text-property-search-forward 'display nil (lambda (_ value) (eq (car-safe value) 'image)))))
+        (should (string-match-p "▌A ada · builder"
+                                (substring-no-properties
+                                 (with-selected-window pane
+                                   (format-mode-line (window-parameter pane 'header-line-format) nil pane)))))))))
 
 (ert-deftest e2e-agent-workspace/tiled-again-after-a-drag ()
   "A border dragged in the stage: it's tiled again (its bar a row)."
