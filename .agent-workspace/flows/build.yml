@@ -2,12 +2,14 @@
 # agent-workspace-telegram), labelled flow:build and build (or plan, its first step a planner's), and the library's
 # label beside them, which stays on it through every step. Emacs follows a step's parts from the commands its agent
 # runs: a part's regexp matches one at its start, or after && or ;, not a grep for it or a watch on it.
+# Once it's approved, no agent has it: the crew's coordinator does publish, merge and load, in your main checkout. This
+# file says what they run, so it's yours to trust: changed, you're asked before the next one runs.
 name: build
 description: >-
-  A change to this config or to an agent library, built by a builder, then reviewed, merged or pushed, and loaded into
-  Emacs by the reviewer. Start it at build when the issue is complete: a builder can work from it alone. Start it at
-  plan when it's a rough idea, looks too big for one branch, or nobody has read the code yet: a planner completes it
-  first.
+  A change to this config or to an agent library, built by a builder and reviewed by a reviewer, then pushed, merged and
+  loaded into Emacs with no agent. Start it at build when the issue is complete: a builder can work from it alone.
+  Start it at plan when it's a rough idea, looks too big for one branch, or nobody has read the code yet: a planner
+  completes it first.
 jobs:
   # The user's: a fix found by an investigation waits here until they open it.
   # Opened, it goes to build, never to plan.
@@ -29,11 +31,30 @@ jobs:
     needs: build
     role: reviewer
     outcomes:
-      merged: end
+      approved: continue
       changes: rerun build
     parts:
       check: '\(^\|&& \|; \)[^ "]*scripts/lib-check\.sh agent-'
-      push: '\(^\|&& \|; \)[^ "]*scripts/lib-push\.sh agent-'
-      suite: '\(^\|&& \|; \)\(time \)?[^ "]*tests/run\.sh all'
-      merge: '\(^\|&& \|; \)git -C [^ ]*/\.config/doom merge --no-ff'
-      load: '\(^\|&& \|; \)[^ ]*scripts/config-reload\.sh '
+  # The libraries first: this config's tests load them from ~/dev. Pushed, or landed on the branch ~/dev/NAME is on when
+  # that isn't main; then loaded. No library changed: it passes.
+  publish:
+    needs: review
+    run: scripts/flow-publish.sh
+    outcomes:
+      done: continue
+      failed: rerun build
+  # This config's branch, once the whole suite passes on the merge. Never pushed: that's yours. No branch: it passes.
+  merge:
+    needs: publish
+    uses: merge
+    with:
+      suite: tests/run.sh all
+    outcomes:
+      done: continue
+      failed: rerun build
+  load:
+    needs: merge
+    run: scripts/flow-load.sh
+    outcomes:
+      done: end
+      failed: rerun build

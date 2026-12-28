@@ -8,14 +8,15 @@
 ;; lead the package's starter, acting on the stuck-on-issue monitor's
 ;; reports, its answer reaching the user in Telegram; the builder, building
 ;; this config and the agent libraries, neither merging nor pushing; the
-;; reviewer merging and pushing with lib-push.sh, editing nothing; git push denied
+;; reviewer only reviewing, editing nothing; merging, pushing and loading denied
 ;; both; the investigator the package's starter, filing each fix as an issue
 ;; of its own; the planner completing a rough issue for a builder at the
 ;; build flow's step plan; its issues moved by the flows alone, no role with
 ;; hands-to or returns-to); this project's crew
 ;; (.agent-workspace/crew.json), read as a fresh clone reads it, the
 ;; project's keys only: the lead alone, scaling on; its flows
-;; (.agent-workspace/flows), their parts matching the commands its roles run;
+;; (.agent-workspace/flows), their parts matching the commands its roles run
+;; (what's approved done by them for real: test-agent-workspace-flow.el);
 ;; the package's starter monitors this project keeps as
 ;; they ship, stuck-on-issue reporting a stalled agent to the lead,
 ;; idle-too-long starting the lead and the scribe again, fresh, and
@@ -394,24 +395,30 @@ another command too), and what lib-check.sh records edited."
       (ert-info (command) (should (eq (+test-awcfg--command rules command) 'reject))))
     (should (eq (+test-awcfg--edit rules "~/.cache/agent-libraries/checked/agent-ui/abc/passed") 'reject))))
 
-(ert-deftest agent-workspace-config/the-reviewer-merges-and-pushes ()
-  "The reviewer's rules (doom-4iwn): the trial merge and the whole suite
-there, the merge into the main checkout and its load, a library checked,
-pushed with lib-push.sh and loaded; its worktrees of the libraries read."
+(ert-deftest agent-workspace-config/the-reviewer-only-reviews ()
+  "The reviewer's rules (doom-agga): the change and its worktrees of the
+libraries read, a library checked; what the flow's later steps do (a merge,
+a push, a load) named nowhere in its tools nor in what it's told, and
+refused it."
   (let* ((role (+test-awcfg--role "reviewer"))
-         (rules (+test-awcfg--rules role)))
+         (rules (+test-awcfg--rules role))
+         (case-fold-search t))
     (should (equal (plist-get role :repositories)
                    (plist-get (+test-awcfg--role "builder") :repositories)))
-    (dolist (command '("git worktree add --detach /tmp/merge-doom-ken main"
-                       "git -C /tmp/merge-doom-ken merge --no-ff --no-edit feat/doom-x-y"
-                       "/tmp/merge-doom-ken/tests/run.sh all" "git worktree remove /tmp/merge-doom-ken"
-                       "git -C /main merge --no-ff --no-edit feat/doom-x-y" "git -C /main merge --abort"
-                       "/main/scripts/config-reload.sh feat/doom-x-y"
-                       "/main/scripts/lib-check.sh agent-ui" "/main/scripts/lib-push.sh agent-workflow --sync"
-                       "/main/scripts/lib-reload.sh agent-ui"
+    (dolist (text (append (list (plist-get role :instructions) (plist-get role :description)) (plist-get role :tools)))
+      (ert-info (text) (should-not (string-match-p "merg\\|push\\|reload" text))))
+    (dolist (command '("git log main..feat/doom-x-y" "git diff main...feat/doom-x-y"
+                       "/main/scripts/lib-check.sh agent-ui"
                        "ls ~/.cache/agent-libraries/checked/agent-ui/abc/passed"
-                       "bd close doom-x --reason y"))
+                       "bd show doom-x --json"))
       (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))
+    (dolist (command '("git -C /main merge --no-ff --no-edit feat/doom-x-y"
+                       "/main/scripts/config-reload.sh feat/doom-x-y" "scripts/config-reload.sh"
+                       "/main/scripts/lib-push.sh agent-workflow --sync" "scripts/lib-push.sh agent-ui"
+                       "/main/scripts/lib-reload.sh agent-ui"))
+      (ert-info (command) (should (eq (+test-awcfg--command rules command) 'reject))))
+    (dolist (command '("/main/scripts/flow-publish.sh" "/main/scripts/flow-load.sh"))
+      (ert-info (command) (should-not (eq (+test-awcfg--command rules command) 'allow))))
     (dolist (name +test-awcfg--libraries)
       (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
       (dolist (format '("git -C ~/w/%s log main..HEAD" "git -C ~/w/%s diff main...HEAD"
@@ -441,7 +448,7 @@ form; a commit in a library, a restart: not allowed by themselves."
 (ert-deftest agent-workspace-config/returns-kept-low ()
   "What keeps an issue from going back and forth (doom-4iwn): the builder
 reviews its own diff first and hands over with everything committed; the
-reviewer starts the checks first, returns only a real problem, reviews
+reviewer looks at the checks first, returns only a real problem, reviews
 again only what changed, and asks the user after two returns."
   (let ((builder (plist-get (+test-awcfg--role "builder") :instructions))
         (reviewer (plist-get (+test-awcfg--role "reviewer") :instructions)))
@@ -450,16 +457,15 @@ again only what changed, and asks the user after two returns."
                     "Commit everything first, in every worktree"
                     "end your turn at once"))
       (ert-info (rule) (should (string-search rule builder))))
-    (dolist (rule '("Start the checks first, then read the diff while they run"
-                    "only if its commit has no pass recorded"
-                    "Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, a conflict, or a failing check."
-                    "write it in the issue's notes and merge"
-                    "A second review covers what changed since the first"
-                    "The full checks still run."
+    (dolist (rule '("The checks, looked at first"
+                    "A pass there: the builder's run stands. None: run {main}/scripts/lib-check.sh NAME"
+                    "Don't run the whole suite"
+                    "Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, or a failing check."
+                    "write it in the issue's notes and approve"
+                    "A later review covers what changed since the one before"
                     "Returned N, reviewed at COMMIT"
-                    "At most two returns"
-                    "the libraries first, then this config"
-                    "only once the whole suite passed on the trial merge"))
+                    "Approved, reviewed at COMMIT"
+                    "At most two returns"))
       (ert-info (rule) (should (string-search rule reviewer))))))
 
 (ert-deftest agent-workspace-config/they-stop-what-they-started ()
@@ -507,9 +513,11 @@ on it. Leave its labels, status and assignee as they are, tell the user it's in 
 (ert-deftest agent-workspace-config/this-project-s-flows ()
   "This project's flows (.agent-workspace/flows), read with no problem.
 build: opened by the user or completed by the planner (doom-p0rl), built by
-the builder, then reviewed by the reviewer, who ends it or returns it;
-investigate (doom-ui3c): the investigator's.  build's parts match the commands those roles run, not one that
-only names them, nor the trial merge."
+the builder, then reviewed by the reviewer, who approves it or returns it;
+approved, published, merged and loaded with no role (doom-agga), each
+failure back to the builder; investigate (doom-ui3c): the investigator's.
+build's parts match the commands those roles run, not one that only names
+them."
   (let ((agent-workspace-local-roles-directory "no-local-roles/")
         (agent-workspace--roles-quiet t))
     (should-not (agent-workspace-flow-problems +test-root))
@@ -520,8 +528,21 @@ only names them, nor the trial merge."
                      '(("investigate" . "investigator"))))
       (let ((jobs (plist-get (cdr (assoc "build" flows)) :jobs)))
         (should (equal (mapcar (lambda (job) (cons (car job) (plist-get (cdr job) :role))) jobs)
-                       '(("open" . "user") ("plan" . "planner") ("build" . "builder") ("review" . "reviewer"))))
-        (should (equal (mapcar #'car (plist-get (cdr (assoc "review" jobs)) :outcomes)) '("merged" "changes"))))
+                       '(("open" . "user") ("plan" . "planner") ("build" . "builder") ("review" . "reviewer")
+                         ("publish") ("merge") ("load"))))
+        (cl-flet ((ways (job) (agent-workspace--flow-ways (cdr (assoc "build" flows)) job))
+                  (runs (job) (let ((spec (cdr (assoc job jobs))))
+                                (list (plist-get spec :kind) (or (plist-get spec :suite) (plist-get spec :command))))))
+          (should (equal (ways "review") '(("approved" on "publish") ("changes" back "build"))))
+          (should (equal (ways "publish") '(("done" on "merge") ("failed" back "build"))))
+          (should (equal (ways "merge") '(("done" on "load") ("failed" back "build"))))
+          (should (equal (ways "load") '(("done" end) ("failed" back "build"))))
+          (should (equal (runs "publish") '(run "scripts/flow-publish.sh")))
+          (should (equal (runs "merge") '(merge "tests/run.sh all")))
+          (should (equal (runs "load") '(run "scripts/flow-load.sh"))))
+        ;; What they run is there, and may be run.
+        (dolist (file '("scripts/flow-publish.sh" "tests/run.sh" "scripts/flow-load.sh"))
+          (should (file-executable-p (expand-file-name file +test-root)))))
       (cl-flet ((part (role command)
                   (let ((case-fold-search nil))
                     (cl-loop for (_ . flow) in flows
@@ -530,21 +551,11 @@ only names them, nor the trial merge."
                                               return (car (seq-find (lambda (part) (string-match-p (cdr part) command))
                                                                     (plist-get job :parts))))))))
         (pcase-dolist (`(,role ,command ,part)
-                       '(("reviewer" "/tmp/merge-doom-ken/tests/run.sh all" "suite")
-                         ("reviewer" "cd /tmp/merge-doom-ken && tests/run.sh all > /tmp/ken.log 2>&1" "suite")
-                         ("reviewer" "git log -1 main; time /tmp/merge-doom-ken/tests/run.sh all" "suite")
-                         ("reviewer" "tests/run.sh unit beads" nil)
-                         ("reviewer" "until ! pgrep -f \"/tmp/merge-doom-ken/tests/run.sh all\"; do sleep 15; done" nil)
-                         ("reviewer" "git -C /tmp/merge-doom-ken merge --no-ff --no-edit fix/a" nil)
-                         ("reviewer" "git -C /home/ann/.config/doom merge --no-ff --no-edit fix/a" "merge")
-                         ("reviewer" "git -C /home/ann/.config/doom merge --abort" nil)
-                         ("reviewer" "/home/ann/.config/doom/scripts/config-reload.sh fix/a" "load")
-                         ("reviewer" "grep -n exit scripts/config-reload.sh docs/tests.md" nil)
-                         ("builder" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
+                       '(("builder" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
                          ("builder" "tests/run.sh unit beads" nil)
                          ("reviewer" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
-                         ("reviewer" "/home/ann/.config/doom/scripts/lib-push.sh agent-ui" "push")
-                         ("reviewer" "sed -n 1,9p scripts/lib-push.sh" nil)))
+                         ("reviewer" "cd /tmp && scripts/lib-check.sh agent-ui > /tmp/ken.log 2>&1" "check")
+                         ("reviewer" "sed -n 1,9p scripts/lib-check.sh" nil)))
           (should (equal (list command (part role command)) (list command part))))))))
 
 (ert-deftest agent-workspace-config/a-new-issue-s-start ()
