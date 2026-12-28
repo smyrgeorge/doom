@@ -8,8 +8,7 @@
 # role lists the library among its repositories gets a worktree of it for an
 # issue labelled with it, on the issue's branch:
 # .agent-shell/repositories/AGENT/LIBRARY in the main checkout, AGENT its
-# name (agent-workspace's docs/agents.md); ROLE-AGENT/LIBRARY, as they were
-# named before, until its session next starts. The scripts, run by that agent
+# name (agent-workspace's docs/agents.md). The scripts, run by that agent
 # (AGENT_WORKSPACE_AGENT, its name, set in its shell), work on its worktree;
 # run by anyone else (you, an agent without one), on the working copy.
 #
@@ -38,15 +37,6 @@ lib_main_checkout() {
 # The branch DIR is on, or nothing (a detached HEAD, not a repository).
 lib_branch() { git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null </dev/null || true; }
 
-# The agent whose worktree DIR is, as its lock's reason says it ("agent ada,
-# crew of doom"), or nothing.
-lib_owner() {
-  local git
-  git=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null </dev/null) || return 0
-  [ -f "$git/locked" ] || return 0
-  sed -n '1s/^agent \([^ ,]*\).*/\1/p' "$git/locked"
-}
-
 # lib_where NAME SCRIPT: where library NAME is worked on, SCRIPT (its name)
 # saying what's wrong:
 #
@@ -64,11 +54,10 @@ lib_owner() {
 #                 built on, likewise: the agent's worktree of it on LIB_DIR's
 #                 branch, else its working copy
 #
-# Two worktrees of it that may be the agent's (folders ROLE-AGENT, no lock
-# saying whose), or none in LIB_ISSUE_WORKTREES: said, 2.
+# None in LIB_ISSUE_WORKTREES: said, 2.
 # shellcheck disable=SC2034 # its LIB_ variables, read by the scripts sourcing it
 lib_where() {
-  local name=$1 script=$2 agent=${AGENT_WORKSPACE_AGENT:-} repos dir found='' base
+  local name=$1 script=$2 agent=${AGENT_WORKSPACE_AGENT:-} repos dir base
   LIB_COPY=$LIBS_DIR/$name
   LIB_DIR=$LIB_COPY
   LIB_WORKTREE=0
@@ -89,29 +78,16 @@ lib_where() {
   [ -n "$agent" ] || return 0
   repos=${AGENT_REPOSITORIES:-$(lib_main_checkout)/.agent-shell/repositories}
   repos=${repos%/}
-  [ ! -e "$repos/$agent/$name/.git" ] || found=$repos/$agent/$name
-  # As they were named before: not big-ken's for ken.
-  for dir in "$repos"/*-"$agent"/"$name"; do
-    [ "$found" != "$repos/$agent/$name" ] || break
-    [ -e "$dir/.git" ] || continue
-    base=$(lib_owner "$dir")
-    [ -z "$base" ] || [ "$base" = "$agent" ] || continue
-    if [ -n "$found" ]; then
-      ui_error "$script: two worktrees of $name for $agent: $found and $dir"
-      exit 2
-    fi
-    found=$dir
-  done
-  [ -n "$found" ] || return 0
-  LIB_DIR=$found
+  [ -e "$repos/$agent/$name/.git" ] || return 0
+  LIB_DIR=$repos/$agent/$name
   LIB_WORKTREE=1
-  LIB_BRANCH=$(lib_branch "$found")
+  LIB_BRANCH=$(lib_branch "$LIB_DIR")
   [ -n "$LIB_BRANCH" ] || return 0
   # The libraries it's built on: the agent's worktree of each, when it's on
   # the same branch.
   for base in agent-ui agent-workspace; do
     [ "$base" != "$name" ] || continue
-    dir=$(dirname "$found")/$base
+    dir=$repos/$agent/$base
     [ -e "$dir/.git" ] && [ "$(lib_branch "$dir")" = "$LIB_BRANCH" ] || continue
     case $base in
       agent-ui) LIB_AGENT_UI=$dir ;;

@@ -1234,12 +1234,12 @@ copy: 2, said."
 
 (defconst +test-lib--where (expand-file-name "scripts/lib-where.sh" +test-root))
 
-(defun +test-lib--worktree (libs name &optional agent branch from folder)
+(defun +test-lib--worktree (libs name &optional agent branch from)
   "AGENT's (default linus) worktree of NAME's working copy in LIBS (a
 repository: `+test-lib--github'), as agent-workspace makes it: in LIBS's
-repos/AGENT/NAME (or repos/FOLDER/NAME), on BRANCH (default feat/doom-x-y)
+repos/AGENT/NAME, on BRANCH (default feat/doom-x-y)
 from its main (or FROM, a branch). Its folder."
-  (let ((dir (expand-file-name (format "repos/%s/%s" (or folder agent "linus") name) libs)))
+  (let ((dir (expand-file-name (format "repos/%s/%s" (or agent "linus") name) libs)))
     (+test-lib--git (expand-file-name name libs) "worktree" "add" "-q" "-b" (or branch "feat/doom-x-y") dir
                     (or from "main"))
     dir))
@@ -1267,9 +1267,8 @@ its LIB_COPY, LIB_DIR, LIB_WORKTREE and LIB_AGENT_UI, a line each."
   "The working copy, unless an agent (AGENT_WORKSPACE_AGENT) with a
 worktree of the library runs it: that worktree, its agent-ui the agent's
 worktree of it on the same branch, else the working copy's. Another
-agent's worktree its own. Its folder named as before (ROLE-AGENT): found
-too, not another's whose name ends as its does, by its lock; two found, no
-lock saying whose: 2. Their folder by default: the main checkout's
+agent's worktree its own, one whose name ends as its does too. Their
+folder by default: the main checkout's
 .agent-shell/repositories, the scripts in a worktree of it."
   (let* ((libs (+test-lib--libs))
          (copy (concat libs "agent-workflow"))
@@ -1294,20 +1293,11 @@ lock saying whose: 2. Their folder by default: the main checkout's
         (should (equal (apply where (+test-lib--agent libs)) (list copy mine "1" its-ui)))
         (+test-lib--git its-ui "checkout" "-q" "-b" "feat/doom-q-r")
         (should (equal (apply where (+test-lib--agent libs)) (list copy mine "1" ui))))
-      ;; big-ken's folder ends as one of ken's before would.
-      (let ((big (+test-lib--worktree libs "agent-workflow" "big-ken" "feat/doom-b-c")))
-        (+test-lib--git copy "worktree" "lock" "--reason" "agent big-ken, crew of doom" big)
-        (should (equal (apply where (+test-lib--agent libs "ken")) (list copy theirs "1" ui)))
-        (+test-lib--git copy "worktree" "remove" theirs)
-        (should (equal (apply where (+test-lib--agent libs "ken")) (list copy copy "0" ui)))
-        ;; Named as before.
-        (let ((before (+test-lib--worktree libs "agent-workflow" "ken" "feat/doom-k-b" nil "builder-ken")))
-          (+test-lib--git copy "worktree" "lock" "--reason" "agent ken (builder), crew of doom" before)
-          (should (equal (apply where (+test-lib--agent libs "ken")) (list copy before "1" ui))))
-        (+test-lib--git copy "worktree" "unlock" big))
-      (let ((run (apply #'+test-lib--where-run +test-root (concat "AGENT_LIBS=" libs) (+test-lib--agent libs "ken"))))
-        (should (eql (car run) 2))
-        (should (string-search "test: two worktrees of agent-workflow for ken: " (cdr run)))))
+      ;; big-ken's isn't ken's.
+      (+test-lib--worktree libs "agent-workflow" "big-ken" "feat/doom-b-c")
+      (should (equal (apply where (+test-lib--agent libs "ken")) (list copy theirs "1" ui)))
+      (+test-lib--git copy "worktree" "remove" theirs)
+      (should (equal (apply where (+test-lib--agent libs "ken")) (list copy copy "0" ui))))
     ;; By default, in the main checkout of the scripts' repository.
     (let ((main (concat libs "main/"))
           (root (concat libs "root")))
