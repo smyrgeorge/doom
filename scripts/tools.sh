@@ -117,7 +117,7 @@ TOOLS=(
   # speaking ACP (agent-shell's *-acp-command). Claude Code logs in with its
   # own CLI, installed by its own installer (claude.ai/install.sh).
   "agent:claude-code | claude-agent-acp | npm:@agentclientprotocol/claude-agent-acp | npm:@agentclientprotocol/claude-agent-acp | npm:@agentclientprotocol/claude-agent-acp | Claude Code's adapter"
-  "agent:codex       | codex-acp        | npm:@zed-industries/codex-acp | npm:@zed-industries/codex-acp | npm:@zed-industries/codex-acp | Codex's adapter"
+  "agent:codex       | codex-acp        | npm:@agentclientprotocol/codex-acp | npm:@agentclientprotocol/codex-acp | npm:@agentclientprotocol/codex-acp | Codex's adapter"
   "agent:gemini-cli  | gemini           | brew:gemini-cli       | npm:@google/gemini-cli | npm:@google/gemini-cli | Gemini CLI"
   "agent:opencode    | opencode         | brew:opencode         | npm:opencode-ai       | npm:opencode-ai        | OpenCode"
   "agent:qwen-code   | qwen             | npm:@qwen-code/qwen-code | npm:@qwen-code/qwen-code | npm:@qwen-code/qwen-code | Qwen Code"
