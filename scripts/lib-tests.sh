@@ -71,6 +71,7 @@ lib_tests_table() {
     agent-workspace/bin/*) echo request messages new ;;
     agent-workspace/README.md|agent-workspace/skills/*) echo skill ;;
     agent-workspace/docs/customization.md) echo scaling ;;
+    agent-workspace/scripts/compile.sh) echo compile ;;
     agent-workspace/starters/crews/*) echo crews skill ;;
     agent-workspace/starters/flows/*) echo flow-starters flow-draft skill ;;
     agent-workspace/starters/monitors/*) echo monitors skill ;;
@@ -85,6 +86,9 @@ lib_tests_table() {
     agent-workspace-telegram/agent-workspace-telegram-crew-questions.el) echo crews crew-requests crew-talk ;;
     agent-workspace-telegram/agent-workspace-telegram-crew-topics.el) echo crew-threads ;;
     agent-workspace-telegram/agent-workspace-telegram-parts.el) echo tests crews ;;
+    agent-workspace-telegram/scripts/compile.sh) echo compile ;;
+
+    agent-panel/agent-panel-*.el|agent-panel/tests/fixtures/*) echo tests ;;
   esac
 }
 

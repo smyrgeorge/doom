@@ -7,12 +7,13 @@
 #
 # Each library whose working copy's repository has the issue's branch, in the
 # order they're built on each other (agent-ui first, agent-workspace before
-# agent-workspace-telegram): scripts/lib-push.sh, which pushes it to its
-# GitHub, or lands it on the branch its working copy is on when that's
-# another than main (nothing pushed then), and loads it into your Emacs. It
-# refusing as the commit is to check first (it rebased the branch, main or
-# that branch having moved, or no pass is recorded): scripts/lib-check.sh,
-# then again. No library with that branch: nothing to do, 0.
+# agent-workspace-telegram, then agent-panel): scripts/lib-push.sh, which
+# pushes it to its GitHub, or lands it on the branch its working copy is on
+# when that's another than main (nothing pushed then), and loads it into your
+# Emacs. It refusing as the commit is to check first (it rebased the branch,
+# main or that branch having moved, or no pass is recorded):
+# scripts/lib-check.sh, then again. No library with that branch: nothing to
+# do, 0.
 #
 # It works in worktrees of its own, detached at the branch's commit, in
 # LIB_PUBLISH_DIR (default ~/.cache/agent-libraries/publish), removed as it
@@ -41,7 +42,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
 LIBS_DIR=${AGENT_LIBS:-$HOME/dev}
 LIBS_DIR=${LIBS_DIR%/}
 WORK=${LIB_PUBLISH_DIR:-$HOME/.cache/agent-libraries/publish}

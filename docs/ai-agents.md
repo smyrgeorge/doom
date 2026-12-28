@@ -12,7 +12,7 @@ it needs them.
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
 | [`calendar`](../skills/calendar/SKILL.md) | Reading your [calendar](calendar.md#your-agent) with `cmd/calendar`; adding, changing, deleting and answering events once you approve them |
 | [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
-| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow, agent-workspace and agent-workspace-telegram from here: their checks, pushing what they passed on, loading them into your Emacs |
+| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram and agent-panel from here: their checks, pushing what they passed on, loading them into your Emacs |
 | [`writing-style`](../skills/writing-style/SKILL.md) | How every agent writes the issues it files and its replies to you |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
@@ -186,10 +186,10 @@ scripted.
 
 ## agent-libraries
 
-`agent-libraries` is for changing [Agent UI](agent-ui.md), [Agent workflow](agent-workflow.md),
-[Agent workspace](agent-workspace.md) and [Agent workspace
-Telegram](https://github.com/smyrgeorge/agent-workspace-telegram) themselves, from a session here. Their working copies
-are in `~/dev`, and this config loads them from there.
+`agent-libraries` is for changing [Agent UI](agent-ui.md), [Agent workflow](agent-workflow.md), [Agent
+workspace](agent-workspace.md), [Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram) and
+[Agent panel](agent-panel.md) themselves, from a session here. Their working copies are in `~/dev`, and this config
+loads them from there.
 
 - **Where a change goes:** in the library when any user of it would want it, here when it's this config's.
 - **Its issue:** in this project's Beads, labelled with the library. Its id never goes in the library's commits.
@@ -242,7 +242,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   checks against the agent's worktree of Agent UI when it's on the same branch (the issue changes Agent UI too).
 - `--link-deps` only links those, for an agent to run a few tests before the checks. A worktree's `.deps` that is
   itself a link is replaced with a real folder, by `--link-deps` or a check. In `~/dev`, `.deps` is left as it is.
-- `--quick` runs `compile`, `alone`, `lint`, and only the test files that cover the files changed since the branch the
+- `--quick` runs `compile`, `lint`, `alone`, and only the test files that cover the files changed since the branch the
   working copy is on: `X.el`'s are `tests/X-tests.el`, a test helper's are those that require it, and
   `scripts/lib-tests.sh` has a table for the rest. Name more after it (`--quick minimap room`). It says which test files
   it ran, and each changed file that no test covers. It fetches nothing and runs no melpazoid. The crew's builders run

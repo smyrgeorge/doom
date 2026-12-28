@@ -1,9 +1,9 @@
 ---
 name: agent-libraries
 description: >-
-  Develop and maintain agent-ui, agent-workflow, agent-workspace and agent-workspace-telegram, the Emacs packages this
-  Doom config loads from their working copies in ~/dev, from a session in this config: where a change goes (the
-  library or this config), each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid
+  Develop and maintain agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram and agent-panel, the Emacs
+  packages this Doom config loads from their working copies in ~/dev, from a session in this config: where a change goes
+  (the library or this config), each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid
   clean), committing and pushing what they passed on (scripts/lib-push.sh), its Beads issue, bringing the change into
   the running Emacs (scripts/lib-reload.sh). Use when a task changes or fixes one of them, or something of this config
   that is really theirs.
@@ -11,7 +11,7 @@ description: >-
 
 # The agent libraries
 
-Four Emacs packages are developed from this config, where they're used: the user opens an agent here and changes
+Five Emacs packages are developed from this config, where they're used: the user opens an agent here and changes
 them in their working copies, and the session here runs them.
 
 | Library | What it is | Built on | Its layer in this config |
@@ -20,9 +20,10 @@ them in their working copies, and the session here runs them.
 | `agent-workflow` | An issue's work as jobs and steps, some an agent's, run on a pool | agent-ui, agent-shell, yaml | `config/agent-workflow.el` and `config/agent-workflow/` (its Beads tracker), `.agent-workflow/` (this config's own workflows), `cmd/agent-workflow` |
 | `agent-workspace` | A crew of agents on one project, each in its worktree | agent-ui, agent-shell | `config/agent-workspace.el` and `config/agent-workspace/`, `cmd/agent-workspace` |
 | `agent-workspace-telegram` | A crew in a Telegram group, through a bot Emacs runs | agent-workspace | `config/telegram.el` (YOUR AGENTS ON TELEGRAM) and `config/telegram/crew.el`, `cmd/telegram` |
+| `agent-panel` | A session's running subagents and shells: a strip under its input, a panel of live views | agent-shell | `config/agent-panel.el` |
 
-- **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`). `packages.el`
-  installs each from there (`:local-repo`) when the folder exists.
+- **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`; agent-panel's
+  `fpaschos/agent-panel`). `packages.el` installs each from there (`:local-repo`) when the folder exists.
 - **On another branch than `main`:** the user builds a big change there, and merges it into `main` and pushes it
   themselves once it's complete. Until then every approved change of that library lands on that branch, and nothing of
   it goes to GitHub ([On another branch](#on-another-branch)). Below, BASE is the branch the working copy is on.
@@ -46,9 +47,9 @@ them in their working copies, and the session here runs them.
 - **Never a workaround here for a library's bug:** fix the library.
 - **The libraries use each other's public functions only** (`agent-ui-`, never `agent-ui--`). Needing another's
   internals means changing that library.
-- **Several at once: agent-ui first.** The others are built on it, and their CI tests its latest pushed commit. Then
-  agent-workflow or agent-workspace, agent-workspace-telegram after agent-workspace (it's built on it), then this
-  config.
+- **Several at once: agent-ui first.** The others but agent-panel are built on it, and their CI tests its latest pushed
+  commit. Then agent-workflow or agent-workspace, agent-workspace-telegram after agent-workspace (it's built on it),
+  then this config. agent-panel stands alone (agent-shell only): any time.
 
 ## Its issue: in Beads, here
 
@@ -100,7 +101,7 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
 |---|---|---|
 | `deps` | `make deps`, then each `.deps/` clone at its latest commit (a link to a working copy, `~/dev/agent-ui`, or to straight's repository, left as it is) | CI tests against the latest agent-shell, acp, vertico... |
 | `compile` | `make compile`, a warning an error | The package and its tests |
-| `alone` | Each package file compiled alone | A function of another file without its `declare-function` |
+| `alone` | Each package file compiled alone, as many at once as CPUs (`JOBS`) | A function of another file without its `declare-function` |
 | `lint` | `make lint` | package-lint, checkdoc (docstrings within 80 columns) |
 | `test` | `make test` | Its tests |
 | `melpazoid` | `make melpazoid` (Docker) | MELPA's review. A section "with ..." in its report is a finding. Its forward declarations, package and layout are information |
@@ -165,7 +166,7 @@ scripts/lib-check.sh agent-workspace --quick                # the tests that cov
 scripts/lib-check.sh agent-workspace --quick room messages  # and these test files too
 ```
 
-- **What it runs:** `compile`, `alone` and `lint` at once, then `test` with only the test files that cover the change.
+- **What it runs:** `compile` and `lint` at once, `alone`, then `test` with only the test files that cover the change.
   No `deps` (nothing is fetched: your worktree's `.deps/` is set up as `--link-deps` does) and no melpazoid.
 - **The tests that cover the change** come from the files changed since BASE, committed or not:
 
@@ -313,7 +314,7 @@ planner has completed it.
   `step:publish`, `step:merge` or `step:load`, no agent's. The library's label is no role's: it stays through every
   step, and gets the builder and the reviewer their worktrees. `agent-ui` alone, without a step's label, is given to
   nobody.
-- **Their worktrees:** both roles list the four libraries as their `repositories`. An issue labelled `agent-ui` gets its
+- **Their worktrees:** both roles list the five libraries as their `repositories`. An issue labelled `agent-ui` gets its
   builder a worktree of `~/dev/agent-ui`, on the issue's branch, from BASE, in
   `.agent-shell/repositories/AGENT/agent-ui`, AGENT the builder's name. The issue's first prompt names it.
   - Handed over, the branch goes to the reviewer's worktree (in its own folder), the builder's removed. Only once

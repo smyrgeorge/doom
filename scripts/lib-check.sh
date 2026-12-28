@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The checks of one of the agent libraries this config loads from its working
 # copy (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
-# in ~/dev), as its CI runs them: all of them pass before its commits are
-# pushed (skills/agent-libraries/SKILL.md).
+# agent-panel, in ~/dev), as its CI runs them: all of them pass before its
+# commits are pushed (skills/agent-libraries/SKILL.md).
 #
 #   scripts/lib-check.sh agent-workflow              every check
 #   scripts/lib-check.sh agent-workflow --no-update  its dependencies as they are
@@ -32,7 +32,8 @@
 #              agent-workspace) linked to the checkout it's checked against
 #   compile    make compile: the package and its tests, a warning an error
 #   alone      each file of the package compiled alone, as melpazoid does: a
-#              function of another file called without its declare-function
+#              function of another file called without its declare-function;
+#              JOBS files at once
 #   lint       make lint: package-lint and checkdoc
 #   test       make test
 #   melpazoid  make melpazoid (Docker), and no finding in its report: a
@@ -56,13 +57,14 @@
 # left as it is.
 #
 # --quick: a change checked while it's built and reviewed, the full check
-# left to what publishes it (scripts/flow-publish.sh). compile, alone and
-# lint, at once, then make test on the test files that cover what changed
+# left to what publishes it (scripts/flow-publish.sh). compile and lint, at
+# once, then alone, then make test on the test files that cover what changed
 # since the branch the working copy is on (scripts/lib-tests.sh), and the
-# TESTs named (a path, a name, or short: minimap). No melpazoid, and no deps: nothing fetched, an
-# agent's worktree's .deps/ set up as --link-deps does. It says the test
-# files it ran, and the files changed that none covers. JOBS (default 4):
-# test files at once, for the libraries whose tests run so.
+# TESTs named (a path, a name, or short: minimap). No melpazoid, and no
+# deps: nothing fetched, an agent's worktree's .deps/ set up as --link-deps
+# does. It says the test files it ran, and the files changed that none
+# covers. JOBS (its tests' default: 4): test files at once, for the libraries
+# whose tests run so.
 #
 # An agent's worktree's .deps itself a link (to the working copy's, say): git
 # ignores the folder, not a link, so nothing would be recorded, and a check
@@ -120,11 +122,13 @@
 #
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
-# EMACS (default emacs) compiles and tests; LOG_DIR (default
+# EMACS (default emacs) compiles and tests; JOBS (default: the number of
+# CPUs) is how many Emacs at once (alone; the library's make too, where it
+# takes it), 1 one after the other; LOG_DIR (default
 # $TMPDIR/lib-check/NAME; --quick's, its quick/, or quick-AGENT/ for an
 # agent's worktree) gets a log a check. LIB_CHECK_FAILED (a file, for
-# scripts/flow-publish.sh) gets the checks that failed, named. Exit status: 0 every check
-# passed, 1 one didn't, 2 a wrong use.
+# scripts/flow-publish.sh) gets the checks that failed, named. Exit status:
+# 0 every check passed, 1 one didn't, 2 a wrong use.
 
 set -euo pipefail
 
@@ -138,7 +142,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/suite-place.sh
 . "$ROOT/scripts/suite-place.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
 STEPS="deps compile alone lint test melpazoid"
 
 name='' update=1 from=deps wait=1 link_only=0 quick=0 only_full='' extra=()
@@ -200,7 +204,7 @@ EMACS=${EMACS:-emacs}
 # agent's worktrees of them).
 MAKE_ARGS=("EMACS=$EMACS")
 AGENT_UI_DIR=''
-if [ "$name" != agent-ui ] && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
+if lib_on_agent_ui "$name" && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
   AGENT_UI_DIR=$LIB_AGENT_UI
   MAKE_ARGS+=("AGENT_UI=$AGENT_UI_DIR")
 fi
@@ -435,30 +439,65 @@ make_var() {
   return $status
 }
 
+# JOBS files at once, each in an Emacs of its own, its .elc thrown away: none
+# written in the checkout while another file loads what's there. What each
+# said is shown whole under its name, once all have ended: those that failed
+# last, where the log's end shows them.
 check_alone() {
-  local load_path els file status=0
+  local load_path els file n=0 jobs failed=''
   load_path=$(make_var LOAD_PATH) || return 1
   els=$(make_var ELS) || return 1
   [ -n "$els" ] || { echo "its Makefile names no package file (ELS)"; return 1; }
+  jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+  [ "$jobs" -ge 1 ] 2>/dev/null || jobs=1
+  # Not local: its trap runs once this has returned. The traps are the
+  # check's own subshell's: its Emacs, in the background, ignore a Ctrl-C.
+  out=$(mktemp -d "${TMPDIR:-/tmp}/lib-check-alone.XXXXXX") || return 1
+  trap 'rm -rf "$out"' EXIT
+  trap 'trap "" INT TERM; for n in $(jobs -p); do kill_tree "$n"; done; wait; exit 130' INT TERM
   for file in $els; do
-    echo "== $file"
-    # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each; LOW too
-    $LOW "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $load_path \
-      --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile "$file" || status=1
+    while [ "$(jobs -pr | wc -l | tr -d ' ')" -ge "$jobs" ]; do sleep 0.05; done
+    n=$((n + 1))
+    compile_alone "$file" "$out/$n" "$load_path" &
   done
-  return $status
+  wait
+  n=0
+  for file in $els; do
+    n=$((n + 1))
+    [ -f "$out/$n.passed" ] || { failed="$failed $n:$file"; continue; }
+    echo "== $file"
+    cat "$out/$n.log"
+  done
+  [ -n "$failed" ] || return 0
+  for file in $failed; do
+    echo "== ${file#*:}: failed"
+    cat "$out/${file%%:*}.log"
+  done
+  return 1
+}
+
+# FILE compiled, LOAD_PATH its load-path: OUT.log what it said, OUT.passed
+# there if it passed.
+compile_alone() {
+  # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each; LOW too
+  COMPILE_TO="$2.elc" $LOW "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $3 \
+    --eval '(setq byte-compile-error-on-warn t
+                  byte-compile-dest-file-function (lambda (_file) (getenv "COMPILE_TO")))' \
+    -f batch-byte-compile "$1" >"$2.log" 2>&1 </dev/null && : >"$2.passed"
 }
 
 check_lint() { $LOW make lint "${MAKE_ARGS[@]}"; }
 
 # --quick: the test files that cover the change, the library's own helper
-# before them.
+# before them, when it has one (agent-panel has none).
 check_test() {
+  local helper="tests/$name-test-helper.el"
   if [ "$quick" = 0 ]; then
     make test "${MAKE_ARGS[@]}"
   else
+    [ -f "$helper" ] || helper=''
     JOBS=${JOBS:-4} make test "${MAKE_ARGS[@]}" \
-      TEST_FILES="tests/$name-test-helper.el ${LIB_TESTS//$'\n'/ }"
+      TEST_FILES="${helper:+$helper }${LIB_TESTS//$'\n'/ }"
   fi
 }
 
@@ -592,9 +631,9 @@ passed() {
 # Run at once, started when the first of them is: melpazoid needs nothing
 # of the tests', and each takes minutes.
 TOGETHER="test melpazoid"
-# --quick: before its tests. compile and alone both write the .elc, each whole
-# (Emacs renames a finished one into place).
-QUICK_TOGETHER="compile alone lint"
+# --quick: first. alone comes after them, not beside: it loads the .elc that
+# compile takes away, then puts back.
+QUICK_TOGETHER="compile lint"
 
 # CHECK run in the checkout, its output in its log: its exit status.
 run_logged() { (cd "$DIR" && "check_$1") >"$LOG_DIR/$1.log" 2>&1 </dev/null; }
@@ -727,6 +766,7 @@ if [ "$quick" = 1 ]; then
   done <<<"$LIB_UNCOVERED"
   # shellcheck disable=SC2086 # QUICK_TOGETHER: a check a word
   run_together $QUICK_TOGETHER
+  run_check alone
   [ -z "$LIB_TESTS" ] || run_check test
   ui_ok "$name: the quick check passed ($SECONDS s)${LIB_TESTS:+, its tests: ${LIB_TESTS//$'\n'/ }}"
   passed_quick

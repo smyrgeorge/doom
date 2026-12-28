@@ -151,7 +151,7 @@ role file here has a limit.
   small commits, and reviews its own diff against the issue: bugs first, then what's missing, then what could be simpler.
 - For this config, it works on its branch and runs the tests that cover the change (`tests/run.sh unit NAME`), which it
   names in its notes. The whole suite runs once the change is approved, on the merged code.
-- For a library, it works in its own worktree of it: its role lists the four as its
+- For a library, it works in its own worktree of it: its role lists the five as its
   [repositories](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#other-repositories), each
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
   `.agent-shell/repositories/NAME/agent-ui`, NAME the agent's. It runs the
@@ -278,9 +278,9 @@ its agent's commands say which part it's in, with nothing to report.
     [planner](#this-projects-planner) completes it first. With no worker free, [scaling](#this-projects-crew) adds
     one.
 - Such an issue has the labels `build` (or `plan`) and `flow:build`, and the library's when it changes one (`agent-ui`,
-  `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
-  issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, the
-  issue is given to no agent.
+  `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`, `agent-panel`). The library's label is no role's: it
+  stays on the issue through every step and gets the builder and the reviewer their worktrees. Without `build` or
+  `plan`, the issue is given to no agent.
 - The issue reader's Flow section lists the parts with how long each took, a check that failed and ran again both times.
   The flow's bar, on the app's stage, shows once the file is there.
 

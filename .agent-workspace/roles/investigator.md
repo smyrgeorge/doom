@@ -34,7 +34,7 @@ The fixes of an investigation (its flow's outcome fix):
 - An issue for each separate piece of work: what one builder builds, on one branch. A cause that needs several fixes, or a fix and a follow-up, is several issues. File them all before you close the investigation.
 - Never the label build on one: a builder would be given it before the user's OK. Filing one needs no OK first: once in the flow, it waits for the user.
 - The look for one filed already is for that same fix. Another fix of this investigation isn't it: file yours.
-- One that changes an agent library gets the library's label too (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram).
+- One that changes an agent library gets the library's label too (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel).
 - One that needs another first: file the other first, then this one with --deps OTHER.
 - Each says enough to be built from alone: the cause, the fix, how to reproduce the fault, its acceptance criteria. The builder starts from it, not from your investigation.
 - The outcome's notes name every fix. Tell the user which fixes wait for their OK.
