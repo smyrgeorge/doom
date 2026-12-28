@@ -154,8 +154,9 @@ role file here has a limit.
 - For a library, it works in its own worktree of it: its role lists the four as its
   [repositories](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#other-repositories), each
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
-  `.agent-shell/repositories/NAME/agent-ui`, NAME the agent's. It runs the checks on its
-  commit (`scripts/lib-check.sh`), which records that they passed.
+  `.agent-shell/repositories/NAME/agent-ui`, NAME the agent's. It runs the
+  [quick check](ai-agents.md#agent-libraries) on its commit (`scripts/lib-check.sh NAME --quick`): the tests that cover
+  the change, which it names in its notes. The full check runs once, at the step `publish`.
 - An issue that changes both keeps both, under the one issue.
 - Then it hands the issue to the reviewer, with everything committed and what it started in the background stopped, and
   ends its turn.
@@ -179,7 +180,9 @@ role denies it. What it approves goes on [with no agent](#once-its-approved).
 - It looks at the checks first:
   - for this config, the builder's notes name the tests that cover the change. The whole suite runs later, on the merged
     code.
-  - for a library, `scripts/lib-check.sh` passed on its commit, as recorded. With no pass recorded, it runs it.
+  - for a library, the quick check passed on its commit, as recorded with the test files it ran. The reviewer judges
+    whether they cover the change. With no pass recorded, it runs the quick check. The full one runs later, at
+    `publish`.
 - Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, or a
   failing check. A matter of taste goes in the issue's notes, and the change is approved.
 - Its notes say which commit it reviewed. A return says what to change and why too. The next review covers what changed
@@ -351,15 +354,17 @@ The crew's app shows the monitors in a bar on the stage, after the pulse's
 
 ## Test suites at once
 
-The crew's agents run at most 2 heavy test suites at once, so your machine stays usable: `scripts/lib-check.sh` and
-`tests/run.sh all`. A third waits, saying who holds the places, and starts once one is free. A suite that ends or is
-killed gives its place back.
+The crew's agents run at most 2 heavy test suites at once, so your machine stays usable: the full
+`scripts/lib-check.sh` and `tests/run.sh all`. A third waits, saying who holds the places, and starts once one is free.
+A suite that ends or is killed gives its place back.
 
 - The limit is `max_test_suites` in `crew.json`'s settings (`"settings": {"scaling": {"max_test_suites": 2}}`), yours
   in `.agent-shell/agent-workspace/` over the project's in `.agent-workspace/`, or
   `agent-workspace-scaling-max-test-suites` in your `config.el`. After an edit of `crew.json`, `gR` in the app reads
   it.
-- One `lib-check.sh` still runs at a time, the others in the order they arrived. One waiting for another holds no place.
+- One full `lib-check.sh` still runs at a time, the others in the order they arrived. One waiting for another holds no
+  place.
+- A quick one (`--quick`) takes no place, and doesn't wait for a full one.
 - What you run yourself never waits for a place, and takes none. Neither do the flow's own steps
   ([publish and merge](#once-its-approved)): they run one at a time.
 - `tests/run.sh` with a test's name, `unit` or `e2e` takes no place.
