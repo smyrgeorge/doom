@@ -114,14 +114,15 @@ role: it builds one, then reviews another, in a fresh session each time.
 - The last place is kept for a role with no worker busy: with builds waiting, a review still gets a worker at once.
 - An issue that waits for a limit says which in the flow's pane.
 
-It's quicker here than by default; the options not named here are at their defaults:
+Workers are added sooner here than by default; the options not named here are at their defaults:
 
 | Option | Here | Default | What it does |
 |---|---|---|---|
 | `add_after_minutes` | 5 | 10 | How long a role's issues wait before one more worker is added for it. Its first comes at once |
-| `down_to_one_after_minutes` | 10 | 15 | How long a worker is idle before it goes, while the crew has several, those at work counted |
-| `down_to_zero_after_minutes` | 30 | 60 | How long the last worker is idle before it goes too |
 
+- **An idle worker goes after 1 minute,** the last one too: the defaults of `down_to_one_after_minutes` and
+  `down_to_zero_after_minutes`. It has nothing worth keeping, as its next issue starts it in a fresh session. To keep
+  idle ones longer, set either under `scaling` in `.agent-workspace/crew.json`.
 - **Builders come sooner:** a role's own options are under `roles`. The builder's `add_after_minutes` is 2, and its
   `max` 3: issues to build wait 2 minutes for one more worker, up to 3 building at once.
 - **Turn it off for everyone:** set `"enabled": false` under `scaling`, in the `settings` of
