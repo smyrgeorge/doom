@@ -121,6 +121,7 @@ role's step again, or the user is asked: its status, its assignee and its
 labels."
   (agent-workspace--steps-soon project)
   (should (+test-wait-for
+           ;; Not looking for steps, doing none, and no look to come.
            (lambda () (not (seq-some (lambda (key) (agent-workspace--steps-get project key)) '(:look :works :timer))))
            90))
   (should-not (mapcar (lambda (question) (plist-get question :text)) (agent-workspace-questions project)))
