@@ -60,7 +60,7 @@
 ;; AN ISSUE'S TYPE as the issue list draws it (config/beads/look.el, loaded
 ;; after this file, at startup; the workspace's parts later, when first
 ;; used): read there, never copied, the two never differ.
-(after! agent-workspace-look
+(after! agent-workspace-app-look
   (when (boundp '+my/beads--types-look)
     (setq agent-workspace-issue-types +my/beads--types-look)))
 ;; ITS AVATAR on its worktree's tabs (config/editor/tabs.el).

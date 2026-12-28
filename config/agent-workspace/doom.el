@@ -10,9 +10,9 @@
 (defvar agent-workspace-role-placeholders)
 (defvar agent-workspace-compose-mode-map)
 (declare-function agent-workspace-agent-context "agent-workspace-session")
-(declare-function agent-workspace-keymap-bindings "agent-workspace-keys")
+(declare-function agent-workspace-keymap-bindings "agent-workspace-app-keys")
 (declare-function agent-workspace-frame-p "agent-workspace-app")
-(declare-function agent-workspace-tab-prefix "agent-workspace-names")
+(declare-function agent-workspace-tab-prefix "agent-workspace-worktree-names")
 (declare-function agent-workspace-role "agent-workspace-core")
 (declare-function agent-workspace-agent-project "agent-workspace-core")
 
@@ -44,7 +44,7 @@
     "q" #'agent-workspace-leave
     "Q" #'agent-workspace-quit))
 
-(after! (evil agent-workspace-keys)
+(after! (evil agent-workspace-app-keys)
   (+my/agent-workspace-evil-keys))
 
 ;; ASKED WITHOUT LOADING IT
@@ -64,7 +64,7 @@ nil for any other session, the workspace not loaded (no crew then)."
 (defun +my/agent-workspace-tab-prefix (buffer)
   "BUFFER's tab's avatar, if it visits a file of an agent's worktree
 \(`agent-workspace-tab-prefix'); nil, the workspace not loaded."
-  (and (featurep 'agent-workspace-names) (agent-workspace-tab-prefix buffer)))
+  (and (featurep 'agent-workspace-worktree-names) (agent-workspace-tab-prefix buffer)))
 
 ;; WHAT ITS ROLES MAY NAME
 ;; {branch:NAME} in a role (its tools, deny, instructions): the branch the
