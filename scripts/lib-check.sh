@@ -84,11 +84,14 @@
 # which `deps' resets.
 #
 # A --quick one of an agent's worktree doesn't wait for them, nor takes a
-# place for a test suite (below): a few test files, 4 at once at most, leave a
-# full one beside it the CPUs its tests need, and waiting its 10 minutes would
-# lose what it's for. Tried on 2026-12-28: a full check of agent-workspace
-# passed with two quick ones beside it, one after the other, and so did they,
-# at a load of 25 to 33 on 10 CPUs.
+# place for a test suite (below): waiting a full one's 10 minutes would lose
+# what it's for, and it leaves it the CPUs its tests need: what isn't timed
+# (compile, alone, lint) goes at a low priority, its tests 4 files at once at
+# most. Tried on 2026-12-28, before that priority, on 10 CPUs: a full check of
+# agent-workspace passed with two quick ones beside it, one after the other,
+# at a load of 25 to 33. Another, with one beside it, missed one timed test
+# at a load of 80: other suites', as it was 54 before the quick one started.
+# Every quick one passed.
 # One at a time in the same worktree all the same (they write the same .elc:
 # LIB_CHECK_LOCK.AGENT-NAME). In the working copy it waits as a full one
 # does, which compiles there too.
@@ -414,7 +417,12 @@ check_deps() {
   done
 }
 
-check_compile() { make compile "${MAKE_ARGS[@]}"; }
+# Before what isn't timed, in a --quick check: a full one's tests beside it
+# go first.
+LOW=''
+[ "$quick" = 0 ] || LOW='nice -n 10'
+
+check_compile() { $LOW make compile "${MAKE_ARGS[@]}"; }
 
 # Its LOAD_PATH and package files (ELS), as its Makefile has them.
 make_var() {
@@ -434,14 +442,14 @@ check_alone() {
   [ -n "$els" ] || { echo "its Makefile names no package file (ELS)"; return 1; }
   for file in $els; do
     echo "== $file"
-    # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each
-    "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $load_path \
+    # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each; LOW too
+    $LOW "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $load_path \
       --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile "$file" || status=1
   done
   return $status
 }
 
-check_lint() { make lint "${MAKE_ARGS[@]}"; }
+check_lint() { $LOW make lint "${MAKE_ARGS[@]}"; }
 
 # --quick: the test files that cover the change, the library's own helper
 # before them.

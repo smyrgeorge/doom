@@ -182,8 +182,9 @@ scripts/lib-check.sh agent-workspace --quick room messages  # and these test fil
 - **It says** which test files it ran, for your notes, and each changed file that no test covers.
 - **Its pass is recorded apart,** in `~/.cache/agent-libraries/checked/NAME/COMMIT/quick`: the test files it ran, and
   `not covered: FILE` lines. The reviewer reads it. `lib-push.sh` never takes it for a full pass.
-- **It doesn't wait for a full check,** nor for a place for test suites: it runs 4 test files at once at most (`JOBS`).
-  Two in the same worktree run one after the other. In `~/dev/NAME`, it waits as a full one does.
+- **It doesn't wait for a full check,** nor for a place for test suites: it runs 4 test files at once at most (`JOBS`),
+  and the rest at a low priority. Two in the same worktree run one after the other. In `~/dev/NAME`, it waits as a full
+  one does.
 - **What it can miss:** a break elsewhere in the library. That shows at the step `publish`, after the review, and
   returns the issue to the builders. The user accepted this, so that a builder doesn't wait for every test.
 - Its logs: `$TMPDIR/lib-check/NAME/quick-AGENT/CHECK.log`.

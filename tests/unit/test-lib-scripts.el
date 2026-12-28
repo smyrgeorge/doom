@@ -95,11 +95,13 @@ ASKED = case \" $$FAIL_AT \" in *\" $@ \"*) exit 1 ;; esac; \\
 
 deps compile lint:
 \t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
+\t@echo \"$@ $$(ps -o nice= -p $$$$)\" >> nice.log
 \t@$(ASKED)
 
 test:
 \t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
 \t@echo \"JOBS=$$JOBS $(TEST_FILES)\" >> tests.log
+\t@echo \"$@ $$(ps -o nice= -p $$$$)\" >> nice.log
 \t@test -z \"$$TEST_WAITS\" || { n=0; until [ -f \"$$TEST_WAITS\" ]; do \\
 \t  sleep 0.1; n=$$((n + 1)); [ $$n -lt 100 ] || exit 1; done; }
 \t@$(ASKED)
@@ -110,7 +112,8 @@ melpazoid:
 \t@$(ASKED)
 "
   "The stand-in library's Makefile: each target noted in calls.log (with
-the Agent UI it's given; the test files and JOBS in tests.log), failing when FAIL_AT names it (a target a word),
+the Agent UI it's given; the test files and JOBS in tests.log, its
+niceness in nice.log), failing when FAIL_AT names it (a target a word),
 a file added to the working copy when TOUCH_AT does, sleeping a minute
 when SLEEP_AT does (its shell's pid in TARGET.pid); melpazoid's report
 MELPAZOID_REPORT's text. TEST_WAITS (a file): the tests wait for it, 10 s
@@ -2488,6 +2491,14 @@ checked, not recorded. No test covering it: said, none run, a pass."
                      (list (concat "JOBS=4 tests/agent-workflow-test-helper.el " extra))))
       (should (string-match-p (concat "the quick check passed ([0-9]+ s), its tests: " extra "$") (cdr run)))
       (should (string-search "no test covers docs/a.md" (cdr run)))
+      ;; What isn't timed, below a full check's beside it; its tests not.
+      (let ((nice (with-temp-buffer
+                    (insert-file-contents (concat dir "/nice.log"))
+                    (mapcar (lambda (line) (let ((words (split-string line)))
+                                             (cons (car words) (string-to-number (cadr words)))))
+                            (split-string (buffer-string) "\n" t)))))
+        (should (> (cdr (assoc "compile" nice)) (cdr (assoc "test" nice))))
+        (should (> (cdr (assoc "lint" nice)) (cdr (assoc "test" nice)))))
       ;; Its dependencies linked, left where they were.
       (should (+test-lib--linked-deps-p libs dir))
       (should (equal (+test-lib--git (concat libs "agent-workflow/.deps/dep") "log" "-1" "--format=%s") "first"))
