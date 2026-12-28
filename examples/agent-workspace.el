@@ -40,9 +40,6 @@
 (defvar +my/example-agent-workspace--crew nil
   "The example's agents, as made.")
 
-;; The package's (agent-workspace.el): bound dynamically below.
-(defvar agent-workspace-loop)
-
 ;; ====== CODE ======
 
 (defun +my/example-agent-workspace--jsonl ()
@@ -118,22 +115,21 @@ folder deleted once it's closed. See examples/agent-workspace.el."
     (+my/example-agent-workspace--project dir)
     (+my/example-agent-workspace--kind)
     ;; Your windows left as they are: the crew has its own workspace (or gives
-    ;; back the windows it found). Its agents don't loop (L turns one's on):
-    ;; each stays on the issue it shows, not taking the others.
+    ;; back the windows it found). Its agents have roles of their own: each
+    ;; stays on the issue it shows, given no other.
     (setq +my/example-agent-workspace--crew
-          (let ((agent-workspace-loop nil))
-            (list (agent-workspace-create :role "builder" :name "ada" :kind 'stand-in
-                                          :issue "demo-1" :issue-title "Lexer: strings with escapes"
-                                          :issue-type "feature")
-                  (agent-workspace-create :role "investigator" :name "sam" :kind 'stand-in
-                                          :issue "demo-3" :issue-title "Why does the REPL hang on paste?"
-                                          :issue-type "bug" :prompt "Look into why the REPL hangs on paste")
-                  ;; Done with demo-6, closed: given it (its branch), not
-                  ;; made for it (that claims it, as for work to do).
-                  (let ((ken (agent-workspace-create :role "builder" :name "ken" :kind 'stand-in)))
-                    (agent-workspace-give ken "demo-6" "Tokens for numbers" "feature")
-                    (agent-workspace-send ken "What's left on the lexer?" :submit t)
-                    ken))))
+          (list (agent-workspace-create :role "builder" :name "ada" :kind 'stand-in
+                                        :issue "demo-1" :issue-title "Lexer: strings with escapes"
+                                        :issue-type "feature")
+                (agent-workspace-create :role "investigator" :name "sam" :kind 'stand-in
+                                        :issue "demo-3" :issue-title "Why does the REPL hang on paste?"
+                                        :issue-type "bug" :prompt "Look into why the REPL hangs on paste")
+                ;; Done with demo-6, closed: given it (its branch), not
+                ;; made for it (that claims it, as for work to do).
+                (let ((ken (agent-workspace-create :role "builder" :name "ken" :kind 'stand-in)))
+                  (agent-workspace-give ken "demo-6" "Tokens for numbers" "feature")
+                  (agent-workspace-send ken "What's left on the lexer?" :submit t)
+                  ken)))
     (let ((app (agent-workspace-open)))
       (agent-workspace-select (car +my/example-agent-workspace--crew))
       (+my/example-delete-when-closed dir (list (agent-workspace--issues-buffer (agent-workspace--app-project app))))
