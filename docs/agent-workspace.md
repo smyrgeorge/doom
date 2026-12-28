@@ -275,9 +275,9 @@ its agent's commands say which part it's in, with nothing to report.
     [planner](#this-projects-planner) completes it first. With no worker free, [scaling](#this-projects-crew) adds
     one.
 - Such an issue has the labels `build` (or `plan`) and `flow:build`, and the library's when it changes one (`agent-ui`,
-  `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
-  issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, the
-  issue is given to no agent.
+  `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`, `agent-panel`). The library's label is no role's: it
+  stays on the issue through every step and gets the builder and the reviewer their worktrees. Without `build` or
+  `plan`, the issue is given to no agent.
 - The issue reader's Flow section lists the parts with how long each took, a check that failed and ran again both times.
   The flow's bar, on the app's stage, shows once the file is there.
 

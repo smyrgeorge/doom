@@ -104,3 +104,13 @@ lib_shown() {
     *) printf '%s' "$1" ;;
   esac
 }
+
+# NAME is built on Agent UI: checked against its checkout, pushed after it.
+# A library left out isn't (agent-panel: agent-shell alone): a new one built
+# on Agent UI goes here, else it's checked and pushed without it.
+lib_on_agent_ui() {
+  case $1 in
+    agent-workflow|agent-workspace|agent-workspace-telegram) return 0 ;;
+    *) return 1 ;;
+  esac
+}

@@ -259,6 +259,11 @@ NAMEs, not loaded. Only those config.el loads with `+my/feature!' can be.")
 ;; and their steps, some an LLM in agent-shell; being built)
 (+my/feature! agent-workflow)
 
+;; AGENT PANEL (an agent-shell session's running subagents and background
+;; shells: a strip under its input, a panel of live views beside it, C-c C-j
+;; or SPC m p)
+(+my/feature! agent-panel)
+
 ;; PRESENCE (here, away or quiet: away by itself when Emacs is idle and not in
 ;; front, or the screen locks; SPC t a; what needs you goes elsewhere while
 ;; you're away; the Mac kept awake while your agents work)

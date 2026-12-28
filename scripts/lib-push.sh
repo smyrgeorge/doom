@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # One of the agent libraries this config loads from its working copy
-# (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, in
-# ~/dev) pushed to its GitHub, then brought into your running Emacs
-# (skills/agent-libraries/SKILL.md); or, its working copy on another branch
-# than main, landed on that branch there, nothing pushed:
+# (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
+# agent-panel, in ~/dev) pushed to its GitHub, then brought into your running
+# Emacs (skills/agent-libraries/SKILL.md); or, its working copy on another
+# branch than main, landed on that branch there, nothing pushed:
 #
 #   scripts/lib-push.sh agent-workflow         pushed, then lib-reload.sh
 #   scripts/lib-push.sh agent-workflow --sync  lib-reload.sh --sync
@@ -73,7 +73,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/lib-where.sh
 . "$ROOT/scripts/lib-where.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
 
 name='' sync=0
 while [ $# -gt 0 ]; do
@@ -241,7 +241,7 @@ push_main() {
   local remote heads moved range commits line
   where='on its GitHub'
 
-  if [ "$name" != agent-ui ] && [ -e "$LIB_AGENT_UI/.git" ]; then
+  if lib_on_agent_ui "$name" && [ -e "$LIB_AGENT_UI/.git" ]; then
     pushed_first agent-ui "$LIB_AGENT_UI"
   fi
   if [ "$name" = agent-workspace-telegram ] && [ -e "$LIB_AGENT_WORKSPACE/.git" ]; then
