@@ -145,8 +145,8 @@ many as you want: no role of this project limits how many of it run.
 - For a library, it works in its own worktree of it: its role lists the four as its
   [repositories](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/roles.md#other-repositories), each
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
-  `.agent-shell/repositories/builder-NAME/agent-ui`. It runs the checks on its commit (`scripts/lib-check.sh`), which
-  records that they passed.
+  `.agent-shell/repositories/NAME/agent-ui`, NAME the agent's. It runs the checks on its
+  commit (`scripts/lib-check.sh`), which records that they passed.
 - An issue that changes both keeps both, under the one issue.
 - Then it hands the issue to the reviewer, with everything committed and what it started in the background stopped, and
   ends its turn.

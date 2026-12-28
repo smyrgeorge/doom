@@ -27,8 +27,8 @@ them in their working copies, and the session here runs them.
   themselves once it's complete. Until then every approved change of that library lands on that branch, and nothing of
   it goes to GitHub ([On another branch](#on-another-branch)). Below, BASE is the branch the working copy is on.
 - **A crew's agent's own worktrees:** a builder, then a reviewer, gets a worktree of a library for an issue
-  labelled with it, on the issue's branch, in `.agent-shell/repositories/ROLE-NAME/LIBRARY` of the main checkout. It
-  works there, never in `~/dev`: `lib-check.sh` finds its worktree by its name (`AGENT_WORKSPACE_AGENT`). Once it's
+  labelled with it, on the issue's branch, in `.agent-shell/repositories/AGENT/LIBRARY` of the main checkout, AGENT its
+  name. It works there, never in `~/dev`: `lib-check.sh` finds its worktree by its name (`AGENT_WORKSPACE_AGENT`). Once it's
   approved, the flow's step `publish` moves `~/dev/NAME`'s BASE to what it pushed or landed ([In a crew](#in-a-crew)).
 - **What Emacs loads:** straight's build folder, `~/.config/emacs/.local/straight/build-VERSION/NAME/`: links to the
   working copy's files and `.elc` compiled there. The working copy's own `.elc` (from `make`) aren't loaded. A new file
@@ -279,8 +279,8 @@ planner has completed it.
   nobody.
 - **Their worktrees:** both roles list the four libraries as their `repositories`. An issue labelled `agent-ui` gets its
   builder a worktree of `~/dev/agent-ui`, on the issue's branch, from BASE, in
-  `.agent-shell/repositories/builder-NAME/agent-ui`. The issue's first prompt names it.
-  - Handed over, the branch goes to the reviewer's worktree (`reviewer-NAME/agent-ui`), the builder's removed. Only once
+  `.agent-shell/repositories/AGENT/agent-ui`, AGENT the builder's name. The issue's first prompt names it.
+  - Handed over, the branch goes to the reviewer's worktree (in its own folder), the builder's removed. Only once
     the builder has ended its turn or works on another issue, nothing uncommitted there and no command running in it:
     commit everything, stop your commands, then hand over and end your turn. Until then a reviewer isn't given the
     issue: it waits, and the reviewer is given the next.
