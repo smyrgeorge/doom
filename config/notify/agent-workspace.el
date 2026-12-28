@@ -32,8 +32,8 @@ of it is shown.")
   "When each (AGENT . KIND) was last notified of.")
 
 (defun +my/notify-crew--name (agent)
-  "AGENT as a notification names it: \"ada (builder)\"."
-  (format "%s (%s)" (agent-workspace-agent-name agent) (agent-workspace-agent-role agent)))
+  "AGENT as a notification names it: \"ada (builder)\", \"bob (worker)\"."
+  (format "%s (%s)" (agent-workspace-agent-name agent) (agent-workspace-role-text agent)))
 
 (defun +my/notify-crew--select (agent)
   "A click: AGENT's crew's app open, AGENT selected, the cursor in its pane."

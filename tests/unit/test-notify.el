@@ -596,6 +596,15 @@ crew's app on it, the cursor in its pane."
     (funcall (nth 2 (car +test-notify--shown)))
     (should (equal selected (list (list ada t))))))
 
+(ert-deftest notify/crew-a-worker ()
+  "A worker is named by the role it has with its issue, and with none as a
+worker."
+  (+test-notify-crew
+    (agent-workspace--worker-set ada t)
+    (should (equal (+my/notify-crew--name ada) "ada (builder)"))
+    (setf (agent-workspace-agent-role ada) nil)
+    (should (equal (+my/notify-crew--name ada) "ada (worker)"))))
+
 (ert-deftest notify/crew-once-per-change-of-state ()
   "Once per change of state, and not again for the same agent and kind
 within `+my/notify-crew-quiet' seconds."

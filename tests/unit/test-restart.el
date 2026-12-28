@@ -316,7 +316,7 @@ grace in STATES (ada's issue i-1), its workspace \"crew · crew\";
                  (lambda (_) (list (list "ada" "builder" (nth 0 ,states) "i-1")
                                    (list "grace" "tester" (nth 1 ,states) nil))))
                 ((symbol-function 'agent-workspace-agent-name) #'car)
-                ((symbol-function 'agent-workspace-agent-role) #'cadr)
+                ((symbol-function 'agent-workspace-role-text) #'cadr)
                 ((symbol-function 'agent-workspace-agent-state) (lambda (agent) (nth 2 agent)))
                 ((symbol-function 'agent-workspace-agent-issue) (lambda (agent) (nth 3 agent)))
                 ((symbol-function 'agent-workspace-buffer-agent)

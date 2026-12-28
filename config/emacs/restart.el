@@ -102,7 +102,7 @@ in it."
                           (list project (agent-workspace-workspace-name project)
                                 (mapcar (lambda (agent)
                                           (list (agent-workspace-agent-name agent)
-                                                (agent-workspace-agent-role agent)
+                                                (agent-workspace-role-text agent)
                                                 (agent-workspace-agent-state agent)
                                                 (agent-workspace-agent-issue agent)))
                                         agents)))))
