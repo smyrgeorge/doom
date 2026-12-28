@@ -49,7 +49,7 @@
   (+test-crs--git dir "commit" "-q" "-m" message))
 
 (defun +test-crs--merge (dir files)
-  "FILES changed on a branch of DIR, merged into main as a builder merges
+  "FILES changed on a branch of DIR, merged into main as the flow merges
 \(a merge commit)."
   (+test-crs--git dir "checkout" "-q" "-b" "feature")
   (+test-crs--commit dir "On the branch" files)

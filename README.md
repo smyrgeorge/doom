@@ -102,19 +102,20 @@ it live. Its agents are [agent-shell](https://github.com/xenodium/agent-shell) s
 > permissions, Beads' issue view, its notifications (`config/agent-workspace.el`).
 
 Several agents work on one project at once, as a crew. Each has a name, a role and a colour, and works in its own git
-worktree. The crew's app shows the project's issues, the stage where the agents work, and the room where they talk.
-Each agent is an [agent-shell](https://github.com/xenodium/agent-shell) session ([more](docs/agent-workspace.md)).
+worktree. The crew's app shows the project's issues, the stage where the agents work, and the Activity panel where
+they talk. Each agent is an [agent-shell](https://github.com/xenodium/agent-shell) session
+([more](docs/agent-workspace.md)).
 
 | Key | Action |
 |---|---|
 | `SPC o w` | Open the project's crew |
 | `c` (in the crew's app) | Add an agent, or a whole crew |
 | `t` (on an issue) | Give the issue to an agent |
-| `#` | Talk to an agent in the room |
+| `#` | Talk to an agent in the Activity panel |
 | `?` | The keys of where you are |
 | `M-x +my/example-agent-workspace` | Try it: three offline agents |
 
-![The crew's app: the issues and the minimap, the stage, the room](examples/agent-workspace.png)
+![The crew's app: the issues and the minimap, the stage, the Activity panel](examples/agent-workspace.png)
 
 ### Project dashboards
 

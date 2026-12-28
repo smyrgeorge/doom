@@ -2,14 +2,14 @@
 ;; The agent workspace's notifications (its package: config/agent-workspace.el).
 ;; Loaded from config/notify.el.
 ;;
-;; An agent of a crew raises its hand, finishes its turn, is stuck, naps (it
-;; loops and no issue is left for it), or sends you a message of its own; each
-;; named by the agent ("ada (builder)"), a click opening its crew's app with
-;; it selected, its pane open. A crew's monitor tells you something (after its
+;; An agent of a crew raises its hand, finishes its turn, is stuck, naps (its
+;; loop is on, and no issue is ready for it), or sends you a message of its
+;; own; each named by the agent ("ada (builder)"), a click opening its crew's
+;; app with it selected, its pane open. A crew's monitor tells you something (after its
 ;; last try, or its (:tell-user)), a click opening its crew. The crew asks
-;; you something itself (an agent reported no outcome of its issue, twice), a
-;; click opening its Activity panel, where it's answered. agent-shell's own
-;; kinds leave a crew's sessions to these (no notification twice).
+;; you something itself (an agent reported no outcome of its issue, twice; a
+;; merge or a command of its own waits for you), a click opening its Activity
+;; panel, where it's answered. agent-shell's own kinds leave a crew's sessions to these (no notification twice).
 ;; Once per change of state, and not again for the same agent and kind
 ;; within `+my/notify-crew-quiet' seconds. Its hooks set before its parts
 ;; load (the first time it's used); asked of every agent-shell session, nil
@@ -20,9 +20,9 @@
 (+my/notify-define 'agent-workspace-done "Agent crew" "An agent of a crew finished its turn")
 (+my/notify-define 'agent-workspace-stuck "Agent crew" "An agent of a crew is stuck: an error stopped it")
 (+my/notify-define 'agent-workspace-message "Agent crew" "An agent of a crew's message, in its own words")
-(+my/notify-define 'agent-workspace-napping "Agent crew" "A looping agent of a crew found nothing left to take: it naps")
+(+my/notify-define 'agent-workspace-napping "Agent crew" "A worker of a crew, its loop on, has no ready issue to be given: it naps")
 (+my/notify-define 'agent-workspace-monitor "Agent crew" "A monitor of a crew tells you: after its last try, or as it says")
-(+my/notify-define 'agent-workspace-question "Agent crew" "A crew asks you what to do: an agent reported no outcome of its issue, or a merge of the crew's own waits for you")
+(+my/notify-define 'agent-workspace-question "Agent crew" "A crew asks you what to do: an agent reported no outcome of its issue, or a merge or a command of the crew's own waits for you")
 
 (defvar +my/notify-crew-quiet 10
   "Seconds after a notification of an agent before another of the same kind
@@ -66,9 +66,9 @@ In `agent-workspace-state-change-functions'."
 
 (add-hook 'agent-workspace-state-change-functions #'+my/notify-crew--state-h)
 
-;; ITS NAPS (no issue left for it: once, until it has an issue again)
+;; ITS NAPS (no issue ready for it: once, until it has an issue again)
 (defun +my/notify-crew--nap-h (agent)
-  "AGENT, looping, has no issue left for it: said. In
+  "AGENT, its loop on, has no issue ready for it: said. In
 `agent-workspace-nap-functions'."
   (+my/notify-crew 'agent-workspace-napping agent (concat "is " (agent-workspace-state-text agent))))
 

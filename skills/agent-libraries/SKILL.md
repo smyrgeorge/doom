@@ -275,7 +275,7 @@ planner has completed it.
 
 - **Its labels:** the library's, `flow:build`, and its step's: `build` or `review` (or `plan`), a role's, or
   `step:publish`, `step:merge` or `step:load`, no agent's. The library's label is no role's: it stays through every
-  step, and gets the builder and the reviewer their worktrees. `agent-ui` alone, without a step's label, is taken by
+  step, and gets the builder and the reviewer their worktrees. `agent-ui` alone, without a step's label, is given to
   nobody.
 - **Their worktrees:** both roles list the four libraries as their `repositories`. An issue labelled `agent-ui` gets its
   builder a worktree of `~/dev/agent-ui`, on the issue's branch, from BASE, in
@@ -284,8 +284,8 @@ planner has completed it.
     the builder has ended its turn or works on another issue, nothing uncommitted there and no command running in it:
     commit everything, stop your commands, then hand over and end your turn. Until then a reviewer isn't given the
     issue: it waits, and the reviewer is given the next.
-  - Returned, it goes the same way to the worktree of the builder who takes it: the first one free, not always the one
-    who built it.
+  - Returned, it goes the same way to the worktree of the builder who's given it: the first one free, not always the
+    one who built it.
   - agent-workspace removes it once the issue is closed and its branch is in the library's BASE, which the step
     `publish` sees to.
 - **The builder:** changes, tests, commits, runs `lib-check.sh`, and hands over, the commit it passed on in the notes. It
@@ -299,7 +299,7 @@ planner has completed it.
   - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it.
   - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. The step `publish` rebases its
     branch on it, runs `lib-check.sh` again, then pushes. Its commits conflicting: the issue goes back to `build`, and
-    the builder who takes it rebases them.
+    the builder who's given it rebases them.
   - `lib-check.sh` records what passed on each commit: a check of another commit of the same library leaves it passed.
 - **`~/dev` is the user's:** what their Emacs loads. No agent of the crew edits there (their roles deny it); only
   `lib-push.sh` changes it, moving a library's BASE to what it pushed or landed. Uncommitted changes there, or a commit
@@ -324,7 +324,8 @@ planner has completed it.
 - **They read this skill from the main checkout** (`{main}` in their roles), so an issue's branch needn't have it.
 - **The other agents, the lead included,** change nothing in `~/dev`. They file a library's bug in Beads with its labels,
   or the lead gives a builder an issue on the user's word.
-- **A change to a role's tools** reaches its agents' sessions as they start again (`r` in the crew app).
+- **A change to a role's tools** reaches a worker with its next issue, and the session it's in as that starts again (`r`
+  in the crew app).
 
 ## Steps of a flow: `scripts/flow-publish.sh` and `scripts/flow-load.sh`
 

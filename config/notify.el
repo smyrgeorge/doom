@@ -48,13 +48,13 @@
 ;; - agent-workspace-hand: an agent raises its hand (a permission, a question);
 ;; - agent-workspace-done: an agent finished its turn (the issue it works on);
 ;; - agent-workspace-stuck: an error stopped an agent;
-;; - agent-workspace-napping: a looping agent found nothing left to take: it naps;
+;; - agent-workspace-napping: a worker, its loop on, has no ready issue to be given;
 ;; - agent-workspace-message: an agent's message, in its own words;
 ;; - agent-workspace-monitor: a crew's monitor tells you something (after its
 ;;   last try, or its (:tell-user)), a click opening its crew;
 ;; - agent-workspace-question: a crew asks you what to do (an agent reported
-;;   no outcome of its issue, a merge of the crew's own waits for you), a click
-;;   opening its Activity panel.
+;;   no outcome of its issue, a merge or a command of the crew's own waits for
+;;   you), a click opening its Activity panel.
 ;; And agent workflows' (config/notify/agent-workflow.el):
 ;; - agent-workflow-needs-you: a run waits for you (an approval, the loop
 ;;   guard, retries used up, its budget...), a click opening its pane.

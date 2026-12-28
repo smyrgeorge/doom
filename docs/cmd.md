@@ -150,8 +150,8 @@ The agent-ui package's `agent-ui-mcp.el` serves the same operations as MCP tools
 your scripts ([Agent workspace](agent-workspace.md)). It makes agents, sends them events, shows the crew and runs it.
 
 ```sh
-cmd/agent-workspace new --role builder                  # a name made for it
-cmd/agent-workspace new --role investigator --name sam --prompt "Look into doom-a1b"
+cmd/agent-workspace new --worker                        # takes the ready issues, of any role; a name made for it
+cmd/agent-workspace new --role investigator --name sam --prompt "Look into doom-a1b"   # keeps its role
 cmd/agent-workspace crew full                           # the crew file full's agents the crew lacks
 cmd/agent-workspace send --to ada --from ci "The build broke on main"
 cmd/agent-workspace send --to '#builder' --from cron - < triage.txt   # a role's first free agent; - reads stdin
@@ -166,10 +166,10 @@ cmd/agent-workspace loop linus on                       # a worker's, as L; off 
 
 | Command | Reply |
 |---|---|
-| `new` | `{"ok":true,"name":"ada","role":"builder","worktree":...,"branch":"agent/ada",...}` |
+| `new` | `{"ok":true,"name":"sam","role":"investigator","worktree":...,"branch":"agent/sam",...}`. A worker's has `"role":null` and `"worker":true` |
 | `crew` | `{"ok":true,"made":[{"name":"ken","role":"reviewer",...}]}`, or `"made":[]` when the crew lacks nothing |
 | `send` | `{"ok":true,"events":[{"id":1,"to":"ada","state":"queued"}]}` |
-| `status` | `{"ok":true,"agents":[...],"conflicts":[...],"offers":[...],"talk":"ask","pause":null,"scaling":{"on":true,...}}` |
+| `status` | `{"ok":true,"agents":[...],"conflicts":[...],"offers":[...],"talk":"on","pause":null,"scaling":{"on":true,...}}` |
 | `move` | `{"ok":true,"issue":"doom-a1b","state":"moved","from":"review","to":"build","role":"builder","assignee":null,...}` |
 | `give`, `wake`, `sleep`, `loop` | The agent, as `new` has it. `give` adds `"prompt":"sent"` or `"queued"`, and `loop` adds `"loop":true` |
 

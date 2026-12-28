@@ -26,7 +26,7 @@ This applies to the issues you write (`bd create`, `bd update`, notes, and comme
 | Rule | Recommended | Not recommended |
 |---|---|---|
 | Second person | "You can pass `--json` to `bd show`." | "We can pass `--json` to `bd show`." |
-| Active voice — name the actor | "The builder merges the branch." | "The branch is merged." |
+| Active voice — name the actor | "The coordinator merges the branch." | "The branch is merged." |
 | Present tense | "`q` closes the issue reader." | "`q` will close the issue reader." |
 | No hypothetical conditional | "If the screen is locked, the PDF tests fail." | "If the screen were locked, the PDF tests would fail." |
 | Conditions before instructions | "To reload the config, run `scripts/config-reload.sh`." | "Run `scripts/config-reload.sh` to reload the config." |

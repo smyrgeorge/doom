@@ -635,7 +635,7 @@ within `+my/notify-crew-quiet' seconds."
     (should-not +test-notify--shown)))
 
 (ert-deftest notify/crew-napping ()
-  "A looping agent with nothing left naps: said once (its loop calls the
+  "A worker, its loop on, with nothing left naps: said once (it calls the
 hook once, until it takes an issue again). Its role this config's, with
 no verb, not agent-workspace's starter builder."
   (+test-notify-crew

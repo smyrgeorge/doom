@@ -5,11 +5,12 @@
 > agent-shell. For now, events from outside are off ([The inbox](#the-inbox)).
 
 Several coding agents work on one project at once, as a **crew**. Each has a name, a role and a colour, and works in its
-own git worktree, so agents don't get in each other's way or touch your checkout. They take the project's
-[issues](issues.md), hand work on to each other through them, and ask each other questions, as their roles say. One app
-shows the issues, a stage with a pane per agent, and an Activity panel: the crew talking to you, and all it does.
+own git worktree, so agents don't get in each other's way or touch your checkout. The crew's coordinator, code and no
+agent, gives them the project's ready [issues](issues.md) and moves each to its next step. They ask each other
+questions, as their roles say. One app shows the issues, a stage with a pane per agent, and an Activity panel: the crew
+talking to you, and all it does.
 
-![The crew's app: the issues and the minimap, the stage, the room](../examples/agent-workspace.png)
+![The crew's app: the issues and the minimap, the stage, the Activity panel](../examples/agent-workspace.png)
 
 Try it: `M-x +my/example-agent-workspace`, a crew of three stand-in agents, offline ([Examples](examples.md)).
 
@@ -141,8 +142,9 @@ The options, what scaling adds and removes, and pinning an agent to keep it are 
 Every change, to this config or to the agent libraries (Agent UI, Agent workflow, Agent workspace, Agent workspace
 Telegram, in `~/dev`: [agent-libraries](ai-agents.md#agent-libraries)), is built by a builder,
 `.agent-workspace/roles/builder.md`, then reviewed by [the reviewer](#this-projects-reviewer), and merged or pushed
-[with no agent](#once-its-approved). It takes the package's builder's place. It's given the ready `build` issues. Add as
-many as you want: no role of this project limits how many of it run.
+[with no agent](#once-its-approved). It takes the package's builder's place. A free [worker](#this-projects-crew) is
+given the next ready `build` issue as the builder. How many build at once is [scaling](#this-projects-crew)'s to say: no
+role file here has a limit.
 
 - It makes the change with its tests (a fix with a test that fails without it, a feature with its doc), commits it in
   small commits, and reviews its own diff against the issue: bugs first, then what's missing, then what could be simpler.
@@ -168,8 +170,8 @@ many as you want: no role of this project limits how many of it run.
 
 ## This project's reviewer
 
-The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. Any free [worker](#this-projects-crew)
-takes a ready `review` issue as the reviewer, in a fresh session. It checks a change against its issue, then approves it
+The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. Any free [worker](#this-projects-crew) is
+given a ready `review` issue as the reviewer, in a fresh session. It checks a change against its issue, then approves it
 or returns it to the builders, without asking you. It can't edit files, and it doesn't merge, push or load anything: its
 role denies it. What it approves goes on [with no agent](#once-its-approved).
 
@@ -182,9 +184,9 @@ role denies it. What it approves goes on [with no agent](#once-its-approved).
 - Its notes say which commit it reviewed. A return says what to change and why too. The next review covers what changed
   since then. After two returns of an issue, it asks you instead of returning it a third time.
 
-Both read the libraries' skill and run the scripts from your main checkout. A change to a role's tools reaches its
-agent's session as it starts again (`r`). The [lead](#this-projects-lead) changes nothing itself: a change you give it
-goes to a builder, through an issue.
+Both read the libraries' skill and run the scripts from your main checkout. A change to a role reaches a worker with its
+next issue, and the session it's in as that starts again (`r`). The [lead](#this-projects-lead) changes nothing itself:
+a change you give it goes to a builder, through an issue.
 
 ## This project's investigator
 
@@ -199,7 +201,7 @@ rest, as for the [lead](#this-projects-lead).
 
 The planner, `.agent-workspace/roles/planner.md`, takes the place of the package's. It does the step `plan` of the flow
 [build](#build), where it turns a rough issue into one a builder can work from alone. It can't edit files.
-[Scaling](#this-projects-crew) adds one when an issue waits for it.
+A free [worker](#this-projects-crew) is given it, as any other.
 
 - It reads the issue and the code it touches, then rewrites the title, the description, the design and the acceptance
   criteria. Your own words stay in the issue, unchanged, under "Original request".
@@ -234,8 +236,9 @@ so, as the starter's does.
 - Its tools are the starter lead's, `ps`, `pgrep`, `lsof` and `kill` among them. Editing stays denied.
 
 The file starts as a copy of the starter's, without its rule on moving a crew to flows (done here). Asked to move an
-issue on or back, it uses `cmd/agent-workspace move`, by an outcome of the issue's step, never its labels. A test checks that it keeps every other line, tool and denied tool of the starter's.
-When the starter lead changes, that test fails until its change is brought into this file by hand.
+issue on or back, it uses `cmd/agent-workspace move`, by an outcome of the issue's step, never its labels. A test checks
+that it keeps every other line, tool and denied tool of the starter's. When the starter lead changes, that test fails
+until its change is brought into this file by hand.
 
 ## This project's flows
 
@@ -262,9 +265,8 @@ its agent's commands say which part it's in, with nothing to report.
 | `merge` | Nobody's: merges the branch, once `tests/run.sh all` passes on the merge | Done: on to `load`. Failed: back to `build` | |
 | `load` | Nobody's: runs `scripts/flow-load.sh` | Done: the issue closes. Failed: back to `build` | |
 
-- A fix found by an investigation starts at `open`, `blocked`, and no builder takes it. The flow's pane lists it under
-  "Waiting for you". Press `x` on it to open it: a builder takes it next.
-  It never goes to `plan`.
+- A fix found by an investigation starts at `open`, `blocked`, and is given to no builder. The flow's pane lists it
+  under "Waiting for you". Press `x` on it to open it: it goes to a builder next, never to `plan`.
 - An issue filed to be built starts at `plan` or at `build`, as whoever files it chooses:
   - at `build` when it's complete: a builder can work from it alone. It waits for nobody. Agent UI's bug reports start
     there.
@@ -273,8 +275,8 @@ its agent's commands say which part it's in, with nothing to report.
     one.
 - Such an issue has the labels `build` (or `plan`) and `flow:build`, and the library's when it changes one (`agent-ui`,
   `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
-  issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, no agent
-  takes the issue.
+  issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, the
+  issue is given to no agent.
 - The issue reader's Flow section lists the parts with how long each took, a check that failed and ran again both times.
   The flow's bar, on the app's stage, shows once the file is there.
 
@@ -312,7 +314,7 @@ does the last three steps itself, one issue at a time, in your main checkout:
 | `investigate` | The investigator's | `fix`: its fixes are filed at `open` of `build`, and the investigation closes. `nothing`: it closes |
 
 - A new investigation has the labels `investigation` (or `incident`) and `flow:investigate`.
-  [Scaling](#this-projects-crew) adds an investigator for it, which takes it by itself.
+  A free [worker](#this-projects-crew) is given it, as the investigator.
 - The investigator files an issue for each separate piece of work, linked to the investigation, and tells you which
   wait for you.
 
@@ -328,7 +330,7 @@ something happens to an agent or on a schedule. Every crew has the package's thr
 | `stuck-on-issue` (a starter) | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the crew's lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
 | `merged-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The Activity panel says which it deleted; with none, nothing: its firing is only in the crew's log |
 | `beads-too-big` | Every 30 minutes, if the Beads database's journal is 150 MB or more | Cleans up the project's Beads database with `bd gc --skip-decay --full`, so that `bd` answers faster: every issue and the whole history stay. Not while an agent works (or waits on its background work) or a `bd` command runs: then it tries again the next time. The Activity panel says the size before and after, or why it failed; with nothing to do, nothing: its firing is only in the crew's log |
-| `stuck-on-leftover` (a starter) | A looping agent holding no issue, its turn over, has waited 5 minutes on something it left running in the background (a command, a watcher): it's given no issue until it's stopped | Asks the agent to stop it unless it's still needed, and say which. Again once it has waited 5 minutes after the turn that ask starts, 10 minutes apart at the soonest, 3 times in all; then you're told, and it's asked no more until it rests. It never stops a process itself |
+| `stuck-on-leftover` (a starter) | A worker, its loop on, holding no issue, its turn over, has waited 5 minutes on something it left running in the background (a command, a watcher): it's given no issue until it's stopped | Asks the agent to stop it unless it's still needed, and say which. Again once it has waited 5 minutes after the turn that ask starts, 10 minutes apart at the soonest, 3 times in all; then you're told, and it's asked no more until it rests. It never stops a process itself |
 | `idle-too-long` (a starter) | The lead or the scribe (the roles with no labels, never given an issue by themselves) has been at the desk or done for 10 minutes since its last turn ended | Starts it again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes, so its next turn doesn't read a long one again. The Activity panel (and the Telegram Activity topic) says it: `ada started again, fresh: 10m idle`. Not while its hand is raised, an event or a prompt is queued for it, it waits on its background work or its prompt has text typed in it: then it waits for its next rest |
 
 A file of a starter's name in `.agent-workspace/monitors/` changes it for the team (`:extends t` and only the keys to
@@ -380,18 +382,19 @@ Scripts, CI or a timer can send the crew an event, delivered when its agent is f
 ## Notifications
 
 While you're in another app, a [notification](notifications.md) names the agent. It comes when the agent raises its hand
-("ada (builder) wants to run npm install"), finishes a turn, gets stuck, naps (no issue left for it), or sends a message
-of its own. A click opens its crew with that agent selected. A crew's
+("ada (builder) wants to run npm install"), finishes a turn, gets stuck, naps (its loop on, no issue ready for it), or
+sends a message of its own. A click opens its crew with that agent selected. A crew's
 [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) telling you something (after its
 last try) comes as one too, or, while you're away, in the crew's Telegram group. The crew's own question comes as a
 notification: an agent ended its turn twice with [no outcome of its
-issue](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#no-outcome-reported). A click
-opens the Activity panel, where the answers are. The same agent's notification of one kind doesn't come again within 10
-seconds, and agent-shell's own notifications leave a crew's sessions to these.
+issue](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#no-outcome-reported), or a step
+that no agent does [waits for you](#once-its-approved). A click opens the Activity panel, where the answers are. The
+same agent's notification of one kind doesn't come again within 10 seconds, and agent-shell's own notifications leave a
+crew's sessions to these.
 
 | Key | Action |
 |---|---|
-| `SPC t N` | Turn each kind on or off: `agent-workspace-hand`, `agent-workspace-done`, `agent-workspace-stuck`, `agent-workspace-napping`, `agent-workspace-message`, `agent-workspace-monitor` |
+| `SPC t N` | Turn each kind on or off: `agent-workspace-hand`, `agent-workspace-done`, `agent-workspace-stuck`, `agent-workspace-napping`, `agent-workspace-message`, `agent-workspace-monitor`, `agent-workspace-question` |
 
 ## cmd/agent-workspace
 
@@ -409,6 +412,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/roles/reviewer.md` | [This project's reviewer](#this-projects-reviewer): reviews a change, then approves it or returns it |
 | `.agent-workspace/roles/lead.md` | [This project's lead](#this-projects-lead): the starter lead, acting on the `stuck-on-issue` monitor's reports, its answer reaching you in Telegram |
 | `.agent-workspace/roles/investigator.md` | [This project's investigator](#this-projects-investigator): the starter investigator, filing each fix as an issue of its own |
+| `.agent-workspace/roles/planner.md` | [This project's planner](#this-projects-planner): completes a rough issue for a builder, or splits it |
 | `.agent-workspace/flows/build.yml` | [build](#build): your step, where a fix waits, then the builder's and the reviewer's, their parts, then those that no agent does |
 | `.agent-workspace/flows/investigate.yml` | [investigate](#investigate): the investigator's step, its fixes sent to `build` |
 | `.agent-workspace/monitors/merged-branches.el` | [This project's monitors](#this-projects-monitors): the crew's merged branches deleted every 2 hours |

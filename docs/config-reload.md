@@ -1,7 +1,7 @@
 # Reloading the config
 
 `scripts/config-reload.sh` loads what a change did to this config into your running Emacs, without a restart. The
-builder runs it after each merge, so the merge is in your Emacs as it lands.
+crew's flow runs it after each merge, so the merge is in your Emacs as it lands.
 
 | Command | What |
 |---|---|

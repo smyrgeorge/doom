@@ -202,7 +202,7 @@ are in `~/dev`, and this config loads them from there.
   `main`, `lib-push.sh` pushes again.
 - **Into your Emacs:** `lib-push.sh` then runs `scripts/lib-reload.sh`, which loads the change into your running Emacs,
   without a restart.
-- **In the crew:** a [builder](agent-workspace.md#this-projects-builder) takes a library's issue and works in its own
+- **In the crew:** a [builder](agent-workspace.md#this-projects-builder) is given a library's issue and works in its own
   worktree of it, then the [reviewer](agent-workspace.md#this-projects-reviewer) reviews it. Once approved, it's
   pushed and loaded [with no agent](agent-workspace.md#once-its-approved). Neither agent edits `~/dev`: `lib-push.sh`
   moves a library's branch there to what it pushed or landed.
