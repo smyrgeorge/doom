@@ -21,10 +21,9 @@
 ;; they ship, stuck-on-issue reporting a stalled agent to the lead,
 ;; idle-too-long starting the lead and the scribe again, fresh, and
 ;; stuck-on-leftover asking a worker, its loop on, to stop what it left running
-;; in the background (its tests the package's); its merged-branches monitor,
-;; checked and on a scratch repository, deleting the crew's merged branches
-;; only; its beads-too-big monitor, checked and with a bd of the test's,
-;; cleaning up a big Beads database while nobody works; a terminal for git
+;; in the background (its tests the package's); its beads-too-big monitor,
+;; checked and with a bd of the test's, cleaning up a big Beads database while
+;; nobody works; a terminal for git
 ;; init, Beads' issue view and its types' look; what this config asks
 ;; without loading it (a frame the app's, a tab's avatar); the app's display
 ;; rule under Doom's popups; Z sleeps, s is evil-snipe's.
@@ -950,13 +949,9 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
 
 ;; ====== THIS PROJECT'S MONITORS ======
 
-(defconst +test-awcfg--merged-branches
-  (expand-file-name ".agent-workspace/monitors/merged-branches.el" +test-root)
-  "This project's merged-branches monitor (doom-ea3f).")
-
 (ert-deftest agent-workspace-config/this-projects-monitors ()
-  "This project's monitors (doom-q60c): its own beads-too-big and
-merged-branches, not run until they're trusted; the package's starters
+  "This project's monitors (doom-q60c): its own beads-too-big, not
+run until it's trusted; the package's starters
 stuck-on-issue, idle-too-long and stuck-on-leftover (doom-ktkt, this
 project's own before), on as they ship, no file of this project's or
 local one replacing, changing or turning them off. None refused."
@@ -965,7 +960,7 @@ local one replacing, changing or turning them off. None refused."
                              (list (plist-get monitor :name) (plist-get monitor :status) (plist-get monitor :origin-text)))
                            (agent-workspace-monitors +test-root))
                    '(("beads-too-big" untrusted "project")
-                     ("idle-too-long" on "starter") ("merged-branches" untrusted "project")
+                     ("idle-too-long" on "starter")
                      ("stuck-on-issue" on "starter") ("stuck-on-leftover" on "starter"))))))
 
 (defun +test-awcfg--monitor-status (name)
@@ -1045,30 +1040,6 @@ they look, no timer of theirs left."
   (cl-letf (((symbol-function 'read-multiple-choice) (lambda (&rest _) '(?y "run it"))))
     (agent-workspace-trust-monitor project name)))
 
-(ert-deftest agent-workspace-config/the-merged-branches-monitor-checked ()
-  "This project's merged-branches monitor (doom-ea3f), as the monitors' check
-reads it: nothing wrong, nothing that waits (git runs with
-agent-workspace-monitor-run), no warning; every 2 hours, a function of its
-own; its file's header says what it does and that it runs once trusted."
-  (let ((monitor (agent-workspace--monitor-read +test-awcfg--merged-branches)))
-    (should-not (plist-get monitor :problem))
-    (should-not (plist-get monitor :warnings))
-    (should (equal (plist-get monitor :when) '(:every 120)))
-    (should (eq (car (plist-get monitor :do)) 'lambda))
-    (should (= (plist-get monitor :tries) 1))
-    (should-not (plist-get monitor :then)))
-  (let ((header (with-temp-buffer
-                  (insert-file-contents +test-awcfg--merged-branches)
-                  (buffer-substring (point-min) (progn (re-search-forward "^(agent-workspace-monitor") (point))))))
-    (dolist (words '("Every 2 hours" "merged into main" "git branch -d" "checked out" "agent/NAME"
-                     "nothing pushed or deleted on origin" "said in the room"
-                     "It runs once trusted: M-x agent-workspace-trust-monitor."))
-      (ert-info (words) (should (string-search words header))))))
-
-(defun +test-awcfg--branches ()
-  "The current repository's local branches, sorted."
-  (sort (split-string (+test-awcfg--git "branch" "--format=%(refname:short)") "\n" t) #'string<))
-
 (defun +test-awcfg--monitors-done (project)
   "Once PROJECT's monitors' commands have ended (at most 10 seconds)."
   (let ((until (+ (float-time) 10)))
@@ -1076,85 +1047,6 @@ own; its file's header says what it does and that it runs once trusted."
                 (< (float-time) until))
       (accept-process-output nil 0.05))
     (should-not (plist-get (agent-workspace--monitors-state project) :processes))))
-
-(ert-deftest agent-workspace-config/the-merged-branches-monitor-deletes-merged-issue-branches ()
-  "The merged-branches monitor on a scratch repository (doom-ea3f): nothing
-until it's trusted, then, 2 hours after it was, the issue branches
-merged into main and checked out nowhere deleted (one with commits merged
-with --no-ff, one made from main and left, a child issue's), said in the
-room; kept: one not merged, one merged but checked out in a worktree,
-main, an agent's agent/NAME, the user's own (made from main: merged), an
-issue's of a type agent-workspace doesn't name, another project's issue's.
-Nothing deleted on its remote. 2 hours later, nothing left to delete:
-nothing said.  Neither firing said in the room (its function returns
-\(:quiet t)), both in the crew's log."
-  (+test-awcfg--monitor "merged-branches"
-    (let ((t0 nil)
-          (git (lambda (&rest args)
-                 (apply #'+test-awcfg--git "-c" "user.name=Test" "-c" "user.email=test@example.com" args)))
-          (remote (file-name-as-directory (expand-file-name "awa/merged-branches-origin.git" +test-tmp)))
-          (worktree (expand-file-name "awa/merged-branches-worktree" +test-tmp)))
-      (dolist (dir (list remote worktree))
-        (when (file-exists-p dir) (delete-directory dir t)))
-      (cl-flet ((commit (branch file)
-                  (funcall git "switch" "-q" "-c" branch "main")
-                  (write-region file nil file)
-                  (funcall git "add" file)
-                  (funcall git "commit" "-q" "-m" file)
-                  (funcall git "switch" "-q" "main"))
-                (said-of-it ()
-                  (seq-filter (lambda (entry) (string-prefix-p "deleted " (plist-get entry :text))) said)))
-        (commit "feat/doom-a1b-merged-feature" "a")
-        (funcall git "merge" "-q" "--no-ff" "-m" "Merge a" "feat/doom-a1b-merged-feature")
-        (funcall git "branch" "fix/doom-c2d.3")
-        (funcall git "branch" "chore/doom-e4f-nothing-to-do")
-        (commit "feat/doom-g5h-not-merged" "g")
-        (funcall git "branch" "fix/doom-i6j-checked-out")
-        (funcall git "worktree" "add" "-q" worktree "fix/doom-i6j-checked-out")
-        (funcall git "branch" "agent/ada")
-        (funcall git "branch" "my-work")
-        (funcall git "branch" "feat/my-thing")
-        (funcall git "branch" "wip/doom-k7l-not-a-type")
-        (funcall git "branch" "feat/proj-m8n-another-project")
-        ;; A remote with every branch: none deleted there.
-        (funcall git "init" "-q" "--bare" remote)
-        (funcall git "push" "-q" remote "--all")
-        (let ((remote-before (let ((default-directory remote)) (+test-awcfg--branches))))
-          (agent-workspace--monitors-start project)
-          ;; Not trusted: not run, however long.
-          (dolist (minutes '(0 121 1000))
-            (+test-awcfg--monitors-at project (+ (float-time) (* 60 minutes)))
-            (should-not (plist-get (agent-workspace--monitors-state project) :processes)))
-          (should (member "chore/doom-e4f-nothing-to-do" (+test-awcfg--branches)))
-          ;; Trusted: 2 hours from then.
-          (setq t0 (float-time))
-          (+test-awcfg--monitor-trust project "merged-branches")
-          (+test-awcfg--monitors-at project (+ t0 (* 60 119)))
-          (should-not (plist-get (agent-workspace--monitors-state project) :processes))
-          (should-not (said-of-it))
-          (+test-awcfg--monitors-at project (+ t0 (* 60 121)))
-          (+test-awcfg--monitors-done project)
-          (should (equal (+test-awcfg--branches)
-                         '("agent/ada" "feat/doom-g5h-not-merged" "feat/my-thing" "feat/proj-m8n-another-project"
-                           "fix/doom-i6j-checked-out" "main" "my-work" "wip/doom-k7l-not-a-type")))
-          (should (equal (mapcar (lambda (entry) (list (plist-get entry :kind) (plist-get entry :monitor)
-                                                       (plist-get entry :text)))
-                                 (said-of-it))
-                         '((monitor "merged-branches"
-                                    "deleted 3 merged branches: chore/doom-e4f-nothing-to-do, feat/doom-a1b-merged-feature, fix/doom-c2d.3"))))
-          (should (equal (let ((default-directory remote)) (+test-awcfg--branches)) remote-before))
-          ;; Its next run: nothing to delete, nothing said.  Its function
-          ;; returns (:quiet t), so neither firing has a line of its own in
-          ;; the room: only the log has them.
-          (+test-awcfg--monitors-at project (+ t0 (* 60 241)))
-          (+test-awcfg--monitors-done project)
-          (should (= (length (said-of-it)) 1))
-          (should-not (seq-find (lambda (entry) (string-prefix-p "every 2h" (plist-get entry :text))) said))
-          (should (equal (mapcar (lambda (entry) (list (plist-get entry :did) (plist-get entry :outcome)))
-                                 (seq-filter (lambda (entry) (equal (plist-get entry :monitor) "merged-branches"))
-                                             (agent-workspace-log-entries project)))
-                         '(("ran its function" done) ("ran its function" done))))
-          (should (member "fix/doom-i6j-checked-out" (+test-awcfg--branches))))))))
 
 (defconst +test-awcfg--beads-too-big
   (expand-file-name ".agent-workspace/monitors/beads-too-big.el" +test-root)
