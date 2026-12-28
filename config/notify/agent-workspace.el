@@ -3,7 +3,7 @@
 ;; Loaded from config/notify.el.
 ;;
 ;; An agent of a crew raises its hand, finishes its turn, is stuck, naps (it
-;; loops and found nothing left), or sends you a message of its own; each
+;; loops and no issue is left for it), or sends you a message of its own; each
 ;; named by the agent ("ada (builder)"), a click opening its crew's app with
 ;; it selected, its pane open. A crew's monitor tells you something (after its
 ;; last try, or its (:tell-user)), a click opening its crew. The crew asks
@@ -66,9 +66,9 @@ In `agent-workspace-state-change-functions'."
 
 (add-hook 'agent-workspace-state-change-functions #'+my/notify-crew--state-h)
 
-;; ITS NAPS (a loop with nothing left: once, until it takes an issue again)
+;; ITS NAPS (no issue left for it: once, until it has an issue again)
 (defun +my/notify-crew--nap-h (agent)
-  "AGENT, looping, found nothing left to take: said. In
+  "AGENT, looping, has no issue left for it: said. In
 `agent-workspace-nap-functions'."
   (+my/notify-crew 'agent-workspace-napping agent (concat "is " (agent-workspace-state-text agent))))
 

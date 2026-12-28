@@ -2,11 +2,11 @@
 ;; The agent workspace's crew and agent workflow's runs, side by side.
 ;; Loaded from config/agent-workflow.el.
 ;;
-;; A run on an issue a crew agent holds (given it, or claimed by its loop)
+;; A run on an issue a crew agent holds (given it by you or by the crew)
 ;; is refused: both would work on it. Every other run runs: one on no
 ;; ticket or a task takes no issue, and one on an issue no agent holds
-;; marks it in progress as it starts, which the crew's loops leave (they
-;; take ready issues). Read from the crew's agents in this Emacs, never
+;; marks it in progress as it starts, which the crew gives to no agent (it
+;; gives ready issues). Read from the crew's agents in this Emacs, never
 ;; requiring it.
 
 (declare-function agent-workspace-agents "agent-workspace-core")

@@ -86,7 +86,7 @@ rules, in Claude Code's syntax, as an agent workspace's role's are (`config/agen
 
 Workflows run beside a project's [agent workspace](agent-workspace.md) crew. Only a run on an issue one of its agents
 holds is refused, saying whose it is: both would work on it. A run on no ticket takes no issue, and one on an issue no
-agent holds marks it in progress, which the crew's loops leave.
+agent holds marks it in progress, which the crew gives to no agent.
 
 ## Trust
 

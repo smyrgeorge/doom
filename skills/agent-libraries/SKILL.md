@@ -282,8 +282,8 @@ planner has completed it.
   `.agent-shell/repositories/builder-NAME/agent-ui`. The issue's first prompt names it.
   - Handed over, the branch goes to the reviewer's worktree (`reviewer-NAME/agent-ui`), the builder's removed. Only once
     the builder has ended its turn or works on another issue, nothing uncommitted there and no command running in it:
-    commit everything, stop your commands, then hand over and end your turn. Until then the reviewer's loop leaves the
-    issue for later and takes the next.
+    commit everything, stop your commands, then hand over and end your turn. Until then a reviewer isn't given the
+    issue: it waits, and the reviewer is given the next.
   - Returned, it goes the same way to the worktree of the builder who takes it: the first one free, not always the one
     who built it.
   - agent-workspace removes it once the issue is closed and its branch is in the library's BASE, which the step

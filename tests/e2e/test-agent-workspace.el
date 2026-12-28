@@ -698,9 +698,9 @@ column of 8 (not there, as on Linux: a column)."
       (set-frame-font font nil t))))
 
 (ert-deftest e2e-agent-workspace/a-napping-loop-wakes-on-its-issues-changing ()
-  "A napping agent's loop watches its project's .beads (a GUI Emacs gets
-file-notify's events): bd making its last-touched, then changing it, each
-time a look a moment later."
+  "A napping agent, its loop on, has its project's .beads watched (a GUI
+Emacs gets file-notify's events): bd making its last-touched, then changing
+it, each time a look of the coordinator's a moment later."
   (skip-unless (executable-find "bd"))
   (let* ((project (+test-e2e-aw--project))
          (default-directory project)
@@ -712,7 +712,7 @@ time a look a moment later."
          (looks 0))
     (call-process "bd" nil nil nil "init" "--quiet" "--skip-agents" "--prefix" "demo")
     (puthash root (list ada) agent-workspace--crews)
-    (cl-letf (((symbol-function 'agent-workspace--loop-look) (lambda (_agent &optional _poll) (cl-incf looks))))
+    (cl-letf (((symbol-function 'agent-workspace--dispatch-look) (lambda (_project &optional _poll) (cl-incf looks))))
       (unwind-protect
           (let ((agent-workspace-loop-check nil))
             (agent-workspace--beads-watch-update root)

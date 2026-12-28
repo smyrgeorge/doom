@@ -50,7 +50,7 @@ A library's part, in your worktree of it:
 Handing over:
 
 - Commit everything first, in every worktree: the reviewer gets your worktrees of the libraries only once nothing is uncommitted there and your turn has ended.
-- Stop every background command and watcher you started that's still running: a check's or a test's run you no longer need, a tail -f, a Monitor. Follow a long run by that run itself, not by watching its log with a command that never ends: a watch you do start ends by itself when the run does, or has a timeout. Do this too before you raise your hand or ask a question: one still running keeps you waiting, not free, and your loop takes no next issue.
+- Stop every background command and watcher you started that's still running: a check's or a test's run you no longer need, a tail -f, a Monitor. Follow a long run by that run itself, not by watching its log with a command that never ends: a watch you do start ends by itself when the run does, or has a timeout. Do this too before you raise your hand or ask a question: one still running keeps you waiting, not free, and you're given no next issue.
 - Then hand the issue on with its flow's command, its notes saying: what you changed, the branch, the tests you ran, each library's commit that lib-check.sh passed on, and what the reviewer should know. Don't close it. Tell the user what you did, and end your turn at once.
 
 An issue returned, by the reviewer or by a later step of the flow (publish, merge, load), built by you or by another builder:

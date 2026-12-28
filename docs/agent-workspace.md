@@ -135,8 +135,8 @@ The options, what scaling adds and removes, and pinning an agent to keep it are 
 Every change, to this config or to the agent libraries (Agent UI, Agent workflow, Agent workspace, Agent workspace
 Telegram, in `~/dev`: [agent-libraries](ai-agents.md#agent-libraries)), is built by a builder,
 `.agent-workspace/roles/builder.md`, then reviewed by [the reviewer](#this-projects-reviewer), and merged or pushed
-[with no agent](#once-its-approved). It takes the package's builder's place. It loops on `build` issues. Add as many as
-you want: no role of this project limits how many of it run.
+[with no agent](#once-its-approved). It takes the package's builder's place. It's given the ready `build` issues. Add as
+many as you want: no role of this project limits how many of it run.
 
 - It makes the change with its tests (a fix with a test that fails without it, a feature with its doc), commits it in
   small commits, and reviews its own diff against the issue: bugs first, then what's missing, then what could be simpler.
@@ -162,10 +162,10 @@ you want: no role of this project limits how many of it run.
 
 ## This project's reviewer
 
-The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It loops on `review` issues, as many of
-it as [scaling](#this-projects-crew) or you add. It checks a change against its issue, then approves it or returns it to
-the builders, without asking you. It can't edit files, and it doesn't merge, push or load anything: its role denies it.
-What it approves goes on [with no agent](#once-its-approved).
+The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It's given the ready `review` issues, as
+many of it as [scaling](#this-projects-crew) or you add. It checks a change against its issue, then approves it or
+returns it to the builders, without asking you. It can't edit files, and it doesn't merge, push or load anything: its
+role denies it. What it approves goes on [with no agent](#once-its-approved).
 
 - It looks at the checks first:
   - for this config, the builder's notes name the tests that cover the change. The whole suite runs later, on the merged
@@ -322,8 +322,8 @@ something happens to an agent or on a schedule. Every crew has the package's thr
 | `stuck-on-issue` (a starter) | An agent holding an issue has shown no progress for 20 minutes (no tool call, no change of state, no commit), or its command has run 3 times as long as it usually takes | Reports it to the crew's lead, ada: the agent's name and role, its issue, the stall, the try. The lead checks the agent, nudges it or stops its hung command, and tells you ([This project's lead](#this-projects-lead)). Again every 15 minutes while the agent stays stalled, 3 times in all, then you're told |
 | `merged-branches` | Every 2 hours | Deletes the crew's issue branches (`TYPE/doom-ID-...`: `feat/`, `fix/`, `chore/`...) fully merged into `main`, with `git branch -d`. Never one checked out in a worktree (an agent's, even while it naps), `main`, an agent's `agent/NAME` or a branch of yours named otherwise. Local branches only: nothing is deleted on `origin`. The Activity panel says which it deleted; with none, nothing: its firing is only in the crew's log |
 | `beads-too-big` | Every 30 minutes, if the Beads database's journal is 150 MB or more | Cleans up the project's Beads database with `bd gc --skip-decay --full`, so that `bd` answers faster: every issue and the whole history stay. Not while an agent works (or waits on its background work) or a `bd` command runs: then it tries again the next time. The Activity panel says the size before and after, or why it failed; with nothing to do, nothing: its firing is only in the crew's log |
-| `stuck-on-leftover` (a starter) | A looping agent holding no issue, its turn over, has waited 5 minutes on something it left running in the background (a command, a watcher): its loop takes no issue until it's stopped | Asks the agent to stop it unless it's still needed, and say which. Again once it has waited 5 minutes after the turn that ask starts, 10 minutes apart at the soonest, 3 times in all; then you're told, and it's asked no more until it rests. It never stops a process itself |
-| `idle-too-long` (a starter) | The lead or the scribe (the roles with no labels, which never loop) has been at the desk or done for 10 minutes since its last turn ended | Starts it again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes, so its next turn doesn't read a long one again. The Activity panel (and the Telegram Activity topic) says it: `ada started again, fresh: 10m idle`. Not while its hand is raised, an event or a prompt is queued for it, it waits on its background work or its prompt has text typed in it: then it waits for its next rest |
+| `stuck-on-leftover` (a starter) | A looping agent holding no issue, its turn over, has waited 5 minutes on something it left running in the background (a command, a watcher): it's given no issue until it's stopped | Asks the agent to stop it unless it's still needed, and say which. Again once it has waited 5 minutes after the turn that ask starts, 10 minutes apart at the soonest, 3 times in all; then you're told, and it's asked no more until it rests. It never stops a process itself |
+| `idle-too-long` (a starter) | The lead or the scribe (the roles with no labels, never given an issue by themselves) has been at the desk or done for 10 minutes since its last turn ended | Starts it again, fresh, as `r` does: its worktree, branch and issue stay, its conversation goes, so its next turn doesn't read a long one again. The Activity panel (and the Telegram Activity topic) says it: `ada started again, fresh: 10m idle`. Not while its hand is raised, an event or a prompt is queued for it, it waits on its background work or its prompt has text typed in it: then it waits for its next rest |
 
 A file of a starter's name in `.agent-workspace/monitors/` changes it for the team (`:extends t` and only the keys to
 change), replaces it, or turns it off (`:off t`); one in `.agent-shell/agent-workspace/monitors/`, for you alone
@@ -373,12 +373,12 @@ Scripts, CI or a timer can send the crew an event, delivered when its agent is f
 
 ## Notifications
 
-While you're in another app, a [notification](notifications.md) names the agent. It comes when the agent raises its
-hand ("ada (builder) wants to run npm install"), finishes a turn, gets stuck, naps (its loop found nothing left), or
-sends a message of its own. A click opens its crew with that agent selected. A crew's
+While you're in another app, a [notification](notifications.md) names the agent. It comes when the agent raises its hand
+("ada (builder) wants to run npm install"), finishes a turn, gets stuck, naps (no issue left for it), or sends a message
+of its own. A click opens its crew with that agent selected. A crew's
 [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) telling you something (after its
-last try) comes as one too, or, while you're away, in the crew's Telegram group. The crew's own question
-comes as a notification: an agent ended its turn twice with [no outcome of its
+last try) comes as one too, or, while you're away, in the crew's Telegram group. The crew's own question comes as a
+notification: an agent ended its turn twice with [no outcome of its
 issue](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#no-outcome-reported). A click
 opens the Activity panel, where the answers are. The same agent's notification of one kind doesn't come again within 10
 seconds, and agent-shell's own notifications leave a crew's sessions to these.

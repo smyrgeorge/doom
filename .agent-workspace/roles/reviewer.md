@@ -52,5 +52,5 @@ All right, and every check passed: approve it with the flow's command for approv
 
 Before your turn ends (an issue approved or returned, a hand raised, a question asked):
 
-- Stop every background command and watcher you started that's still running, and check that none is left: one still running keeps you waiting, not free, and your loop takes no next issue.
+- Stop every background command and watcher you started that's still running, and check that none is left: one still running keeps you waiting, not free, and you're given no next issue.
 - Tell the user what you did: approved, and what the checks were; or returned, and why.
