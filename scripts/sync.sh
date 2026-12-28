@@ -60,12 +60,14 @@ export DOOMDIR=${DOOMDIR:-$ROOT}
 
 # The repository this config lives in, pulled first, so doom sync builds its
 # latest init.el and packages.el. With new commits, this script runs again
-# from them (its latest: SYNC_SH_PULLED says not to pull it again).
-if [ -z "${SYNC_SH_PULLED:-}" ]; then
+# from them (its latest: SYNC_SH_PULLED, its process's id, kept by exec, says
+# not to pull it again; another's, as an Emacs started after doom sync has it,
+# pulls all the same).
+if [ "${SYNC_SH_PULLED:-}" != "$$" ]; then
   ui_step "This config pulled in $(ui_dim "$DOOMDIR")"
   if pull config "$DOOMDIR"; then
     ui_info "sync.sh run again, as pulled"
-    SYNC_SH_PULLED=1 exec bash "$0" "$@"
+    SYNC_SH_PULLED=$$ exec bash "$0" "$@"
   fi
 fi
 
@@ -87,7 +89,9 @@ fi
 ui_step "Doom synced with $(ui_dim "$DOOMDIR")"
 ui_cmd "doom sync${*:+ $*}"
 status=0
-"$DOOM_BIN" sync "$@" || status=$?
+# Not SYNC_SH_PULLED: doom sync writes this shell's environment into Doom's
+# env file, and Emacs, then its shells, would have it.
+env -u SYNC_SH_PULLED "$DOOM_BIN" sync "$@" || status=$?
 if [ "$status" -eq 0 ]; then
   ui_ok "synced: restart Emacs"
 else

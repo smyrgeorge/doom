@@ -22,7 +22,8 @@ its path."
                  (expand-file-name (concat "scripts/" script) dir) t))
     (make-directory (file-name-directory doom) t)
     (with-temp-file doom
-      (insert (format "#!/bin/sh\necho \"doom $* DOOMDIR=$DOOMDIR\" >> %s\nexit %d\n" log (or status 0))))
+      (insert (format "#!/bin/sh\necho \"doom $* DOOMDIR=$DOOMDIR${SYNC_SH_PULLED+ SYNC_SH_PULLED=$SYNC_SH_PULLED}\" >> %s\nexit %d\n"
+                      log (or status 0))))
     (set-file-modes doom #o755)
     dir))
 
@@ -151,6 +152,22 @@ sync; the script run again from them, not pulling again; doom sync once."
     (pcase-let ((`(,_ . ,output) (+test-sync-script--run dir nil)))
       (should (string-match-p "config: up to date" output))
       (should-not (string-match-p "run again" output)))))
+
+(ert-deftest sync-script/its-flag-not-in-doom-s-environment ()
+  "Pulled, run again: doom sync doesn't get SYNC_SH_PULLED (it would write it
+into Doom's env file). A SYNC_SH_PULLED it's run with (an Emacs's, from such
+an env file): pulled all the same."
+  (let* ((dir (+test-sync-script--dir))
+         (other (+test-sync-script--repo dir)))
+    (+test-sync-script--commit other "packages.el")
+    (pcase-let ((`(,status . ,output) (+test-sync-script--run dir '("SYNC_SH_PULLED=1"))))
+      (should (= status 0))
+      (should (string-match-p "config: 1 new commit" output))
+      (should (string-match-p "sync.sh run again, as pulled" output)))
+    (should (equal (+test-sync-script--git dir "rev-parse" "HEAD")
+                   (+test-sync-script--git other "rev-parse" "HEAD")))
+    (should (equal (+test-sync-script--calls dir)
+                   (list (concat "doom sync DOOMDIR=" (directory-file-name (file-truename dir))))))))
 
 (ert-deftest sync-script/the-config-not-pulled-synced-as-it-is ()
   "A local commit the remote hasn't, the remote ahead too: not pulled, said;
