@@ -500,7 +500,7 @@ back; no frame left marked (doom-pbk.71)."
 
 (ert-deftest e2e-agent-workspace/the-minimap ()
   "The minimap under the issue list: a lane each, quiet ones dots (their
-names only on hover), nothing under them; ada's and sam's
+names only on hover), the coordinator's under them; ada's and sam's
 cells as they do things, drawn a moment later, as tall; its avatars images;
 every lane's cells and bar at the same pixels (its glyphs evened); half a
 line of padding above its lanes and half a line under its last line
@@ -512,11 +512,11 @@ line of padding above its lanes and half a line under its last line
       (should (window-live-p window))
       (should (eq (window-parameter window 'window-side) 'left))
       ;; Each agent its line, quiet ones too (doom-pbk.91): a lane of dots,
-      ;; no name; nothing under them; as tall as they are, and their
-      ;; padding.
+      ;; no name; the coordinator's under them (doom-zdnk); as tall as they
+      ;; are, and their padding.
       (with-current-buffer (window-buffer window)
         (let ((none (car (with-selected-frame (window-frame window) (agent-workspace--minimap-glyph 'none)))))
-          (should (= 2 (how-many (concat (regexp-quote (apply #'concat (make-list agent-workspace-activity-minutes none)))
+          (should (= 3 (how-many (concat (regexp-quote (apply #'concat (make-list agent-workspace-activity-minutes none)))
                                          " │ ")
                                  (point-min) (point-max)))))
         (should (= 2 (how-many "at the desk" (point-min) (point-max))))
@@ -526,16 +526,17 @@ line of padding above its lanes and half a line under its last line
           (goto-char (point-min))
           (while (not (eobp))
             (should (or (get-text-property (point) 'agent-workspace-minimap-agent)
+                        (get-text-property (point) 'agent-workspace-minimap-coordinator)
                         (get-text-property (point) 'agent-workspace-lanes-pad)))
             (forward-line 1))))
-      (should (= (window-body-height window t) (+ pad (* 2 line) pad)))
+      (should (= (window-body-height window t) (+ pad (* 3 line) pad)))
       (redisplay t)
       (with-current-buffer (window-buffer window)
         ;; The first lane half a line down, the cursor on it; the window's
         ;; end, under the last lane, half a line further.
         (should (get-text-property (window-point window) 'agent-workspace-minimap-agent))
         (should (= (cdr (posn-x-y (posn-at-point (window-point window) window))) pad))
-        (should (= (cdr (window-text-pixel-size window (point-min) (point-max))) (+ pad (* 2 line) pad)))
+        (should (= (cdr (window-text-pixel-size window (point-min) (point-max))) (+ pad (* 3 line) pad)))
         (should (pos-visible-in-window-p (point-max) window)))
       ;; At work, a turn each, as a prompt sent starts it: its tool calls'
       ;; files shown.
@@ -551,7 +552,7 @@ line of padding above its lanes and half a line under its last line
                               3))
       (redisplay t)
       ;; As tall.
-      (should (= (window-body-height window t) (+ pad (* 2 line) pad)))
+      (should (= (window-body-height window t) (+ pad (* 3 line) pad)))
       (with-current-buffer (window-buffer window)
         (goto-char (point-min))
         (should (text-property-search-forward 'display nil (lambda (_ value) (eq (car-safe value) 'image))))
@@ -559,13 +560,14 @@ line of padding above its lanes and half a line under its last line
           (goto-char (point-min))
           (while (search-forward "│" nil t)
             (push (car (window-text-pixel-size window (line-beginning-position) (1- (point)))) bars))
-          (should (= (length bars) 2))
-          (should (= (car bars) (cadr bars))))))))
+          (should (= (length bars) 3))
+          (should (= (length (delete-dups bars)) 1)))))))
 
 (ert-deftest e2e-agent-workspace/the-minimap-scrolls-past-10-lanes ()
   "Fourteen agents in a frame with window dividers (Doom's, a pixel): the
-minimap as tall as 10 lanes and its padding, its lines whole (in whole
-lines a divider cut the last by a pixel, the cursor there scrolling them):
+minimap as tall as 10 lanes, the coordinator's and its padding, its lines
+whole (in whole lines a divider cut the last by a pixel, the cursor there
+scrolling them):
 its first 10 lanes. j past the tenth scrolls the lanes, not the window:
 the lanes from the second, the cursor on the eleventh, all whole; to the
 last lane, the same (doom-pbk.139: the window scrolled, its lines under
@@ -589,7 +591,7 @@ its bottom)."
               (should (= (length order) 14))
               (should (= (window-bottom-divider-width window) 1))
               (should (= (window-body-height window t) (let ((line (window-default-line-height window)))
-                                                         (+ (* 10 line) (* 2 (/ line 2))))))
+                                                         (+ (* 11 line) (* 2 (/ line 2))))))
               (with-selected-window window
                 (cl-flet ((whole (lane)
                             ;; Lane LANE's (from 0) agent's lanes drawn, from
@@ -606,7 +608,7 @@ its bottom)."
                                 (forward-line 1))
                               (should (= lanes 10)))
                             ;; The last lane shown, whole: under it only the
-                            ;; padding.
+                            ;; coordinator's and the padding.
                             (goto-char (point-max))
                             (while (not (get-text-property (line-beginning-position) 'agent-workspace-minimap-agent))
                               (forward-line -1))
@@ -636,8 +638,8 @@ its bottom)."
 
 (ert-deftest e2e-agent-workspace/the-minimap-s-bars-line-up ()
   "Lanes of different minutes (an edit every minute, none, mixed), each
-its role's icon after its avatar (a project's role without one: ▶): every
-lane's │ at the same x, its cells a column each, an edit's glyph (a nerd
+its role's icon after its avatar (a project's role without one: ▶), then
+the coordinator's: every lane's │ at the same x, its cells a column each, an edit's glyph (a nerd
 icon, drawn smaller) one at most too; no line past the window's edge (no
 $), a file named with glyphs drawn wider cut, else whole. In JetBrains
 Mono if it's here: it has no ✎, drawn from another font, 12 px for a
@@ -674,7 +676,7 @@ column of 8 (not there, as on Linux: a column)."
                 (goto-char (point-min))
                 (while (search-forward "│" nil t)
                   (push (car (posn-x-y (posn-at-point (1- (point)) window))) bars))
-                (should (= (length bars) 3))
+                (should (= (length bars) 4))
                 (should (= (length (delete-dups bars)) 1))
                 ;; Each lane its role's icon after its avatar.
                 (dolist (agent (list ada sam ken))
