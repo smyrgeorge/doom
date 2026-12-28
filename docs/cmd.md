@@ -161,7 +161,7 @@ cmd/agent-workspace give doom-a1b --to grace            # as t: claimed as grace
 cmd/agent-workspace move doom-a1b --outcome approved     # as x: an issue nobody works on, moved on
 cmd/agent-workspace sleep linus                         # as Z
 cmd/agent-workspace wake linus
-cmd/agent-workspace loop linus on                       # as L; off turns it off
+cmd/agent-workspace loop linus on                       # a worker's, as L; off turns it off
 ```
 
 | Command | Reply |

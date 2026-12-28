@@ -103,27 +103,33 @@ The crew's issues are the project's [Beads](issues.md) issues.
 ## This project's crew
 
 [Scaling](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#scaling) is on for this project. The
-committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the lead, ada. Scaling adds a builder, a
-reviewer, an investigator or a planner when an issue waits for one, and removes it again once it has been idle for long
-enough. The lead always stays.
+committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the lead, ada. The lead keeps its name, its
+role and its conversation, and always stays. Scaling adds
+[workers](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers) when issues wait and no worker
+is free, and removes each again once it has been idle for long enough. A worker takes the next ready issue, whatever its
+role: it builds one, then reviews another, in a fresh session each time.
+
+- Up to 7 workers with the lead (`max_agents` is 8), and at most 3 at once in one role.
+- The last place is kept for a role with no worker busy: with builds waiting, a review still gets a worker at once.
+- An issue that waits for a limit says which in the flow's pane.
 
 It's quicker here than by default; the options not named here are at their defaults:
 
 | Option | Here | Default | What it does |
 |---|---|---|---|
-| `add_after_minutes` | 5 | 10 | How long a role's issues wait before it gets one more agent. Its first comes at once |
-| `down_to_one_after_minutes` | 10 | 15 | How long an agent is idle before it goes, while its role has several, those at work counted |
-| `down_to_zero_after_minutes` | 30 | 60 | How long the last agent of a role is idle before it goes too |
+| `add_after_minutes` | 5 | 10 | How long a role's issues wait before one more worker is added for it. Its first comes at once |
+| `down_to_one_after_minutes` | 10 | 15 | How long a worker is idle before it goes, while the crew has several, those at work counted |
+| `down_to_zero_after_minutes` | 30 | 60 | How long the last worker is idle before it goes too |
 
 - **Builders come sooner:** a role's own options are under `roles`. The builder's `add_after_minutes` is 2, and its
-  `max` 3: issues to build wait 2 minutes for one more builder, up to 3 of them. Its other options are the crew's.
+  `max` 3: issues to build wait 2 minutes for one more worker, up to 3 building at once.
 - **Turn it off for everyone:** set `"enabled": false` under `scaling`, in the `settings` of
   `.agent-workspace/crew.json`.
 - **Turn it off on your machine alone:** add `"scaling": {"enabled": false}` to the `settings` of your own
   `.agent-shell/agent-workspace/crew.json`. Yours wins.
 - Press `gR` in the app after an edit of either file: the crew reads them only then, and as it opens.
-- **With scaling off, nobody builds, reviews or investigates** until you add an agent for it (`c` in the app). The
-  agents scaling added before stay.
+- **With scaling off, nobody builds, reviews or investigates** until you add a worker (`c`, then Worker, in the app). The
+  workers scaling added before stay.
 - Your own `crew.json` keeps the agents it has: one that's no longer in the committed crew stays in yours until scaling
   removes it or you forget it.
 
@@ -162,9 +168,9 @@ many as you want: no role of this project limits how many of it run.
 
 ## This project's reviewer
 
-The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. It's given the ready `review` issues, as
-many of it as [scaling](#this-projects-crew) or you add. It checks a change against its issue, then approves it or
-returns it to the builders, without asking you. It can't edit files, and it doesn't merge, push or load anything: its
+The reviewer, `.agent-workspace/roles/reviewer.md`, starts from the package's. Any free [worker](#this-projects-crew)
+takes a ready `review` issue as the reviewer, in a fresh session. It checks a change against its issue, then approves it
+or returns it to the builders, without asking you. It can't edit files, and it doesn't merge, push or load anything: its
 role denies it. What it approves goes on [with no agent](#once-its-approved).
 
 - It looks at the checks first:
@@ -263,8 +269,8 @@ its agent's commands say which part it's in, with nothing to report.
   - at `build` when it's complete: a builder can work from it alone. It waits for nobody. Agent UI's bug reports start
     there.
   - at `plan` when it's a rough idea, it looks too big for one branch, or nobody has read the code yet. A
-    [planner](#this-projects-planner) completes it first. With no planner in the crew, [scaling](#this-projects-crew)
-    adds one.
+    [planner](#this-projects-planner) completes it first. With no worker free, [scaling](#this-projects-crew) adds
+    one.
 - Such an issue has the labels `build` (or `plan`) and `flow:build`, and the library's when it changes one (`agent-ui`,
   `agent-workflow`, `agent-workspace`, `agent-workspace-telegram`). The library's label is no role's: it stays on the
   issue through every step and gets the builder and the reviewer their worktrees. Without `build` or `plan`, no agent

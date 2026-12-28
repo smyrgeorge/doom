@@ -246,9 +246,9 @@ half done, the hint never shown."
 
 (ert-deftest e2e-agent-workspace/c-then-a-crew ()
   "On an empty stage (its hint saying c: a new agent, or a crew), c then
-full typed in its menu: a scribe, a builder and a reviewer made and
-started, named from the pool, none looping, no name asked; the room
-says who was made, the stage has them. c then full again: nothing to add,
+full typed in its menu: a scribe and two workers, for its builder and its
+reviewer, made and started, named from the pool, none looping (its issues
+aren't Beads'), no name asked; the room says who was made, the stage has them. c then full again: nothing to add,
 refused, nothing made."
   (let* ((project (+test-e2e-aw--project))
          (default-directory project))
@@ -289,7 +289,8 @@ refused, nothing made."
               (should (equal (mapcar (lambda (agent) (list (agent-workspace-agent-name agent)
                                                            (agent-workspace-agent-role agent)))
                                      agents)
-                             '(("ada" "scribe") ("grace" "builder") ("linus" "reviewer"))))
+                             '(("ada" "scribe") ("grace" nil) ("linus" nil))))
+              (should (equal (mapcar #'agent-workspace-worker-p agents) '(nil t t)))
               (should (seq-every-p (lambda (agent) (eq (agent-workspace-agent-state agent) 'desk)) agents))
               (should-not (seq-some #'agent-workspace-agent-loop agents))
               ;; Each on the stage: its pane open, or its bar.
@@ -297,7 +298,7 @@ refused, nothing made."
                 (should (or (get-buffer-window (agent-workspace-agent-buffer agent))
                             (get-buffer-window (agent-workspace--bar-buffer agent)))))
               (with-current-buffer (agent-workspace--room-buffer project)
-                (should (string-search "crew full: + scribe ada, builder grace, reviewer linus"
+                (should (string-search "crew full: + scribe ada, worker grace, worker linus"
                                        (buffer-string))))
               ;; Again, from a bar: refused (C-g ends the question asked again).
               (select-window (seq-some (lambda (agent) (get-buffer-window (agent-workspace--bar-buffer agent)))
@@ -698,7 +699,7 @@ column of 8 (not there, as on Linux: a column)."
       (set-frame-font font nil t))))
 
 (ert-deftest e2e-agent-workspace/a-napping-loop-wakes-on-its-issues-changing ()
-  "A napping agent, its loop on, has its project's .beads watched (a GUI
+  "A napping worker, its loop on, has its project's .beads watched (a GUI
 Emacs gets file-notify's events): bd making its last-touched, then changing
 it, each time a look of the coordinator's a moment later."
   (skip-unless (executable-find "bd"))
@@ -706,11 +707,12 @@ it, each time a look of the coordinator's a moment later."
          (default-directory project)
          (root (agent-workspace--root project))
          (agent-workspace--crews (make-hash-table :test #'equal))
-         (session (generate-new-buffer "ada · builder"))
-         (ada (agent-workspace--make-agent :name "ada" :role "builder" :colour "blue" :state 'nap
+         (session (generate-new-buffer "ada · worker"))
+         (ada (agent-workspace--make-agent :name "ada" :colour "blue" :state 'nap
                                            :project root :buffer session :loop t))
          (looks 0))
     (call-process "bd" nil nil nil "init" "--quiet" "--skip-agents" "--prefix" "demo")
+    (agent-workspace--worker-set ada t)
     (puthash root (list ada) agent-workspace--crews)
     (cl-letf (((symbol-function 'agent-workspace--dispatch-look) (lambda (_project &optional _poll) (cl-incf looks))))
       (unwind-protect

@@ -27,7 +27,7 @@ happened there.
 | `agent-workspace-hand` | An agent of a [crew](agent-workspace.md) wants your permission or asks you something, named: "ada (builder) wants to run npm install" |
 | `agent-workspace-done` | An agent finished its turn: "ada (builder) finished doom-a1b" |
 | `agent-workspace-stuck` | An error stopped an agent, saying why |
-| `agent-workspace-napping` | A [looping](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#loops) agent found no ready issue left: "ada (builder) is napping: nothing to do" |
+| `agent-workspace-napping` | A worker whose loop is on ([Loops](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#loops)) found no ready issue left: "ada (worker) is napping: nothing to do" |
 | `agent-workspace-message` | An agent's own message: "ada (builder): the tests pass" |
 | `agent-workspace-monitor` | A crew's [monitor](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/monitors.md) tells you something, after its last try or as it says: "Monitor stuck-on-issue: linus stalled 1h 10m, after 3 tries", a click opening its crew. While you're [away](presence.md), it goes to the crew's [Telegram group](telegram.md#a-crew-in-a-group) instead |
 | `agent-workspace-question` | A crew asks you what to do: an agent [reported no outcome](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#no-outcome-reported) of its issue, twice, or [a merge](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#a-merge) the crew makes itself waits for you or failed three times. A click opens its Activity panel, where the answers are |
