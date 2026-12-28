@@ -1,5 +1,5 @@
 # An issue of this config's or of an agent library's (agent-ui, agent-workflow, agent-workspace,
-# agent-workspace-telegram), labelled flow:build and build (or plan, its first step a planner's), and the library's
+# agent-workspace-telegram, agent-panel), labelled flow:build and build (or plan, its first step a planner's), and the library's
 # label beside them, which stays on it through every step. Emacs follows a step's parts from the commands its agent
 # runs: a part's regexp matches one at its start, or after && or ;, not a grep for it or a watch on it.
 # Once it's approved, no agent has it: the crew's coordinator does publish, merge and load, in your main checkout. This

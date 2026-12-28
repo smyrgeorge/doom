@@ -33,6 +33,12 @@
           (select-window new))
         new))))
 
+(defun +my/tiling-agent-panel-split ()
+  "Agent panel's pane beside a session (`agent-panel-split-function'): a new
+pane, the session keeping the focus. The new window."
+  (let ((+my/focus-new-windows nil))
+    (+my/tiling-split)))
+
 (defun +my/tiling-arrange ()
   "SPC w a: lay the panes out as the tiling strategy does (config/tiling.el)."
   (interactive)

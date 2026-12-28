@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The checks of one of the agent libraries this config loads from its working
 # copy (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
-# in ~/dev), as its CI runs them: all of them pass before its commits are
-# pushed (skills/agent-libraries/SKILL.md).
+# agent-panel, in ~/dev), as its CI runs them: all of them pass before its
+# commits are pushed (skills/agent-libraries/SKILL.md).
 #
 #   scripts/lib-check.sh agent-workflow              every check
 #   scripts/lib-check.sh agent-workflow --no-update  its dependencies as they are
@@ -105,7 +105,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/suite-place.sh
 . "$ROOT/scripts/suite-place.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
 STEPS="deps compile alone lint test melpazoid"
 
 name='' update=1 from=deps wait=1 link_only=0
@@ -151,7 +151,7 @@ EMACS=${EMACS:-emacs}
 # agent's worktrees of them).
 MAKE_ARGS=("EMACS=$EMACS")
 AGENT_UI_DIR=''
-if [ "$name" != agent-ui ] && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
+if lib_on_agent_ui "$name" && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
   AGENT_UI_DIR=$LIB_AGENT_UI
   MAKE_ARGS+=("AGENT_UI=$AGENT_UI_DIR")
 fi

@@ -129,6 +129,18 @@
   (package! agent-workspace-telegram
     :recipe (:host github :repo "smyrgeorge/agent-workspace-telegram")))
 
+;; Agent panel: an agent-shell session's running subagents and background
+;; shells, a strip under its input and a panel of live views beside it
+;; (config/agent-panel.el), its own package (github.com/fpaschos/
+;; agent-panel), on agent-shell. From its working copy in ~/dev/agent-panel
+;; where there's one (its changes, as they're made); else from GitHub, not
+;; pinned: its latest commit (doom sync -u to update).
+(if (file-directory-p "~/dev/agent-panel")
+    (package! agent-panel
+      :recipe (:local-repo "~/dev/agent-panel"))
+  (package! agent-panel
+    :recipe (:host github :repo "fpaschos/agent-panel")))
+
 ;; Beads: a git-backed issue tracker (bd, scripts/tools.sh) in Emacs: SPC o i
 ;; (config/beads.el). Pinned: config/beads.el mends beads.el for bd 1.x, the
 ;; commit it was checked with (tests/unit/test-beads.el); vui, its UI library,

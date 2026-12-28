@@ -194,6 +194,10 @@ in a new pane when PREDICATE, called in the buffer being shown, says so
   "Commands opening an application in the window you're in (see TILING
 FIRST above): what they show goes where they ask, not in a new pane.")
 
+;; AGENT PANEL'S PANE beside a session (config/agent-panel.el): a new pane
+;; where the strategy puts it, as a raw split would copy the session's tabs.
+(setq agent-panel-split-function #'+my/tiling-agent-panel-split)
+
 (defvar +my/tiling-strategies
   '((tall :split +my/tiling-tall-split :arrange +my/tiling-tall-arrange
           :fits +my/tiling-tall-fits-p

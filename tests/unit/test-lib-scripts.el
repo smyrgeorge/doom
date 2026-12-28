@@ -641,10 +641,10 @@ Run by the user: none asked for."
       (should-not (+test-lib--suite-log libs)))))
 
 (ert-deftest lib-scripts/check-wrong-uses ()
-  "No library, one not of the four, two, a --from not a check, no
+  "No library, one not of the five, two, a --from not a check, no
 working copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
                     (("magit") "a library: agent-ui")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--from" "push") "--from push: one of deps, compile")
@@ -1072,8 +1072,8 @@ failing: 1, said, nothing loaded (or said half loaded). No Emacs: 3."
       (should (string-match-p "no Emacs to reach" (cdr run))))))
 
 (ert-deftest lib-scripts/reload-wrong-uses ()
-  "No library, one not of the four, an unknown option: 2, said."
-  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram")
+  "No library, one not of the five, an unknown option: 2, said."
+  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
                   (("magit") "a library")
                   (("agent-workflow" "--now") "no option --now")))
     (let ((run (apply #'+test-lib--run +test-lib--reload (car case))))
@@ -1338,10 +1338,10 @@ again; conflicts: left as it was)."
               (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))))
 
 (ert-deftest lib-scripts/push-wrong-uses ()
-  "No library, one not of the four, two, an unknown option, no working
+  "No library, one not of the five, two, an unknown option, no working
 copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
                     (("magit") "a library")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--now") "no option --now")
@@ -1990,6 +1990,38 @@ GitHub with branches but no main: refused."
         (should (string-search (format "==> Pushed\n  ✔ %s First\n" (substring head 0 7)) (cdr run)))
         (should (equal (+test-lib--on-github libs "agent-workspace-telegram") head))
         (should (string-search "agent-workspace-telegram pushed, not loaded: no Emacs to reach" (cdr run)))))))
+
+;; ====== A LIBRARY BUILT ON AGENT-SHELL ALONE ======
+
+(ert-deftest lib-scripts/agent-panel-stands-alone ()
+  "agent-panel, built on agent-shell alone: checked without Agent UI (no
+AGENT_UI given), and pushed while agent-ui has commits not on its GitHub,
+nothing of agent-ui's asked."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-panel/" libs)))
+    (+test-lib--write (expand-file-name "Makefile" dir)
+                      (string-replace "agent-workflow.el agent-workflow-extra.el" "agent-panel.el"
+                                      +test-lib--makefile))
+    (+test-lib--write (expand-file-name "agent-panel.el" dir)
+                      ";;; agent-panel.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-panel)\n")
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-panel")
+    ;; agent-ui ahead of its GitHub: no matter to agent-panel.
+    (+test-lib--commit libs "agent-ui" "agent-ui.el" "(provide 'agent-ui) ;; new\n")
+    (+test-lib--commit libs "agent-panel" "agent-panel.el"
+                       ";;; agent-panel.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-panel) ;; new\n")
+    (let ((run (apply #'+test-lib--run +test-lib--check
+                      (cons "agent-panel" (cdr (+test-lib--check-args libs nil))))))
+      (should (eql (car run) 0))
+      (should (string-search "agent-panel: every check passed" (cdr run))))
+    (should (equal (car (+test-lib--calls libs dir)) "deps AGENT_UI="))
+    (let ((run (+test-lib--run +test-lib--push "agent-panel" "NO_SERVER=1"
+                               (concat "AGENT_LIBS=" libs) (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                               (concat "EMACSCLIENT=" (+test-lib--client libs libs)))))
+      (should (eql (car run) 3))
+      (should-not (string-search "agent-ui" (cdr run)))
+      (should (equal (+test-lib--on-github libs "agent-panel")
+                     (+test-lib--git dir "rev-parse" "HEAD"))))))
 
 (ert-deftest lib-scripts/a-license-before-the-first-push ()
   "melpazoid's \"Add a LICENSE file\" (GitHub's API, seeing no license in an
