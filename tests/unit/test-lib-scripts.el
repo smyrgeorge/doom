@@ -537,6 +537,10 @@ waits, leaving the lock and the turns as they are."
             (setq processes (append processes (list (+test-lib--waiting lock poll "--from" "lint")))))
           (let ((turns (directory-files queue nil "\\`[0-9]")))
             (should (length= turns 3))
+            ;; Each says who holds the lock, and who waits before it.
+            (should (string-search (format "waiting: another check runs: agent-ui (pid %d, since 10:00:00); the first that waits: agent-workflow (pid %d)"
+                                           (emacs-pid) (process-id (car processes)))
+                                   (+test-lib--said (nth 2 processes))))
             (signal-process (car processes) 'STOP)
             (delete-directory lock t)
             (let ((run (+test-lib--check (+test-lib--libs) (concat "LIB_CHECK_LOCK=" lock) "--no-wait")))

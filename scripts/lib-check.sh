@@ -265,11 +265,7 @@ take_lock() {
       exit 1
     fi
     if [ "$said" = 0 ]; then
-      if [ -n "$before" ]; then
-        ui_info "waiting: other checks arrived before, the first that waits: $before"
-      else
-        ui_info "waiting: another check runs: $(lock_holder)"
-      fi
+      ui_info "waiting: another check runs: $(lock_holder || echo 'the next one, about to')${before:+; the first that waits: $before}"
       said=1
     fi
     # In the background, and waited for: a signal then ends this check at
