@@ -9,6 +9,8 @@
 #   scripts/lib-check.sh agent-ui --from test        from that check on
 #   scripts/lib-check.sh agent-ui --no-wait          fail if another check runs
 #   scripts/lib-check.sh agent-ui --link-deps        a worktree's .deps/, no check
+#   scripts/lib-check.sh agent-ui --quick [TEST...]  the tests that cover the
+#                                                    change alone, not to push
 #
 # What it checks: the commit of a crew's agent's own worktree of the library,
 # when the agent running it has one (scripts/lib-where.sh: a builder's or a reviewer's,
@@ -53,6 +55,15 @@
 # or recorded, no lock nor place waited for. The working copy's own .deps/ is
 # left as it is.
 #
+# --quick: a change checked while it's built and reviewed, the full check
+# left to what publishes it (scripts/flow-publish.sh). compile, alone, lint,
+# at once, then make test on the test files that cover what changed since the branch
+# the working copy is on (scripts/lib-tests.sh), and the TESTs named (a path,
+# a name, or short: minimap). No melpazoid, and no deps: nothing fetched, an
+# agent's worktree's .deps/ set up as --link-deps does. It says the test
+# files it ran, and the files changed that none covers. JOBS (default 4):
+# test files at once, for the libraries whose tests run so.
+#
 # An agent's worktree's .deps itself a link (to the working copy's, say): git
 # ignores the folder, not a link, so nothing would be recorded, and a check
 # would write through it. --link-deps, and a run before it looks at what's
@@ -72,6 +83,16 @@
 # clones in .deps/ (an agent's worktree's are links to the working copy's),
 # which `deps' resets.
 #
+# A --quick one of an agent's worktree doesn't wait for them, nor takes a
+# place for a test suite (below): a few test files, 4 at once at most, leave a
+# full one beside it the CPUs its tests need, and waiting its 10 minutes would
+# lose what it's for. Tried on 2026-12-28: a full check of agent-workspace
+# passed with two quick ones beside it, one after the other, and so did they,
+# at a load of 25 to 33 on 10 CPUs.
+# One at a time in the same worktree all the same (they write the same .elc:
+# LIB_CHECK_LOCK.AGENT-NAME). In the working copy it waits as a full one
+# does, which compiles there too.
+#
 # Run by an agent of a crew, a check is one of the crew's test suites too: with
 # the lock, it waits for a place (scripts/suite-place.sh; --no-wait: it
 # fails). The lock first, so a check waiting for it takes no place.
@@ -88,10 +109,17 @@
 # check failing takes back what passed on its commit, on no other. A commit's
 # folder untouched for 30 days goes, as a check starts.
 #
+# A --quick pass is recorded apart, for the reviewer: LIB_CHECK_STAMPS/NAME/
+# COMMIT/quick, the test files it ran, a line each, then "not covered: FILE"
+# for each file changed that none covers. None of its checks is recorded as a
+# full one's, so lib-push.sh never takes it for a pass. Any check failing on
+# the commit, a quick one's or a full one's, takes it back.
+#
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
 # EMACS (default emacs) compiles and tests; LOG_DIR (default
-# $TMPDIR/lib-check/NAME) gets a log a check. LIB_CHECK_FAILED (a file, for
+# $TMPDIR/lib-check/NAME; --quick's, its quick/, or quick-AGENT/ for an
+# agent's worktree) gets a log a check. LIB_CHECK_FAILED (a file, for
 # scripts/flow-publish.sh) gets the checks that failed, named. Exit status: 0 every check
 # passed, 1 one didn't, 2 a wrong use.
 
@@ -102,29 +130,39 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/scripts/ui.sh"
 # shellcheck source=scripts/lib-where.sh
 . "$ROOT/scripts/lib-where.sh"
+# shellcheck source=scripts/lib-tests.sh
+. "$ROOT/scripts/lib-tests.sh"
 # shellcheck source=scripts/suite-place.sh
 . "$ROOT/scripts/suite-place.sh"
 
 LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram"
 STEPS="deps compile alone lint test melpazoid"
 
-name='' update=1 from=deps wait=1 link_only=0
+name='' update=1 from=deps wait=1 link_only=0 quick=0 only_full='' extra=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
-    --no-update) update=0 ;;
+    --no-update) update=0 only_full=$1 ;;
     --no-wait) wait=0 ;;
-    --link-deps) link_only=1 ;;
+    --link-deps) link_only=1 only_full=$1 ;;
+    --quick) quick=1 ;;
     --from)
       [ $# -gt 1 ] || { ui_error "lib-check.sh: --from needs a check: $STEPS"; exit 2; }
-      shift; from=$1 ;;
-    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK, --link-deps)"; exit 2 ;;
+      only_full=$1; shift; from=$1 ;;
+    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK, --link-deps, --quick)"; exit 2 ;;
     *)
-      [ -z "$name" ] || { ui_error "lib-check.sh: one library at a time"; exit 2; }
-      name=$1 ;;
+      if [ -z "$name" ]; then name=$1; else extra+=("$1"); fi ;;
   esac
   shift
 done
+if [ "$quick" = 0 ] && [ ${#extra[@]} -gt 0 ]; then
+  ui_error "lib-check.sh: one library at a time (its tests are named with --quick)"
+  exit 2
+fi
+if [ "$quick" = 1 ] && [ -n "$only_full" ]; then
+  ui_error "lib-check.sh: --quick or $only_full, not both"
+  exit 2
+fi
 case " $LIBS " in
   *" $name "*) ;;
   *) ui_error "lib-check.sh: a library: ${LIBS// /, }"; exit 2 ;;
@@ -141,8 +179,16 @@ if [ "$LIB_WORKTREE" = 1 ]; then
 else
   [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no working copy of $name in $LIBS_DIR (a Makefile)"; exit 2; }
 fi
+# The agent whose worktree it is.
+AGENT=''
+[ "$LIB_WORKTREE" = 0 ] || AGENT=$(basename "$(dirname "$DIR")")
 TMP=${TMPDIR:-/tmp}
-LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name}
+if [ "$quick" = 1 ]; then
+  # Not a full one's, nor another agent's, which may run beside it.
+  LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name/quick${AGENT:+-$AGENT}}
+else
+  LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name}
+fi
 mkdir -p "$LOG_DIR"
 EMACS=${EMACS:-emacs}
 
@@ -168,6 +214,8 @@ fi
 # the first whose check is alive tries to take the lock.
 
 LOCK=${LIB_CHECK_LOCK:-$HOME/.cache/agent-libraries/lib-check.lock}
+# A quick one's of an agent's worktree: that worktree's.
+[ "$quick" = 0 ] || [ "$LIB_WORKTREE" = 0 ] || LOCK=$LOCK.$AGENT-$name
 QUEUE=$LOCK.queue
 TURN='' HELD=0 NAP=''
 
@@ -395,7 +443,16 @@ check_alone() {
 
 check_lint() { make lint "${MAKE_ARGS[@]}"; }
 
-check_test() { make test "${MAKE_ARGS[@]}"; }
+# --quick: the test files that cover the change, the library's own helper
+# before them.
+check_test() {
+  if [ "$quick" = 0 ]; then
+    make test "${MAKE_ARGS[@]}"
+  else
+    JOBS=${JOBS:-4} make test "${MAKE_ARGS[@]}" \
+      TEST_FILES="tests/$name-test-helper.el ${LIB_TESTS//$'\n'/ }"
+  fi
+}
 
 # Said in its log, and by the run, when melpazoid's license finding is
 # taken as information (license_before_first_push).
@@ -474,16 +531,33 @@ record() {
     commit=''
     return 0
   fi
+  [ "$quick" = 0 ] || return 0
   [ "$1" = deps ] && [ "$update" = 0 ] && return 0
   mkdir -p "$STAMPS/$commit"
   touch "$STAMPS/$commit/$1" "$STAMPS/$commit"
 }
 
 # CHECK failed: what passed on the commit checked taken back, its CHECK and
-# its pass; other commits' left.
+# its passes; other commits' left.
 forget() {
   [ -n "$commit" ] || return 0
-  rm -f "$STAMPS/$commit/$1" "$STAMPS/$commit/passed"
+  rm -f "$STAMPS/$commit/$1" "$STAMPS/$commit/passed" "$STAMPS/$commit/quick"
+}
+
+# Every check of a quick one passed: recorded on the commit checked, apart
+# from a full one's, with what it ran. Said either way.
+passed_quick() {
+  if [ -z "$commit" ]; then
+    ui_warn "not recorded: $unrecorded"
+    return 0
+  fi
+  mkdir -p "$STAMPS/$commit"
+  {
+    [ -z "$LIB_TESTS" ] || printf '%s\n' "$LIB_TESTS"
+    [ -z "$LIB_UNCOVERED" ] || printf '%s\n' "$LIB_UNCOVERED" | sed 's/^/not covered: /'
+  } >"$STAMPS/$commit/quick"
+  touch "$STAMPS/$commit"
+  ui_ok "a quick pass, for the review (lib-push.sh wants the full check): $(git -C "$DIR" log -1 --format='%h %s' "$commit")"
 }
 
 # Every check passed on the commit checked, this run or one before: it's
@@ -510,6 +584,9 @@ passed() {
 # Run at once, started when the first of them is: melpazoid needs nothing
 # of the tests', and each takes minutes.
 TOGETHER="test melpazoid"
+# --quick: before its tests. compile and alone both write the .elc, each whole
+# (Emacs renames a finished one into place).
+QUICK_TOGETHER="compile alone lint"
 
 # CHECK run in the checkout, its output in its log: its exit status.
 run_logged() { (cd "$DIR" && "check_$1") >"$LOG_DIR/$1.log" 2>&1 </dev/null; }
@@ -573,7 +650,9 @@ stop_running() {
 # the run failing if any did (they're named in their order).
 run_together() {
   local check job status start=$SECONDS failures='' named=''
-  ui_step "$(printf '%s and ' "$@" | sed 's/ and $//'), at once"
+  named=$(printf '%s, ' "$@" | sed 's/, $//; s/\(.*\), /\1 and /')
+  ui_step "$named, at once"
+  named=''
   for check in "$@"; do
     run_logged "$check" &
     RUNNING="$RUNNING $check:$!"
@@ -611,7 +690,9 @@ if [ "$link_only" = 1 ]; then
   exit 0
 fi
 take_lock
-if [ "$wait" = 0 ]; then
+if [ "$quick" = 1 ]; then
+  :
+elif [ "$wait" = 0 ]; then
   suite_place "$ROOT" "lib-check.sh $name" --no-wait || { ui_error "lib-check.sh: no place for a test suite (--no-wait)"; exit 1; }
 else
   suite_place "$ROOT" "lib-check.sh $name"
@@ -622,6 +703,27 @@ repair_deps || exit 1
 ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
 commit=$(clean_commit)
 unrecorded='uncommitted changes (or not a repository of its own): commit, then check'
+if [ "$quick" = 1 ]; then
+  lib_tests "$DIR" "$name" "$(lib_branch "$LIB_COPY")" ${extra[@]+"${extra[@]}"} ||
+    { ui_error "lib-check.sh: $LIB_TESTS_ERROR"; exit 2; }
+  if [ "$LIB_WORKTREE" = 1 ]; then
+    (cd "$DIR" && link_deps) >/dev/null || { ui_error "lib-check.sh: $DIR/.deps not set up"; exit 1; }
+  fi
+  if [ -n "$LIB_TESTS" ]; then
+    ui_info "tests that cover the change, or named: ${LIB_TESTS//$'\n'/ }"
+  else
+    ui_warn "no test covers the change, and none is named: no test is run"
+  fi
+  while IFS= read -r file; do
+    [ -z "$file" ] || ui_warn "no test covers $file"
+  done <<<"$LIB_UNCOVERED"
+  # shellcheck disable=SC2086 # QUICK_TOGETHER: a check a word
+  run_together $QUICK_TOGETHER
+  [ -z "$LIB_TESTS" ] || run_check test
+  ui_ok "$name: the quick check passed ($SECONDS s)${LIB_TESTS:+, its tests: ${LIB_TESTS//$'\n'/ }}"
+  passed_quick
+  exit 0
+fi
 started=0 ran=''
 for check in $STEPS; do
   [ "$check" = "$from" ] && started=1
