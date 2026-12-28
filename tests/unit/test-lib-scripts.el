@@ -50,6 +50,8 @@
 ;; The working copy on another branch than main: the commit landed on that
 ;; branch and loaded, nothing pushed; refused as for main; merged into main
 ;; by the user, pushed.
+;; The checks that wait for the lock: in the order they arrived, one stopped
+;; or killed losing its turn.
 ;; agent-workspace-telegram, built on agent-workspace: checked against its
 ;; working copy too (an agent's worktree of it on the same branch, else the
 ;; working copy's), pushed only once its commits are on its GitHub; its
@@ -472,6 +474,120 @@ check that died is taken over. A check lets go of it as it ends."
       (should (eql (car run) 0))
       (should (string-search "a check that ended without letting go held the lock: agent-ui (pid 999999" (cdr run)))
       (should-not (file-exists-p lock)))))
+
+;; Checks that wait: each on a library's stand-in of its own, so that its
+;; calls say it ran; the lock held by this Emacs until the test lets it go.
+
+(defun +test-lib--hold (lock)
+  "LOCK held, by this Emacs."
+  (+test-lib--write (expand-file-name "holder" lock) (format "%d agent-ui 10:00:00\n" (emacs-pid))))
+
+(defun +test-lib--waiting (lock poll &rest args)
+  "A check started, with ARGS, that waits for LOCK, held, looking every
+POLL seconds: its process, once it said it waits."
+  (pcase-let* ((`(,env . ,arguments)
+                (+test-lib--split (+test-lib--check-args (+test-lib--libs)
+                                                         (append (list (concat "LIB_CHECK_LOCK=" lock)
+                                                                       (format "LIB_CHECK_POLL=%s" poll))
+                                                                 args))))
+               (process (let ((process-environment (+test-lib--environment env)))
+                          (make-process :name "lib-check" :buffer (generate-new-buffer " *lib-check*")
+                                        :command (append (list "bash" +test-lib--check) arguments)
+                                        :connection-type 'pipe))))
+    (should (+test-wait-for (lambda () (string-search "waiting: " (+test-lib--said process))) 10))
+    process))
+
+(defun +test-lib--said (process)
+  "What the check PROCESS wrote."
+  (with-current-buffer (process-buffer process) (buffer-string)))
+
+(defun +test-lib--end (processes)
+  "The checks PROCESSES stopped, their buffers killed."
+  (dolist (process processes)
+    (when (process-live-p process) (delete-process process))
+    (kill-buffer (process-buffer process))))
+
+(defun +test-lib--ended-in-order (processes)
+  "Wait for the checks PROCESSES to pass: they, in the order they ended.
+One runs at a time, so it's the order they ran in."
+  (let (ended)
+    (should (+test-wait-for (lambda ()
+                              (dolist (process processes)
+                                (unless (or (process-live-p process) (memq process ended))
+                                  (push process ended)))
+                              (length= ended (length processes)))
+                            60))
+    (dolist (process processes)
+      (should (eql (process-exit-status process) 0)))
+    (nreverse ended)))
+
+(ert-deftest lib-scripts/waiting-checks-in-order ()
+  "The checks that wait for the lock run in the order they arrived, the
+first looking at it the least often (stopped, SIGSTOP, while the lock is
+let go, so that the others have the time to overtake it); one that arrives as the lock is free,
+others waiting, runs after them. --no-wait then fails at once, saying who
+waits, leaving the lock and the turns as they are."
+  (let* ((lock (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+         (queue (concat lock ".queue"))
+         processes)
+    (+test-lib--hold lock)
+    (unwind-protect
+        (progn
+          (dolist (poll '(1 0.5 0.1))
+            (setq processes (append processes (list (+test-lib--waiting lock poll "--from" "lint")))))
+          (let ((turns (directory-files queue nil "\\`[0-9]")))
+            (should (length= turns 3))
+            (signal-process (car processes) 'STOP)
+            (delete-directory lock t)
+            (let ((run (+test-lib--check (+test-lib--libs) (concat "LIB_CHECK_LOCK=" lock) "--no-wait")))
+              (should (eql (car run) 1))
+              (should (string-search (format "another check waits for its turn: agent-workflow (pid %d) (--no-wait)"
+                                             (process-id (car processes)))
+                                     (cdr run))))
+            (should-not (file-exists-p lock))
+            (should (equal (directory-files queue nil "\\`[0-9]") turns)))
+          ;; The lock free, and one more arriving.
+          (setq processes (append processes (list (+test-lib--waiting lock 0.1 "--from" "lint"))))
+          ;; Several looks of the others at it.
+          (sleep-for 1)
+          (should-not (file-exists-p lock))
+          (signal-process (car processes) 'CONT)
+          (should (equal (+test-lib--ended-in-order processes) processes))
+          (should-not (file-exists-p lock))
+          (should-not (directory-files queue nil "\\`[0-9]")))
+      (+test-lib--end processes))))
+
+(ert-deftest lib-scripts/a-waiting-check-stopped ()
+  "A check that waits, stopped (TERM) or killed (KILL), loses its turn: the
+next one runs, taking over the lock of a check that died. One stopped ends
+at once, its turn given back. A turn whose pid another process has since
+\(this Emacs) holds up none."
+  (let* ((lock (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+         (queue (concat lock ".queue"))
+         processes)
+    (+test-lib--hold lock)
+    (+test-lib--write (expand-file-name (format "00000001.%d.agent-ui" (emacs-pid)) queue) "")
+    (unwind-protect
+        (progn
+          (dolist (poll '(60 60 0.2))
+            (setq processes (append processes (list (+test-lib--waiting lock poll "--from" "lint")))))
+          (pcase-let ((`(,stopped ,killed ,next) processes))
+            (should-not (file-exists-p (expand-file-name (format "00000001.%d.agent-ui" (emacs-pid)) queue)))
+            (signal-process stopped 'TERM)
+            (should (+test-wait-for (lambda () (not (process-live-p stopped))) 10))
+            (should (eql (process-exit-status stopped) 130))
+            (should (length= (directory-files queue nil "\\`[0-9]") 2))
+            ;; The lock isn't its: left to its holder.
+            (should (file-exists-p lock))
+            (signal-process killed 'KILL)
+            (should (+test-wait-for (lambda () (not (process-live-p killed))) 10))
+            (+test-lib--write (expand-file-name "holder" lock) "999999 agent-ui 10:00:00\n")
+            (should (equal (+test-lib--ended-in-order (list next)) (list next)))
+            (should (string-search "a check that ended without letting go held the lock: agent-ui (pid 999999"
+                                   (+test-lib--said next))))
+          (should-not (file-exists-p lock))
+          (should-not (directory-files queue nil "\\`[0-9]")))
+      (+test-lib--end processes))))
 
 (defun +test-lib--suite-doom (libs script)
   "A folder Doom built agent-workspace in, beside LIBS, for DOOM_EMACS_DIR:

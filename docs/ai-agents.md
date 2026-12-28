@@ -242,8 +242,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - `--link-deps` only links those, for an agent to run a few tests before the checks. A worktree's `.deps` that is
   itself a link is replaced with a real folder, by `--link-deps` or a check. In `~/dev`, `.deps` is left as it is.
 - One check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
-  agents. A second one waits, saying which holds the lock, then runs. `--no-wait` fails at once instead. A lock left by
-  a check that died is taken over.
+  agents. A second one waits, saying which holds the lock, then runs. Those that wait run in the order they arrived, a
+  publish's check too. One that's stopped or killed loses its turn. `--no-wait` fails at once instead, when a check runs
+  or waits. A lock left by a check that died is taken over, by the first that waits.
 - Run by an agent of the crew, a check is also one of the crew's
   [test suites](agent-workspace.md#test-suites-at-once): it waits for a place too.
 - `lib-check.sh` checks a commit: commit first. Each check passing on it, nothing uncommitted before and after, is
@@ -280,7 +281,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `AGENT_REPOSITORIES` | `.agent-shell/repositories` in the main checkout | Where a crew's agents have their worktrees of the libraries |
 | `EMACSCLIENT` | `emacsclient` | How `lib-reload.sh` reaches your Emacs |
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs |
-| `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time |
+| `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time. Beside it, `lib-check.lock.queue` has the turns of those that wait |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 | `LIB_PUBLISH_DIR` | `~/.cache/agent-libraries/publish` | Where `flow-publish.sh` makes its worktrees, removed as it ends |
 

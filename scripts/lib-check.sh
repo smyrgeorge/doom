@@ -63,11 +63,14 @@
 # the crew's builders and reviewers): the libraries' tests time their agents, and a
 # second run beside them makes them miss (melpazoid's Docker runs beside
 # them all the same: a test it makes miss is a bug to fix). A second waits,
-# saying which holds the lock, then runs (--no-wait: it fails at once
-# instead); a lock left by a check that died is taken over. LIB_CHECK_LOCK
-# (default ~/.cache/agent-libraries/lib-check.lock) is the lock. Beside the
-# tests' timing, two would share the clones in .deps/ (an agent's worktree's
-# are links to the working copy's), which `deps' resets.
+# saying which holds the lock, then runs; those that wait run in the order
+# they arrived, one stopped or killed losing its turn. --no-wait: it fails at
+# once instead, when a check runs or waits. A lock left by a check that died
+# is taken over, by the first that waits. LIB_CHECK_LOCK (default
+# ~/.cache/agent-libraries/lib-check.lock) is the lock, LIB_CHECK_LOCK.queue
+# the turns of those that wait. Beside the tests' timing, two would share the
+# clones in .deps/ (an agent's worktree's are links to the working copy's),
+# which `deps' resets.
 #
 # Run by an agent of a crew, a check is one of the crew's test suites too: with
 # the lock, it waits for a place (scripts/suite-place.sh; --no-wait: it
@@ -160,9 +163,13 @@ fi
 
 # ====== ONE AT A TIME ======
 # A folder made (atomically) for the time of a check, its holder in it: its
-# pid, library and start.
+# pid, library and start. Those that wait for it have a turn each, a file of
+# QUEUE named NUMBER.PID.LIBRARY, its number after the last one's there: only
+# the first whose check is alive tries to take the lock.
 
 LOCK=${LIB_CHECK_LOCK:-$HOME/.cache/agent-libraries/lib-check.lock}
+QUEUE=$LOCK.queue
+TURN='' HELD=0 NAP=''
 
 # The lock's holder, in words: agent-workflow (pid 4242, since 23:45:01).
 lock_holder() {
@@ -171,39 +178,111 @@ lock_holder() {
   printf '%s (pid %s, since %s)' "$lib" "$pid" "$since"
 }
 
-take_lock() {
-  local said=0 pid
-  mkdir -p "$(dirname "$LOCK")"
-  until mkdir "$LOCK" 2>/dev/null; do
-    pid=$(cut -d' ' -f1 "$LOCK/holder" 2>/dev/null || true)
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-      ui_warn "a check that ended without letting go held the lock: $(lock_holder); taken over"
-      rm -rf "$LOCK"
-      continue
+# This check's turn, after those there. Two arriving at the same instant may
+# get the same number: their pids then order them.
+take_turn() {
+  local file last=0
+  mkdir -p "$QUEUE"
+  for file in "$QUEUE"/[0-9]*; do
+    [ -e "$file" ] || continue
+    last=${file##*/}
+    last=${last%%.*}
+  done
+  TURN=$QUEUE/$(printf '%08d' $((10#$last + 1))).$$.$name
+  : >"$TURN"
+}
+
+# PID is a check's, alive: not one killed whose pid another process has since.
+# ps saying nothing (not allowed, in a sandbox), alive is enough.
+check_alive() {
+  local command
+  kill -0 "$1" 2>/dev/null || return 1
+  command=$(ps -o command= -p "$1" 2>/dev/null) || return 0
+  case $command in ''|*lib-check.sh*) return 0 ;; *) return 1 ;; esac
+}
+
+# The first check that waits before this one (before any, if this one has no
+# turn), in words; nothing if none does. Turns of checks that died removed.
+waits_before() {
+  local file pid lib
+  for file in "$QUEUE"/[0-9]*; do
+    [ -e "$file" ] || continue
+    [ "$file" != "$TURN" ] || return 0
+    pid=${file##*/}
+    pid=${pid#*.}
+    lib=${pid#*.}
+    pid=${pid%%.*}
+    if check_alive "$pid"; then
+      printf '%s (pid %s)' "$lib" "$pid"
+      return 0
     fi
-    # Its holder not written yet: being taken this instant, or left so by a
-    # check killed just then (a minute on: taken over).
-    if [ -z "$pid" ]; then
-      if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+    rm -f "$file"
+  done
+}
+
+# This check's turn and lock given back, as it ends.
+let_go() {
+  stop_running
+  [ -z "$NAP" ] || kill "$NAP" 2>/dev/null || true
+  [ -z "$TURN" ] || rm -f "$TURN"
+  [ "$HELD" = 0 ] || rm -rf "$LOCK"
+}
+
+take_lock() {
+  local said=0 pid before
+  mkdir -p "$(dirname "$LOCK")"
+  trap let_go EXIT
+  trap 'exit 130' INT TERM
+  [ "$wait" = 0 ] || take_turn
+  while :; do
+    before=$(waits_before)
+    pid=''
+    if [ -z "$before" ]; then
+      ! mkdir "$LOCK" 2>/dev/null || break
+      pid=$(cut -d' ' -f1 "$LOCK/holder" 2>/dev/null || true)
+      if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+        ui_warn "a check that ended without letting go held the lock: $(lock_holder); taken over"
         rm -rf "$LOCK"
-      else
-        sleep 1
+        continue
       fi
-      continue
+      # Its holder not written yet: being taken this instant, or left so by a
+      # check killed just then (a minute on: taken over).
+      if [ -z "$pid" ]; then
+        if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+          rm -rf "$LOCK"
+        else
+          sleep 1
+        fi
+        continue
+      fi
     fi
     if [ "$wait" = 0 ]; then
-      ui_error "lib-check.sh: another check runs: $(lock_holder) (--no-wait)"
+      if [ -n "$before" ]; then
+        ui_error "lib-check.sh: another check waits for its turn: $before (--no-wait)"
+      else
+        ui_error "lib-check.sh: another check runs: $(lock_holder) (--no-wait)"
+      fi
       exit 1
     fi
     if [ "$said" = 0 ]; then
-      ui_info "waiting: another check runs: $(lock_holder)"
+      if [ -n "$before" ]; then
+        ui_info "waiting: other checks arrived before, the first that waits: $before"
+      else
+        ui_info "waiting: another check runs: $(lock_holder)"
+      fi
       said=1
     fi
-    sleep "${LIB_CHECK_POLL:-5}"
+    # In the background, and waited for: a signal then ends this check at
+    # once, not once the sleep is over.
+    sleep "${LIB_CHECK_POLL:-5}" >/dev/null 2>&1 &
+    NAP=$!
+    wait "$NAP" || true
+    NAP=''
   done
+  HELD=1
   printf '%s %s %s\n' "$$" "$name" "$(date +%H:%M:%S)" >"$LOCK/holder"
-  trap 'stop_running; rm -rf "$LOCK"' EXIT
-  trap 'exit 130' INT TERM
+  [ -z "$TURN" ] || rm -f "$TURN"
+  TURN=''
 }
 
 # ====== THE CHECKS ======

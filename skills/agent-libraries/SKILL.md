@@ -296,7 +296,7 @@ planner has completed it.
 - **The step `publish`:** `lib-push.sh` on each library of the issue, which pushes (or lands on BASE) and loads. A
   conflict or a failing check returns the issue to the builders, why in its notes.
 - **Several at once:** on different libraries, or the same one.
-  - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it.
+  - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it, and run in the order they arrived.
   - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. The step `publish` rebases its
     branch on it, runs `lib-check.sh` again, then pushes. Its commits conflicting: the issue goes back to `build`, and
     the builder who's given it rebases them.
