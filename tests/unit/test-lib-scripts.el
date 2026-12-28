@@ -13,7 +13,7 @@
 ;;
 ;; lib-check: deps (its clones at their latest, --no-update leaves them),
 ;; compile, each file alone (a function of another file undeclared fails
-;; it), lint, test, melpazoid (a finding fails it, information doesn't), in
+;; it; several at once, each one's output whole under its name), lint, test, melpazoid (a finding fails it, information doesn't), in
 ;; order, stopping at the first failure, but melpazoid beside the tests
 ;; (each said as it ends, both waited for: one failing while the other
 ;; passes, both failing; stopped with the run); --from (test: both,
@@ -312,6 +312,53 @@ compiles with the others, not alone (as melpazoid compiles it)."
       (should (string-match-p "^  ✖ alone " (cdr run)))
       (should (string-match-p "agent-workflow--other.*not known to be defined" (cdr run)))
       (should-not (seq-some (lambda (call) (string-prefix-p "lint" call)) (+test-lib--calls libs))))))
+
+;; A form for a file of the stand-in library: compiled, it writes its name in
+;; started/, then waits for WAITS files to have (10 s at most, then fails).
+(defun +test-lib--meets (name started waits)
+  "A file NAME of the library, compiled once WAITS files are in STARTED."
+  (format ";;; %s.el --- x  -*- lexical-binding: t; -*-
+(eval-when-compile
+  (write-region \"\" nil %S)
+  (let ((n 0))
+    (while (< (length (directory-files %S nil \"^agent\")) %d)
+      (when (> (setq n (1+ n)) 200) (error \"%s compiled by itself\"))
+      (sleep-for 0.05))))
+(provide '%s)\n" name (expand-file-name name started) started waits name name))
+
+(ert-deftest lib-scripts/files-alone-at-once ()
+  "Each file alone, JOBS at a time: two files that wait for each other pass
+with 2, not with 1. No .elc is written in the checkout."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-workflow/" libs))
+         (started (file-name-as-directory (expand-file-name "started" libs))))
+    (dolist (name '("agent-workflow" "agent-workflow-extra"))
+      (+test-lib--write (expand-file-name (concat name ".el") dir) (+test-lib--meets name started 2)))
+    (make-directory started)
+    (let ((run (+test-lib--check libs "JOBS=2")))
+      (should (string-match-p "^  ✔ alone " (cdr run)))
+      (should (eql (car run) 0)))
+    (should-not (directory-files dir nil "\\.elc"))
+    (delete-directory started t)
+    (make-directory started)
+    (let ((run (+test-lib--check libs "JOBS=1")))
+      (should (eql (car run) 1))
+      (should (string-match-p "agent-workflow compiled by itself" (cdr run))))))
+
+(ert-deftest lib-scripts/files-alone-failing ()
+  "A file failing alone: the others compiled all the same, its output whole
+under its name, after theirs."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-workflow/" libs)))
+    (+test-lib--write (expand-file-name "agent-workflow.el" dir)
+                      ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-\n(defun agent-workflow--other () (test-lib-undefined))\n(provide 'agent-workflow)\n")
+    (let ((run (+test-lib--check libs "JOBS=2")))
+      (should (eql (car run) 1))
+      (should (string-match-p "^  ✖ alone " (cdr run)))
+      (should (string-match-p (concat "^    == agent-workflow-extra\\.el\n"
+                                      "    == agent-workflow\\.el: failed\n"
+                                      "\\(?:    .*\n\\)*.*test-lib-undefined.*not known to be defined")
+                              (cdr run))))))
 
 (ert-deftest lib-scripts/melpazoid-s-findings ()
   "A section \"with ...\" in melpazoid's report fails it, though melpazoid
