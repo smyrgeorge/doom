@@ -20,7 +20,7 @@
 ;; the package's starter monitors this project keeps as
 ;; they ship, stuck-on-issue reporting a stalled agent to the lead,
 ;; idle-too-long starting the lead and the scribe again, fresh, and
-;; stuck-on-leftover asking a looping agent to stop what it left running
+;; stuck-on-leftover asking a worker, its loop on, to stop what it left running
 ;; in the background (its tests the package's); its merged-branches monitor,
 ;; checked and on a scratch repository, deleting the crew's merged branches
 ;; only; its beads-too-big monitor, checked and with a bd of the test's,
@@ -316,8 +316,8 @@ a library's label is put on by the repository command."
     (should (string-search "{command} repository NAME" (plist-get (+test-awcfg--role name) :instructions)))))
 
 (ert-deftest agent-workspace-config/no-limit-on-a-role-s-agents ()
-  "None of this project's roles has a max: as many agents of each as you
-add (doom-1pq5)."
+  "None of this project's roles has a max (doom-1pq5): how many at once is
+scaling's to say (crew.json)."
   (dolist (file (directory-files (expand-file-name ".agent-workspace/roles" +test-root) t "\\.md\\'"))
     (ert-info (file)
       (let ((role (car (agent-workspace-role-read file))))
@@ -508,7 +508,7 @@ hand on but by the issue's flow."
           (when (plist-get role :labels)
             (should (member name steps))
             (should (= 2 (length (split-string instructions "An issue in no flow (it has no flow: label): don't start \
-on it. Leave its labels, status and assignee as they are, tell the user it's in no flow, and end your turn."))))))))))
+on it. Tell the user it's in no flow, and end your turn."))))))))))
 
 (ert-deftest agent-workspace-config/this-project-s-flows ()
   "This project's flows (.agent-workspace/flows), read with no problem.
@@ -561,7 +561,7 @@ them."
 (ert-deftest agent-workspace-config/a-new-issue-s-start ()
   "Where a new issue starts (doom-ui3c): one to build, at build, open, the
 builder's at once; a fix found by an investigation, at open, blocked, with
-no role's label, so no loop takes it, waiting for the user, who moves it on
+no role's label, so given to no agent, waiting for the user, who moves it on
 to the builders, not to plan; a rough one, at plan, open, the planner's
 (doom-p0rl), the flow's description saying when; an investigation, or an
 incident, at investigate."
@@ -614,7 +614,7 @@ that several fixes are several issues, none a builder's yet."
       (ert-info (text) (should (string-search text told))))
     (dolist (rule '("An issue for each separate piece of work"
                     "File them all before you close the investigation"
-                    "Never the label build, nor the status open"
+                    "Never the label build on one"
                     "gets the library's label too"
                     "Tell the user which fixes wait for their OK"))
       (ert-info (rule) (should (string-search rule instructions))))))
@@ -727,9 +727,7 @@ desk; bd not run (`issues': what it answers, plists of bd's JSON)."
      (let* ((project (+test-awcfg--project ,name))
             (default-directory project)
             (agent-workspace--crews (make-hash-table :test #'equal))
-            (agent-workspace--apps (make-hash-table :test #'equal))
-            (agent-workspace-new-asked nil))
-       (ignore agent-workspace-new-asked)
+            (agent-workspace--apps (make-hash-table :test #'equal)))
        ;; As wide as the library's own tests' frames.
        (set-frame-size (selected-frame) 220 40)
        (cl-letf (((symbol-function 'agent-workspace--start)

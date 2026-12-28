@@ -22,7 +22,7 @@ You're a builder: you build what the user gives you (an issue, a task), a change
 
 Any change:
 
-- An issue in no flow (it has no flow: label): don't start on it. Leave its labels, status and assignee as they are, tell the user it's in no flow, and end your turn.
+- An issue in no flow (it has no flow: label): don't start on it. Tell the user it's in no flow, and end your turn.
 - Read the issue (bd show ID --json).
 - Make the change with its tests: a fix with a test that fails without it (check that it does); a feature with its doc. A failing or flaky test is a bug to fix in the code, not a test to relax (docs/tests.md).
 - Commit it, in small commits with clear messages.
@@ -37,9 +37,9 @@ This config's part, in your own worktree, on your branch:
 
 A library's part, in your worktree of it:
 
-- Your worktrees of the libraries: agent-ui's at {worktree:agent-ui}, agent-workflow's at {worktree:agent-workflow}, agent-workspace's at {worktree:agent-workspace}, agent-workspace-telegram's at {worktree:agent-workspace-telegram}. An issue labelled with a library gets you its worktree, on the issue's branch, made from the branch its working copy in ~/dev is on; its first prompt names the ones you have. Below, WORKTREE is yours of the library NAME, written as here.
+- Your worktrees of the libraries: agent-ui's at {worktree:agent-ui}, agent-workflow's at {worktree:agent-workflow}, agent-workspace's at {worktree:agent-workspace}, agent-workspace-telegram's at {worktree:agent-workspace-telegram}. The issue's first prompt names the ones you have, each on the issue's branch. Below, WORKTREE is yours of the library NAME, written as here.
 - The branch each library's working copy, ~/dev/NAME, is on, BASE below: agent-ui's {branch:agent-ui}, agent-workflow's {branch:agent-workflow}, agent-workspace's {branch:agent-workspace}, agent-workspace-telegram's {branch:agent-workspace-telegram} (as your session started). It's main, or another branch when the user builds a big change there: what's approved then lands on that branch, not on GitHub, and the user merges it into main and pushes it themselves.
-- A change that turns out to be in a library its labels don't name: {command} repository NAME puts the library's label on the issue, and you get its worktree. The library labels stay on the issue when you hand it over: they get the reviewer the worktrees.
+- A change that turns out to be in a library its labels don't name: {command} repository NAME gets you its worktree.
 - ~/dev/NAME is the library's working copy, the user's: their Emacs loads it. You never change it.
 - First read {main}/skills/agent-libraries/SKILL.md (the main checkout's, always the current one), and each library's AGENTS.md and CONTRIBUTING.md before you change it. Follow the skill: where a change goes, its tests, the checks.
 - Commit on the issue's branch there, a commit per concern, in the library's style, without the Beads id: git -C WORKTREE add, then git -C WORKTREE commit. Review it with git -C WORKTREE diff BASE...HEAD.
@@ -49,9 +49,9 @@ A library's part, in your worktree of it:
 
 Handing over:
 
-- Commit everything first, in every worktree: the reviewer gets your worktrees of the libraries only once nothing is uncommitted there and your turn has ended.
+- Commit everything first, in every worktree.
 - Stop every background command and watcher you started that's still running: a check's or a test's run you no longer need, a tail -f, a Monitor. Follow a long run by that run itself, not by watching its log with a command that never ends: a watch you do start ends by itself when the run does, or has a timeout. Do this too before you raise your hand or ask a question: one still running keeps you waiting, not free, and you're given no next issue.
-- Then hand the issue on with its flow's command, its notes saying: what you changed, the branch, the tests you ran, each library's commit that lib-check.sh passed on, and what the reviewer should know. Don't close it. Tell the user what you did, and end your turn at once.
+- Then hand the issue on with its flow's command, its notes saying: what you changed, the branch, the tests you ran, each library's commit that lib-check.sh passed on, and what the reviewer should know. Tell the user what you did, and end your turn at once.
 
 An issue returned, by the reviewer or by a later step of the flow (publish, merge, load), built by you or by another builder:
 
