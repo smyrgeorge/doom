@@ -30,7 +30,8 @@
 #              agent-workspace) linked to the checkout it's checked against
 #   compile    make compile: the package and its tests, a warning an error
 #   alone      each file of the package compiled alone, as melpazoid does: a
-#              function of another file called without its declare-function
+#              function of another file called without its declare-function;
+#              JOBS files at once
 #   lint       make lint: package-lint and checkdoc
 #   test       make test
 #   melpazoid  make melpazoid (Docker), and no finding in its report: a
@@ -90,7 +91,9 @@
 #
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
-# EMACS (default emacs) compiles and tests; LOG_DIR (default
+# EMACS (default emacs) compiles and tests; JOBS (default: the number of
+# CPUs) is how many Emacs at once (alone; the library's make too, where it
+# takes it), 1 one after the other; LOG_DIR (default
 # $TMPDIR/lib-check/NAME) gets a log a check. LIB_CHECK_FAILED (a file, for
 # scripts/flow-publish.sh) gets the checks that failed, named. Exit status: 0 every check
 # passed, 1 one didn't, 2 a wrong use.
@@ -379,18 +382,51 @@ make_var() {
   return $status
 }
 
+# JOBS files at once, each in an Emacs of its own, its .elc thrown away: none
+# written in the checkout while another file loads what's there. What each
+# said is shown whole under its name, once all have ended: those that failed
+# last, where the log's end shows them.
 check_alone() {
-  local load_path els file status=0
+  local load_path els file n=0 jobs failed=''
   load_path=$(make_var LOAD_PATH) || return 1
   els=$(make_var ELS) || return 1
   [ -n "$els" ] || { echo "its Makefile names no package file (ELS)"; return 1; }
+  jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+  [ "$jobs" -ge 1 ] 2>/dev/null || jobs=1
+  # Not local: its trap runs once this has returned. The traps are the
+  # check's own subshell's: its Emacs, in the background, ignore a Ctrl-C.
+  out=$(mktemp -d "${TMPDIR:-/tmp}/lib-check-alone.XXXXXX") || return 1
+  trap 'rm -rf "$out"' EXIT
+  trap 'trap "" INT TERM; for n in $(jobs -p); do kill_tree "$n"; done; wait; exit 130' INT TERM
   for file in $els; do
-    echo "== $file"
-    # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each
-    "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $load_path \
-      --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile "$file" || status=1
+    while [ "$(jobs -pr | wc -l | tr -d ' ')" -ge "$jobs" ]; do sleep 0.05; done
+    n=$((n + 1))
+    compile_alone "$file" "$out/$n" "$load_path" &
   done
-  return $status
+  wait
+  n=0
+  for file in $els; do
+    n=$((n + 1))
+    [ -f "$out/$n.passed" ] || { failed="$failed $n:$file"; continue; }
+    echo "== $file"
+    cat "$out/$n.log"
+  done
+  [ -n "$failed" ] || return 0
+  for file in $failed; do
+    echo "== ${file#*:}: failed"
+    cat "$out/${file%%:*}.log"
+  done
+  return 1
+}
+
+# FILE compiled, LOAD_PATH its load-path: OUT.log what it said, OUT.passed
+# there if it passed.
+compile_alone() {
+  # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each
+  COMPILE_TO="$2.elc" "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $3 \
+    --eval '(setq byte-compile-error-on-warn t
+                  byte-compile-dest-file-function (lambda (_file) (getenv "COMPILE_TO")))' \
+    -f batch-byte-compile "$1" >"$2.log" 2>&1 </dev/null && : >"$2.passed"
 }
 
 check_lint() { make lint "${MAKE_ARGS[@]}"; }
