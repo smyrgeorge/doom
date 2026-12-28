@@ -355,6 +355,16 @@ it out), its app opened again in its frame, in its project."
         (should (member "ok\tthe crew of crew opened: its agents start from its crew.json" lines)))
       (should (equal +test-restart--opened (list (list "/p/crew/" (selected-frame))))))))
 
+(ert-deftest restart/a-crew-s-workers ()
+  "A crew's agents, each with its role in words: a worker with an issue its
+role, one with none worker."
+  (+test-restart--with-crew '(working desk)
+    (cl-letf (((symbol-function 'agent-workspace-agents)
+               (lambda (_) '(("ada" "builder" working "i-1") ("bob" nil desk nil))))
+              ((symbol-function 'agent-workspace-role-text) (lambda (agent) (or (cadr agent) "worker"))))
+      (should (equal (+my/restart--crews)
+                     '(("/p/crew/" "crew · crew" (("ada" "builder" working "i-1") ("bob" "worker" desk nil)))))))))
+
 ;; ====== AS EMACS STARTS ======
 
 (ert-deftest restart/brought-back-as-emacs-starts ()
