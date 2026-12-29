@@ -306,7 +306,8 @@ does the last three steps itself, one issue at a time, in your main checkout:
   a file that doesn't load. What the steps before it did stays: a library already pushed is fixed with commits on top.
   The third time the same step fails for an issue, you're asked.
 - **You're asked** in the Activity panel when it isn't the change's fault: uncommitted changes in `~/dev/NAME` or in the
-  merge's way, no network, no Docker. `Try again` runs the step again.
+  merge's way, no network, no Docker, the [tests' other machine](ai-agents.md#the-tests-on-another-machine) failing.
+  `Try again` runs the step again.
 - **The first time, and after each change of `build.yml`,** you're asked before a step runs what the file names: `Run
   it` trusts the file as it is.
 - Each command's output is in `.agent-shell/agent-workspace/steps/ISSUE.STEP.log`.

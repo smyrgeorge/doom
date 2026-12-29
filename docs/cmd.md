@@ -186,6 +186,22 @@ cmd/agent-workspace loop linus on                       # a worker's, as L; off 
 - `send` is refused for now, because `config.el` turns events from outside off:
   `(setq agent-workspace-outside-events nil)`. `t` turns them on.
 
+## cmd/agent-workspace-remote
+
+`cmd/agent-workspace-remote` runs a command on another machine over SSH, on a copy of a folder
+([Agent workspace remote](https://github.com/smyrgeorge/agent-workspace-remote)). The machines are those this folder's
+project lists in its `crew.json`. `scripts/lib-check.sh` uses it for
+[the tests on another machine](ai-agents.md#the-tests-on-another-machine).
+
+```sh
+cmd/agent-workspace-remote machines                        # those the project lists, as JSON
+cmd/agent-workspace-remote check                           # whether each is reached, and what it lacks
+cmd/agent-workspace-remote run --on heavy -- make test     # on the first one labelled heavy with a free place
+```
+
+It ends with the command's own exit status, 124 when the machine's time limit passed, 125 when the machine or
+`agent-workspace-remote` itself failed, and 127 when the package isn't installed. Your Emacs must be a server.
+
 ## cmd/agent-workflow
 
 `cmd/agent-workflow` starts the runs of [agent workflows](agent-workflow.md), and checks the workflows and agents of
