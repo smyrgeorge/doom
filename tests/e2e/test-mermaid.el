@@ -264,8 +264,31 @@ preview and files closed after."
 
 (defun +test-mermaid--drawn-p (xwidget width)
   "Non-nil once XWIDGET's diagram is drawn WIDTH pixels wide (a pixel either
-way), 5 s at most."
-  (+test-wait-for (lambda () (< (abs (- (+test-mermaid--drawn-width xwidget) width)) 1)) 5))
+way), 5 s at most. Never: how the page was then, on stderr (its log)."
+  (or (+test-wait-for (lambda () (< (abs (- (+test-mermaid--drawn-width xwidget) width)) 1)) 5)
+      (progn
+        (+test--stderr (format "Not drawn %s px wide: %s; windows (body, total): %S; hidden so far: %.1f s\n"
+                               width (+test-mermaid--drawing xwidget)
+                               (mapcar (lambda (window)
+                                         (list (buffer-name (window-buffer window))
+                                               (window-body-width window t) (window-total-width window)))
+                                       (window-list))
+                               +test-hidden-total))
+        nil)))
+
+(defun +test-mermaid--drawing (xwidget)
+  "How XWIDGET's page draws its diagram, as JSON; that it doesn't answer, if
+so (its process stalled: its widths then say nothing)."
+  (condition-case nil
+      (+test-mermaid--page
+       xwidget
+       "(function () {
+  var box = document.getElementById('diagram'), svg = box && box.querySelector('svg');
+  return JSON.stringify({title: document.title, visibility: document.visibilityState, zoom: zoom, inner: innerWidth,
+                         room: box && room(box), drawn: svg && svg.getBoundingClientRect().width,
+                         style: svg && svg.getAttribute('style'), natural: svg && svg.dataset.maxWidth});
+})()")
+    (+test-js-no-answer "the page doesn't answer")))
 
 (defun +test-mermaid--page-number (xwidget expression)
   (string-to-number (+test-mermaid--page xwidget expression)))
