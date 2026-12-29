@@ -5,7 +5,8 @@
 ;; script run again, doom sync once; local commits: synced as it is). Run on
 ;; a copy of the scripts with a fake doom that notes what it's asked and the
 ;; DOOMDIR it got, HOME a temp folder (no ~/dev working copy pulled): no
-;; package is touched.
+;; package is touched. A working copy with nothing in it yet (a new library's):
+;; said, doom sync run all the same.
 
 (require 'cl-lib)
 
@@ -168,6 +169,27 @@ an env file): pulled all the same."
                    (+test-sync-script--git other "rev-parse" "HEAD")))
     (should (equal (+test-sync-script--calls dir)
                    (list (concat "doom sync DOOMDIR=" (directory-file-name (file-truename dir))))))))
+
+(ert-deftest sync-script/a-new-library-with-nothing-in-it ()
+  "~/dev/agent-workspace-remote with nothing in it, its GitHub empty: no
+commit yet, or an empty one, said; doom sync run all the same."
+  (dolist (commit '(nil t))
+    (ert-info ((format "commit: %s" commit))
+      (let* ((dir (+test-sync-script--dir))
+             (home (make-temp-file (+test-tmp-file "sync-script/home-") t))
+             (remote (make-temp-file (+test-tmp-file "sync-script/remote-") t))
+             (library (expand-file-name "dev/agent-workspace-remote" home)))
+        (make-directory library t)
+        (+test-sync-script--git remote "init" "-q" "--bare")
+        (+test-sync-script--git (file-name-directory library) "clone" "-q" remote library)
+        (when commit (+test-sync-script--git library "commit" "-q" "--allow-empty" "-m" "Begun"))
+        (pcase-let ((`(,status . ,output) (+test-sync-script--run dir (list (concat "HOME=" home)))))
+          (should (= status 0))
+          (should (string-search (if commit
+                                     "agent-workspace-remote: not pulled: synced as it is"
+                                   "agent-workspace-remote: no commit yet: synced as it is")
+                                 output)))
+        (should (= (length (+test-sync-script--calls dir)) 1))))))
 
 (ert-deftest sync-script/the-config-not-pulled-synced-as-it-is ()
   "A local commit the remote hasn't, the remote ahead too: not pulled, said;

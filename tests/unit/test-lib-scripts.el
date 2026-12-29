@@ -13,7 +13,7 @@
 ;;
 ;; lib-check: deps (its clones at their latest, --no-update leaves them),
 ;; compile, each file alone (a function of another file undeclared fails
-;; it), lint, test, melpazoid (a finding fails it, information doesn't), in
+;; it; several at once, each one's output whole under its name), lint, test, melpazoid (a finding fails it, information doesn't), in
 ;; order, stopping at the first failure, but melpazoid beside the tests
 ;; (each said as it ends, both waited for: one failing while the other
 ;; passes, both failing; stopped with the run); --from (test: both,
@@ -58,11 +58,17 @@
 ;; working copy's), pushed only once its commits are on its GitHub; its
 ;; GitHub empty (a new library's), its first push; melpazoid's license
 ;; finding (GitHub's API seeing none) taken as information until then.
+;; agent-workspace-remote, built on it too, its repository with nothing in it
+;; yet: said by each script; its first push, from an agent's worktree.
 ;; scripts/flow-publish.sh, a flow's step the coordinator runs, not an agent:
 ;; an issue's branch of each library pushed or landed, in order, from
 ;; worktrees of its own, removed after; checked again when rebased, its
 ;; branch moved with the worktree that has it; each exit status; run twice,
 ;; two at once, after one killed.
+;; lib-check's --quick: the tests that cover a change chosen (its file's, those
+;; a table names, a helper's, those named), what none covers said; compile,
+;; alone, lint and those tests alone; its pass recorded apart, refused by
+;; lib-push, checked in full by flow-publish; beside a full check, not waiting.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -92,10 +98,13 @@ ASKED = case \" $$FAIL_AT \" in *\" $@ \"*) exit 1 ;; esac; \\
 
 deps compile lint:
 \t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
+\t@echo \"$@ $$(ps -o nice= -p $$$$)\" >> nice.log
 \t@$(ASKED)
 
 test:
 \t@echo \"$@ AGENT_UI=$(AGENT_UI)\" >> calls.log
+\t@echo \"JOBS=$$JOBS $(TEST_FILES)\" >> tests.log
+\t@echo \"$@ $$(ps -o nice= -p $$$$)\" >> nice.log
 \t@test -z \"$$TEST_WAITS\" || { n=0; until [ -f \"$$TEST_WAITS\" ]; do \\
 \t  sleep 0.1; n=$$((n + 1)); [ $$n -lt 100 ] || exit 1; done; }
 \t@$(ASKED)
@@ -106,7 +115,8 @@ melpazoid:
 \t@$(ASKED)
 "
   "The stand-in library's Makefile: each target noted in calls.log (with
-the Agent UI it's given), failing when FAIL_AT names it (a target a word),
+the Agent UI it's given; the test files and JOBS in tests.log, its
+niceness in nice.log), failing when FAIL_AT names it (a target a word),
 a file added to the working copy when TOUCH_AT does, sleeping a minute
 when SLEEP_AT does (its shell's pid in TARGET.pid); melpazoid's report
 MELPAZOID_REPORT's text. TEST_WAITS (a file): the tests wait for it, 10 s
@@ -188,7 +198,7 @@ user's."
                 ;; Who rebases, in lib-push.sh.
                 "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
                 ;; Not the shell's that runs the tests.
-                "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "TEST_WAITS" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
+                "JOBS" "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "TEST_WAITS" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
                 "LIB_CHECK_POLL" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
                 ;; An agent's shell's: its worktrees of the libraries not
                 ;; looked for unless a test gives them.
@@ -316,6 +326,53 @@ compiles with the others, not alone (as melpazoid compiles it)."
       (should (string-match-p "^  ✖ alone " (cdr run)))
       (should (string-match-p "agent-workflow--other.*not known to be defined" (cdr run)))
       (should-not (seq-some (lambda (call) (string-prefix-p "lint" call)) (+test-lib--calls libs))))))
+
+;; A form for a file of the stand-in library: compiled, it writes its name in
+;; started/, then waits for WAITS files to have (10 s at most, then fails).
+(defun +test-lib--meets (name started waits)
+  "A file NAME of the library, compiled once WAITS files are in STARTED."
+  (format ";;; %s.el --- x  -*- lexical-binding: t; -*-
+(eval-when-compile
+  (write-region \"\" nil %S)
+  (let ((n 0))
+    (while (< (length (directory-files %S nil \"^agent\")) %d)
+      (when (> (setq n (1+ n)) 200) (error \"%s compiled by itself\"))
+      (sleep-for 0.05))))
+(provide '%s)\n" name (expand-file-name name started) started waits name name))
+
+(ert-deftest lib-scripts/files-alone-at-once ()
+  "Each file alone, JOBS at a time: two files that wait for each other pass
+with 2, not with 1. No .elc is written in the checkout."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-workflow/" libs))
+         (started (file-name-as-directory (expand-file-name "started" libs))))
+    (dolist (name '("agent-workflow" "agent-workflow-extra"))
+      (+test-lib--write (expand-file-name (concat name ".el") dir) (+test-lib--meets name started 2)))
+    (make-directory started)
+    (let ((run (+test-lib--check libs "JOBS=2")))
+      (should (string-match-p "^  ✔ alone " (cdr run)))
+      (should (eql (car run) 0)))
+    (should-not (directory-files dir nil "\\.elc"))
+    (delete-directory started t)
+    (make-directory started)
+    (let ((run (+test-lib--check libs "JOBS=1")))
+      (should (eql (car run) 1))
+      (should (string-match-p "agent-workflow compiled by itself" (cdr run))))))
+
+(ert-deftest lib-scripts/files-alone-failing ()
+  "A file failing alone: the others compiled all the same, its output whole
+under its name, after theirs."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-workflow/" libs)))
+    (+test-lib--write (expand-file-name "agent-workflow.el" dir)
+                      ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-\n(defun agent-workflow--other () (test-lib-undefined))\n(provide 'agent-workflow)\n")
+    (let ((run (+test-lib--check libs "JOBS=2")))
+      (should (eql (car run) 1))
+      (should (string-match-p "^  ✖ alone " (cdr run)))
+      (should (string-match-p (concat "^    == agent-workflow-extra\\.el\n"
+                                      "    == agent-workflow\\.el: failed\n"
+                                      "\\(?:    .*\n\\)*.*test-lib-undefined.*not known to be defined")
+                              (cdr run))))))
 
 (ert-deftest lib-scripts/melpazoid-s-findings ()
   "A section \"with ...\" in melpazoid's report fails it, though melpazoid
@@ -645,13 +702,16 @@ Run by the user: none asked for."
       (should-not (+test-lib--suite-log libs)))))
 
 (ert-deftest lib-scripts/check-wrong-uses ()
-  "No library, one not of the five, two, a --from not a check, no
+  "No library, one not of the six, two, a --from not a check, no
 working copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote, agent-panel")
                     (("magit") "a library: agent-ui")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--from" "push") "--from push: one of deps, compile")
+                    (("agent-workflow" "--quick" "--from" "test") "--quick or --from, not both")
+                    (("agent-workflow" "--no-update" "--quick") "--quick or --no-update, not both")
+                    (("agent-workflow" "--link-deps" "--quick") "--quick or --link-deps, not both")
                     (("agent-workspace") "no working copy of agent-workspace")))
       (let ((run (apply #'+test-lib--run +test-lib--check (concat "AGENT_LIBS=" libs) (car case))))
         (should (eql (car run) 2))
@@ -1076,8 +1136,8 @@ failing: 1, said, nothing loaded (or said half loaded). No Emacs: 3."
       (should (string-match-p "no Emacs to reach" (cdr run))))))
 
 (ert-deftest lib-scripts/reload-wrong-uses ()
-  "No library, one not of the five, an unknown option: 2, said."
-  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
+  "No library, one not of the six, an unknown option: 2, said."
+  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote, agent-panel")
                   (("magit") "a library")
                   (("agent-workflow" "--now") "no option --now")))
     (let ((run (apply #'+test-lib--run +test-lib--reload (car case))))
@@ -1342,10 +1402,10 @@ again; conflicts: left as it was)."
               (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))))
 
 (ert-deftest lib-scripts/push-wrong-uses ()
-  "No library, one not of the five, two, an unknown option, no working
+  "No library, one not of the six, two, an unknown option, no working
 copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote, agent-panel")
                     (("magit") "a library")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--now") "no option --now")
@@ -1479,8 +1539,8 @@ branch, .deps/agent-ui linked to it."
 
 (ert-deftest lib-scripts/its-tests-times-shared ()
   "The tests given the file of their library's times (TEST_TIMES), the
-same from the working copy and an agent's new worktree of it: what one
-run keeps there, the next reads."
+same from the working copy and an agent's new worktree of it, a quick
+check's too: what one run keeps there, the next reads."
   (let* ((libs (+test-lib--libs))
          (copy (expand-file-name "agent-workflow/" libs))
          (times (concat "LIB_CHECK_TIMES=" libs "times"))
@@ -1493,12 +1553,18 @@ test:
 \t@mkdir -p \"$$(dirname \"$$TEST_TIMES\")\"; touch \"$$TEST_TIMES\"
 \t@cat \"$$TEST_TIMES\" > read.log; pwd >> \"$$TEST_TIMES\"
 " +test-lib--makefile))
+    (+test-lib--write (expand-file-name "tests/agent-workflow-runs-tests.el" copy) "x\n")
     (+test-lib--github libs "agent-workflow")
     (should (eql (car (+test-lib--check libs times)) 0))
     (let ((dir (+test-lib--worktree libs "agent-workflow"))
           (kept (funcall text file)))
       (should (string-search "agent-workflow" kept))
       (should (eql (car (apply #'+test-lib--check libs times (+test-lib--agent libs))) 0))
+      (should (equal (funcall text (expand-file-name "read.log" dir)) kept))
+      (should (string-prefix-p kept (funcall text file)))
+      (should-not (equal (funcall text file) kept))
+      (setq kept (funcall text file))
+      (should (eql (car (apply #'+test-lib--check libs "--quick" "runs" times (+test-lib--agent libs))) 0))
       (should (equal (funcall text (expand-file-name "read.log" dir)) kept))
       (should (string-prefix-p kept (funcall text file)))
       (should-not (equal (funcall text file) kept)))))
@@ -2021,6 +2087,88 @@ GitHub with branches but no main: refused."
         (should (equal (+test-lib--on-github libs "agent-workspace-telegram") head))
         (should (string-search "agent-workspace-telegram pushed, not loaded: no Emacs to reach" (cdr run)))))))
 
+;; ====== A NEW LIBRARY, NOTHING IN IT YET ======
+
+(defun +test-lib--remote-empty (libs &optional commit)
+  "A working copy of agent-workspace-remote in LIBS with nothing in it, as
+its repository begins, its GitHub (the test's) empty; COMMIT: an empty
+commit on its main. Its folder."
+  (let ((dir (expand-file-name "agent-workspace-remote/" libs))
+        (remote (expand-file-name "github/agent-workspace-remote.git" libs)))
+    (make-directory dir t)
+    (make-directory remote t)
+    (+test-lib--git remote "init" "-q" "--bare")
+    (+test-lib--git dir "init" "-q")
+    (+test-lib--git dir "remote" "add" "origin" remote)
+    (when commit (+test-lib--git dir "commit" "-q" "--allow-empty" "-m" "Begun"))
+    dir))
+
+(ert-deftest lib-scripts/a-new-library-s-empty-repository ()
+  "agent-workspace-remote's repository with nothing in it, no commit or an
+empty one: lib-check.sh says it has no Makefile, lib-push.sh and
+lib-reload.sh no main file, 2 each; flow-publish.sh has nothing to do."
+  (dolist (commit '(nil t))
+    (ert-info ((format "commit: %s" commit))
+      (let* ((libs (+test-lib--libs))
+             (dir (directory-file-name (+test-lib--remote-empty libs commit))))
+        (dolist (case `((,+test-lib--check . "lib-check.sh: no Makefile in ")
+                        (,+test-lib--push . "lib-push.sh: no agent-workspace-remote.el in ")
+                        (,+test-lib--reload . "lib-reload.sh: no agent-workspace-remote.el in ")))
+          (let ((run (+test-lib--run (car case) (concat "AGENT_LIBS=" libs) "agent-workspace-remote")))
+            (should (eql (car run) 2))
+            (should (string-search (concat (cdr case) dir) (cdr run)))))
+        (let ((run (+test-lib--run (expand-file-name "scripts/flow-publish.sh" +test-root)
+                                   (concat "AGENT_LIBS=" libs) (concat "LIB_PUBLISH_DIR=" libs "publish")
+                                   "AGENT_WORKSPACE_BRANCH=feat/x-y")))
+          (should (eql (car run) 0))
+          (should (string-search "nothing to publish" (cdr run))))))))
+
+(ert-deftest lib-scripts/a-new-library-s-first-push-from-a-worktree ()
+  "agent-workspace-remote's first push, from an agent's worktree, its working
+copy with an empty commit alone: checked against Agent UI's and Agent
+workspace's working copies; refused while agent-workspace's commits aren't
+on their GitHub; then both commits pushed, the working copy's main moved."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--remote-empty libs t))
+         (push (lambda ()
+                 (apply #'+test-lib--run +test-lib--push "agent-workspace-remote" "NO_SERVER=1"
+                        (concat "AGENT_LIBS=" libs) (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                        (concat "EMACSCLIENT=" (+test-lib--client libs libs))
+                        (+test-lib--agent libs)))))
+    (+test-lib--write (expand-file-name "agent-workspace/agent-workspace.el" libs) "(provide 'agent-workspace)\n")
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workspace")
+    (let ((mine (+test-lib--worktree libs "agent-workspace-remote")))
+      (+test-lib--write (expand-file-name ".gitignore" mine) "*.elc\n*.log\n/.deps/\n")
+      (+test-lib--write (expand-file-name "Makefile" mine)
+                        (string-replace "agent-workflow.el agent-workflow-extra.el" "agent-workspace-remote.el"
+                                        (string-replace "AGENT_UI=$(AGENT_UI)\""
+                                                        "AGENT_UI=$(AGENT_UI) AGENT_WORKSPACE=$(AGENT_WORKSPACE)\""
+                                                        +test-lib--makefile)))
+      (+test-lib--write (expand-file-name "agent-workspace-remote.el" mine)
+                        ";;; agent-workspace-remote.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workspace-remote)\n")
+      (+test-lib--git mine "add" "-A")
+      (+test-lib--git mine "commit" "-q" "-m" "The package")
+      (let ((run (apply #'+test-lib--run +test-lib--check
+                        (cons "agent-workspace-remote"
+                              (cdr (+test-lib--check-args libs (+test-lib--agent libs)))))))
+        (should (eql (car run) 0)))
+      (should (equal (car (+test-lib--calls libs mine))
+                     (format "deps AGENT_UI=%sagent-ui AGENT_WORKSPACE=%sagent-workspace" libs libs)))
+      (+test-lib--commit libs "agent-workspace" "agent-workspace.el" "(provide 'agent-workspace) ;; new\n")
+      (let ((run (funcall push)))
+        (should (eql (car run) 1))
+        (should (string-search "agent-workspace has 1 commit(s) not on its GitHub, and agent-workspace-remote was checked against them" (cdr run))))
+      (+test-lib--git (expand-file-name "agent-workspace" libs) "push" "-q" "origin" "main")
+      (let ((run (funcall push))
+            (head (+test-lib--git mine "rev-parse" "HEAD")))
+        ;; Pushed; no Emacs to load it into.
+        (should (eql (car run) 3))
+        (should (string-search "2 commit(s) to push, its first" (cdr run)))
+        (should (equal (+test-lib--on-github libs "agent-workspace-remote") head))
+        (should (equal (+test-lib--git dir "rev-parse" "main") head))
+        (should (file-exists-p (expand-file-name "agent-workspace-remote.el" dir)))))))
+
 ;; ====== A LIBRARY BUILT ON AGENT-SHELL ALONE ======
 
 (ert-deftest lib-scripts/agent-panel-stands-alone ()
@@ -2386,3 +2534,284 @@ stopped, its worktrees gone, nothing pushed."
     (should (+test-wait-for (lambda () (not (process-attributes pid))) 5))
     (should-not (file-exists-p (concat libs "publish")))
     (should (equal (+test-lib--on-github libs "agent-workflow") first))))
+
+;; ====== LIB-CHECK --QUICK ======
+
+(defun +test-lib--covering (name files &rest args)
+  "What lib-tests.sh chooses in a repository of library NAME: FILES (PATH, or
+\(PATH . TEXT)) committed on main; then the functions and names of ARGS, in
+order, on a branch from it: a function is called with the folder, a string
+names a test. (TESTS UNCOVERED), a list each, or the error it says."
+  (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "lib-scripts/covering-") t))))
+    (dolist (file files)
+      (+test-lib--write (expand-file-name (if (consp file) (car file) file) dir)
+                        (if (consp file) (cdr file) "x\n")))
+    (+test-lib--git dir "init" "-q")
+    (+test-lib--git dir "add" "-A")
+    (+test-lib--git dir "commit" "-q" "-m" "First")
+    (+test-lib--git dir "checkout" "-q" "-b" "feat/doom-x-y")
+    (dolist (change (seq-filter #'functionp args)) (funcall change dir))
+    (with-temp-buffer
+      (let* ((process-environment (+test-lib--environment nil))
+             (status (apply #'call-process "bash" nil t nil "-c"
+                            (format "set -euo pipefail; . %s; . %s
+lib_tests %s %s main \"$@\" || { echo \"$LIB_TESTS_ERROR\"; exit 2; }
+printf '%%s\\n--\\n%%s\\n' \"$LIB_TESTS\" \"$LIB_UNCOVERED\""
+                                    (shell-quote-argument +test-lib--where)
+                                    (shell-quote-argument (expand-file-name "scripts/lib-tests.sh" +test-root))
+                                    (shell-quote-argument (directory-file-name dir)) name)
+                            "bash" (seq-remove #'functionp args))))
+        (if (eql status 0)
+            (mapcar (lambda (part) (split-string part "\n" t)) (split-string (buffer-string) "^--$"))
+          (string-trim (buffer-string)))))))
+
+(defun +test-lib--changing (&rest files)
+  "A function changing FILES in the folder it's given, and committing them."
+  (lambda (dir)
+    (dolist (file files) (+test-lib--write (expand-file-name file dir) "changed\n"))
+    (+test-lib--git dir "add" "-A")
+    (+test-lib--git dir "commit" "-q" "-m" "Change")))
+
+(ert-deftest lib-scripts/the-tests-that-cover-a-change ()
+  "A file's own tests, and no other's of a like name; a test file itself; a
+file with none of its own, those the table names; one that none covers, or
+deleted, said; committed or not, and new; the tests named, however they are,
+added; one that isn't there, refused."
+  (let ((files (mapcar (lambda (name) (format "%s.el" name))
+                       '("agent-workspace-minimap" "agent-workspace-minimap-activity" "agent-workspace-issues"
+                         "agent-workspace-lonely" "tests/agent-workspace-test-helper" "tests/agent-workspace-app-tests"
+                         "tests/agent-workspace-minimap-tests" "tests/agent-workspace-minimap-activity-tests"
+                         "tests/agent-workspace-issues-watch-tests" "tests/agent-workspace-room-tests")))
+        (minimap "tests/agent-workspace-minimap-tests.el")
+        (room "tests/agent-workspace-room-tests.el"))
+    (dolist (case `((((,minimap) nil) ,(+test-lib--changing "agent-workspace-minimap.el"))
+                    (((,room) nil) ,(+test-lib--changing room))
+                    ;; The table's, those of them that are there.
+                    ((("tests/agent-workspace-app-tests.el" "tests/agent-workspace-issues-watch-tests.el") nil)
+                     ,(+test-lib--changing "agent-workspace-issues.el"))
+                    ((nil ("agent-workspace-lonely.el" "docs/a.md"))
+                     ,(+test-lib--changing "agent-workspace-lonely.el" "docs/a.md"))
+                    ((nil ("agent-workspace-lonely.el (deleted)"))
+                     ,(lambda (dir)
+                        (+test-lib--git dir "rm" "-q" "agent-workspace-lonely.el")
+                        (+test-lib--git dir "commit" "-q" "-m" "Gone")))
+                    ;; Not committed, and a new file.
+                    (((,minimap) ("agent-workspace-new-one.el"))
+                     ,(lambda (dir)
+                        (+test-lib--write (concat dir "agent-workspace-minimap.el") "changed\n")
+                        (+test-lib--write (concat dir "agent-workspace-new-one.el") "new\n")))
+                    ;; What main got since isn't the change's.
+                    (((,minimap) nil)
+                     ,(+test-lib--changing "agent-workspace-minimap.el")
+                     ,(lambda (dir)
+                        (+test-lib--git dir "checkout" "-q" "main")
+                        (funcall (+test-lib--changing "agent-workspace-lonely.el") dir)
+                        (+test-lib--git dir "checkout" "-q" "feat/doom-x-y")))
+                    ((nil nil))
+                    (((,minimap ,room) nil) ,(+test-lib--changing "agent-workspace-minimap.el") "room")
+                    (((,room) nil) "agent-workspace-room-tests")
+                    (((,room) nil) ,room "room")))
+      (ert-info ((format "%S" (car case)))
+        (should (equal (apply #'+test-lib--covering "agent-workspace" files (cdr case)) (car case)))))
+    (should (string-match-p "\\`no test file rooom in "
+                            (+test-lib--covering "agent-workspace" files "rooom")))))
+
+(ert-deftest lib-scripts/the-tests-of-a-helper ()
+  "A test helper changed: each test file that requires it, or a helper that
+does, no other."
+  (let ((files '(("tests/agent-ui-test-helper.el" . "(provide 'agent-ui-test-helper)\n")
+                 ("tests/agent-ui-components-test-helper.el" . "(require 'agent-ui-test-helper)\n")
+                 ("tests/agent-ui-core-tests.el" . "(require 'agent-ui-test-helper)\n")
+                 ("tests/agent-ui-table-tests.el" . "(require 'agent-ui-components-test-helper)\n")
+                 ("tests/agent-ui-pane-tests.el" . ";; agent-ui-test-helper\n"))))
+    (should (equal (+test-lib--covering "agent-ui" files (+test-lib--changing "tests/agent-ui-components-test-helper.el"))
+                   '(("tests/agent-ui-table-tests.el") nil)))
+    (should (equal (+test-lib--covering "agent-ui" files (+test-lib--changing "tests/agent-ui-test-helper.el"))
+                   '(("tests/agent-ui-core-tests.el" "tests/agent-ui-table-tests.el") nil)))))
+
+(ert-deftest lib-scripts/the-tests-the-table-names ()
+  "In each of the libraries whose files need it, a file with no test file of its own runs
+those the table names."
+  (dolist (case '(("agent-ui" "agent-ui-review.el" "tests/agent-ui-staging-tests.el")
+                  ("agent-ui" "skills/agent-ui/references/a.md" "tests/agent-ui-agent-tests.el")
+                  ("agent-workflow" "agent-workflow-queue.el" "tests/agent-workflow-pick-tests.el")
+                  ("agent-workspace" "agent-workspace-app-stage.el" "tests/agent-workspace-hands-tests.el")
+                  ("agent-workspace" "agent-workspace-app-look.el" "tests/agent-workspace-pulse-tests.el")
+                  ("agent-workspace-telegram" "agent-workspace-telegram-bot-http.el"
+                   "tests/agent-workspace-telegram-bot-tests.el")
+                  ("agent-workspace" "scripts/compile.sh" "tests/agent-workspace-compile-tests.el")
+                  ("agent-workspace-telegram" "scripts/compile.sh" "tests/agent-workspace-telegram-compile-tests.el")
+                  ("agent-workspace" "scripts/test.sh" "tests/agent-workspace-test-script-tests.el")
+                  ("agent-workspace-telegram" "scripts/test.sh" "tests/agent-workspace-telegram-test-script-tests.el")
+                  ("agent-panel" "agent-panel.el" "tests/agent-panel-tests.el")
+                  ("agent-panel" "agent-panel-claude.el" "tests/agent-panel-tests.el")
+                  ("agent-panel" "agent-panel-codex.el" "tests/agent-panel-tests.el")
+                  ("agent-panel" "agent-panel-follow.el" "tests/agent-panel-tests.el")
+                  ("agent-panel" "agent-panel-track.el" "tests/agent-panel-tests.el")
+                  ("agent-panel" "tests/fixtures/claude.eld" "tests/agent-panel-tests.el")))
+    (pcase-let ((`(,name ,file ,test) case))
+      (ert-info (file)
+        (should (equal (+test-lib--covering name (list file test) (+test-lib--changing file))
+                       (list (list test) nil)))))))
+
+(defun +test-lib--tests-run (dir)
+  "What the stand-in library's tests were asked in DIR: JOBS and the test
+files, a line a run; forgotten then."
+  (let ((log (expand-file-name "tests.log" dir)))
+    (when (file-exists-p log)
+      (prog1 (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t)
+        (delete-file log)))))
+
+(defun +test-lib--quick-stamp (libs commit)
+  "What a quick check recorded on COMMIT of agent-workflow in LIBS, its lines."
+  (split-string (with-temp-buffer
+                  (insert-file-contents (format "%sstamps/agent-workflow/%s/quick" libs commit))
+                  (buffer-string))
+                "\n" t))
+
+(ert-deftest lib-scripts/a-quick-check ()
+  "--quick: compile and lint, alone, then the tests that cover the change,
+said; nothing fetched, no melpazoid; recorded apart, with its tests and what
+none covers, none of its checks as a full one's; lib-push.sh refuses the
+commit. The tests failing: said, its pass taken back. Uncommitted changes:
+checked, not recorded. No test covering it: said, none run, a pass."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (agent (+test-lib--agent libs))
+         (quick (lambda (&rest args) (apply #'+test-lib--check libs "--quick" (append args agent))))
+         (runs "tests/agent-workflow-runs-tests.el")
+         (extra "tests/agent-workflow-extra-tests.el"))
+    (dolist (test (list runs extra "tests/agent-workflow-test-helper.el"))
+      (+test-lib--write (concat libs "agent-workflow/" test) "x\n"))
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workflow")
+    (let* ((dir (+test-lib--worktree libs "agent-workflow"))
+           (head (progn
+                   (+test-lib--commit libs dir "docs/a.md" "a\n")
+                   (+test-lib--commit libs dir "agent-workflow-extra.el"
+                                      ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workflow-extra)\n")))
+           (run (funcall quick)))
+      (should (eql (car run) 0))
+      (should (equal (sort (mapcar (lambda (call) (car (split-string call))) (+test-lib--calls libs dir)) #'string<)
+                     '("compile" "lint" "test")))
+      (should (string-match-p "^==> compile and lint, at once$" (cdr run)))
+      ;; Not beside compile, which takes the .elc it loads away meanwhile.
+      (should (string-match-p "✔ compile \\(?:.\\|\n\\)*\n==> alone\n  ✔ alone ([0-9]+ s)\n==> test$" (cdr run)))
+      (should (equal (+test-lib--tests-run dir)
+                     (list (concat "JOBS=4 tests/agent-workflow-test-helper.el " extra))))
+      (should (string-match-p (concat "the quick check passed ([0-9]+ s), its tests: " extra "$") (cdr run)))
+      (should (string-search "no test covers docs/a.md" (cdr run)))
+      ;; What isn't timed, below a full check's beside it; its tests not.
+      (let ((nice (with-temp-buffer
+                    (insert-file-contents (concat dir "/nice.log"))
+                    (mapcar (lambda (line) (let ((words (split-string line)))
+                                             (cons (car words) (string-to-number (cadr words)))))
+                            (split-string (buffer-string) "\n" t)))))
+        (should (> (cdr (assoc "compile" nice)) (cdr (assoc "test" nice))))
+        (should (> (cdr (assoc "lint" nice)) (cdr (assoc "test" nice)))))
+      ;; Its dependencies linked, left where they were.
+      (should (+test-lib--linked-deps-p libs dir))
+      (should (equal (+test-lib--git (concat libs "agent-workflow/.deps/dep") "log" "-1" "--format=%s") "first"))
+      (should (equal (+test-lib--quick-stamp libs head) (list extra "not covered: docs/a.md")))
+      (dolist (check '("compile" "alone" "lint" "test" "passed"))
+        (should-not (+test-lib--stamp libs head check)))
+      (let ((push (apply #'+test-lib--push libs build agent)))
+        (should (eql (car push) 1))
+        (should (string-search "only a quick check passed on it" (cdr push)))
+        (should (string-search "lib-check.sh hasn't passed on" (cdr push)))
+        (should-not (equal (+test-lib--on-github libs "agent-workflow") head)))
+      ;; A test named, and JOBS given.
+      (should (eql (car (funcall quick "runs" "JOBS=2")) 0))
+      (should (equal (+test-lib--tests-run dir)
+                     (list (format "JOBS=2 tests/agent-workflow-test-helper.el %s %s" extra runs))))
+      (should (equal (+test-lib--quick-stamp libs head) (list extra runs "not covered: docs/a.md")))
+      (let ((run (funcall quick "nope")))
+        (should (eql (car run) 2))
+        (should (string-search "lib-check.sh: no test file nope in " (cdr run))))
+      ;; Not committed.
+      (+test-lib--write (concat dir "/notes.txt") "x\n")
+      (let ((run (funcall quick)))
+        (should (eql (car run) 0))
+        (should (string-search "not recorded: uncommitted changes" (cdr run))))
+      (delete-file (concat dir "/notes.txt"))
+      ;; Failing.
+      (let ((run (funcall quick "FAIL_AT=test")))
+        (should (eql (car run) 1))
+        (should (string-search "lib-check.sh: agent-workflow: test failed" (cdr run))))
+      (should-not (+test-lib--stamp libs head "quick"))
+      (+test-lib--tests-run dir)
+      ;; Nothing that a test covers.
+      (+test-lib--git dir "reset" "-q" "--hard" "HEAD~1")
+      (let ((run (funcall quick)))
+        (should (eql (car run) 0))
+        (should (string-search "no test covers the change, and none is named" (cdr run))))
+      (should-not (+test-lib--tests-run dir))
+      (should (equal (+test-lib--quick-stamp libs (+test-lib--git dir "rev-parse" "HEAD"))
+                     '("not covered: docs/a.md"))))))
+
+(ert-deftest lib-scripts/a-quick-check-without-a-test-helper ()
+  "A library with no test helper (agent-panel): its quick check passes, its
+tests given only the test files, never a helper that isn't there."
+  (let* ((libs (+test-lib--libs))
+         (dir (expand-file-name "agent-panel/" libs))
+         (test "tests/agent-panel-tests.el"))
+    (+test-lib--write (expand-file-name "Makefile" dir)
+                      (string-replace "agent-workflow.el agent-workflow-extra.el" "agent-panel-track.el"
+                                      +test-lib--makefile))
+    (+test-lib--write (expand-file-name test dir) "x\n")
+    (+test-lib--github libs "agent-panel")
+    (let ((mine (+test-lib--worktree libs "agent-panel")))
+      (+test-lib--commit libs mine "agent-panel-track.el"
+                         ";;; agent-panel-track.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-panel-track)\n")
+      (let ((run (apply #'+test-lib--run +test-lib--check "agent-panel" "--quick"
+                        (append (cdr (+test-lib--check-args libs nil)) (+test-lib--agent libs)))))
+        (should (eql (car run) 0))
+        (should (string-match-p (concat "the quick check passed ([0-9]+ s), its tests: " test "$") (cdr run))))
+      (should (equal (+test-lib--tests-run mine) (list (concat "JOBS=4 " test)))))))
+
+(ert-deftest lib-scripts/a-quick-check-beside-a-full-one ()
+  "A full check running (its lock held): a quick one of an agent's worktree
+doesn't wait for it, nor asks the crew for a place; another in the same
+worktree waits for that one, and one in the working copy for the full one."
+  (let* ((libs (+test-lib--libs))
+         (lock (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+         (held (lambda (lock)
+                 (+test-lib--write (expand-file-name "holder" lock) (format "%d agent-ui 10:00:00\n" (emacs-pid)))))
+         (quick (lambda (&rest args)
+                  (apply #'+test-lib--check libs "--quick" "--no-wait" (concat "LIB_CHECK_LOCK=" lock) args)))
+         (agent (cons (+test-lib--suite-doom libs "exit 1") (+test-lib--agent libs))))
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--worktree libs "agent-workflow")
+    (funcall held lock)
+    (should (eql (car (apply quick agent)) 0))
+    (should-not (+test-lib--suite-log libs))
+    (should-not (file-exists-p (concat lock ".linus-agent-workflow")))
+    (let ((run (funcall quick)))
+      (should (eql (car run) 1))
+      (should (string-search "another check runs: agent-ui (pid " (cdr run))))
+    (delete-directory lock t)
+    (funcall held (concat lock ".linus-agent-workflow"))
+    (let ((run (apply quick agent)))
+      (should (eql (car run) 1))
+      (should (string-search "another check runs: agent-ui (pid " (cdr run))))))
+
+(ert-deftest lib-scripts/publish-checks-a-quick-pass-in-full ()
+  "A commit with only a quick pass: flow-publish.sh runs the full check on it,
+then pushes it. The full check failing: the builder's, nothing pushed, the
+quick pass taken back."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (head (+test-lib--git dir "rev-parse" "HEAD"))
+         (first (+test-lib--on-github libs "agent-workflow")))
+    (should (eql (car (apply #'+test-lib--check libs "--quick" (+test-lib--agent libs))) 0))
+    (should (+test-lib--stamp libs head "quick"))
+    (let ((run (+test-lib--publish libs "FAIL_AT=test")))
+      (should (eql (car run) 1))
+      (should (equal (+test-lib--on-github libs "agent-workflow") first))
+      (should-not (+test-lib--stamp libs head "quick")))
+    (should (eql (car (apply #'+test-lib--check libs "--quick" (+test-lib--agent libs))) 0))
+    (let ((run (+test-lib--publish libs)))
+      (should (eql (car run) 0))
+      (should (string-search "test and melpazoid, at once" (cdr run)))
+      (should (+test-lib--stamp libs head "passed"))
+      (should (equal (+test-lib--on-github libs "agent-workflow") head)))))

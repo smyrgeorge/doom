@@ -12,7 +12,7 @@ it needs them.
 | [`email`](../skills/email/SKILL.md) | Reading your [mail](email.md) with notmuch; writing mail and sending it once you approve it |
 | [`calendar`](../skills/calendar/SKILL.md) | Reading your [calendar](calendar.md#your-agent) with `cmd/calendar`; adding, changing, deleting and answering events once you approve them |
 | [`applescript`](../skills/applescript/SKILL.md) | Your Mac's Notes, Reminders, Shortcuts, Voice Memos and Chrome, and any scriptable app, with AppleScript |
-| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram and agent-panel from here: their checks, pushing what they passed on, loading them into your Emacs |
+| [`agent-libraries`](../skills/agent-libraries/SKILL.md) | Changing agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and agent-panel from here: their checks, pushing what they passed on, loading them into your Emacs |
 | [`writing-style`](../skills/writing-style/SKILL.md) | How every agent writes the issues it files and its replies to you |
 | [`agent-ui`](https://github.com/smyrgeorge/agent-ui/blob/main/skills/agent-ui/SKILL.md) | Showing things on its session's canvas (shipped with the agent-ui package) |
 | [`agent-workflow`](https://github.com/smyrgeorge/agent-workflow/blob/main/skills/agent-workflow/SKILL.md) | Writing, checking and running agent workflows (shipped with the agent-workflow package) |
@@ -187,7 +187,8 @@ scripted.
 ## agent-libraries
 
 `agent-libraries` is for changing [Agent UI](agent-ui.md), [Agent workflow](agent-workflow.md), [Agent
-workspace](agent-workspace.md), [Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram) and
+workspace](agent-workspace.md), [Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram),
+[Agent workspace remote](https://github.com/smyrgeorge/agent-workspace-remote) (being built) and
 [Agent panel](agent-panel.md) themselves, from a session here. Their working copies are in `~/dev`, and this config
 loads them from there.
 
@@ -216,6 +217,7 @@ scripts/lib-check.sh agent-workflow              # every check, as its CI runs t
 scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-workflow --no-wait    # fail if another check runs
 scripts/lib-check.sh agent-workflow --link-deps  # an agent's worktree's .deps/ set up, no check run
+scripts/lib-check.sh agent-workflow --quick      # only the tests that cover the change, not enough to push
 scripts/lib-push.sh agent-workflow               # the commit they passed on pushed, then reloaded
 scripts/lib-reload.sh agent-workflow             # your Emacs runs the working copy's code
 scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next start
@@ -241,11 +243,18 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   checks against the agent's worktree of Agent UI when it's on the same branch (the issue changes Agent UI too).
 - `--link-deps` only links those, for an agent to run a few tests before the checks. A worktree's `.deps` that is
   itself a link is replaced with a real folder, by `--link-deps` or a check. In `~/dev`, `.deps` is left as it is.
-- One check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
+- `--quick` runs `compile`, `lint`, `alone`, and only the test files that cover the files changed since the branch the
+  working copy is on: `X.el`'s are `tests/X-tests.el`, a test helper's are those that require it, and
+  `scripts/lib-tests.sh` has a table for the rest. Name more after it (`--quick minimap room`). It says which test files
+  it ran, and each changed file that no test covers. It fetches nothing and runs no melpazoid. The crew's builders run
+  it, and `flow-publish.sh` runs the full check once an issue.
+- A quick pass is recorded apart, with its test files, for the reviewer: `lib-push.sh` refuses a commit that has only
+  that. In an agent's worktree, a quick check doesn't wait for a full one, nor for a place.
+- One full check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
   agents. A second one waits, saying which holds the lock, then runs. Those that wait run in the order they arrived, a
   publish's check too. One that's stopped or killed loses its turn. `--no-wait` fails at once instead, when a check runs
   or waits. A lock left by a check that died is taken over, by the first that waits.
-- Run by an agent of the crew, a check is also one of the crew's
+- Run by an agent of the crew, a full check is also one of the crew's
   [test suites](agent-workspace.md#test-suites-at-once): it waits for a place too.
 - `lib-check.sh` checks a commit: commit first. Each check passing on it, nothing uncommitted before and after, is
   recorded. Once every check passed on the same commit (a `--from` run's skipped ones in a run before), it says
@@ -280,7 +289,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `AGENT_LIBS` | `~/dev` | Where the working copies are |
 | `AGENT_REPOSITORIES` | `.agent-shell/repositories` in the main checkout | Where a crew's agents have their worktrees of the libraries |
 | `EMACSCLIENT` | `emacsclient` | How `lib-reload.sh` reaches your Emacs |
-| `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs |
+| `JOBS` | 4 | Test files `lib-check.sh --quick` runs at once, for the libraries that run several |
+| `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs. A quick check's are in its `quick-AGENT/`, or `quick/` in `~/dev` |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time. Beside it, `lib-check.lock.queue` has the turns of those that wait |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 | `LIB_CHECK_TIMES` | `~/.cache/agent-libraries/times` | Where the times of a library's tests are kept, a file a library, for `test` to start the slowest first in any checkout |

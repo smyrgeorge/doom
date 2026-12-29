@@ -350,7 +350,7 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
 |---|---|
 | Any time | `scripts/emacs.sh` and `scripts/tools.sh`: each updates what it installs (`tools.sh`: on macOS, the Homebrew libraries its tools use too) |
 | Doom's packages | `scripts/upgrade.sh`, then restart Emacs |
-| Changing `init.el` or `packages.el` | `scripts/sync.sh` (pulls this config's repository, then the `~/dev` working copies of agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram and agent-panel, then Doom's `doom sync` for this config), then restart (and `tools.sh` for a new module) |
+| Changing `init.el` or `packages.el` | `scripts/sync.sh` (pulls this config's repository, then the `~/dev` working copies of agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and agent-panel, then Doom's `doom sync` for this config), then restart (and `tools.sh` for a new module) |
 | Changing `config.el` or `config/*.el` | `scripts/config-reload.sh` loads the change into your running Emacs ([more](docs/config-reload.md)); what it can't, it names, for `scripts/restart.sh`, which brings back what was open ([more](docs/restart.md)) |
 | Changing `.local/init.el` or `.local/config.el` | `scripts/config-reload.sh .local/init.el` (or `.local/config.el`) loads it into your running Emacs ([more](docs/local.md)) |
 
@@ -398,6 +398,8 @@ use, such as mail, Telegram or the calendar, can be turned off there too
 - [Agent UI](docs/agent-ui.md): what your agent shows under its session, and `cmd/agent-ui` (its own package,
   [agent-ui](https://github.com/smyrgeorge/agent-ui))
 - [Agent workspace](docs/agent-workspace.md): a crew of agents on one project, each in its own worktree (being built)
+- [Agent workspace remote](https://github.com/smyrgeorge/agent-workspace-remote): remote machines for a crew (being
+  built, its package not there yet)
 - [Agent panel](docs/agent-panel.md): a session's running subagents and background shells, a strip under its input and
   live views beside it (its own package, [agent-panel](https://github.com/fpaschos/agent-panel))
 - [Agent workflow](docs/agent-workflow.md): the work on an issue as GitHub Actions describes it, some steps an agent

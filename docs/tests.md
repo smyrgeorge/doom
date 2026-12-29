@@ -165,8 +165,9 @@ up the way the README sets up yours, so every push tests the installers too. The
 - `emacs.sh` syncs Doom. Its packages are cached until `init.el`, `packages.el` or `DOOM_REF` change. On macOS,
   Homebrew's downloads are cached too, a week at a time. Each macOS version has its own caches, so nothing is restored
   from another one when GitHub moves `macos-latest`.
-- Agent UI, agent-workflow, agent-workspace, agent-workspace-telegram and agent-panel aren't pinned: each run clones
-  their latest commits, as a fresh install does, never the cached ones.
+- Agent UI, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and agent-panel aren't
+  pinned: each run clones their latest commits, as a fresh install does, never the cached ones. agent-workspace-remote
+  isn't installed there yet: its GitHub is empty.
 - PDF.js and Excalidraw are downloaded (`tests/assets.el`), so no test skips for want of them.
 - A newer push to a branch cancels the run still going there.
 - In each job, the end-to-end tests run even when a unit test failed, so one failure doesn't hide the other. The job

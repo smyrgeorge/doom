@@ -50,9 +50,9 @@ lib_branch() { git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null </dev/null |
 #                 agent-ui on LIB_DIR's branch (its issue changes agent-ui
 #                 too), else agent-ui's working copy
 #   LIB_AGENT_WORKSPACE
-#                 agent-workspace's checkout agent-workspace-telegram is
-#                 built on, likewise: the agent's worktree of it on LIB_DIR's
-#                 branch, else its working copy
+#                 agent-workspace's checkout agent-workspace-telegram and
+#                 agent-workspace-remote are built on, likewise: the agent's
+#                 worktree of it on LIB_DIR's branch, else its working copy
 #
 # None in LIB_ISSUE_WORKTREES: said, 2.
 # shellcheck disable=SC2034 # its LIB_ variables, read by the scripts sourcing it
@@ -110,7 +110,16 @@ lib_shown() {
 # on Agent UI goes here, else it's checked and pushed without it.
 lib_on_agent_ui() {
   case $1 in
-    agent-workflow|agent-workspace|agent-workspace-telegram) return 0 ;;
+    agent-workflow|agent-workspace|agent-workspace-telegram|agent-workspace-remote) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# NAME is built on Agent workspace too: likewise, against its checkout and
+# after it.
+lib_on_agent_workspace() {
+  case $1 in
+    agent-workspace-telegram|agent-workspace-remote) return 0 ;;
     *) return 1 ;;
   esac
 }

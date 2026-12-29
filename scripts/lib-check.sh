@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # The checks of one of the agent libraries this config loads from its working
 # copy (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
-# agent-panel, in ~/dev), as its CI runs them: all of them pass before its
-# commits are pushed (skills/agent-libraries/SKILL.md).
+# agent-workspace-remote, agent-panel, in ~/dev), as its CI runs them: all of
+# them pass before its commits are pushed (skills/agent-libraries/SKILL.md).
 #
 #   scripts/lib-check.sh agent-workflow              every check
 #   scripts/lib-check.sh agent-workflow --no-update  its dependencies as they are
 #   scripts/lib-check.sh agent-ui --from test        from that check on
 #   scripts/lib-check.sh agent-ui --no-wait          fail if another check runs
 #   scripts/lib-check.sh agent-ui --link-deps        a worktree's .deps/, no check
+#   scripts/lib-check.sh agent-ui --quick [TEST...]  the tests that cover the
+#                                                    change alone, not to push
 #
 # What it checks: the commit of a crew's agent's own worktree of the library,
 # when the agent running it has one (scripts/lib-where.sh: a builder's or a reviewer's,
@@ -30,7 +32,8 @@
 #              agent-workspace) linked to the checkout it's checked against
 #   compile    make compile: the package and its tests, a warning an error
 #   alone      each file of the package compiled alone, as melpazoid does: a
-#              function of another file called without its declare-function
+#              function of another file called without its declare-function;
+#              JOBS files at once
 #   lint       make lint: package-lint and checkdoc
 #   test       make test, the times of its files (TEST_TIMES) kept a library,
 #              not a checkout: a new worktree's run starts the slowest first
@@ -42,9 +45,10 @@
 #              which it asks for the license, sees none before the first
 #              push), and said
 #
-# agent-workflow, agent-workspace and agent-workspace-telegram are checked
-# against Agent UI's working copy (AGENT_UI: agent-ui beside them), as this
-# config uses them with it, and agent-workspace-telegram against Agent
+# agent-workflow, agent-workspace, agent-workspace-telegram and
+# agent-workspace-remote are checked against Agent UI's working copy
+# (AGENT_UI: agent-ui beside them), as this config uses them with it, and
+# agent-workspace-telegram and agent-workspace-remote against Agent
 # workspace's too (AGENT_WORKSPACE); from an agent's worktree, against its own
 # worktree of each when that's on the same branch (its issue changes it too).
 #
@@ -53,6 +57,16 @@
 # checks (make test TEST_FILES=...). Nothing else: no check, nothing fetched
 # or recorded, no lock nor place waited for. The working copy's own .deps/ is
 # left as it is.
+#
+# --quick: a change checked while it's built and reviewed, the full check
+# left to what publishes it (scripts/flow-publish.sh). compile and lint, at
+# once, then alone, then make test on the test files that cover what changed
+# since the branch the working copy is on (scripts/lib-tests.sh), and the
+# TESTs named (a path, a name, or short: minimap). No melpazoid, and no
+# deps: nothing fetched, an agent's worktree's .deps/ set up as --link-deps
+# does. It says the test files it ran, and the files changed that none
+# covers. JOBS (its tests' default: 4): test files at once, for the libraries
+# whose tests run so.
 #
 # An agent's worktree's .deps itself a link (to the working copy's, say): git
 # ignores the folder, not a link, so nothing would be recorded, and a check
@@ -72,6 +86,19 @@
 # the turns of those that wait. Beside the tests' timing, two would share the
 # clones in .deps/ (an agent's worktree's are links to the working copy's),
 # which `deps' resets.
+#
+# A --quick one of an agent's worktree doesn't wait for them, nor takes a
+# place for a test suite (below): waiting a full one's 10 minutes would lose
+# what it's for, and it leaves it the CPUs its tests need: what isn't timed
+# (compile, alone, lint) goes at a low priority, its tests 4 files at once at
+# most. Tried on 2026-12-28, before that priority, on 10 CPUs: a full check of
+# agent-workspace passed with two quick ones beside it, one after the other,
+# at a load of 25 to 33. Another, with one beside it, missed one timed test
+# at a load of 80: other suites', as it was 54 before the quick one started.
+# Every quick one passed.
+# One at a time in the same worktree all the same (they write the same .elc:
+# LIB_CHECK_LOCK.AGENT-NAME). In the working copy it waits as a full one
+# does, which compiles there too.
 #
 # Run by an agent of a crew, a check is one of the crew's test suites too: with
 # the lock, it waits for a place (scripts/suite-place.sh; --no-wait: it
@@ -94,12 +121,21 @@
 # (agent-workspace's and agent-workspace-telegram's scripts/test.sh read and
 # write it; the others' don't time theirs).
 #
+# A --quick pass is recorded apart, for the reviewer: LIB_CHECK_STAMPS/NAME/
+# COMMIT/quick, the test files it ran, a line each, then "not covered: FILE"
+# for each file changed that none covers. None of its checks is recorded as a
+# full one's, so lib-push.sh never takes it for a pass. Any check failing on
+# the commit, a quick one's or a full one's, takes it back.
+#
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
-# EMACS (default emacs) compiles and tests; LOG_DIR (default
-# $TMPDIR/lib-check/NAME) gets a log a check. LIB_CHECK_FAILED (a file, for
-# scripts/flow-publish.sh) gets the checks that failed, named. Exit status: 0 every check
-# passed, 1 one didn't, 2 a wrong use.
+# EMACS (default emacs) compiles and tests; JOBS (default: the number of
+# CPUs) is how many Emacs at once (alone; the library's make too, where it
+# takes it), 1 one after the other; LOG_DIR (default
+# $TMPDIR/lib-check/NAME; --quick's, its quick/, or quick-AGENT/ for an
+# agent's worktree) gets a log a check. LIB_CHECK_FAILED (a file, for
+# scripts/flow-publish.sh) gets the checks that failed, named. Exit status:
+# 0 every check passed, 1 one didn't, 2 a wrong use.
 
 set -euo pipefail
 
@@ -108,29 +144,39 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 . "$ROOT/scripts/ui.sh"
 # shellcheck source=scripts/lib-where.sh
 . "$ROOT/scripts/lib-where.sh"
+# shellcheck source=scripts/lib-tests.sh
+. "$ROOT/scripts/lib-tests.sh"
 # shellcheck source=scripts/suite-place.sh
 . "$ROOT/scripts/suite-place.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 STEPS="deps compile alone lint test melpazoid"
 
-name='' update=1 from=deps wait=1 link_only=0
+name='' update=1 from=deps wait=1 link_only=0 quick=0 only_full='' extra=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
-    --no-update) update=0 ;;
+    --no-update) update=0 only_full=$1 ;;
     --no-wait) wait=0 ;;
-    --link-deps) link_only=1 ;;
+    --link-deps) link_only=1 only_full=$1 ;;
+    --quick) quick=1 ;;
     --from)
       [ $# -gt 1 ] || { ui_error "lib-check.sh: --from needs a check: $STEPS"; exit 2; }
-      shift; from=$1 ;;
-    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK, --link-deps)"; exit 2 ;;
+      only_full=$1; shift; from=$1 ;;
+    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK, --link-deps, --quick)"; exit 2 ;;
     *)
-      [ -z "$name" ] || { ui_error "lib-check.sh: one library at a time"; exit 2; }
-      name=$1 ;;
+      if [ -z "$name" ]; then name=$1; else extra+=("$1"); fi ;;
   esac
   shift
 done
+if [ "$quick" = 0 ] && [ ${#extra[@]} -gt 0 ]; then
+  ui_error "lib-check.sh: one library at a time (its tests are named with --quick)"
+  exit 2
+fi
+if [ "$quick" = 1 ] && [ -n "$only_full" ]; then
+  ui_error "lib-check.sh: --quick or $only_full, not both"
+  exit 2
+fi
 case " $LIBS " in
   *" $name "*) ;;
   *) ui_error "lib-check.sh: a library: ${LIBS// /, }"; exit 2 ;;
@@ -145,16 +191,26 @@ DIR=$LIB_DIR
 if [ "$LIB_WORKTREE" = 1 ]; then
   [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no Makefile in your worktree of $name, $DIR"; exit 2; }
 else
+  # There, but a new library's, nothing in it yet.
+  [ ! -d "$DIR" ] || [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no Makefile in $DIR"; exit 2; }
   [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no working copy of $name in $LIBS_DIR (a Makefile)"; exit 2; }
 fi
+# The agent whose worktree it is.
+AGENT=''
+[ "$LIB_WORKTREE" = 0 ] || AGENT=$(basename "$(dirname "$DIR")")
 TMP=${TMPDIR:-/tmp}
-LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name}
+if [ "$quick" = 1 ]; then
+  # Not a full one's, nor another agent's, which may run beside it.
+  LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name/quick${AGENT:+-$AGENT}}
+else
+  LOG_DIR=${LOG_DIR:-${TMP%/}/lib-check/$name}
+fi
 mkdir -p "$LOG_DIR"
 EMACS=${EMACS:-emacs}
 
 # make's variables: Agent UI's checkout for those built on it, Agent
-# workspace's for agent-workspace-telegram (their working copies, or the
-# agent's worktrees of them).
+# workspace's for those built on it too (their working copies, or the agent's
+# worktrees of them).
 MAKE_ARGS=("EMACS=$EMACS")
 AGENT_UI_DIR=''
 if lib_on_agent_ui "$name" && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
@@ -162,7 +218,7 @@ if lib_on_agent_ui "$name" && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
   MAKE_ARGS+=("AGENT_UI=$AGENT_UI_DIR")
 fi
 AGENT_WORKSPACE_DIR=''
-if [ "$name" = agent-workspace-telegram ] && [ -f "$LIB_AGENT_WORKSPACE/agent-workspace.el" ]; then
+if lib_on_agent_workspace "$name" && [ -f "$LIB_AGENT_WORKSPACE/agent-workspace.el" ]; then
   AGENT_WORKSPACE_DIR=$LIB_AGENT_WORKSPACE
   MAKE_ARGS+=("AGENT_WORKSPACE=$AGENT_WORKSPACE_DIR")
 fi
@@ -174,6 +230,8 @@ fi
 # the first whose check is alive tries to take the lock.
 
 LOCK=${LIB_CHECK_LOCK:-$HOME/.cache/agent-libraries/lib-check.lock}
+# A quick one's of an agent's worktree: that worktree's.
+[ "$quick" = 0 ] || [ "$LIB_WORKTREE" = 0 ] || LOCK=$LOCK.$AGENT-$name
 QUEUE=$LOCK.queue
 TURN='' HELD=0 NAP=''
 
@@ -372,7 +430,12 @@ check_deps() {
   done
 }
 
-check_compile() { make compile "${MAKE_ARGS[@]}"; }
+# Before what isn't timed, in a --quick check: a full one's tests beside it
+# go first.
+LOW=''
+[ "$quick" = 0 ] || LOW='nice -n 10'
+
+check_compile() { $LOW make compile "${MAKE_ARGS[@]}"; }
 
 # Its LOAD_PATH and package files (ELS), as its Makefile has them.
 make_var() {
@@ -385,28 +448,72 @@ make_var() {
   return $status
 }
 
+# JOBS files at once, each in an Emacs of its own, its .elc thrown away: none
+# written in the checkout while another file loads what's there. What each
+# said is shown whole under its name, once all have ended: those that failed
+# last, where the log's end shows them.
 check_alone() {
-  local load_path els file status=0
+  local load_path els file n=0 jobs failed=''
   load_path=$(make_var LOAD_PATH) || return 1
   els=$(make_var ELS) || return 1
   [ -n "$els" ] || { echo "its Makefile names no package file (ELS)"; return 1; }
+  jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
+  [ "$jobs" -ge 1 ] 2>/dev/null || jobs=1
+  # Not local: its trap runs once this has returned. The traps are the
+  # check's own subshell's: its Emacs, in the background, ignore a Ctrl-C.
+  out=$(mktemp -d "${TMPDIR:-/tmp}/lib-check-alone.XXXXXX") || return 1
+  trap 'rm -rf "$out"' EXIT
+  trap 'trap "" INT TERM; for n in $(jobs -p); do kill_tree "$n"; done; wait; exit 130' INT TERM
   for file in $els; do
-    echo "== $file"
-    # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each
-    "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $load_path \
-      --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile "$file" || status=1
+    while [ "$(jobs -pr | wc -l | tr -d ' ')" -ge "$jobs" ]; do sleep 0.05; done
+    n=$((n + 1))
+    compile_alone "$file" "$out/$n" "$load_path" &
   done
-  return $status
+  wait
+  n=0
+  for file in $els; do
+    n=$((n + 1))
+    [ -f "$out/$n.passed" ] || { failed="$failed $n:$file"; continue; }
+    echo "== $file"
+    cat "$out/$n.log"
+  done
+  [ -n "$failed" ] || return 0
+  for file in $failed; do
+    echo "== ${file#*:}: failed"
+    cat "$out/${file%%:*}.log"
+  done
+  return 1
 }
 
-check_lint() { make lint "${MAKE_ARGS[@]}"; }
+# FILE compiled, LOAD_PATH its load-path: OUT.log what it said, OUT.passed
+# there if it passed.
+compile_alone() {
+  # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each; LOW too
+  COMPILE_TO="$2.elc" $LOW "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $3 \
+    --eval '(setq byte-compile-error-on-warn t
+                  byte-compile-dest-file-function (lambda (_file) (getenv "COMPILE_TO")))' \
+    -f batch-byte-compile "$1" >"$2.log" 2>&1 </dev/null && : >"$2.passed"
+}
 
 # Its files' times, whatever the checkout: the library's scripts/test.sh
 # orders and splits its files by them, and keeps this run's there.
 TIMES=${LIB_CHECK_TIMES:-$HOME/.cache/agent-libraries/times}
 TIMES=${TIMES%/}/$name
 
-check_test() { TEST_TIMES=$TIMES make test "${MAKE_ARGS[@]}"; }
+check_lint() { $LOW make lint "${MAKE_ARGS[@]}"; }
+
+# --quick: the test files that cover the change, the library's own helper
+# before them, when it has one (agent-panel has none).
+check_test() {
+  local helper="tests/$name-test-helper.el"
+  if [ "$quick" = 0 ]; then
+    TEST_TIMES=$TIMES make test "${MAKE_ARGS[@]}"
+  else
+    [ -f "$helper" ] || helper=''
+    TEST_TIMES=$TIMES JOBS=${JOBS:-4} make test "${MAKE_ARGS[@]}" \
+      TEST_FILES="${helper:+$helper }${LIB_TESTS//$'\n'/ }"
+  fi
+}
 
 # Said in its log, and by the run, when melpazoid's license finding is
 # taken as information (license_before_first_push).
@@ -485,16 +592,33 @@ record() {
     commit=''
     return 0
   fi
+  [ "$quick" = 0 ] || return 0
   [ "$1" = deps ] && [ "$update" = 0 ] && return 0
   mkdir -p "$STAMPS/$commit"
   touch "$STAMPS/$commit/$1" "$STAMPS/$commit"
 }
 
 # CHECK failed: what passed on the commit checked taken back, its CHECK and
-# its pass; other commits' left.
+# its passes; other commits' left.
 forget() {
   [ -n "$commit" ] || return 0
-  rm -f "$STAMPS/$commit/$1" "$STAMPS/$commit/passed"
+  rm -f "$STAMPS/$commit/$1" "$STAMPS/$commit/passed" "$STAMPS/$commit/quick"
+}
+
+# Every check of a quick one passed: recorded on the commit checked, apart
+# from a full one's, with what it ran. Said either way.
+passed_quick() {
+  if [ -z "$commit" ]; then
+    ui_warn "not recorded: $unrecorded"
+    return 0
+  fi
+  mkdir -p "$STAMPS/$commit"
+  {
+    [ -z "$LIB_TESTS" ] || printf '%s\n' "$LIB_TESTS"
+    [ -z "$LIB_UNCOVERED" ] || printf '%s\n' "$LIB_UNCOVERED" | sed 's/^/not covered: /'
+  } >"$STAMPS/$commit/quick"
+  touch "$STAMPS/$commit"
+  ui_ok "a quick pass, for the review (lib-push.sh wants the full check): $(git -C "$DIR" log -1 --format='%h %s' "$commit")"
 }
 
 # Every check passed on the commit checked, this run or one before: it's
@@ -521,6 +645,9 @@ passed() {
 # Run at once, started when the first of them is: melpazoid needs nothing
 # of the tests', and each takes minutes.
 TOGETHER="test melpazoid"
+# --quick: first. alone comes after them, not beside: it loads the .elc that
+# compile takes away, then puts back.
+QUICK_TOGETHER="compile lint"
 
 # CHECK run in the checkout, its output in its log: its exit status.
 run_logged() { (cd "$DIR" && "check_$1") >"$LOG_DIR/$1.log" 2>&1 </dev/null; }
@@ -584,7 +711,9 @@ stop_running() {
 # the run failing if any did (they're named in their order).
 run_together() {
   local check job status start=$SECONDS failures='' named=''
-  ui_step "$(printf '%s and ' "$@" | sed 's/ and $//'), at once"
+  named=$(printf '%s, ' "$@" | sed 's/, $//; s/\(.*\), /\1 and /')
+  ui_step "$named, at once"
+  named=''
   for check in "$@"; do
     run_logged "$check" &
     RUNNING="$RUNNING $check:$!"
@@ -622,7 +751,9 @@ if [ "$link_only" = 1 ]; then
   exit 0
 fi
 take_lock
-if [ "$wait" = 0 ]; then
+if [ "$quick" = 1 ]; then
+  :
+elif [ "$wait" = 0 ]; then
   suite_place "$ROOT" "lib-check.sh $name" --no-wait || { ui_error "lib-check.sh: no place for a test suite (--no-wait)"; exit 1; }
 else
   suite_place "$ROOT" "lib-check.sh $name"
@@ -633,6 +764,28 @@ repair_deps || exit 1
 ui_info "$name: $DIR ($(git -C "$DIR" rev-parse --abbrev-ref HEAD 2>/dev/null || echo '?') $(git -C "$DIR" rev-parse -q --short HEAD 2>/dev/null || echo '?'), $(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ') files changed); logs in $LOG_DIR"
 commit=$(clean_commit)
 unrecorded='uncommitted changes (or not a repository of its own): commit, then check'
+if [ "$quick" = 1 ]; then
+  lib_tests "$DIR" "$name" "$(lib_branch "$LIB_COPY")" ${extra[@]+"${extra[@]}"} ||
+    { ui_error "lib-check.sh: $LIB_TESTS_ERROR"; exit 2; }
+  if [ "$LIB_WORKTREE" = 1 ]; then
+    (cd "$DIR" && link_deps) >/dev/null || { ui_error "lib-check.sh: $DIR/.deps not set up"; exit 1; }
+  fi
+  if [ -n "$LIB_TESTS" ]; then
+    ui_info "tests that cover the change, or named: ${LIB_TESTS//$'\n'/ }"
+  else
+    ui_warn "no test covers the change, and none is named: no test is run"
+  fi
+  while IFS= read -r file; do
+    [ -z "$file" ] || ui_warn "no test covers $file"
+  done <<<"$LIB_UNCOVERED"
+  # shellcheck disable=SC2086 # QUICK_TOGETHER: a check a word
+  run_together $QUICK_TOGETHER
+  run_check alone
+  [ -z "$LIB_TESTS" ] || run_check test
+  ui_ok "$name: the quick check passed ($SECONDS s)${LIB_TESTS:+, its tests: ${LIB_TESTS//$'\n'/ }}"
+  passed_quick
+  exit 0
+fi
 started=0 ran=''
 for check in $STEPS; do
   [ "$check" = "$from" ] && started=1

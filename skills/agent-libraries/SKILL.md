@@ -1,17 +1,17 @@
 ---
 name: agent-libraries
 description: >-
-  Develop and maintain agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram and agent-panel, the Emacs
-  packages this Doom config loads from their working copies in ~/dev, from a session in this config: where a change goes
-  (the library or this config), each library's own rules, its checks before a push (scripts/lib-check.sh, melpazoid
-  clean), committing and pushing what they passed on (scripts/lib-push.sh), its Beads issue, bringing the change into
-  the running Emacs (scripts/lib-reload.sh). Use when a task changes or fixes one of them, or something of this config
-  that is really theirs.
+  Develop and maintain agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and
+  agent-panel, the Emacs packages this Doom config loads from their working copies in ~/dev, from a session in this
+  config: where a change goes (the library or this config), each library's own rules, its checks before a push
+  (scripts/lib-check.sh, melpazoid clean), committing and pushing what they passed on (scripts/lib-push.sh), its Beads
+  issue, bringing the change into the running Emacs (scripts/lib-reload.sh). Use when a task changes or fixes one of
+  them, or something of this config that is really theirs.
 ---
 
 # The agent libraries
 
-Five Emacs packages are developed from this config, where they're used: the user opens an agent here and changes
+Six Emacs packages are developed from this config, where they're used: the user opens an agent here and changes
 them in their working copies, and the session here runs them.
 
 | Library | What it is | Built on | Its layer in this config |
@@ -20,10 +20,12 @@ them in their working copies, and the session here runs them.
 | `agent-workflow` | An issue's work as jobs and steps, some an agent's, run on a pool | agent-ui, agent-shell, yaml | `config/agent-workflow.el` and `config/agent-workflow/` (its Beads tracker), `.agent-workflow/` (this config's own workflows), `cmd/agent-workflow` |
 | `agent-workspace` | A crew of agents on one project, each in its worktree | agent-ui, agent-shell | `config/agent-workspace.el` and `config/agent-workspace/`, `cmd/agent-workspace` |
 | `agent-workspace-telegram` | A crew in a Telegram group, through a bot Emacs runs | agent-workspace | `config/telegram.el` (YOUR AGENTS ON TELEGRAM) and `config/telegram/crew.el`, `cmd/telegram` |
+| `agent-workspace-remote` | Remote machines for a crew's jobs, over SSH (being built) | agent-workspace, agent-ui | `config/agent-workspace-remote.el` |
 | `agent-panel` | A session's running subagents and shells: a strip under its input, a panel of live views | agent-shell | `config/agent-panel.el` |
 
 - **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`; agent-panel's
-  `fpaschos/agent-panel`). `packages.el` installs each from there (`:local-repo`) when the folder exists.
+  `fpaschos/agent-panel`). `packages.el` installs each from there (`:local-repo`) when the folder exists;
+  agent-workspace-remote only once its main file is there, and from nowhere else while its GitHub is empty.
 - **On another branch than `main`:** the user builds a big change there, and merges it into `main` and pushes it
   themselves once it's complete. Until then every approved change of that library lands on that branch, and nothing of
   it goes to GitHub ([On another branch](#on-another-branch)). Below, BASE is the branch the working copy is on.
@@ -48,8 +50,8 @@ them in their working copies, and the session here runs them.
 - **The libraries use each other's public functions only** (`agent-ui-`, never `agent-ui--`). Needing another's
   internals means changing that library.
 - **Several at once: agent-ui first.** The others but agent-panel are built on it, and their CI tests its latest pushed
-  commit. Then agent-workflow or agent-workspace, agent-workspace-telegram after agent-workspace (it's built on it),
-  then this config. agent-panel stands alone (agent-shell only): any time.
+  commit. Then agent-workflow or agent-workspace, agent-workspace-telegram and agent-workspace-remote after
+  agent-workspace (they're built on it), then this config. agent-panel stands alone (agent-shell only): any time.
 
 ## Its issue: in Beads, here
 
@@ -90,13 +92,18 @@ scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-ui --no-update        # its .deps/ as they are (offline)
 scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/, and run no check
+scripts/lib-check.sh agent-ui --quick            # only the tests that cover the change: what a builder runs
 ```
+
+- **The full check** (without `--quick`) is what a push needs. In the crew, the step `publish` runs it, once an issue.
+  Outside the crew, run it before `lib-push.sh`.
+- **The quick check** ([below](#the-quick-check---quick)) is what the crew's builder runs before handing over.
 
 | Check | What | What it catches |
 |---|---|---|
 | `deps` | `make deps`, then each `.deps/` clone at its latest commit (a link to a working copy, `~/dev/agent-ui`, or to straight's repository, left as it is) | CI tests against the latest agent-shell, acp, vertico... |
 | `compile` | `make compile`, a warning an error | The package and its tests |
-| `alone` | Each package file compiled alone | A function of another file without its `declare-function` |
+| `alone` | Each package file compiled alone, as many at once as CPUs (`JOBS`) | A function of another file without its `declare-function` |
 | `lint` | `make lint` | package-lint, checkdoc (docstrings within 80 columns) |
 | `test` | `make test` | Its tests |
 | `melpazoid` | `make melpazoid` (Docker) | MELPA's review. A section "with ..." in its report is a finding. Its forward declarations, package and layout are information |
@@ -110,7 +117,7 @@ scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/
   first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned
     again.
-- **A few tests before the checks,** in your worktree: set up its `.deps/` first, then name the test files, the
+- **A few tests alone,** in your worktree: set up its `.deps/` first, then name the test files, the
   library's test helper before them.
 
   ```sh
@@ -133,11 +140,11 @@ scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/
   - A `--from` run counts once the checks it skipped passed on the same commit, in a run before.
   - A check failing takes back what passed on its commit, on no other.
   - A commit's folder untouched for 30 days goes, as a check starts.
-- **agent-workflow, agent-workspace and agent-workspace-telegram use `~/dev/agent-ui`,** or your worktree of
-  agent-ui when it's on the same branch (the issue changes agent-ui too); `.deps/agent-ui` links to it. A change of
-  agent-ui they need is pushed before them.
-- **agent-workspace-telegram uses `~/dev/agent-workspace` too,** likewise (`AGENT_WORKSPACE`, `.deps/agent-workspace`).
-  A change of agent-workspace it needs is pushed before it.
+- **agent-workflow, agent-workspace, agent-workspace-telegram and agent-workspace-remote use `~/dev/agent-ui`,** or your
+  worktree of agent-ui when it's on the same branch (the issue changes agent-ui too); `.deps/agent-ui` links to it. A
+  change of agent-ui they need is pushed before them.
+- **agent-workspace-telegram and agent-workspace-remote use `~/dev/agent-workspace` too,** likewise (`AGENT_WORKSPACE`,
+  `.deps/agent-workspace`). A change of agent-workspace they need is pushed before them.
 - **Timing:** agent-workflow takes about 4 to 6 minutes: `deps` to `lint` about one, then its tests (about 3) and
   melpazoid (1.5 to 5, in Docker) at once. Run it in the background, then read its output.
   - A late check failing: fix it. `--from compile`, `--from test` (the tests and melpazoid), or `--from melpazoid` (it
@@ -150,14 +157,45 @@ scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/
   (`LIB_CHECK_TIMES`, given to the tests as `TEST_TIMES`), so a new worktree's run has them too.
   - `make test` without `lib-check.sh` keeps its own, in `.test-times` in the checkout.
   - A run of a few files updates theirs alone.
-- **One at a time.** The libraries' tests time their agents. Two checks at once make them miss. melpazoid's Docker runs
-  beside them all the same: a test it makes miss is a bug to fix, in the test's timing.
+- **One full check at a time.** The libraries' tests time their agents. Two full checks at once make them miss.
+  melpazoid's Docker runs beside them all the same: a test it makes miss is a bug to fix, in the test's timing.
   - The script holds a lock while it runs, whoever starts it: you, the user, the crew's agents. A second check waits,
     saying which one holds it, then runs.
   - `--no-wait` fails at once instead. A lock left by a check that died is taken over.
   - Run by an agent of the crew, it then waits for one of the crew's places for test suites too, which it shares with
     `tests/run.sh all`: 2 at once (`max_test_suites`), those holding them named.
 - **A test failing is a bug to fix,** in the code or in the test's timing. Never skip it, and never relax it to pass.
+
+### The quick check: `--quick`
+
+```sh
+scripts/lib-check.sh agent-workspace --quick                # the tests that cover the change
+scripts/lib-check.sh agent-workspace --quick room messages  # and these test files too
+```
+
+- **What it runs:** `compile` and `lint` at once, `alone`, then `test` with only the test files that cover the change.
+  No `deps` (nothing is fetched: your worktree's `.deps/` is set up as `--link-deps` does) and no melpazoid.
+- **The tests that cover the change** come from the files changed since BASE, committed or not:
+
+  | Changed | Test files run |
+  |---|---|
+  | `X.el` | `tests/X-tests.el`, and those the table names |
+  | `tests/X-tests.el` | Itself |
+  | A test helper (`tests/*.el`) | Each one that requires it, or requires a helper that does |
+  | Anything else (`bin/`, `skills/`, `starters/`, fixtures...) | Those the table names |
+
+  - The table is `lib_tests_table`, in this config's `scripts/lib-tests.sh`. A library's new file with no test file of
+    its own needs a line there.
+  - Name more test files after `--quick`: a path, a name, or short (`minimap`).
+- **It says** which test files it ran, for your notes, and each changed file that no test covers.
+- **Its pass is recorded apart,** in `~/.cache/agent-libraries/checked/NAME/COMMIT/quick`: the test files it ran, and
+  `not covered: FILE` lines. The reviewer reads it. `lib-push.sh` never takes it for a full pass.
+- **It doesn't wait for a full check,** nor for a place for test suites: it runs 4 test files at once at most (`JOBS`),
+  and the rest at a low priority. Two in the same worktree run one after the other. In `~/dev/NAME`, it waits as a full
+  one does.
+- **What it can miss:** a break elsewhere in the library. That shows at the step `publish`, after the review, and
+  returns the issue to the builders. The user accepted this, so that a builder doesn't wait for every test.
+- Its logs: `$TMPDIR/lib-check/NAME/quick-AGENT/CHECK.log`.
 
 ## Committing and pushing: `scripts/lib-push.sh NAME`
 
@@ -169,8 +207,8 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main mo
 ```
 
 - **No asking:** once `lib-check.sh` passed on the commit, push it with `lib-push.sh`. That's the user's standing
-  decision. In the crew, no agent pushes: a builder stops at `lib-check.sh`, and the flow pushes once the
-  reviewer approved ([In a crew](#in-a-crew)).
+  decision. In the crew, no agent pushes: a builder stops at `lib-check.sh NAME --quick`, and the flow checks in
+  full and pushes once the reviewer approved ([In a crew](#in-a-crew)).
 - **Commit, check, push, in that order,** each a command alone, never chained (`&&`, `;`, a pipe).
 - **Never `git push`:** `lib-push.sh` pushes, and only when all of these hold. Else it refuses, saying why, nothing
   pushed:
@@ -178,15 +216,15 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main mo
   - The working copy is on `main`, nothing uncommitted (untracked files git ignores aside). From your worktree, that's
     the user's to fix: ask them. On another branch, it lands there instead ([On another branch](#on-another-branch)); on
     a detached HEAD, it refuses.
-  - For agent-workflow, agent-workspace and agent-workspace-telegram: the commits of the agent-ui they were checked
-    against are all on its GitHub; for agent-workspace-telegram, agent-workspace's too. Their CI tests them against
-    their GitHub's. Push agent-ui first, then agent-workspace.
+  - For agent-workflow, agent-workspace, agent-workspace-telegram and agent-workspace-remote: the commits of the
+    agent-ui they were checked against are all on its GitHub; for the last two, agent-workspace's too. Their CI tests
+    them against their GitHub's. Push agent-ui first, then agent-workspace.
   - Its GitHub's `main` hasn't moved. Moved: it rebases your branch (or the working copy's `main`) on it
     (`git rebase origin/main`) and refuses: `lib-check.sh` again, on the new commit, then `lib-push.sh`. Conflicts: it
     leaves it as it was, for you to rebase (`git -C WORKTREE rebase origin/main`, fix, `add`, `rebase --continue`).
   - The working copy's `main` has no commit the pushed one hasn't: one made there, not on its GitHub, isn't lost. The
     user's: ask them.
-  - `lib-check.sh` passed on that very commit, every check.
+  - `lib-check.sh` passed on that very commit, every check. A `--quick` pass isn't enough.
   - Its GitHub empty (a new library's repository, no branch yet): its first push, every commit of `main`. A GitHub
     with branches but no `main`: refused.
 - **Then:** it pushes that commit (`git push origin COMMIT:main`: one made since isn't pushed), says the commits pushed,
@@ -283,7 +321,7 @@ planner has completed it.
   `step:publish`, `step:merge` or `step:load`, no agent's. The library's label is no role's: it stays through every
   step, and gets the builder and the reviewer their worktrees. `agent-ui` alone, without a step's label, is given to
   nobody.
-- **Their worktrees:** both roles list the five libraries as their `repositories`. An issue labelled `agent-ui` gets its
+- **Their worktrees:** both roles list the six libraries as their `repositories`. An issue labelled `agent-ui` gets its
   builder a worktree of `~/dev/agent-ui`, on the issue's branch, from BASE, in
   `.agent-shell/repositories/AGENT/agent-ui`, AGENT the builder's name. The issue's first prompt names it.
   - Handed over, the branch goes to the reviewer's worktree (in its own folder), the builder's removed. Only once
@@ -294,15 +332,18 @@ planner has completed it.
     one who built it.
   - agent-workspace removes it once the issue is closed and its branch is in the library's BASE, which the step
     `publish` sees to.
-- **The builder:** changes, tests, commits, runs `lib-check.sh`, and hands over, the commit it passed on in the notes. It
-  can't push or load (`lib-push.sh` is denied it).
-- **The reviewer:** reviews the commits, and runs `lib-check.sh` only when the commit has no pass recorded (the
-  builder's run counts). Then it approves or returns the issue. It can't edit, push or load (`lib-push.sh` and
-  `lib-reload.sh` are denied it).
-- **The step `publish`:** `lib-push.sh` on each library of the issue, which pushes (or lands on BASE) and loads. A
-  conflict or a failing check returns the issue to the builders, why in its notes.
+- **The builder:** changes, tests, commits, runs `lib-check.sh NAME --quick`, and hands over: the commit it passed
+  on, the test files it ran and the files no test covers in the notes. It doesn't run the full check. It can't push or
+  load (`lib-push.sh` is denied it).
+- **The reviewer:** reviews the commits, and judges whether the tests that ran cover the change. It runs
+  `lib-check.sh NAME --quick` only when the commit has no pass recorded (the builder's run counts), or to run a test file
+  that's missing. It doesn't run the full check. Then it approves or returns the issue. It can't edit, push or load
+  (`lib-push.sh` and `lib-reload.sh` are denied it).
+- **The step `publish`:** on each library of the issue, the full check, then `lib-push.sh`, which pushes (or lands on
+  BASE) and loads. A conflict or a failing check returns the issue to the builders, why in its notes.
 - **Several at once:** on different libraries, or the same one.
-  - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it, and run in the order they arrived.
+  - One full check runs at a time, whoever starts it: the others wait for it, and run in the order they arrived. Quick
+    ones don't wait.
   - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. The step `publish` rebases its
     branch on it, runs `lib-check.sh` again, then pushes. Its commits conflicting: the issue goes back to `build`, and
     the builder who's given it rebases them.
@@ -341,7 +382,7 @@ an agent of the crew uses `lib-check.sh`, any other `lib-push.sh` too.
 
 | Script | What it does | Nothing to do (exit 0) |
 |---|---|---|
-| `flow-publish.sh` | `lib-push.sh` on each library that has the issue's branch, agent-ui first, agent-workspace before agent-workspace-telegram: pushed, or landed on BASE when that isn't `main`, then loaded | No library has the branch |
+| `flow-publish.sh` | `lib-push.sh` on each library that has the issue's branch, agent-ui first, agent-workspace before agent-workspace-telegram and agent-workspace-remote: pushed, or landed on BASE when that isn't `main`, then loaded | No library has the branch |
 | `flow-load.sh` | `config-reload.sh` on the merge that brought the issue's branch into this config; says what waits for a restart | No such branch, or nothing of its own in it |
 
 - **The issue's branch** is `AGENT_WORKSPACE_BRANCH` in their environment, never an argument. Empty: the issue has none.
@@ -373,9 +414,12 @@ this config lists it wherever the others are:
 
 - `scripts/lib-check.sh`, `lib-push.sh`, `lib-reload.sh`, `flow-publish.sh` (`LIBS`) and `sync.sh` (`DEV_REPOS`),
   with their headers.
-  A library built on another than agent-ui: `lib-where.sh` finds that one's checkout, `lib-check.sh` gives it to
-  `make`, `lib-push.sh` wants its commits on its GitHub first.
-- `packages.el` (from `~/dev/NAME` when it's there), the repos dashboard (`.agent-ui/dashboards/repos.el`), CI's
+  Its files with no test file of their own: `lib-tests.sh` (`lib_tests_table`).
+  A library built on agent-ui or agent-workspace: `lib_on_agent_ui` and `lib_on_agent_workspace` in `lib-where.sh`
+  name it, so `lib-check.sh` gives that one's checkout to `make`, and `lib-push.sh` wants its commits on its GitHub
+  first. On another: `lib-where.sh` finds its checkout too.
+- `packages.el` (from `~/dev/NAME` when it's there; while its repository is empty, only once `NAME.el` is in it, as
+  agent-workspace-remote), the repos dashboard (`.agent-ui/dashboards/repos.el`), CI's
   unpinned packages (`.github/workflows/tests.yml`).
 - The builder and reviewer roles (`.agent-workspace/roles/`): their `repositories`, their worktrees' tools,
   `~/dev/NAME` denied. The library's label is neither's `labels`.
@@ -385,6 +429,11 @@ Its first push goes through `lib-push.sh` too, once `lib-check.sh` passed: an em
 melpazoid asks GitHub's API for the license, which sees none before that push: `lib-check.sh` takes its "Add a LICENSE
 file" as information, and says so, while the GitHub is empty, the LICENSE committed, and it's melpazoid's only error or
 warning.
+
+An agent gets a worktree of it only once its repository has a commit: the user makes the first, an empty one will do.
+
+Its first push isn't loaded: your Emacs hasn't the package yet, which `lib-reload.sh` says, and the step `publish` asks
+the user. They run `scripts/sync.sh`, restart Emacs, then have the step tried again.
 
 ## Shell traps
 
@@ -401,7 +450,9 @@ warning.
 - [ ] Its tests with it; a fix's failing without it
 - [ ] Its docs and skills, if users or agents do something new
 - [ ] Committed in your worktree of it (or `~/dev/NAME`), a concern each, no Beads id
-- [ ] `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
+- [ ] In the crew: `scripts/lib-check.sh NAME --quick` passed on that commit, its test files and what they don't cover
+  in the notes. The step `publish` runs the full check
+- [ ] Outside the crew: `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
 - [ ] `scripts/lib-push.sh NAME` (in the crew, the flow's step `publish`, as all that follows): pushed (or landed),
   `~/dev/NAME`'s BASE moved to it, reloaded, its effect checked in the user's Emacs, a canvas still opening
 - [ ] This config's users of it updated: `.agent-workflow/`, `config/agent-*.el`, its docs here

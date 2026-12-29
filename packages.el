@@ -129,6 +129,16 @@
   (package! agent-workspace-telegram
     :recipe (:host github :repo "smyrgeorge/agent-workspace-telegram")))
 
+;; Agent workspace remote: remote machines for a crew's jobs
+;; (config/agent-workspace-remote.el), its own package (github.com/
+;; smyrgeorge/agent-workspace-remote), on Agent workspace; its bin/ with its
+;; Lisp. Only from its working copy in ~/dev/agent-workspace-remote, once its
+;; main file is there: an empty repository breaks doom sync. No GitHub source
+;; while that repository is empty; once it's pushed, one as the others have.
+(when (file-exists-p "~/dev/agent-workspace-remote/agent-workspace-remote.el")
+  (package! agent-workspace-remote
+    :recipe (:local-repo "~/dev/agent-workspace-remote" :files (:defaults "bin"))))
+
 ;; Agent panel: an agent-shell session's running subagents and background
 ;; shells, a strip under its input and a panel of live views beside it
 ;; (config/agent-panel.el), its own package (github.com/fpaschos/

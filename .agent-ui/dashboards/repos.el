@@ -1,7 +1,7 @@
 ;;; repos.el --- Agent UI dashboard: this config's repositories -*- lexical-binding: t; -*-
 ;; This config and the agent libraries it develops (agent-ui, agent-workflow,
-;; agent-workspace, agent-workspace-telegram, agent-panel, their working
-;; copies in ~/dev):
+;; agent-workspace, agent-workspace-telegram, agent-workspace-remote,
+;; agent-panel, their working copies in ~/dev):
 ;; each pulled and pushed (fetched from GitHub, then its commits to push, to
 ;; pull, its uncommitted files), its open issues and pull requests on GitHub
 ;; (how many, then each: its title, author, age, a pull request's draft or
@@ -56,6 +56,8 @@
                               "smyrgeorge/agent-workspace")
                         (list "agent-workspace-telegram" (expand-file-name "~/dev/agent-workspace-telegram/")
                               "smyrgeorge/agent-workspace-telegram")
+                        (list "agent-workspace-remote" (expand-file-name "~/dev/agent-workspace-remote/")
+                              "smyrgeorge/agent-workspace-remote")
                         (list "agent-panel" (expand-file-name "~/dev/agent-panel/")
                               "fpaschos/agent-panel")))
            ;; Fetched (never asking for a password: it fails instead), then
