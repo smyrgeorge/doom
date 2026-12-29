@@ -214,15 +214,22 @@ Missing: skipped; nil: none. See SKILLS FROM OTHER REPOSITORIES above.")
 a newline), non-nil inserts a newline (RET in normal state sends). See EVIL
 KEYS above.")
 
+(defvar +my/more-agents nil
+  "The agents you use beside yours (`agent-shell-preferred-agent-config'), by
+agent-shell's identifiers: SPC o C starts one, scripts/tools.sh installs
+their adapters. Set in config.el, or in .local/init.el.")
+
 ;; ====== KEY BINDINGS ======
 
 ;; YOUR AGENT HERE (config/agent-shell/here.el): SPC o c starts a session with
 ;; your agent (`agent-shell-preferred-agent-config', chosen in config.el;
 ;; none: agent-shell asks which), agent-shell asking which session (a new
 ;; one, one to resume), shown in the window you're in, what it showed kept as
-;; a tab.
+;; a tab. SPC o C: the same with another agent you use (`+my/more-agents'),
+;; asking which when there are several.
 (map! :leader
-      :desc "Agent (agent-shell)" "o c" #'+my/agent-shell-here)
+      :desc "Agent (agent-shell)" "o c" #'+my/agent-shell-here
+      :desc "Another agent (agent-shell)" "o C" #'+my/agent-shell-more-here)
 
 ;; DRAWINGS FOR THE AGENT (see above): C-c C-d next to agent-shell's own C-c keys.
 (map! :after agent-shell

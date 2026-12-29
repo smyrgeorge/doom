@@ -11,6 +11,7 @@ Code, GitHub Copilot's CLI, Goose, Cursor's agent...
 | Key | Action |
 |---|---|
 | `SPC o c` | A session with your agent, in the window you're in. It asks for a new one or one to resume. The file there stays as a tab |
+| `SPC o C` | The same with [another agent you use](#other-agents-beside-yours) |
 | `RET` | Send the prompt, in insert and normal state |
 | `S-RET` | A newline in the prompt |
 | `Option+Enter` (Linux: `Alt+Enter`) | Send the error at point or the selection to the agent |
@@ -19,7 +20,8 @@ Code, GitHub Copilot's CLI, Goose, Cursor's agent...
 ## Setting it up
 
 - `scripts/tools.sh` installs your agent's adapter, or its CLI.
-- To install others, name them in `AGENTS`: `AGENTS="codex gemini-cli" scripts/tools.sh`.
+- It installs those of the [other agents you use](#other-agents-beside-yours) too.
+- To install only some, once, name them in `AGENTS`: `AGENTS="codex gemini-cli" scripts/tools.sh`.
 - Claude Code logs in with the `claude` CLI's login. Run `claude` once in a terminal.
 
 Set these in `config.el`:
@@ -27,11 +29,28 @@ Set these in `config.el`:
 | Setting | Default | What |
 |---|---|---|
 | `agent-shell-preferred-agent-config` | `'claude-code` | Your agent. `nil` asks each time |
+| `+my/more-agents` | `nil` | The [other agents you use](#other-agents-beside-yours), a list |
 | `+my/agent-shell-insert-ret-newline` | `nil` | `t` makes `RET` in insert state a newline. The prompt is then sent with `RET` from normal state |
 | `agent-shell-context-sources` | `'(files region)` | What a new session's prompt starts with. Add `error` and `line` for the error at point, or else the line you're on |
 | `agent-shell-elicitation--experimental-feature-enabled` | `t` | A quick question as a form in the conversation. `nil` turns the forms off |
 | `+my/agent-shell-nyan-bar-length` | `16` | The width of Nyan Cat in a session's mode line, in 8-pixel units. nyan's own is 32 |
 | `+my/agent-shell-busy-frames-per-second` | `5` | How many frames a second a working session's spinners move. agent-shell's own is 10 |
+
+## Other agents beside yours
+
+List them in [`.local/init.el`](local.md), by agent-shell's names (`codex`, `gemini-cli`, `opencode`, `qwen-code`,
+`copilot`, `goose`, `cursor`...):
+
+```elisp
+(setq +my/more-agents '(codex gemini-cli))
+```
+
+- `SPC o C` starts the one in the list, in the window you're in. With several, it asks which.
+- `scripts/tools.sh` installs their adapters beside your agent's. It reads the list as text: keep it on one line that
+  starts with `(setq`.
+- `scripts/config-reload.sh .local/init.el` loads a change to the list into your running Emacs.
+- On a new machine, write `.local/init.el` before you run `scripts/tools.sh`.
+- `agent-shell-preferred-agent-config`, set there on a line of its own, changes your agent, for `scripts/tools.sh` too.
 
 ## Sessions
 

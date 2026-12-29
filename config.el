@@ -123,6 +123,11 @@
 ;; `claude' once in a terminal to log in).
 (setq agent-shell-preferred-agent-config 'claude-code)
 
+;; The other agents you use beside it, a list ('(codex gemini-cli)), on one
+;; line: SPC o C starts one, scripts/tools.sh installs their adapters too.
+;; Yours: in .local/init.el.
+(setq +my/more-agents nil)
+
 ;; An agent's questions (Claude Code's AskUserQuestion tool) as forms in the
 ;; conversation: 2 to 4 options, the agent waiting mid-turn for your answer
 ;; (agent-shell's elicitation). Still experimental in agent-shell: nil turns it

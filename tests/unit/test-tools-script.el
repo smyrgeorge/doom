@@ -607,8 +607,9 @@ otool -L, Linux's ldd: read, the tool never run."
         (should (= (how-many "^  [✔✖] npm " (point-min) (point-max)) 1))))))
 
 (ert-deftest tools-script/your-agent-s-adapter ()
-  "Your agent's adapter, config.el's (claude-code: claude-agent-acp); AGENTS
-names others instead (codex, gemini-cli: each its own installer), none
+  "Your agent's adapter, config.el's (claude-code: claude-agent-acp), and
+those of the others you use; .local/init.el's values win; AGENTS names others
+instead (codex, gemini-cli: each its own installer), none
 with nothing; one it has no row for, said."
   ;; Failed under the full unit run's load once (doom-17r2), the run with
   ;; config.el naming Codex installing neither adapter, why unknown: the
@@ -632,8 +633,27 @@ well and installed the EXPECTED adapters (claude, codex, gemini)."
                                      (unless (and (eql status 0) (equal found expected)) output))
                                (list env 0 expected nil)))
                 output)))
-    ;; This config's: Claude Code.
-    (installs '(claude))
+    ;; This config's: Claude Code. A copy: yours has your .local/ beside it.
+    (let* ((folder (make-temp-file (+test-tmp-file "tools-script/config-") t))
+           (config (expand-file-name "config.el" folder))
+           (local (expand-file-name ".local/init.el" folder))
+           (env (concat "CONFIG_EL=" config)))
+      (copy-file (expand-file-name "config.el" +test-root) config)
+      (installs '(claude) env)
+      ;; .local/init.el: others beside it, another in its place, none.
+      (make-directory (file-name-directory local))
+      (pcase-dolist (`(,text . ,expected)
+                     '(("(setq user-full-name \"Jo\")\n" claude)
+                       (";; (setq +my/more-agents '(codex))\n" claude)
+                       ("(setq +my/more-agents '(codex))\n" claude codex)
+                       ("(setq +my/more-agents '(codex gemini-cli))\n" claude codex gemini)
+                       ("(setq agent-shell-preferred-agent-config 'codex)\n" codex)
+                       ("(setq agent-shell-preferred-agent-config nil)\n")))
+        (with-temp-file local (insert text))
+        (installs expected env))
+      ;; AGENTS wins over it.
+      (with-temp-file local (insert "(setq +my/more-agents '(codex))\n"))
+      (installs '(gemini) env "AGENTS=gemini-cli"))
     ;; Another config.el's: Codex.
     (let ((config (make-temp-file (+test-tmp-file "tools-script/config-") nil ".el")))
       (with-temp-file config (insert "(setq agent-shell-preferred-agent-config 'codex)\n"))
