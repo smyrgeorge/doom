@@ -314,7 +314,8 @@ isn't committed:
 ```
 
 - **On the machine:** `sh`, `rsync`, `ps`, and the commands in `needs`, Emacs 31 among them.
-  `cmd/agent-workspace-remote check` says what's missing. `bd` and `perl` are for Agent workspace's tests.
+  `cmd/agent-workspace-remote check` says what's missing, not that one is too old. `bd` and `perl` are for Agent
+  workspace's tests. Agent workspace remote's also need Docker: those that do are skipped without it.
 - **Its keys, and trusting it:** see Agent workspace remote's
   [machines](https://github.com/smyrgeorge/agent-workspace-remote/blob/main/docs/machines.md). Emacs asks you before
   the first run there.
