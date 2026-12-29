@@ -57,6 +57,8 @@
 ;; working copy's), pushed only once its commits are on its GitHub; its
 ;; GitHub empty (a new library's), its first push; melpazoid's license
 ;; finding (GitHub's API seeing none) taken as information until then.
+;; agent-workspace-remote, built on it too, its repository with nothing in it
+;; yet: said by each script; its first push, from an agent's worktree.
 ;; scripts/flow-publish.sh, a flow's step the coordinator runs, not an agent:
 ;; an issue's branch of each library pushed or landed, in order, from
 ;; worktrees of its own, removed after; checked again when rebased, its
@@ -696,10 +698,10 @@ Run by the user: none asked for."
       (should-not (+test-lib--suite-log libs)))))
 
 (ert-deftest lib-scripts/check-wrong-uses ()
-  "No library, one not of the five, two, a --from not a check, no
+  "No library, one not of the six, two, a --from not a check, no
 working copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote, agent-panel")
                     (("magit") "a library: agent-ui")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--from" "push") "--from push: one of deps, compile")
@@ -1130,8 +1132,8 @@ failing: 1, said, nothing loaded (or said half loaded). No Emacs: 3."
       (should (string-match-p "no Emacs to reach" (cdr run))))))
 
 (ert-deftest lib-scripts/reload-wrong-uses ()
-  "No library, one not of the five, an unknown option: 2, said."
-  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
+  "No library, one not of the six, an unknown option: 2, said."
+  (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote, agent-panel")
                   (("magit") "a library")
                   (("agent-workflow" "--now") "no option --now")))
     (let ((run (apply #'+test-lib--run +test-lib--reload (car case))))
@@ -1396,10 +1398,10 @@ again; conflicts: left as it was)."
               (should (equal (+test-lib--git dir "status" "--porcelain") "")))))))))
 
 (ert-deftest lib-scripts/push-wrong-uses ()
-  "No library, one not of the five, two, an unknown option, no working
+  "No library, one not of the six, two, an unknown option, no working
 copy: 2, said."
   (let ((libs (+test-lib--libs)))
-    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-panel")
+    (dolist (case `((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote, agent-panel")
                     (("magit") "a library")
                     (("agent-ui" "agent-workflow") "one library at a time")
                     (("agent-workflow" "--now") "no option --now")
@@ -2049,6 +2051,88 @@ GitHub with branches but no main: refused."
         (should (equal (+test-lib--on-github libs "agent-workspace-telegram") head))
         (should (string-search "agent-workspace-telegram pushed, not loaded: no Emacs to reach" (cdr run)))))))
 
+;; ====== A NEW LIBRARY, NOTHING IN IT YET ======
+
+(defun +test-lib--remote-empty (libs &optional commit)
+  "A working copy of agent-workspace-remote in LIBS with nothing in it, as
+its repository begins, its GitHub (the test's) empty; COMMIT: an empty
+commit on its main. Its folder."
+  (let ((dir (expand-file-name "agent-workspace-remote/" libs))
+        (remote (expand-file-name "github/agent-workspace-remote.git" libs)))
+    (make-directory dir t)
+    (make-directory remote t)
+    (+test-lib--git remote "init" "-q" "--bare")
+    (+test-lib--git dir "init" "-q")
+    (+test-lib--git dir "remote" "add" "origin" remote)
+    (when commit (+test-lib--git dir "commit" "-q" "--allow-empty" "-m" "Begun"))
+    dir))
+
+(ert-deftest lib-scripts/a-new-library-s-empty-repository ()
+  "agent-workspace-remote's repository with nothing in it, no commit or an
+empty one: lib-check.sh says it has no Makefile, lib-push.sh and
+lib-reload.sh no main file, 2 each; flow-publish.sh has nothing to do."
+  (dolist (commit '(nil t))
+    (ert-info ((format "commit: %s" commit))
+      (let* ((libs (+test-lib--libs))
+             (dir (directory-file-name (+test-lib--remote-empty libs commit))))
+        (dolist (case `((,+test-lib--check . "lib-check.sh: no Makefile in ")
+                        (,+test-lib--push . "lib-push.sh: no agent-workspace-remote.el in ")
+                        (,+test-lib--reload . "lib-reload.sh: no agent-workspace-remote.el in ")))
+          (let ((run (+test-lib--run (car case) (concat "AGENT_LIBS=" libs) "agent-workspace-remote")))
+            (should (eql (car run) 2))
+            (should (string-search (concat (cdr case) dir) (cdr run)))))
+        (let ((run (+test-lib--run (expand-file-name "scripts/flow-publish.sh" +test-root)
+                                   (concat "AGENT_LIBS=" libs) (concat "LIB_PUBLISH_DIR=" libs "publish")
+                                   "AGENT_WORKSPACE_BRANCH=feat/x-y")))
+          (should (eql (car run) 0))
+          (should (string-search "nothing to publish" (cdr run))))))))
+
+(ert-deftest lib-scripts/a-new-library-s-first-push-from-a-worktree ()
+  "agent-workspace-remote's first push, from an agent's worktree, its working
+copy with an empty commit alone: checked against Agent UI's and Agent
+workspace's working copies; refused while agent-workspace's commits aren't
+on their GitHub; then both commits pushed, the working copy's main moved."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--remote-empty libs t))
+         (push (lambda ()
+                 (apply #'+test-lib--run +test-lib--push "agent-workspace-remote" "NO_SERVER=1"
+                        (concat "AGENT_LIBS=" libs) (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                        (concat "EMACSCLIENT=" (+test-lib--client libs libs))
+                        (+test-lib--agent libs)))))
+    (+test-lib--write (expand-file-name "agent-workspace/agent-workspace.el" libs) "(provide 'agent-workspace)\n")
+    (+test-lib--github libs "agent-ui")
+    (+test-lib--github libs "agent-workspace")
+    (let ((mine (+test-lib--worktree libs "agent-workspace-remote")))
+      (+test-lib--write (expand-file-name ".gitignore" mine) "*.elc\n*.log\n/.deps/\n")
+      (+test-lib--write (expand-file-name "Makefile" mine)
+                        (string-replace "agent-workflow.el agent-workflow-extra.el" "agent-workspace-remote.el"
+                                        (string-replace "AGENT_UI=$(AGENT_UI)\""
+                                                        "AGENT_UI=$(AGENT_UI) AGENT_WORKSPACE=$(AGENT_WORKSPACE)\""
+                                                        +test-lib--makefile)))
+      (+test-lib--write (expand-file-name "agent-workspace-remote.el" mine)
+                        ";;; agent-workspace-remote.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workspace-remote)\n")
+      (+test-lib--git mine "add" "-A")
+      (+test-lib--git mine "commit" "-q" "-m" "The package")
+      (let ((run (apply #'+test-lib--run +test-lib--check
+                        (cons "agent-workspace-remote"
+                              (cdr (+test-lib--check-args libs (+test-lib--agent libs)))))))
+        (should (eql (car run) 0)))
+      (should (equal (car (+test-lib--calls libs mine))
+                     (format "deps AGENT_UI=%sagent-ui AGENT_WORKSPACE=%sagent-workspace" libs libs)))
+      (+test-lib--commit libs "agent-workspace" "agent-workspace.el" "(provide 'agent-workspace) ;; new\n")
+      (let ((run (funcall push)))
+        (should (eql (car run) 1))
+        (should (string-search "agent-workspace has 1 commit(s) not on its GitHub, and agent-workspace-remote was checked against them" (cdr run))))
+      (+test-lib--git (expand-file-name "agent-workspace" libs) "push" "-q" "origin" "main")
+      (let ((run (funcall push))
+            (head (+test-lib--git mine "rev-parse" "HEAD")))
+        ;; Pushed; no Emacs to load it into.
+        (should (eql (car run) 3))
+        (should (string-search "2 commit(s) to push, its first" (cdr run)))
+        (should (equal (+test-lib--on-github libs "agent-workspace-remote") head))
+        (should (equal (+test-lib--git dir "rev-parse" "main") head))
+        (should (file-exists-p (expand-file-name "agent-workspace-remote.el" dir)))))))
+
 ;; ====== A LIBRARY BUILT ON AGENT-SHELL ALONE ======
 
 (ert-deftest lib-scripts/agent-panel-stands-alone ()
@@ -2510,7 +2594,7 @@ does, no other."
                    '(("tests/agent-ui-core-tests.el" "tests/agent-ui-table-tests.el") nil)))))
 
 (ert-deftest lib-scripts/the-tests-the-table-names ()
-  "In each of the five libraries, a file with no test file of its own runs
+  "In each of the libraries whose files need it, a file with no test file of its own runs
 those the table names."
   (dolist (case '(("agent-ui" "agent-ui-review.el" "tests/agent-ui-staging-tests.el")
                   ("agent-ui" "skills/agent-ui/references/a.md" "tests/agent-ui-agent-tests.el")

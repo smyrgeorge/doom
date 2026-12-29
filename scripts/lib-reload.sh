@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # One of the agent libraries this config loads from its working copy
 # (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
-# agent-panel, in ~/dev) brought into your running Emacs as it is there now
-# (skills/agent-libraries/SKILL.md):
+# agent-workspace-remote, agent-panel, in ~/dev) brought into your running
+# Emacs as it is there now (skills/agent-libraries/SKILL.md):
 #
 #   scripts/lib-reload.sh agent-workflow         your Emacs runs its new code
 #   scripts/lib-reload.sh agent-workflow --sync  then doom sync too
@@ -51,7 +51,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 
 name='' sync=0
 while [ $# -gt 0 ]; do
@@ -73,6 +73,7 @@ esac
 LIBS_DIR=${AGENT_LIBS:-$HOME/dev}
 LIBS_DIR=${LIBS_DIR%/}
 DIR=$LIBS_DIR/$name
+[ ! -d "$DIR" ] || [ -f "$DIR/$name.el" ] || { ui_error "lib-reload.sh: no $name.el in $DIR"; exit 2; }
 [ -f "$DIR/$name.el" ] || { ui_error "lib-reload.sh: no working copy of $name in $LIBS_DIR"; exit 2; }
 EMACSCLIENT=${EMACSCLIENT:-emacsclient}
 # Its own code not compiling or loading.
@@ -99,7 +100,7 @@ reply=$(ask "(format \"%s|%s\" (or (locate-library \"$name\") \"\") (expand-file
 }
 library=${reply%%|*}
 emacs=${reply#*|}
-[ -n "$library" ] || { ui_error "lib-reload.sh: your Emacs has no $name to load (packages.el, doom sync)"; exit 1; }
+[ -n "$library" ] || { ui_error "lib-reload.sh: your Emacs has no $name to load: scripts/sync.sh, then restart it (packages.el declares it)"; exit 1; }
 BUILD=$(cd "$(dirname "$library")" && pwd -P)
 source_dir=$(cd "$DIR" && pwd -P)
 target=$(readlink "$BUILD/$name.el" || true)

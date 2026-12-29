@@ -65,14 +65,16 @@ jobs:
           key: doom-linux-${{ matrix.xwidgets }}-${{ env.DOOM_REF }}-${{ hashFiles('init.el', 'packages.el') }}
           restore-keys: doom-linux-${{ matrix.xwidgets }}-${{ env.DOOM_REF }}-
 
-      # Agent UI, agent-workflow, agent-workspace, agent-workspace-telegram and agent-panel
-      # aren't pinned (packages.el): the config is tested with their latest
-      # commits, as a fresh install gets them. `doom sync' leaves a restored
+      # Agent UI, agent-workflow, agent-workspace, agent-workspace-telegram,
+      # agent-workspace-remote and agent-panel aren't pinned (packages.el):
+      # the config is tested with their latest commits, as a fresh install
+      # gets them (agent-workspace-remote not yet: its GitHub is empty, and
+      # packages.el takes it from ~/dev alone). `doom sync' leaves a restored
       # clone at the commit it was cached with: removed, so they're cloned
       # again (their commits printed by `doom sync').
       - name: The agent libraries (their latest commits)
         run: |
-          for package in agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel; do
+          for package in agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel; do
             rm -rf "$DOOM_EMACS/.local/straight/repos/$package" "$DOOM_EMACS"/.local/straight/build-*/"$package"
           done
 
@@ -191,7 +193,7 @@ jobs:
       # The agent libraries at their latest commits, as on Linux.
       - name: The agent libraries (their latest commits)
         run: |
-          for package in agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel; do
+          for package in agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel; do
             rm -rf ~/.config/emacs/.local/straight/repos/"$package" ~/.config/emacs/.local/straight/build-*/"$package"
           done
 

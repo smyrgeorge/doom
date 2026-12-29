@@ -84,7 +84,8 @@ it, its own table."
   (should (eq agent-workspace-issue-edit-function #'+my/agent-ui-open-issue))
   (should (eq agent-workspace-issue-types +my/beads--types-look)))
 
-(defconst +test-awcfg--libraries '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram" "agent-panel")
+(defconst +test-awcfg--libraries '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram"
+                                       "agent-workspace-remote" "agent-panel")
   "The agent libraries: each its label, and its folder in ~/dev.")
 
 (defun +test-awcfg--role (name)

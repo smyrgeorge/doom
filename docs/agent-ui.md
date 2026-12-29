@@ -59,7 +59,7 @@ A project's dashboards are in `.agent-ui/dashboards/` in its repository. This co
 and `memory` (`M-x +my/example-dashboard`). Each dashboard opened offers, in a notice, to export it as a PDF (`SPC m e`).
 
 `repos` shows this config and the agent libraries (agent-ui, agent-workflow, agent-workspace,
-agent-workspace-telegram and agent-panel, in `~/dev`), checked every minute:
+agent-workspace-telegram, agent-workspace-remote and agent-panel, in `~/dev`), checked every minute:
 
 - Whether each is pulled and pushed: fetched from GitHub, then its commits to push and to pull and its uncommitted files.
 - Its open issues and pull requests on GitHub: how many (`Open on GitHub`, and the summary), then each (its title,
