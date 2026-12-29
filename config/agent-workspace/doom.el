@@ -23,9 +23,10 @@
 ;; macro recorded, its lines). The compose line, typed in insert state: RET
 ;; sends and M-p/M-n its history there too, TAB completes; in normal state q
 ;; leaves, Q closes. Once its keys are bound (the rest of it loaded) and evil
-;; is; again each time they're bound (the package reloaded): a map's keys
-;; without evil's states' maps in it, which bound again would nest a state
-;; deeper each time.
+;; is; again each time they're bound (the package reloaded; another package's
+;; pane added since, agent-workspace-remote's Machines and its H: the hook): a
+;; map's keys without evil's states' maps in it, which bound again would nest
+;; a state deeper each time.
 (defun +my/agent-workspace-evil-keys ()
   "The app's keys in evil's normal and motion states too (see above)."
   (dolist (variable agent-workspace-keymaps)
@@ -45,7 +46,8 @@
     "Q" #'agent-workspace-quit))
 
 (after! (evil agent-workspace-app-keys)
-  (+my/agent-workspace-evil-keys))
+  (+my/agent-workspace-evil-keys)
+  (add-hook 'agent-workspace-keys-bound-hook #'+my/agent-workspace-evil-keys))
 
 ;; ASKED WITHOUT LOADING IT
 ;; Its parts load the first time it's used (SPC o w, cmd/agent-workspace):

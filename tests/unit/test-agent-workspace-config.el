@@ -696,6 +696,37 @@ minutes)."
     (should (eq (lookup-key (evil-get-auxiliary-keymap agent-workspace-issues-mode-map state) "gr")
                 #'agent-workspace-issues-refresh))))
 
+(defvar +test-awcfg-gauges-mode-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map "x" #'+test-awcfg-gauges-reset)
+    map))
+(define-derived-mode +test-awcfg-gauges-mode special-mode "Gauges")
+(defun +test-awcfg-gauges () (interactive))
+(defun +test-awcfg-gauges-reset () (interactive))
+
+(ert-deftest agent-workspace-config/a-pane-added-later-has-its-keys ()
+  "Another package's pane added once the app is loaded (agent-workspace-remote
+published, loaded into a running Emacs): its key in evil's normal and motion
+states in the app's views, its own keys and the app's in its pane, over
+evil's (H, x, q, TAB)."
+  ;; The library's panes, in ~/dev once they're published.
+  (skip-unless (fboundp 'agent-workspace-pane-add))
+  (unwind-protect
+      (progn
+        (agent-workspace-pane-add 'gauges
+          :title "Gauges" :icon "G" :mode '+test-awcfg-gauges-mode
+          :key "H" :command '+test-awcfg-gauges :label "the gauges"
+          :line (lambda (_project) '("" . "")) :components #'ignore)
+        (dolist (state '(normal motion))
+          (dolist (map (list agent-workspace-issues-mode-map agent-workspace-bar-mode-map
+                             agent-workspace-room-mode-map +test-awcfg-gauges-mode-map))
+            (should (eq (lookup-key (evil-get-auxiliary-keymap map state) "H") #'+test-awcfg-gauges)))
+          (let ((own (evil-get-auxiliary-keymap +test-awcfg-gauges-mode-map state)))
+            (should (eq (lookup-key own "x") #'+test-awcfg-gauges-reset))
+            (should (eq (lookup-key own "q") #'agent-workspace-leave))
+            (should (eq (lookup-key own (kbd "TAB")) #'agent-workspace-toggle)))))
+    (agent-workspace-pane-remove 'gauges)))
+
 ;; ====== THE APP UNDER DOOM ======
 
 (require 'agent-shell)
