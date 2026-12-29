@@ -293,6 +293,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs. A quick check's are in its `quick-AGENT/`, or `quick/` in `~/dev` |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time. Beside it, `lib-check.lock.queue` has the turns of those that wait |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
+| `LIB_CHECK_TIMES` | `~/.cache/agent-libraries/times` | Where the times of a library's tests are kept, a file a library, for `test` to start the slowest first in any checkout |
 | `LIB_PUBLISH_DIR` | `~/.cache/agent-libraries/publish` | Where `flow-publish.sh` makes its worktrees, removed as it ends |
 
 ## writing-style

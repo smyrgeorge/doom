@@ -152,6 +152,11 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
     check on that commit: a `--from` run counts only on a commit the checks it skips passed on, and the fix's commit is
     a new one.
   - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.
+- **The tests' times:** agent-workspace's and agent-workspace-telegram's `make test` starts its slowest files first and
+  splits a long one, by the times of earlier runs. `lib-check.sh` keeps them in `~/.cache/agent-libraries/times/NAME`
+  (`LIB_CHECK_TIMES`, given to the tests as `TEST_TIMES`), so a new worktree's run has them too.
+  - `make test` without `lib-check.sh` keeps its own, in `.test-times` in the checkout.
+  - A run of a few files updates theirs alone.
 - **One full check at a time.** The libraries' tests time their agents. Two full checks at once make them miss.
   melpazoid's Docker runs beside them all the same: a test it makes miss is a bug to fix, in the test's timing.
   - The script holds a lock while it runs, whoever starts it: you, the user, the crew's agents. A second check waits,

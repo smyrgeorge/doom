@@ -35,7 +35,8 @@
 #              function of another file called without its declare-function;
 #              JOBS files at once
 #   lint       make lint: package-lint and checkdoc
-#   test       make test
+#   test       make test, the times of its files (TEST_TIMES) kept a library,
+#              not a checkout: a new worktree's run starts the slowest first
 #   melpazoid  make melpazoid (Docker), and no finding in its report: a
 #              section "with ..." (its forward declarations, package and
 #              layout are information). A new library's GitHub empty, its
@@ -114,6 +115,11 @@
 # one changed while checked; --no-update's deps (not CI's dependencies). A
 # check failing takes back what passed on its commit, on no other. A commit's
 # folder untouched for 30 days goes, as a check starts.
+#
+# LIB_CHECK_TIMES (default ~/.cache/agent-libraries/times) has a file a
+# library, NAME: how long its tests took in the last runs, in any checkout
+# (agent-workspace's and agent-workspace-telegram's scripts/test.sh read and
+# write it; the others' don't time theirs).
 #
 # A --quick pass is recorded apart, for the reviewer: LIB_CHECK_STAMPS/NAME/
 # COMMIT/quick, the test files it ran, a line each, then "not covered: FILE"
@@ -489,6 +495,11 @@ compile_alone() {
     -f batch-byte-compile "$1" >"$2.log" 2>&1 </dev/null && : >"$2.passed"
 }
 
+# Its files' times, whatever the checkout: the library's scripts/test.sh
+# orders and splits its files by them, and keeps this run's there.
+TIMES=${LIB_CHECK_TIMES:-$HOME/.cache/agent-libraries/times}
+TIMES=${TIMES%/}/$name
+
 check_lint() { $LOW make lint "${MAKE_ARGS[@]}"; }
 
 # --quick: the test files that cover the change, the library's own helper
@@ -496,10 +507,10 @@ check_lint() { $LOW make lint "${MAKE_ARGS[@]}"; }
 check_test() {
   local helper="tests/$name-test-helper.el"
   if [ "$quick" = 0 ]; then
-    make test "${MAKE_ARGS[@]}"
+    TEST_TIMES=$TIMES make test "${MAKE_ARGS[@]}"
   else
     [ -f "$helper" ] || helper=''
-    JOBS=${JOBS:-4} make test "${MAKE_ARGS[@]}" \
+    TEST_TIMES=$TIMES JOBS=${JOBS:-4} make test "${MAKE_ARGS[@]}" \
       TEST_FILES="${helper:+$helper }${LIB_TESTS//$'\n'/ }"
   fi
 }
