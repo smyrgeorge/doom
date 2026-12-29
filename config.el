@@ -255,6 +255,10 @@ NAMEs, not loaded. Only those config.el loads with `+my/feature!' can be.")
 ;; worktree, with a name, a role and a state)
 (+my/feature! agent-workspace)
 
+;; AGENT WORKSPACE REMOTE (remote machines for a crew's jobs; being built:
+;; nothing until its package is in ~/dev)
+(+my/feature! agent-workspace-remote)
+
 ;; AGENT WORKFLOW (the work on an issue described as GitHub Actions does: jobs
 ;; and their steps, some an LLM in agent-shell; being built)
 (+my/feature! agent-workflow)

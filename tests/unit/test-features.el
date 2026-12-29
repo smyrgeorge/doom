@@ -320,7 +320,11 @@ other feature's loaded; nothing left holding a function of OFF."
          (loaded (plist-get result :loaded)))
     (should-not (plist-get result :error))
     (should-not (plist-get result :warnings))
-    (should (> (plist-get result :functions) 0)) ; theirs looked for
+    ;; Theirs looked for. agent-workspace-remote's file defines none: it only
+    ;; loads its package.
+    (if (equal off '(agent-workspace-remote))
+        (should (= (plist-get result :functions) 0))
+      (should (> (plist-get result :functions) 0)))
     (should-not (plist-get result :dangling))
     (dolist (name off)
       (should-not (seq-filter (lambda (file) (+test-features--file-of-p file name)) loaded))

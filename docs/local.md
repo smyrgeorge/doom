@@ -41,6 +41,7 @@ packages stay installed, but nothing sets them up.
 | `agent-panel` | [The agent panel](agent-panel.md): a session's subagents and shells, `SPC m p` |
 | `agent-workflow` | [Agent workflows](agent-workflow.md) |
 | `agent-workspace` | [The agent workspace](agent-workspace.md): a crew of agents, `SPC o w` |
+| `agent-workspace-remote` | Agent workspace remote (being built): remote machines for a crew. Nothing until its package is in `~/dev` |
 | `calendar` | [The calendar](calendar.md), `SPC o k` |
 | `database` | [Databases](database.md), `SPC o q` |
 | `email` | [Mail](email.md), `SPC o e` |
