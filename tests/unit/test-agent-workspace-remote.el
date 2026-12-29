@@ -2,7 +2,8 @@
 ;; packages.el's agent-workspace-remote and config/agent-workspace-remote.el:
 ;; the package declared once its main file is in ~/dev/agent-workspace-remote
 ;; (HOME a folder of the test's), not before (no folder, an empty one); loaded
-;; once it's installed, nothing said while it isn't.
+;; once it's installed, nothing said while it isn't. cmd/agent-workspace-remote:
+;; the installed package's command, 127 while there's none.
 
 (require 'cl-lib)
 
@@ -52,3 +53,23 @@ loaded. config.el loads this config's file, as a feature that can be off."
   (with-temp-buffer
     (insert-file-contents (expand-file-name "config.el" +test-root))
     (should (search-forward "\n(+my/feature! agent-workspace-remote)\n" nil t))))
+
+(ert-deftest agent-workspace-remote/its-command ()
+  "The package's command as Doom built it, its arguments and status passed on;
+not installed: 127, said, not the package's own 125."
+  (let* ((doom (make-temp-file (+test-tmp-file "remote-doom-") t))
+         (process-environment (cons (concat "DOOM_EMACS_DIR=" doom) process-environment))
+         (run (lambda ()
+                (with-temp-buffer
+                  (let ((status (call-process (expand-file-name "cmd/agent-workspace-remote" +test-root)
+                                              nil t nil "run" "--on" "a label")))
+                    (cons status (buffer-string))))))
+         (command (expand-file-name
+                   ".local/straight/build-1/agent-workspace-remote/bin/agent-workspace-remote" doom)))
+    (let ((none (funcall run)))
+      (should (eql (car none) 127))
+      (should (string-search "isn't installed" (cdr none))))
+    (make-directory (file-name-directory command) t)
+    (with-temp-file command (insert "#!/bin/sh\nprintf '%s|' \"$@\"\nexit 125\n"))
+    (set-file-modes command #o755)
+    (should (equal (funcall run) '(125 . "run|--on|a label|")))))

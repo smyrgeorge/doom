@@ -33,8 +33,8 @@
 # builder (a check fails, its commits conflict with what's there, it doesn't
 # compile or load in your Emacs); anything else is for you: 3 published but
 # no Emacs to load it into, 2 the rest (something uncommitted in ~/dev/NAME,
-# no network, no Docker, commits of another branch in it). Its last lines say
-# why, and what was published before that.
+# no network, no Docker, the tests' remote machine failing, commits of another
+# branch in it). Its last lines say why, and what was published before that.
 
 set -euo pipefail
 
@@ -244,6 +244,8 @@ check() {
   rm -f "$WORK/failed"
   run lib-check.sh "$name" || status=$?
   [ "$status" != 0 ] || return 0
+  [ "$status" != 3 ] ||
+    stop 2 "$name: its tests didn't run to their end on their remote machine, above: no check failed. Run this step again once that's mended, or with LIB_CHECK_ON=local to run them here"
   failed=$(cat "$WORK/failed" 2>/dev/null || true)
   [ "$status" = 1 ] && [ -n "$failed" ] ||
     stop 2 "$name: lib-check.sh didn't run to its end (exit $status)"

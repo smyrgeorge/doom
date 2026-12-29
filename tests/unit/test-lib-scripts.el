@@ -69,6 +69,11 @@
 ;; a table names, a helper's, those named), what none covers said; compile,
 ;; alone, lint and those tests alone; its pass recorded apart, refused by
 ;; lib-push, checked in full by flow-publish; beside a full check, not waiting.
+;; lib-check's tests on a remote machine, a stand-in agent-workspace-remote
+;; running them here: when the project lists one labelled heavy, not with
+;; --quick or LIB_CHECK_ON=local; a test failing there; the machine failing,
+;; the list not known: 3, what passed kept, flow-publish asking; .deps/ not
+;; linked to what it's checked against; stopped with the run.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -199,7 +204,7 @@ user's."
                 "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
                 ;; Not the shell's that runs the tests.
                 "JOBS" "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "TEST_WAITS" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
-                "LIB_CHECK_POLL" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
+                "LIB_CHECK_POLL" "LIB_CHECK_ON" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
                 ;; An agent's shell's: its worktrees of the libraries not
                 ;; looked for unless a test gives them.
                 "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES"
@@ -716,6 +721,210 @@ working copy: 2, said."
       (let ((run (apply #'+test-lib--run +test-lib--check (concat "AGENT_LIBS=" libs) (car case))))
         (should (eql (car run) 2))
         (should (string-match-p (regexp-quote (cadr case)) (cdr run)))))))
+
+;; ====== LIB-CHECK'S TESTS ON A REMOTE MACHINE ======
+
+(defconst +test-lib--heavy
+  "{\"project\":\"/p\",\"machines\":[{\"name\":\"buildbox\",\"trusted\":true},{\"name\":\"farm\",\"trusted\":true}],\"problems\":[]}"
+  "What agent-workspace-remote machines says of two machines.")
+
+(defun +test-lib--remote (libs machines &optional before)
+  "A folder Doom built a stand-in agent-workspace-remote in, beside LIBS, for
+DOOM_EMACS_DIR. Its arguments noted in LIBS's remote.log. `machines' prints
+MACHINES. `run' runs BEFORE (sh), then its command here, in the folder sent,
+as another machine would: without the variables make gets here."
+  (let ((doom (expand-file-name "remote-doom" libs)))
+    (+test-lib--write
+     (expand-file-name ".local/straight/build-1/agent-workspace-remote/bin/agent-workspace-remote" doom)
+     (format "#!/bin/sh
+echo \"$*\" >>%sremote.log
+if [ \"$1\" = machines ]; then
+  printf '%%s\\n' %s
+  exit
+fi
+%s
+while [ \"$1\" != -- ]; do
+  [ \"$1\" != --folder ] || cd \"$2\" || exit 125
+  shift
+done
+shift
+unset TEST_TIMES JOBS
+exec \"$@\"
+" libs (shell-quote-argument machines) (or before ""))
+     #o755)
+    (concat "DOOM_EMACS_DIR=" doom)))
+
+(defun +test-lib--remote-asked (libs)
+  "What `+test-lib--remote''s command was asked, a line each; forgotten then."
+  (let ((log (concat libs "remote.log")))
+    (when (file-exists-p log)
+      (prog1 (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t)
+        (delete-file log)))))
+
+(defun +test-lib--link-ui (libs)
+  "LIBS's agent-workflow's .deps/agent-ui a link to Agent UI's working copy."
+  (make-symbolic-link (concat libs "agent-ui") (concat libs "agent-workflow/.deps/agent-ui") t))
+
+(ert-deftest lib-scripts/tests-on-a-remote-machine ()
+  "A machine labelled heavy listed by this project: the tests alone run
+there, .deps/ sent, make given no path of here; where, said by the run and
+by its log; recorded as any pass. LIB_CHECK_ON=local: here, nothing asked."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow"))
+         (root (directory-file-name (expand-file-name +test-root)))
+         (remote (+test-lib--remote libs +test-lib--heavy)))
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--link-ui libs)
+    (let ((run (+test-lib--check libs remote))
+          (log (lambda (run)
+                 (should (string-match "logs in \\(.*\\)$" (cdr run)))
+                 (with-temp-buffer
+                   (insert-file-contents (expand-file-name "test.log" (match-string 1 (cdr run))))
+                   (buffer-string)))))
+      (should (eql (car run) 0))
+      (should (equal (seq-take (+test-lib--remote-asked libs) 2)
+                     (list (format "machines --on heavy --project %s" root)
+                           (format "run --on heavy --project %s --folder %s --send .deps -- sh -c %s"
+                                   root dir
+                                   "echo \"test runs on $(uname -n) ($(uname -sm))\"; exec make test"))))
+      (should (member "test AGENT_UI=" (+test-lib--calls libs)))
+      (should (member (concat "lint AGENT_UI=" libs "agent-ui") (+test-lib--calls libs)))
+      (should (string-search "test: on a remote machine labelled heavy (buildbox, farm), not here" (cdr run)))
+      (should (string-match-p "✔ test ([0-9]+ s)\n  • test ran on [^ \n]+ (" (cdr run)))
+      (should (string-match-p "\\`make test, on a remote machine labelled heavy (buildbox, farm)\ntest runs on "
+                              (funcall log run)))
+      (should (+test-lib--stamp libs (+test-lib--git dir "rev-parse" "HEAD") "passed"))
+      (let ((run (+test-lib--check libs remote "LIB_CHECK_ON=local")))
+        (should (eql (car run) 0))
+        (should-not (+test-lib--remote-asked libs))
+        (should (string-search "test: on this machine (LIB_CHECK_ON=local)" (cdr run)))
+        (should (member (concat "test AGENT_UI=" libs "agent-ui") (+test-lib--calls libs)))
+        (should (string-prefix-p "make test, on this machine\n" (funcall log run)))))
+    (let ((run (+test-lib--check libs "LIB_CHECK_ON=buildbox")))
+      (should (eql (car run) 2))
+      (should (string-search "LIB_CHECK_ON=buildbox: local, or not set" (cdr run))))))
+
+(ert-deftest lib-scripts/no-remote-machine ()
+  "None labelled heavy, or agent-workspace-remote not installed: the tests run
+here, given what they always were. What's wrong in the list: said."
+  (let* ((libs (+test-lib--libs))
+         (here (concat "test AGENT_UI=" libs "agent-ui")))
+    (let ((run (+test-lib--check libs (+test-lib--remote libs "{\"machines\":[],\"problems\":[\"buildbox: no host\"]}"))))
+      (should (eql (car run) 0))
+      (should (equal (length (+test-lib--remote-asked libs)) 1))
+      (should (string-search "⚠ buildbox: no host" (cdr run)))
+      (should (string-search "test: on this machine (no machine labelled heavy" (cdr run)))
+      (should (member here (+test-lib--calls libs))))
+    (delete-file (concat libs "agent-workflow/calls.log"))
+    (let ((run (+test-lib--check libs)))
+      (should (eql (car run) 0))
+      (should (string-search "test: on this machine (agent-workspace-remote isn't installed)" (cdr run)))
+      (should (member here (+test-lib--calls libs))))))
+
+(ert-deftest lib-scripts/a-test-failing-on-a-remote-machine ()
+  "A test failing there: a check that failed, its output shown."
+  (let ((libs (+test-lib--libs)))
+    (+test-lib--link-ui libs)
+    (let ((run (+test-lib--check libs "--from" "test" "FAIL_AT=test"
+                                 (+test-lib--remote libs +test-lib--heavy "echo 'FAILED  a-test'"))))
+      (should (eql (car run) 1))
+      (should (string-match-p "✖ test ([0-9]+ s): .*/test\\.log\n  • test ran on " (cdr run)))
+      (should (string-search "    FAILED  a-test\n" (cdr run)))
+      (should (string-search "lib-check.sh: agent-workflow: test failed" (cdr run))))))
+
+(ert-deftest lib-scripts/a-remote-machine-failing ()
+  "The machine failing (124, 125, no make there), .deps/ not linked to the
+checkout it's checked against, the list not known: 3, said, nothing that
+passed on the commit taken back, nothing run here. melpazoid failing
+beside it: 1, melpazoid named alone."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow/"))
+         (failing (lambda (status) (+test-lib--remote libs +test-lib--heavy
+                                                      (format "echo 'buildbox: it says why' >&2; exit %d" status)))))
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--link-ui libs)
+    (let ((commit (+test-lib--git dir "rev-parse" "HEAD")))
+      (should (eql (car (+test-lib--check libs)) 0))
+      (delete-file (concat dir "calls.log"))
+      (dolist (status '(124 125 127))
+        (let ((run (+test-lib--check libs "--from" "test" (funcall failing status)
+                                     (concat "LIB_CHECK_FAILED=" libs "failed"))))
+          (should (eql (car run) 3))
+          (should (string-search (format "it didn't run to its end on its machine (exit %d)" status) (cdr run)))
+          (should (string-search "    buildbox: it says why\n" (cdr run)))
+          (should (string-search "✔ melpazoid" (cdr run)))
+          (should-not (string-search "for lib-push.sh" (cdr run)))
+          (should-not (file-exists-p (concat libs "failed")))
+          (dolist (check '("test" "melpazoid" "passed"))
+            (should (+test-lib--stamp libs commit check)))))
+      ;; Asked first: no check run.
+      (delete-file (concat dir "calls.log"))
+      (dolist (says '("exit 125" "echo nonsense; exit 0"))
+        (let* ((remote (+test-lib--remote libs ""))
+               (_ (+test-lib--write
+                   (concat libs "remote-doom/.local/straight/build-1/agent-workspace-remote/bin/agent-workspace-remote")
+                   (concat "#!/bin/sh\necho 'no Emacs server answered' >&2\n" says "\n") #o755))
+               (run (+test-lib--check libs remote)))
+          (should (eql (car run) 3))
+          (should (string-search "    no Emacs server answered\n" (cdr run)))
+          (should (string-search "which machines this project lists for test isn't known" (cdr run)))))
+      (should-not (+test-lib--calls libs))
+      ;; A clone of its own, or none.
+      (delete-file (concat dir ".deps/agent-ui"))
+      (dolist (make (list #'ignore (lambda () (make-directory (concat dir ".deps/agent-ui")))))
+        (funcall make)
+        (let ((run (+test-lib--check libs "--from" "test" (+test-lib--remote libs +test-lib--heavy))))
+          (should (eql (car run) 3))
+          (should (string-search (format "isn't a link to %sagent-ui, which the library is checked against" libs)
+                                 (cdr run)))
+          (should-not (seq-some (lambda (call) (string-prefix-p "test" call)) (+test-lib--calls libs)))))
+      (should (+test-lib--stamp libs commit "passed"))
+      (let ((run (+test-lib--check libs "--from" "test" "FAIL_AT=melpazoid" (funcall failing 125))))
+        (should (eql (car run) 1))
+        (should (string-search "lib-check.sh: agent-workflow: melpazoid failed" (cdr run)))
+        (should (+test-lib--stamp libs commit "test"))
+        (should-not (+test-lib--stamp libs commit "passed"))))))
+
+(ert-deftest lib-scripts/a-quick-check-never-on-a-remote-machine ()
+  "--quick, and --from melpazoid, which runs no test: no machine asked for."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow"))
+         (remote (+test-lib--remote libs +test-lib--heavy)))
+    (+test-lib--write (concat dir "/tests/agent-workflow-extra-tests.el") "x\n")
+    (+test-lib--github libs "agent-workflow")
+    (should (eql (car (+test-lib--check libs "--quick" "extra" remote)) 0))
+    (should (member (concat "test AGENT_UI=" libs "agent-ui") (+test-lib--calls libs)))
+    (should (eql (car (+test-lib--check libs "--from" "melpazoid" remote)) 0))
+    (should-not (+test-lib--remote-asked libs))))
+
+(ert-deftest lib-scripts/a-remote-test-stopped-with-the-run ()
+  "The run stopped (TERM) while its tests run on a machine:
+agent-workspace-remote is told once, and stops them there. A second signal
+would have it leave without."
+  (pcase-let* ((libs (+test-lib--libs))
+               (told (concat libs "told"))
+               (remote (+test-lib--remote
+                        libs +test-lib--heavy
+                        (format "trap 'echo TERM >>%s; sleep 1; echo stopped >>%s; exit 130' TERM
+echo started >%s; while :; do sleep 0.1; done" told told told)))
+               (says (lambda () (and (file-exists-p told)
+                                     (with-temp-buffer (insert-file-contents told) (buffer-string)))))
+               (`(,env . ,arguments) (+test-lib--split
+                                      (+test-lib--check-args libs (list "--from" "test" remote))))
+               (process nil))
+    (+test-lib--link-ui libs)
+    (setq process (let ((process-environment (+test-lib--environment env)))
+                    (make-process :name "lib-check" :noquery t :connection-type 'pipe
+                                  :command (append (list "bash" +test-lib--check) arguments))))
+    (unwind-protect
+        (progn
+          (should (+test-wait-for (lambda () (equal (funcall says) "started\n")) 30))
+          (signal-process process 'TERM)
+          (should (+test-wait-for (lambda () (not (process-live-p process))) 10))
+          (should (eql (process-exit-status process) 130))
+          (should (+test-wait-for (lambda () (string-suffix-p "stopped\n" (funcall says))) 10))
+          (should (equal (funcall says) "started\nTERM\nstopped\n")))
+      (when (process-live-p process) (delete-process process)))))
 
 ;; ====== LIB-RELOAD ======
 
@@ -2484,6 +2693,22 @@ it. No Emacs: 3, pushed; run again with one, loaded."
     (should (equal (+test-lib--on-github libs "agent-workflow") (+test-lib--git dir "rev-parse" "HEAD")))
     (should (eql (car (+test-lib--publish libs)) 0))
     (should (equal (+test-lib--loads libs) '("agent-workflow")))))
+
+(ert-deftest lib-scripts/publish-asks-when-the-tests-machine-fails ()
+  "The tests' remote machine failing: 2, for the user, nothing pushed; the
+machine back, published. A test failing there: 1, its builder's."
+  (let* ((libs (+test-lib--libs))
+         (_ (+test-lib--issue libs))
+         (first (+test-lib--on-github libs "agent-workflow")))
+    (let ((run (+test-lib--publish libs (+test-lib--remote libs +test-lib--heavy "exit 125"))))
+      (should (eql (car run) 2))
+      (should (string-search "agent-workflow: its tests didn't run to their end on their remote machine" (cdr run))))
+    (let ((run (+test-lib--publish libs (+test-lib--remote libs +test-lib--heavy) "FAIL_AT=test")))
+      (should (eql (car run) 1))
+      (should (string-search "agent-workflow: test failed on " (cdr run))))
+    (should (equal (+test-lib--on-github libs "agent-workflow") first))
+    (should (eql (car (+test-lib--publish libs (+test-lib--remote libs +test-lib--heavy))) 0))
+    (should-not (equal (+test-lib--on-github libs "agent-workflow") first))))
 
 (ert-deftest lib-scripts/publish-one-at-a-time ()
   "What one killed left (its folder, a worktree in it) removed, then it
