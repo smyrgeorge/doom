@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# cmd/agent-workspace-remote: the agent-workspace-remote package's command
+# line (its bin/agent-workspace-remote, as Doom built it from packages.el),
+# for this config's docs and scripts: the same arguments, output and exit
+# statuses. agent-workspace-remote -h says them; see
+# ~/dev/agent-workspace-remote (docs/run.md, docs/machines.md).
+#
+# DOOM_EMACS_DIR (default: ~/.config/emacs) is where Doom built it. Not
+# installed: 127, as a shell says of a command it doesn't find (125 is the
+# package's own: a machine's failure).
+
+emacs_dir=${DOOM_EMACS_DIR:-$HOME/.config/emacs}
+for cmd in "$emacs_dir"/.local/straight/build-*/agent-workspace-remote/bin/agent-workspace-remote; do
+  [ -x "$cmd" ] && exec "$cmd" "$@"
+done
+echo "the agent-workspace-remote package isn't installed (packages.el, doom sync)" >&2
+exit 127

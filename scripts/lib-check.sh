@@ -36,7 +36,9 @@
 #              JOBS files at once
 #   lint       make lint: package-lint and checkdoc
 #   test       make test, the times of its files (TEST_TIMES) kept a library,
-#              not a checkout: a new worktree's run starts the slowest first
+#              not a checkout: a new worktree's run starts the slowest first.
+#              On a remote machine when this project lists one labelled
+#              heavy (below)
 #   melpazoid  make melpazoid (Docker), and no finding in its report: a
 #              section "with ..." (its forward declarations, package and
 #              layout are information). A new library's GitHub empty, its
@@ -73,6 +75,26 @@
 # would write through it. --link-deps, and a run before it looks at what's
 # uncommitted, remove the link, never what it points to, set up the folder in
 # its place, and say so. The working copy's is left as it is.
+#
+# test on a remote machine: when this project's crew.json lists one labelled
+# heavy (agent-workspace-remote's docs/machines.md), test runs there, not
+# here, to leave this machine its CPUs: `cmd/agent-workspace-remote run --on
+# heavy', which sends the checkout's files and its .deps/. Every other check
+# stays here, and --quick whole. The run says so as it starts, and which
+# machine it was once test ended, as test.log does. None listed, or
+# agent-workspace-remote not installed: here, as ever.
+#
+#   - make there gets no variable: AGENT_UI and AGENT_WORKSPACE are paths
+#     here, and .deps/ has links to those checkouts, sent as their files. One
+#     that isn't such a link (a clone of its own, or missing): test isn't run,
+#     rather than against another version. EMACS, JOBS and the files' times
+#     (LIB_CHECK_TIMES) are this machine's too: the machine's own count there.
+#   - The machine failing (not reached, not trusted, the connection lost, its
+#     time limit passed, no make there), or your Emacs, which reads the list,
+#     not answering, isn't a check that failed: said, exit status 3, nothing
+#     that passed on the commit taken back. test never runs here instead.
+#   - LIB_CHECK_ON=local: here, whatever the list says.
+#   - The lock and the crew's place are kept meanwhile, as for a test here.
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
 # the crew's builders and reviewers): the libraries' tests time their agents, and a
@@ -135,7 +157,8 @@
 # $TMPDIR/lib-check/NAME; --quick's, its quick/, or quick-AGENT/ for an
 # agent's worktree) gets a log a check. LIB_CHECK_FAILED (a file, for
 # scripts/flow-publish.sh) gets the checks that failed, named. Exit status:
-# 0 every check passed, 1 one didn't, 2 a wrong use.
+# 0 every check passed, 1 one didn't, 2 a wrong use, 3 test didn't run to its
+# end on its remote machine (and no other check failed).
 
 set -euo pipefail
 
@@ -184,6 +207,11 @@ esac
 case " $STEPS " in
   *" $from "*) ;;
   *) ui_error "lib-check.sh: --from $from: one of ${STEPS// /, }"; exit 2 ;;
+esac
+
+case "${LIB_CHECK_ON:-}" in
+  ''|local) ;;
+  *) ui_error "lib-check.sh: LIB_CHECK_ON=$LIB_CHECK_ON: local, or not set"; exit 2 ;;
 esac
 
 lib_where "$name" lib-check.sh
@@ -502,11 +530,79 @@ TIMES=${TIMES%/}/$name
 
 check_lint() { $LOW make lint "${MAKE_ARGS[@]}"; }
 
+# ====== THE TESTS' MACHINE ======
+
+REMOTE=$ROOT/cmd/agent-workspace-remote
+LABEL=heavy
+# The machines test may run on, in words; empty: it runs here.
+MACHINES=''
+# Set once test didn't run to its end on its machine.
+UNTESTED=0
+
+# MACHINES as this project's crew.json lists them. 1, said: the list isn't
+# known.
+find_machines() {
+  local json status=0 log="$LOG_DIR/machines.log" listed
+  if [ "${LIB_CHECK_ON:-}" = local ]; then
+    ui_info "test: on this machine (LIB_CHECK_ON=local)"
+    return 0
+  fi
+  json=$("$REMOTE" machines --on "$LABEL" --project "$ROOT" 2>"$log" </dev/null) || status=$?
+  if [ "$status" = 127 ]; then
+    ui_info "test: on this machine (agent-workspace-remote isn't installed)"
+    return 0
+  fi
+  # The names on the first line, then a line for each thing wrong in the list.
+  if [ "$status" != 0 ] || ! listed=$(MACHINES_JSON=$json "$EMACS" -Q --batch --eval '
+      (let ((list (json-parse-string (getenv "MACHINES_JSON") :object-type (quote alist))))
+        (princ (mapconcat (lambda (machine) (alist-get (quote name) machine)) (alist-get (quote machines) list) ", "))
+        (mapc (lambda (problem) (princ (concat "\n" problem))) (alist-get (quote problems) list)))' 2>>"$log"); then
+    sed 's/^/    /' "$log" >&2
+    ui_error "lib-check.sh: which machines this project lists for test isn't known (LIB_CHECK_ON=local: test here)"
+    return 1
+  fi
+  MACHINES=${listed%%$'\n'*}
+  case $listed in
+    *$'\n'*) while IFS= read -r json; do ui_warn "$json"; done <<<"${listed#*$'\n'}" ;;
+  esac
+  if [ -n "$MACHINES" ]; then
+    ui_info "test: on a remote machine labelled $LABEL ($MACHINES), not here"
+  else
+    ui_info "test: on this machine (no machine labelled $LABEL in this project's crew.json)"
+  fi
+}
+
+# .deps/NAME, sent, is CHECKOUT, the one the other checks are run against.
+sent_as_checked() {
+  local name=$1 checkout=$2
+  [ -n "$checkout" ] || return 0
+  [ "$(cd ".deps/$name" 2>/dev/null && pwd -P)" != "$(cd "$checkout" && pwd -P)" ] || return 0
+  echo "test not run: .deps/$name, which a remote machine is sent, isn't a link to $checkout, which the library is checked against"
+  return 125
+}
+
+# make's own exit status, or the machine's failure (test_unchecked). It says
+# where it runs, from there: of several machines, the first free one.
+test_remotely() {
+  sent_as_checked agent-ui "$AGENT_UI_DIR" || return
+  sent_as_checked agent-workspace "$AGENT_WORKSPACE_DIR" || return
+  echo "make test, on a remote machine labelled $LABEL ($MACHINES)"
+  # shellcheck disable=SC2016 # expanded there
+  "$REMOTE" run --on "$LABEL" --project "$ROOT" --folder "$DIR" --send .deps -- \
+    sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec make test'
+}
+
+# STATUS, CHECK's, is its machine's failure: make ends with 0, 1 or 2 alone.
+test_unchecked() { [ "$1" = test ] && [ -n "$MACHINES" ] && [ "$2" -gt 2 ]; }
+
 # --quick: the test files that cover the change, the library's own helper
 # before them, when it has one (agent-panel has none).
 check_test() {
   local helper="tests/$name-test-helper.el"
-  if [ "$quick" = 0 ]; then
+  if [ -n "$MACHINES" ]; then
+    test_remotely
+  elif [ "$quick" = 0 ]; then
+    echo "make test, on this machine"
     TEST_TIMES=$TIMES make test "${MAKE_ARGS[@]}"
   else
     [ -f "$helper" ] || helper=''
@@ -653,19 +749,29 @@ QUICK_TOGETHER="compile lint"
 run_logged() { (cd "$DIR" && "check_$1") >"$LOG_DIR/$1.log" 2>&1 </dev/null; }
 
 # CHECK ended, with STATUS after SECONDS: said, recorded or taken back. Failed:
-# its log's end shown (melpazoid's findings), and 1.
+# its log's end shown (melpazoid's findings), and 1. Its machine's failure:
+# said, UNTESTED set, nothing taken back.
 ended() {
-  local check=$1 status=$2 seconds=$3 log="$LOG_DIR/$1.log"
+  local check=$1 status=$2 seconds=$3 log="$LOG_DIR/$1.log" where=''
+  [ "$check" != test ] || [ -z "$MACHINES" ] || where=$(sed -n '/^test runs on /{p;q;}' "$log")
   if [ "$status" = 0 ]; then
     ui_ok "$check ($seconds s)"
     if [ "$check" = melpazoid ] && grep -qF "$FIRST_PUSH_LICENSE" "$log"; then
       ui_warn "melpazoid: $FIRST_PUSH_LICENSE"
     fi
+    [ -z "$where" ] || ui_info "${where/runs/ran}"
     record "$check"
+    return 0
+  fi
+  if test_unchecked "$check" "$status"; then
+    UNTESTED=1
+    ui_warn "$check ($seconds s): it didn't run to its end on its machine (exit $status), and says nothing of the change: $log"
+    tail -n 30 "$log" | sed 's/^/    /'
     return 0
   fi
   forget "$check"
   ui_fail "$check ($seconds s): $log"
+  [ -z "$where" ] || ui_info "${where/runs/ran}"
   if [ "$check" = melpazoid ] && grep -q '^Findings:' "$log"; then
     sed -n '/^Findings:/,$p' "$log" | sed 's/^/    /'
   else
@@ -678,6 +784,11 @@ failed() {
   [ -z "${LIB_CHECK_FAILED:-}" ] || printf '%s\n' "$1" >"$LIB_CHECK_FAILED"
   ui_error "lib-check.sh: $name: $1 failed"
   exit 1
+}
+
+untested() {
+  ui_error "lib-check.sh: $name: test didn't run to its end on its remote machine: run it again (--from test) once that's mended, or here with LIB_CHECK_ON=local"
+  exit 3
 }
 
 run_check() {
@@ -733,6 +844,7 @@ run_together() {
     case "$failures" in *" $check "*) named="$named and $check" ;; esac
   done
   [ -z "$named" ] || failed "${named# and }"
+  [ "$UNTESTED" = 0 ] || untested
 }
 
 if [ "$LIB_WORKTREE" = 1 ]; then
@@ -786,6 +898,8 @@ if [ "$quick" = 1 ]; then
   passed_quick
   exit 0
 fi
+# Before the first check: not known, it's said at once, not minutes later.
+[ "$from" = melpazoid ] || find_machines || exit 3
 started=0 ran=''
 for check in $STEPS; do
   [ "$check" = "$from" ] && started=1

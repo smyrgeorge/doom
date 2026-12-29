@@ -20,7 +20,7 @@ them in their working copies, and the session here runs them.
 | `agent-workflow` | An issue's work as jobs and steps, some an agent's, run on a pool | agent-ui, agent-shell, yaml | `config/agent-workflow.el` and `config/agent-workflow/` (its Beads tracker), `.agent-workflow/` (this config's own workflows), `cmd/agent-workflow` |
 | `agent-workspace` | A crew of agents on one project, each in its worktree | agent-ui, agent-shell | `config/agent-workspace.el` and `config/agent-workspace/`, `cmd/agent-workspace` |
 | `agent-workspace-telegram` | A crew in a Telegram group, through a bot Emacs runs | agent-workspace | `config/telegram.el` (YOUR AGENTS ON TELEGRAM) and `config/telegram/crew.el`, `cmd/telegram` |
-| `agent-workspace-remote` | Remote machines for a crew's jobs, over SSH (being built) | agent-workspace, agent-ui | `config/agent-workspace-remote.el` |
+| `agent-workspace-remote` | Remote machines for a crew's jobs, over SSH (being built) | agent-workspace, agent-ui | `config/agent-workspace-remote.el`, `cmd/agent-workspace-remote` |
 | `agent-panel` | A session's running subagents and shells: a strip under its input, a panel of live views | agent-shell | `config/agent-panel.el` |
 
 - **Working copies:** `~/dev/NAME`, branch `main`, `origin` its GitHub repository (`smyrgeorge/NAME`; agent-panel's
@@ -113,6 +113,16 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
   does, each failure shown (both, when both fail).
 - **Everything passes before a push**, melpazoid with no finding. Its exit status alone doesn't say: the script reads
   the report.
+- **`test` on a remote machine:** when this project's `crew.json` lists one labelled `heavy`, a full check runs `test`
+  there (`cmd/agent-workspace-remote run --on heavy`), `.deps/` sent too. The other checks stay here, and `--quick`
+  whole. The run says where as it starts, then which machine it was; so does `test.log`.
+  - Exit status 3: the machine failed (not reached, not trusted, its time passed, no `make` there), or the user's Emacs,
+    which reads the list, didn't answer. No check failed, and what passed on the commit stays. It isn't the change's
+    fault: tell the user. `test` never runs here instead.
+  - `LIB_CHECK_ON=local` runs it here, whatever the list says.
+  - `.deps/agent-ui` and `.deps/agent-workspace` must be links to the checkouts it's checked against, as an agent's
+    worktree has them. Else `test` isn't run, rather than against another version: 3 too, and it says which.
+  - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's.
 - **What it checks:** your own worktree of the library, when you're a crew's agent with one; else `~/dev/NAME`. Its
   first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned
@@ -393,7 +403,7 @@ an agent of the crew uses `lib-check.sh`, any other `lib-push.sh` too.
   | 0 | Done, or nothing to do | | |
   | 1 | The change's fault: back to its builder | A check fails, its commits conflict with BASE's, it doesn't compile or load in Emacs | A file fails to load |
   | 3 | No Emacs to load it into: ask the user | Published all the same | Nothing loaded |
-  | 2, any other | Ask the user | Uncommitted changes or a commit of its own in `~/dev/NAME`, no network, no Docker | The branch isn't merged, Emacs loads another config |
+  | 2, any other | Ask the user | Uncommitted changes or a commit of its own in `~/dev/NAME`, no network, no Docker, the tests' remote machine failing | The branch isn't merged, Emacs loads another config |
 
 - **Run twice, they pass:** what's published or merged already is only loaded again.
 - **`flow-publish.sh` works in worktrees of its own,** in `~/.cache/agent-libraries/publish/` (`LIB_PUBLISH_DIR`),

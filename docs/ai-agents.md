@@ -235,6 +235,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - `lib-check.sh` runs the checks in order and stops at the first that fails, showing its log's end. `test` and
   `melpazoid` run at once (`--from test`: both; `--from melpazoid`: it alone), each said as it ends; the run fails if
   either does, each failure shown. Its logs are in `$TMPDIR/lib-check/NAME/`.
+- `test` can run on [another machine](#the-tests-on-another-machine), to spare yours.
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
 - Before a new library's first push, melpazoid's "Add a LICENSE file" is information, and said, when it's its only
   error or warning and the `LICENSE` is committed: GitHub, which melpazoid asks, sees no license in an empty repository.
@@ -291,10 +292,41 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `EMACSCLIENT` | `emacsclient` | How `lib-reload.sh` reaches your Emacs |
 | `JOBS` | 4 | Test files `lib-check.sh --quick` runs at once, for the libraries that run several |
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs. A quick check's are in its `quick-AGENT/`, or `quick/` in `~/dev` |
+| `LIB_CHECK_ON` | not set | `local`: `lib-check.sh` runs `test` on your machine, even with [another one](#the-tests-on-another-machine) listed |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time. Beside it, `lib-check.lock.queue` has the turns of those that wait |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 | `LIB_CHECK_TIMES` | `~/.cache/agent-libraries/times` | Where the times of a library's tests are kept, a file a library, for `test` to start the slowest first in any checkout |
 | `LIB_PUBLISH_DIR` | `~/.cache/agent-libraries/publish` | Where `flow-publish.sh` makes its worktrees, removed as it ends |
+
+### The tests on another machine
+
+A full `lib-check.sh` runs its check `test` over SSH on a machine labelled `heavy`, when this project lists one. The
+other checks stay on your machine, and `--quick` whole. List yours in `.agent-shell/agent-workspace/crew.json`, which
+isn't committed:
+
+```json
+"settings": {
+  "remote": {
+    "machines": {"buildbox": {"host": "buildbox", "labels": ["heavy"], "timeout_minutes": 30}},
+    "needs": ["emacs", "make", "git", "bd", "perl"]
+  }
+}
+```
+
+- **On the machine:** `sh`, `rsync`, `ps`, and the commands in `needs`, Emacs 31 among them.
+  `cmd/agent-workspace-remote check` says what's missing, not that one is too old. `bd` and `perl` are for Agent
+  workspace's tests. Agent workspace remote's also need Docker: those that do are skipped without it.
+- **Its keys, and trusting it:** see Agent workspace remote's
+  [machines](https://github.com/smyrgeorge/agent-workspace-remote/blob/main/docs/machines.md). Emacs asks you before
+  the first run there.
+- **Where `test` runs** is said as the check starts. Which machine it was is said once `test` ended, and in `test.log`.
+- **The tests then run on that machine's system,** Linux for example, and no longer on macOS.
+- **A test that fails there** fails the check, its output shown.
+- **The machine failing isn't a failed check:** it's not reached, not trusted, or past its `timeout_minutes`, or your
+  Emacs doesn't answer. `lib-check.sh` then ends with 3, and what passed on the commit stays recorded. `test` doesn't
+  run on your machine instead. In the crew, the step `publish` asks you.
+- **`LIB_CHECK_ON=local`** runs `test` on your machine for that run. To go back to it for good, take the machine out of
+  the list.
 
 ## writing-style
 
