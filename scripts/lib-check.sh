@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The checks of one of the agent libraries this config loads from its working
 # copy (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
-# agent-panel, in ~/dev), as its CI runs them: all of them pass before its
-# commits are pushed (skills/agent-libraries/SKILL.md).
+# agent-workspace-remote, agent-panel, in ~/dev), as its CI runs them: all of
+# them pass before its commits are pushed (skills/agent-libraries/SKILL.md).
 #
 #   scripts/lib-check.sh agent-workflow              every check
 #   scripts/lib-check.sh agent-workflow --no-update  its dependencies as they are
@@ -44,9 +44,10 @@
 #              which it asks for the license, sees none before the first
 #              push), and said
 #
-# agent-workflow, agent-workspace and agent-workspace-telegram are checked
-# against Agent UI's working copy (AGENT_UI: agent-ui beside them), as this
-# config uses them with it, and agent-workspace-telegram against Agent
+# agent-workflow, agent-workspace, agent-workspace-telegram and
+# agent-workspace-remote are checked against Agent UI's working copy
+# (AGENT_UI: agent-ui beside them), as this config uses them with it, and
+# agent-workspace-telegram and agent-workspace-remote against Agent
 # workspace's too (AGENT_WORKSPACE); from an agent's worktree, against its own
 # worktree of each when that's on the same branch (its issue changes it too).
 #
@@ -142,7 +143,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/suite-place.sh
 . "$ROOT/scripts/suite-place.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 STEPS="deps compile alone lint test melpazoid"
 
 name='' update=1 from=deps wait=1 link_only=0 quick=0 only_full='' extra=()
@@ -184,6 +185,8 @@ DIR=$LIB_DIR
 if [ "$LIB_WORKTREE" = 1 ]; then
   [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no Makefile in your worktree of $name, $DIR"; exit 2; }
 else
+  # There, but a new library's, nothing in it yet.
+  [ ! -d "$DIR" ] || [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no Makefile in $DIR"; exit 2; }
   [ -f "$DIR/Makefile" ] || { ui_error "lib-check.sh: no working copy of $name in $LIBS_DIR (a Makefile)"; exit 2; }
 fi
 # The agent whose worktree it is.
@@ -200,8 +203,8 @@ mkdir -p "$LOG_DIR"
 EMACS=${EMACS:-emacs}
 
 # make's variables: Agent UI's checkout for those built on it, Agent
-# workspace's for agent-workspace-telegram (their working copies, or the
-# agent's worktrees of them).
+# workspace's for those built on it too (their working copies, or the agent's
+# worktrees of them).
 MAKE_ARGS=("EMACS=$EMACS")
 AGENT_UI_DIR=''
 if lib_on_agent_ui "$name" && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
@@ -209,7 +212,7 @@ if lib_on_agent_ui "$name" && [ -f "$LIB_AGENT_UI/agent-ui.el" ]; then
   MAKE_ARGS+=("AGENT_UI=$AGENT_UI_DIR")
 fi
 AGENT_WORKSPACE_DIR=''
-if [ "$name" = agent-workspace-telegram ] && [ -f "$LIB_AGENT_WORKSPACE/agent-workspace.el" ]; then
+if lib_on_agent_workspace "$name" && [ -f "$LIB_AGENT_WORKSPACE/agent-workspace.el" ]; then
   AGENT_WORKSPACE_DIR=$LIB_AGENT_WORKSPACE
   MAKE_ARGS+=("AGENT_WORKSPACE=$AGENT_WORKSPACE_DIR")
 fi

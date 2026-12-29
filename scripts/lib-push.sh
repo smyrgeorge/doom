@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # One of the agent libraries this config loads from its working copy
 # (agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram,
-# agent-panel, in ~/dev) pushed to its GitHub, then brought into your running
-# Emacs (skills/agent-libraries/SKILL.md); or, its working copy on another
-# branch than main, landed on that branch there, nothing pushed:
+# agent-workspace-remote, agent-panel, in ~/dev) pushed to its GitHub, then
+# brought into your running Emacs (skills/agent-libraries/SKILL.md); or, its
+# working copy on another branch than main, landed on that branch there,
+# nothing pushed:
 #
 #   scripts/lib-push.sh agent-workflow         pushed, then lib-reload.sh
 #   scripts/lib-push.sh agent-workflow --sync  lib-reload.sh --sync
@@ -19,11 +20,11 @@
 #   2. The working copy is on main (on another branch: below), nothing
 #      uncommitted (untracked files git ignores aside): its main is moved to
 #      what's pushed.
-#   3. For agent-workflow, agent-workspace and agent-workspace-telegram: the
-#      commits of the agent-ui they were checked against (the agent's
-#      worktree of it on the same branch, else its working copy) all on its
-#      GitHub; for agent-workspace-telegram, agent-workspace's too. Their CI
-#      tests them against their GitHub's.
+#   3. For agent-workflow, agent-workspace, agent-workspace-telegram and
+#      agent-workspace-remote: the commits of the agent-ui they were checked
+#      against (the agent's worktree of it on the same branch, else its
+#      working copy) all on its GitHub; for the last two, agent-workspace's
+#      too. Their CI tests them against their GitHub's.
 #   4. Its GitHub's main hasn't moved (fetched). Moved: the branch is rebased
 #      on it (git rebase origin/main), and it refuses: lib-check.sh checks
 #      the new commit first. Its commits not rebasing without conflicts:
@@ -73,7 +74,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/lib-where.sh
 . "$ROOT/scripts/lib-where.sh"
 
-LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-panel"
+LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 
 name='' sync=0
 while [ $# -gt 0 ]; do
@@ -95,7 +96,16 @@ esac
 lib_where "$name" lib-push.sh
 DIR=$LIB_DIR
 COPY=$LIB_COPY
-[ -f "$COPY/$name.el" ] || { ui_error "lib-push.sh: no working copy of $name in $LIBS_DIR"; exit 2; }
+# Its main file in what's pushed: a new library's working copy hasn't it before
+# its first push from a worktree.
+[ -f "$DIR/$name.el" ] || {
+  if [ -d "$DIR" ]; then
+    ui_error "lib-push.sh: no $name.el in $DIR"
+  else
+    ui_error "lib-push.sh: no working copy of $name in $LIBS_DIR"
+  fi
+  exit 2
+}
 # As git -C takes them in the builder's and the reviewer's tools: ~/ for your home folder.
 SHOWN=$(lib_shown "$DIR")
 COPY_SHOWN=$(lib_shown "$COPY")
@@ -211,8 +221,8 @@ fi
 ui_ok "on $target, nothing uncommitted: $(said "refs/heads/$target")"
 
 # ====== AGENT UI FIRST ======
-# And agent-workspace before agent-workspace-telegram: the libraries it's
-# built on, their commits it was checked against all on their GitHub.
+# And agent-workspace before those built on it: the libraries it's built on,
+# their commits it was checked against all on their GitHub.
 
 # BASE, at its checkout CHECKOUT, pushed first: its commits all on its
 # GitHub, or refused.
@@ -245,7 +255,7 @@ push_main() {
   if lib_on_agent_ui "$name" && [ -e "$LIB_AGENT_UI/.git" ]; then
     pushed_first agent-ui "$LIB_AGENT_UI"
   fi
-  if [ "$name" = agent-workspace-telegram ] && [ -e "$LIB_AGENT_WORKSPACE/.git" ]; then
+  if lib_on_agent_workspace "$name" && [ -e "$LIB_AGENT_WORKSPACE/.git" ]; then
     pushed_first agent-workspace "$LIB_AGENT_WORKSPACE"
   fi
 
