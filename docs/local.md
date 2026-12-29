@@ -13,6 +13,7 @@ ignores. A colleague using this config sets their name and email there, or chang
 ;; .local/init.el
 (setq user-full-name "Jo Doe"
       user-mail-address "jo@example.com")
+(setq +my/more-agents '(codex))   ; SPC o C, scripts/tools.sh
 (setq +my/tiling-strategy 'wide)
 (setq-default fill-column 100)
 ```

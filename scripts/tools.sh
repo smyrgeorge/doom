@@ -15,10 +15,12 @@
 # script fails, naming them, before installing anything (a language added to
 # init.el needs its tools added here).
 #
-# Your coding agent's adapter (or CLI) too: the agent config.el chooses
-# (agent-shell-preferred-agent-config, read from CONFIG_EL, default this
-# config's config.el), or those AGENTS names, agent-shell's identifiers
-# (AGENTS="claude-code codex gemini-cli"; AGENTS= none).
+# Your coding agents' adapters (or CLIs) too: the agent config.el chooses
+# (agent-shell-preferred-agent-config) and the others you use
+# (+my/more-agents), read from CONFIG_EL (default: this config's config.el),
+# then from .local/init.el beside it, whose values win. Or those AGENTS names
+# instead, agent-shell's identifiers (AGENTS="claude-code codex gemini-cli";
+# AGENTS= none).
 #
 # macOS: Homebrew; Linux: apt (Debian, Ubuntu) or dnf (Fedora), see
 # scripts/os.sh. Emacs (31 or later) must be installed first: scripts/emacs.sh;
@@ -282,14 +284,23 @@ while read -r category module flags; do
   done
 done <<<"$MODULES"
 
-# Your agents: AGENTS, else config.el's (its `(setq
-# agent-shell-preferred-agent-config 'ID)'; nil, or none: no agent).
+# setting VARIABLE: the agents VARIABLE names, between spaces, as its last
+# `(setq VARIABLE 'ID)' or `(setq VARIABLE '(ID ID...))' says, each on a line
+# of its own: config.el's, or .local/init.el's, loaded after it. nil: none.
+setting() {
+  local file value found=
+  for file in "$CONFIG_EL" "$(dirname "$CONFIG_EL")/.local/init.el"; do
+    [ -r "$file" ] || continue
+    value=$(sed -n "s|^(setq $1 '*(*\([a-z0-9 -]*\)).*|=\1|p" "$file" | tail -1)
+    [ -z "$value" ] || found=${value#=}
+  done
+  [ "$found" != nil ] || found=
+  printf '%s' "$found"
+}
+
+# Your agents: AGENTS, else the one you chose and the others you use.
 if [ -z "${AGENTS+set}" ]; then
-  AGENTS=
-  if [ -r "$CONFIG_EL" ]; then
-    AGENTS=$(sed -n "s/^(setq agent-shell-preferred-agent-config '\([a-z0-9-]*\)).*/\1/p" "$CONFIG_EL" | tail -1)
-    [ "$AGENTS" = nil ] && AGENTS=
-  fi
+  AGENTS="$(setting agent-shell-preferred-agent-config) $(setting +my/more-agents)"
 fi
 
 # enabled WHEN: does WHEN (doom, config, ":CATEGORY MODULE [+FLAG]",

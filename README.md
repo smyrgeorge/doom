@@ -40,13 +40,33 @@ else:
 - **A server.** Emacs runs as a server, and `emacsclient` controls it from anywhere: a terminal, a script, an agent
   (that's how `cmd/agent-ui` reaches it), or another machine, over SSH or Emacs's TCP server. Your editor, its sessions
   and their agents keep running, and you reach them from where you are.
-- **Any agent.** agent-shell speaks ACP, so Claude Code, Codex or Gemini run the same way, with the same views.
+- **Any agent.** agent-shell speaks ACP, so Claude Code, Codex or Gemini run the same way, with the same views
+  ([Your agents](#your-agents)).
 - **Yours.** Free software: a config in Git, tested on every push, on macOS and Linux, in a GUI or a terminal.
 
 ## A tour
 
 Every feature has an example on files of its own: `M-x +my/example-NAME` ([Examples](docs/examples.md)). `SPC` is the
 leader key, and `SPC m` holds the current mode's keys.
+
+### Your agents
+
+`SPC o c` starts your agent, Claude Code here. If you use others too, list them in `.local/init.el`, on one line:
+
+```elisp
+(setq +my/more-agents '(codex))   ; or '(codex gemini-cli)...
+```
+
+`SPC o C` then starts Codex. With several in the list, it asks which. `scripts/tools.sh` installs the adapter of each
+agent in the list, so run it again after you change the list, and log in to each agent once
+([more](docs/agent-shell.md#other-agents-beside-yours)).
+
+| Key | Action |
+|---|---|
+| `SPC o c` | Start your agent in the current window |
+| `SPC o C` | Start another agent you use |
+
+![The list in .local/init.el; SPC o C starts Codex; with Gemini added, it asks which](examples/more-agents.gif)
 
 ### Agent UI
 
@@ -329,6 +349,7 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
 ~/.config/doom/scripts/emacs.sh
 
 # 3. Everything init.el and this config need outside Emacs
+#    (you use another agent beside Claude Code? List it first: "Your agents")
 ~/.config/doom/scripts/tools.sh
 
 # 4. Let the GUI app see your shell's PATH, then check the setup
@@ -340,9 +361,10 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
   Linux it builds GNU's latest release into `/usr/local`, with WebKit for PDFs, drawings and the preview
   (`XWIDGETS=no` builds without it).
 - **`tools.sh`** installs the language servers, formatters and linters of the modules `init.el` enables, the fonts, and
-  your agent's adapter (Claude Code; `AGENTS="codex gemini-cli"` for others). It stops on a module it doesn't know, so
-  no language goes without its tools. `--check` only reports what's missing, and what's broken: a tool whose shared
-  library is gone, because Homebrew upgraded the library but not what was built against it. Run `emacs.sh` first.
+  your agents' adapters: Claude Code's, and those of the others you list ([Your agents](#your-agents)). It stops on a
+  module it doesn't know, so no language goes without its tools. `--check` only reports what's missing, and what's
+  broken: a tool whose shared library is gone, because Homebrew upgraded the library but not what was built against it.
+  Run `emacs.sh` first.
 
 ### Keeping it up to date
 
@@ -360,7 +382,8 @@ test fails it puts the old pins back; `--keep` keeps the new ones, to fix the co
 
 ### Once, by hand
 
-- **Your agent:** install its command line, run it once in a terminal and log in. Emacs uses that login.
+- **Your agent**, and [each other you use](#your-agents): install its command line, run it once in a terminal and log
+  in. Emacs uses that login.
 - **Kotlin:** accept kotlin-lsp's licence: read it with `kotlin-lsp --show-eula`, then run `kotlin-lsp --stdio`.
 - **Linux:** run `M-x nerd-icons-install-fonts` for the icons. `tools.sh` lists the few servers no distribution
   packages (marksman, kotlin-lsp, ktlint, lua-language-server), and where to get them.

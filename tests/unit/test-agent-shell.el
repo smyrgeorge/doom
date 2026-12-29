@@ -137,18 +137,19 @@ folder in the temp folder. `calls' collects (FUNCTION . ARGS) in order;
 ;; ====== KEYS ======
 
 (ert-deftest agent-shell/keys ()
-  "SPC o c: your agent, in the window you're in (its capital, which did that
-before, unbound)."
+  "SPC o c: your agent, in the window you're in; SPC o C: another you use."
   (should (eq (lookup-key doom-leader-map (kbd "o c")) #'+my/agent-shell-here))
-  (should-not (lookup-key doom-leader-map (kbd "o C"))))
+  (should (eq (lookup-key doom-leader-map (kbd "o C")) #'+my/agent-shell-more-here)))
 
 (ert-deftest agent-shell/keys-described-for-which-key ()
   (let ((o (lookup-key doom-leader-map (kbd "o"))))
     (should (equal (alist-get ?c (cdr o)) '("Agent (agent-shell)" . +my/agent-shell-here)))
-    (should-not (alist-get ?C (cdr o)))))
+    (should (equal (alist-get ?C (cdr o))
+                   '("Another agent (agent-shell)" . +my/agent-shell-more-here)))))
 
 (ert-deftest agent-shell/keys-are-commands ()
-  (should (commandp (lookup-key doom-leader-map (kbd "o c")))))
+  (should (commandp (lookup-key doom-leader-map (kbd "o c"))))
+  (should (commandp (lookup-key doom-leader-map (kbd "o C")))))
 
 ;; ====== LOADING ======
 
@@ -201,6 +202,37 @@ its, without asking which."
     (let ((config (agent-shell--auto-preferred-config)))
       (should config)
       (should (eq (map-elt config :identifier) 'claude-code))))))
+
+(ert-deftest agent-shell/another-agent-you-use ()
+  "SPC o C: a session with the one of `+my/more-agents', without asking; with
+several, the one picked among them; with none, says where to list yours.
+Yours (SPC o c's) stays the one chosen."
+  (let ((agent-shell-preferred-agent-config 'claude-code)
+        (picked nil) (offered nil) (started nil))
+    (cl-letf (((symbol-function 'agent-shell-select-config)
+               (lambda (&rest _) (error "Asked among all of agent-shell's")))
+              ((symbol-function 'completing-read)
+               (lambda (_prompt collection &rest _)
+                 (setq offered collection)
+                 (or picked (error "Asked which"))))
+              ((symbol-function 'agent-shell--dwim)
+               (lambda (&rest args)
+                 (push (list (map-elt (agent-shell--auto-preferred-config) :identifier) args
+                             (caar display-buffer-overriding-action))
+                       started))))
+      (cl-flet ((start (agents &optional pick)
+                  (setq started nil offered nil picked pick)
+                  (let ((+my/more-agents agents))
+                    (call-interactively (lookup-key doom-leader-map (kbd "o C"))))
+                  started))
+        (should (equal (start '(codex))
+                       '((codex (:new-shell t) +my/agent-shell-here-display))))
+        (should-not offered)
+        (should (equal (caar (start '(codex gemini-cli) "gemini-cli")) 'gemini-cli))
+        (should (equal offered '("codex" "gemini-cli")))
+        (should (string-match-p "\\.local/init\\.el" (cadr (should-error (start nil) :type 'user-error))))
+        (should-not started)
+        (should (eq agent-shell-preferred-agent-config 'claude-code))))))
 
 (ert-deftest agent-shell/buffers-named-after-the-agent ()
   "A session's buffer is named after its agent alone (\"Claude\", not

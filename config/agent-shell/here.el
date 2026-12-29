@@ -1,8 +1,10 @@
 ;;; $DOOMDIR/config/agent-shell/here.el -*- lexical-binding: t; -*-
-;; Your agent in the window you're in (SPC o c; see YOUR AGENT HERE in
-;; config/agent-shell.el). Loaded from config/agent-shell.el.
+;; Your agent in the window you're in (SPC o c), or another you use (SPC o C;
+;; see YOUR AGENT HERE in config/agent-shell.el). Loaded from config/agent-shell.el.
 
 (declare-function agent-shell--dwim "agent-shell")
+(defvar agent-shell-preferred-agent-config)
+(defvar +my/more-agents)
 
 ;; agent-shell asks which session (a new one, one to resume) once the agent
 ;; lists them, and shows the session after: later than the command. It keeps
@@ -52,5 +54,19 @@ what it showed kept as a tab."
   (let ((display-buffer-overriding-action
          (+my/agent-shell--here-action display-buffer-overriding-action (selected-window))))
     (+my/agent-shell-start)))
+
+(defun +my/agent-shell-more-here ()
+  "Start a session with another agent you use, one of `+my/more-agents', in
+the window you're in, as `+my/agent-shell-here' does with yours (SPC o C).
+With several, asks which."
+  (interactive)
+  (unless +my/more-agents
+    (user-error "No other agent: list yours in .local/init.el, (setq +my/more-agents '(codex))"))
+  (let ((agent (if (cdr +my/more-agents)
+                   (intern (completing-read "Agent: " (mapcar #'symbol-name +my/more-agents) nil t))
+                 (car +my/more-agents))))
+    (require 'agent-shell)
+    (let ((agent-shell-preferred-agent-config agent))
+      (+my/agent-shell-here))))
 
 (define-obsolete-function-alias '+my/agent-shell-claude-here #'+my/agent-shell-here "2026-11-24")
