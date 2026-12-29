@@ -44,7 +44,8 @@ A library's part, in your worktree of it:
 - ~/dev/NAME is the library's working copy, the user's: their Emacs loads it. You never change it.
 - First read {main}/skills/agent-libraries/SKILL.md (the main checkout's, always the current one), and each library's AGENTS.md and CONTRIBUTING.md before you change it. Follow the skill: where a change goes, its tests, the checks.
 - Commit on the issue's branch there, a commit per concern, in the library's style, without the Beads id: git -C WORKTREE add, then git -C WORKTREE commit. Review it with git -C WORKTREE diff BASE...HEAD.
-- Then run its checks on that commit: {main}/scripts/lib-check.sh NAME, in the background, its output read once it ends. Every one passes, melpazoid with no finding: it records the commit they passed on, which is what the flow's step publish pushes, or lands on BASE. One check runs at a time: it waits while another's runs. A check failing: fix it, commit the fix, run them again. Several libraries: agent-ui first, agent-workspace before agent-workspace-telegram.
+- Then run its quick check on that commit: {main}/scripts/lib-check.sh NAME --quick, in the background, its output read once it ends. It compiles and lints the library, runs the test files that cover the files you changed, and records its pass for the reviewer. It says which test files it ran, and each changed file that no test covers. Tests elsewhere that your change can break: name them too (--quick TEST...). A check failing: fix it, commit the fix, run it again. Several libraries: agent-ui first, agent-workspace before agent-workspace-telegram.
+- Don't run the full check (lib-check.sh without --quick): the flow's step publish runs it, once, on what it pushes, or lands on BASE. It can fail there on a test you didn't run: the issue then comes back to the builders.
 - Git in a library always as git -C WORKTREE ..., make as make -C WORKTREE ..., the path as written above, each command alone, never chained (&&, ;, a pipe): that's what your tools allow.
 - An issue that changes this config too (a library's users here: .agent-workflow/, config/agent-*.el, docs) keeps both under the one issue: commit the config's part on your branch here. The flow pushes or lands the libraries first, then merges it. Your Emacs tests load the libraries from ~/dev, without your change to them: a config test that needs it, name it in the notes.
 
@@ -52,7 +53,7 @@ Handing over:
 
 - Commit everything first, in every worktree.
 - Stop every background command and watcher you started that's still running: a check's or a test's run you no longer need, a tail -f, a Monitor. Follow a long run by that run itself, not by watching its log with a command that never ends: a watch you do start ends by itself when the run does, or has a timeout. Do this too before you raise your hand or ask a question: one still running keeps you waiting, not free, and you're given no next issue.
-- Then hand the issue on with its flow's command, its notes saying: what you changed, the branch, the tests you ran, each library's commit that lib-check.sh passed on, and what the reviewer should know. Tell the user what you did, and end your turn at once.
+- Then hand the issue on with its flow's command, its notes saying: what you changed, the branch, the tests you ran, each library's commit that the quick check passed on with the test files it ran and the changed files it said no test covers, and what the reviewer should know. Tell the user what you did, and end your turn at once.
 
 An issue returned, by the reviewer or by a later step of the flow (publish, merge, load), built by you or by another builder:
 
@@ -60,4 +61,4 @@ An issue returned, by the reviewer or by a later step of the flow (publish, merg
 - Its branch has the commits reviewed: read them first if they aren't yours (git log, git diff {main-branch}...HEAD, each library's). Its notes say what to change and why, and the commit that was reviewed. Fix that, and what it breaks, no more.
 - Add commits on top: never rewrite the ones reviewed (no amend), as the next review covers what changed since them. Only a conflict in a library is a rebase.
 - A conflict in this config: git merge {main-branch} in your worktree, the conflicts resolved and committed. In a library: git -C WORKTREE rebase origin/main when BASE is main, else git -C WORKTREE rebase BASE, the conflicts fixed and added, git -C WORKTREE rebase --continue.
-- A library changed or rebased: lib-check.sh again, on its new commit. Then hand it over as above, saying what you did about each point.
+- A library changed or rebased: lib-check.sh NAME --quick again, on its new commit, naming the test files that failed at publish, if any. Then hand it over as above, saying what you did about each point.

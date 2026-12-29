@@ -335,7 +335,7 @@ library's working copy is on (doom-x2se), never with git's options (doom-djc.75)
                            (plist-get role :repositories))
                    (mapcar (lambda (name) (list name name (concat "~/dev/" name))) +test-awcfg--libraries)))
     (dolist (command '("tests/run.sh unit beads" "git commit -m x" "git merge main" "git merge --abort"
-                       "/main/scripts/lib-check.sh agent-ui" "bd update doom-x --title x"))
+                       "/main/scripts/lib-check.sh agent-ui --quick room" "bd update doom-x --title x"))
       (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))
     (dolist (name +test-awcfg--libraries)
       (should (string-search (format "{worktree:%s}" name) (plist-get role :instructions)))
@@ -406,7 +406,7 @@ refused it."
     (dolist (text (append (list (plist-get role :instructions) (plist-get role :description)) (plist-get role :tools)))
       (ert-info (text) (should-not (string-match-p "merg\\|push\\|reload" text))))
     (dolist (command '("git log main..feat/doom-x-y" "git diff main...feat/doom-x-y"
-                       "/main/scripts/lib-check.sh agent-ui"
+                       "/main/scripts/lib-check.sh agent-ui --quick"
                        "ls ~/.cache/agent-libraries/checked/agent-ui/abc/passed"
                        "bd show doom-x --json"))
       (ert-info (command) (should (eq (+test-awcfg--command rules command) 'allow))))
@@ -452,11 +452,15 @@ again only what changed, and asks the user after two returns."
         (reviewer (plist-get (+test-awcfg--role "reviewer") :instructions)))
     (dolist (rule '("review your own diff before you hand it over, against the issue"
                     "bugs first, then what's missing (tests, docs), then what could be simpler"
+                    "run its quick check on that commit: {main}/scripts/lib-check.sh NAME --quick"
+                    "Don't run the full check"
                     "Commit everything first, in every worktree"
                     "end your turn at once"))
       (ert-info (rule) (should (string-search rule builder))))
     (dolist (rule '("The checks, looked at first"
-                    "A pass there: the builder's run stands. None: run {main}/scripts/lib-check.sh NAME"
+                    "None: run {main}/scripts/lib-check.sh NAME --quick"
+                    "Judge whether those tests cover the change"
+                    "Don't run the full check"
                     "Don't run the whole suite"
                     "Only a real problem returns an issue: a bug, an acceptance criterion that isn't met, a missing test or doc, or a failing check."
                     "write it in the issue's notes and approve"
@@ -549,7 +553,7 @@ them."
                                               return (car (seq-find (lambda (part) (string-match-p (cdr part) command))
                                                                     (plist-get job :parts))))))))
         (pcase-dolist (`(,role ,command ,part)
-                       '(("builder" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
+                       '(("builder" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui --quick" "check")
                          ("builder" "tests/run.sh unit beads" nil)
                          ("reviewer" "/home/ann/.config/doom/scripts/lib-check.sh agent-ui" "check")
                          ("reviewer" "cd /tmp && scripts/lib-check.sh agent-ui > /tmp/ken.log 2>&1" "check")

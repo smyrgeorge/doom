@@ -90,7 +90,12 @@ scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-ui --no-update        # its .deps/ as they are (offline)
 scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
 scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/, and run no check
+scripts/lib-check.sh agent-ui --quick            # only the tests that cover the change: what a builder runs
 ```
+
+- **The full check** (without `--quick`) is what a push needs. In the crew, the step `publish` runs it, once an issue.
+  Outside the crew, run it before `lib-push.sh`.
+- **The quick check** ([below](#the-quick-check---quick)) is what the crew's builder runs before handing over.
 
 | Check | What | What it catches |
 |---|---|---|
@@ -110,7 +115,7 @@ scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/
   first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned
     again.
-- **A few tests before the checks,** in your worktree: set up its `.deps/` first, then name the test files, the
+- **A few tests alone,** in your worktree: set up its `.deps/` first, then name the test files, the
   library's test helper before them.
 
   ```sh
@@ -145,14 +150,45 @@ scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/
     check on that commit: a `--from` run counts only on a commit the checks it skips passed on, and the fix's commit is
     a new one.
   - Its logs: `$TMPDIR/lib-check/NAME/CHECK.log`.
-- **One at a time.** The libraries' tests time their agents. Two checks at once make them miss. melpazoid's Docker runs
-  beside them all the same: a test it makes miss is a bug to fix, in the test's timing.
+- **One full check at a time.** The libraries' tests time their agents. Two full checks at once make them miss.
+  melpazoid's Docker runs beside them all the same: a test it makes miss is a bug to fix, in the test's timing.
   - The script holds a lock while it runs, whoever starts it: you, the user, the crew's agents. A second check waits,
     saying which one holds it, then runs.
   - `--no-wait` fails at once instead. A lock left by a check that died is taken over.
   - Run by an agent of the crew, it then waits for one of the crew's places for test suites too, which it shares with
     `tests/run.sh all`: 2 at once (`max_test_suites`), those holding them named.
 - **A test failing is a bug to fix,** in the code or in the test's timing. Never skip it, and never relax it to pass.
+
+### The quick check: `--quick`
+
+```sh
+scripts/lib-check.sh agent-workspace --quick                # the tests that cover the change
+scripts/lib-check.sh agent-workspace --quick room messages  # and these test files too
+```
+
+- **What it runs:** `compile` and `lint` at once, `alone`, then `test` with only the test files that cover the change.
+  No `deps` (nothing is fetched: your worktree's `.deps/` is set up as `--link-deps` does) and no melpazoid.
+- **The tests that cover the change** come from the files changed since BASE, committed or not:
+
+  | Changed | Test files run |
+  |---|---|
+  | `X.el` | `tests/X-tests.el`, and those the table names |
+  | `tests/X-tests.el` | Itself |
+  | A test helper (`tests/*.el`) | Each one that requires it, or requires a helper that does |
+  | Anything else (`bin/`, `skills/`, `starters/`, fixtures...) | Those the table names |
+
+  - The table is `lib_tests_table`, in this config's `scripts/lib-tests.sh`. A library's new file with no test file of
+    its own needs a line there.
+  - Name more test files after `--quick`: a path, a name, or short (`minimap`).
+- **It says** which test files it ran, for your notes, and each changed file that no test covers.
+- **Its pass is recorded apart,** in `~/.cache/agent-libraries/checked/NAME/COMMIT/quick`: the test files it ran, and
+  `not covered: FILE` lines. The reviewer reads it. `lib-push.sh` never takes it for a full pass.
+- **It doesn't wait for a full check,** nor for a place for test suites: it runs 4 test files at once at most (`JOBS`),
+  and the rest at a low priority. Two in the same worktree run one after the other. In `~/dev/NAME`, it waits as a full
+  one does.
+- **What it can miss:** a break elsewhere in the library. That shows at the step `publish`, after the review, and
+  returns the issue to the builders. The user accepted this, so that a builder doesn't wait for every test.
+- Its logs: `$TMPDIR/lib-check/NAME/quick-AGENT/CHECK.log`.
 
 ## Committing and pushing: `scripts/lib-push.sh NAME`
 
@@ -164,8 +200,8 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main mo
 ```
 
 - **No asking:** once `lib-check.sh` passed on the commit, push it with `lib-push.sh`. That's the user's standing
-  decision. In the crew, no agent pushes: a builder stops at `lib-check.sh`, and the flow pushes once the
-  reviewer approved ([In a crew](#in-a-crew)).
+  decision. In the crew, no agent pushes: a builder stops at `lib-check.sh NAME --quick`, and the flow checks in
+  full and pushes once the reviewer approved ([In a crew](#in-a-crew)).
 - **Commit, check, push, in that order,** each a command alone, never chained (`&&`, `;`, a pipe).
 - **Never `git push`:** `lib-push.sh` pushes, and only when all of these hold. Else it refuses, saying why, nothing
   pushed:
@@ -181,7 +217,7 @@ scripts/lib-push.sh agent-workflow    # that commit pushed, ~/dev/NAME's main mo
     leaves it as it was, for you to rebase (`git -C WORKTREE rebase origin/main`, fix, `add`, `rebase --continue`).
   - The working copy's `main` has no commit the pushed one hasn't: one made there, not on its GitHub, isn't lost. The
     user's: ask them.
-  - `lib-check.sh` passed on that very commit, every check.
+  - `lib-check.sh` passed on that very commit, every check. A `--quick` pass isn't enough.
   - Its GitHub empty (a new library's repository, no branch yet): its first push, every commit of `main`. A GitHub
     with branches but no `main`: refused.
 - **Then:** it pushes that commit (`git push origin COMMIT:main`: one made since isn't pushed), says the commits pushed,
@@ -289,15 +325,18 @@ planner has completed it.
     one who built it.
   - agent-workspace removes it once the issue is closed and its branch is in the library's BASE, which the step
     `publish` sees to.
-- **The builder:** changes, tests, commits, runs `lib-check.sh`, and hands over, the commit it passed on in the notes. It
-  can't push or load (`lib-push.sh` is denied it).
-- **The reviewer:** reviews the commits, and runs `lib-check.sh` only when the commit has no pass recorded (the
-  builder's run counts). Then it approves or returns the issue. It can't edit, push or load (`lib-push.sh` and
-  `lib-reload.sh` are denied it).
-- **The step `publish`:** `lib-push.sh` on each library of the issue, which pushes (or lands on BASE) and loads. A
-  conflict or a failing check returns the issue to the builders, why in its notes.
+- **The builder:** changes, tests, commits, runs `lib-check.sh NAME --quick`, and hands over: the commit it passed
+  on, the test files it ran and the files no test covers in the notes. It doesn't run the full check. It can't push or
+  load (`lib-push.sh` is denied it).
+- **The reviewer:** reviews the commits, and judges whether the tests that ran cover the change. It runs
+  `lib-check.sh NAME --quick` only when the commit has no pass recorded (the builder's run counts), or to run a test file
+  that's missing. It doesn't run the full check. Then it approves or returns the issue. It can't edit, push or load
+  (`lib-push.sh` and `lib-reload.sh` are denied it).
+- **The step `publish`:** on each library of the issue, the full check, then `lib-push.sh`, which pushes (or lands on
+  BASE) and loads. A conflict or a failing check returns the issue to the builders, why in its notes.
 - **Several at once:** on different libraries, or the same one.
-  - One `lib-check.sh` runs at a time, whoever starts it: the others wait for it, and run in the order they arrived.
+  - One full check runs at a time, whoever starts it: the others wait for it, and run in the order they arrived. Quick
+    ones don't wait.
   - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. The step `publish` rebases its
     branch on it, runs `lib-check.sh` again, then pushes. Its commits conflicting: the issue goes back to `build`, and
     the builder who's given it rebases them.
@@ -368,6 +407,7 @@ this config lists it wherever the others are:
 
 - `scripts/lib-check.sh`, `lib-push.sh`, `lib-reload.sh`, `flow-publish.sh` (`LIBS`) and `sync.sh` (`DEV_REPOS`),
   with their headers.
+  Its files with no test file of their own: `lib-tests.sh` (`lib_tests_table`).
   A library built on another than agent-ui: `lib-where.sh` finds that one's checkout, `lib-check.sh` gives it to
   `make`, `lib-push.sh` wants its commits on its GitHub first.
 - `packages.el` (from `~/dev/NAME` when it's there), the repos dashboard (`.agent-ui/dashboards/repos.el`), CI's
@@ -396,7 +436,9 @@ warning.
 - [ ] Its tests with it; a fix's failing without it
 - [ ] Its docs and skills, if users or agents do something new
 - [ ] Committed in your worktree of it (or `~/dev/NAME`), a concern each, no Beads id
-- [ ] `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
+- [ ] In the crew: `scripts/lib-check.sh NAME --quick` passed on that commit, its test files and what they don't cover
+  in the notes. The step `publish` runs the full check
+- [ ] Outside the crew: `scripts/lib-check.sh NAME` passed on that commit, melpazoid without a finding
 - [ ] `scripts/lib-push.sh NAME` (in the crew, the flow's step `publish`, as all that follows): pushed (or landed),
   `~/dev/NAME`'s BASE moved to it, reloaded, its effect checked in the user's Emacs, a canvas still opening
 - [ ] This config's users of it updated: `.agent-workflow/`, `config/agent-*.el`, its docs here

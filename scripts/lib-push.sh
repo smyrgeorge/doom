@@ -34,7 +34,7 @@
 #   6. scripts/lib-check.sh passed on that very commit, every check (it
 #      records each commit it passed on, LIB_CHECK_STAMPS/NAME/COMMIT/passed:
 #      another commit checked since, another agent's, takes nothing
-#      from it).
+#      from it). A --quick pass isn't one.
 #
 # Then that commit is pushed (git push origin COMMIT:main: a commit made
 # since isn't), the commits pushed said, the working copy's main moved to it
@@ -174,6 +174,7 @@ checked() {
   if [ ! -f "$STAMPS/$commit/passed" ]; then
     last=$(last_passed)
     [ -z "$last" ] || ui_info "it passed last on $(said "$last")"
+    [ ! -f "$STAMPS/$commit/quick" ] || ui_info "only a quick check passed on it (lib-check.sh --quick)"
     refuse_as 10 "lib-check.sh hasn't passed on $(said "$commit") (every check, nothing uncommitted): lib-check.sh $name, then lib-push.sh $name"
   fi
   ui_ok "every check passed on it"
