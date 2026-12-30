@@ -124,8 +124,8 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
     worktree has them. Else `test` isn't run, rather than against another version: 3 too, and it says which.
   - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's. It runs the tests directly,
     not in Docker (`TESTS_ON=local`).
-- **`test` on this machine, a Mac, runs in Docker** when it's running, in a full check and with `--quick`, as `make
-  test` alone does, for `agent-ui`, `agent-workflow`, `agent-workspace` and `agent-workspace-telegram`: their
+- **`test` on this machine, a Mac, runs in Docker** when it's running, in a full check and with `--quick`, as
+  `make test` alone does, for `agent-ui`, `agent-workflow`, `agent-workspace` and `agent-workspace-telegram`: their
   `scripts/test-docker.sh`, the same file in the four, as is `scripts/test.Dockerfile` (change them together). On Linux,
   directly.
   - Once `test` ended, `lib-check.sh` says where it ran, from the line that script prints (change both together):
