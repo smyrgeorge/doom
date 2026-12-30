@@ -1077,6 +1077,42 @@ container: removed by its name."
               (should (equal rm (concat "rm -f " (match-string 1 run))))))
         (when (process-live-p process) (delete-process process))))))
 
+(ert-deftest harness/run-sh-in-docker-your-emacs-s-socket-changed ()
+  "Its unit tests run in a container, run.sh still checks your Emacs's
+server sockets on the Mac: one deleted or made again while the container
+runs fails the run. The container's run.sh, its folder for the run the
+Mac's, emptied the Mac's list."
+  ;; In /tmp: a socket's path is short.
+  (let* ((tmp (file-name-as-directory (make-temp-file "/tmp/doom-h." t)))
+         (yours (expand-file-name (format "emacs%d/" (user-uid)) tmp))
+         (server (expand-file-name "server" yours))
+         (other (expand-file-name "other" yours))
+         (serve (lambda (socket)
+                  (make-network-process :name "your-server" :family 'local :server t :noquery t
+                                        :service socket)))
+         servers)
+    (unwind-protect
+        (cl-flet ((run (body)
+                    (+test-harness--docker-run
+                     (+test-harness--docker `(("test-sockets.el" . ,(format "(ert-deftest run/sockets () %s)\n" body))))
+                     (list (concat "TMPDIR=" tmp)) "unit")))
+          (make-directory yours)
+          (set-file-modes yours #o700)
+          (setq servers (list (funcall serve server) (funcall serve other)))
+          (pcase-let ((`(,status ,output ,calls) (run "(should t)")))
+            (should (equal (list status output) (list 0 output)))
+            (should (+test-harness--docker-called "run" calls)))
+          (pcase-let ((`(,status ,output ,calls)
+                       (run (format "(delete-file %S) (delete-file %S) (make-network-process :name \"o\" :family 'local :server t :service %S)"
+                                    server other other))))
+            (should (+test-harness--docker-called "run" calls))
+            (should (string-search "All 1 test files passed" output))
+            (should (= status 1))
+            (should (string-search (concat server " deleted, its Emacs still serving it") output))
+            (should (string-search (concat other " made again") output))))
+      (mapc #'delete-process servers)
+      (delete-directory tmp t))))
+
 ;; ====== A TEST EMACS CRASHED ======
 
 (load (expand-file-name "crash-report.el" +test-dir) nil t)

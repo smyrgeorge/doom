@@ -829,7 +829,8 @@ if [ "$KIND" = e2e ] || [ "$KIND" = all ]; then
     [ -e "$file" ] && wanted "$file" && E2E+=("$file")
   done
 fi
-sockets_list
+# Not in the container: its $RUN is the Mac's run's, whose list it would empty.
+[ -n "$IN_DOCKER" ] || sockets_list
 sockets_left
 ram_disks_left
 if [ ${#UNIT[@]} -gt 0 ]; then
