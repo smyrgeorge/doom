@@ -30,10 +30,12 @@
 #              worktree has none) first gets what it lacks of the working
 #              copy's linked, not cloned again, and agent-ui (and
 #              agent-workspace) linked to the checkout it's checked against
-#   compile    make compile: the package and its tests, a warning an error
+#   compile    make compile: the package and its tests, a warning an error.
+#              On a Mac, in Docker (below)
 #   alone      each file of the package compiled alone, as melpazoid does: a
 #              function of another file called without its declare-function;
-#              JOBS files at once
+#              JOBS files at once (scripts/lib-compile.sh). On a Mac, in
+#              Docker (below)
 #   lint       make lint: package-lint and checkdoc
 #   test       make test, the times of its files (TEST_TIMES) kept a library,
 #              not a checkout: a new worktree's run starts the slowest first.
@@ -97,19 +99,26 @@
 #   - LIB_CHECK_ON=local: here, whatever the list says.
 #   - The lock and the crew's place are kept meanwhile, as for a test here.
 #
-# test on this machine, in a full check and a --quick one: on a Mac, make
-# test runs the tests in Docker, in a Linux container, where programs start
-# faster (8 test files of agent-workspace: 18 s, 43 on the Mac), for the
-# libraries that have a scripts/test-docker.sh: agent-ui, agent-workflow,
-# agent-workspace and agent-workspace-telegram. agent-workspace-remote's
-# stay on the Mac (they start containers as their machines), agent-panel's
-# too. On Linux, directly. compile, alone and lint never run in Docker.
+# compile, alone, and test on this machine, in a full check and a --quick
+# one: on a Mac, they run in Docker, each in a Linux container of its own,
+# where programs start faster (8 test files of agent-workspace: 18 s, 43 on
+# the Mac), for the libraries that have a scripts/test-docker.sh: agent-ui,
+# agent-workflow, agent-workspace and agent-workspace-telegram.
+# agent-workspace-remote's stay on the Mac (its tests start containers as
+# their machines), agent-panel's too. On Linux, directly. lint never runs in
+# Docker.
 #
 #   - Docker not installed, or not running: on the Mac itself, their result
-#     counting as any. The run says where they ran, and why there, once
-#     test ended, as test.log does from its start.
+#     counting as any. The run says where each ran, and why there, once it
+#     ended, as its log does from its start.
 #   - TESTS_ON=local: on the Mac itself. An EMACS of your own too: it's the
 #     Mac's, not the container's.
+#   - A container has a copy of the checkout, lost with it. So the .elc that
+#     compile makes there are put in the checkout, as make compile leaves
+#     them: alone loads them (a file's source would load what it needs only
+#     to compile, and hide a missing declare-function), and test (loading
+#     the sources would make it slower). They're the container's Emacs's:
+#     keep its version the Mac's.
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
 # the crew's builders and reviewers): the libraries' tests time their agents, and a
@@ -166,10 +175,10 @@
 #
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
-# EMACS (default emacs) compiles and tests (in Docker, the image's own
-# tests); TESTS_ON=local tests on the Mac, not in Docker; JOBS (default: the
-# number of CPUs) is how many Emacs at once (alone; the library's make too,
-# where it takes it), 1 one after the other; LOG_DIR (default
+# EMACS (default emacs) compiles and tests (in Docker, the image's own);
+# TESTS_ON=local compiles and tests on the Mac, not in Docker; JOBS
+# (default: the number of CPUs) is how many Emacs at once (alone; the
+# library's make too, where it takes it), 1 one after the other; LOG_DIR (default
 # $TMPDIR/lib-check/NAME; --quick's, its quick/, or quick-AGENT/ for an
 # agent's worktree) gets a log a check. LIB_CHECK_FAILED (a file, for
 # scripts/flow-publish.sh) gets the checks that failed, named. Exit status:
@@ -479,8 +488,6 @@ check_deps() {
 LOW=''
 [ "$quick" = 0 ] || LOW='nice -n 10'
 
-check_compile() { $LOW make compile "${MAKE_ARGS[@]}"; }
-
 # Its LOAD_PATH and package files (ELS), as its Makefile has them.
 make_var() {
   local mk status=0
@@ -492,51 +499,63 @@ make_var() {
   return $status
 }
 
-# JOBS files at once, each in an Emacs of its own, its .elc thrown away: none
-# written in the checkout while another file loads what's there. What each
-# said is shown whole under its name, once all have ended: those that failed
-# last, where the log's end shows them.
+# compile, alone and test may run in Docker: on a Mac, in the library's own
+# scripts/test-docker.sh, which says where it runs them.
+may_use_docker() {
+  [ -f "$DIR/scripts/test-docker.sh" ] && [ "${TESTS_ON:-}" != local ] && [ "$(uname -s)" = Darwin ]
+}
+
+# scripts/lib-compile.sh with ARGS (what it does, and to what), LOAD_PATH's
+# folders its Emacs's: in Docker if it may, else here. Its own folder is on
+# that path for test-docker.sh to mount it. TESTS_OUT tells it that it's in
+# the container: not one of this shell's.
+lib_compile() {
+  local load_path=$1 run=()
+  shift
+  ! may_use_docker || run=(env -u TESTS_OUT scripts/test-docker.sh)
+  [ "$quick" = 0 ] || set -- --nice 10 "$@"
+  # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each
+  ${run[@]+"${run[@]}"} "$ROOT/scripts/lib-compile.sh" "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' \
+    -L "$ROOT/scripts" $load_path -- "$@"
+}
+
+# In a container, on a copy of the checkout: the .elc it made are put in the
+# checkout, as make compile leaves them (one of a file that didn't compile
+# removed). As old as the start of the run: a file saved since is newer.
+check_compile() {
+  local load_path els file status=0
+  if ! may_use_docker; then
+    $LOW make compile "${MAKE_ARGS[@]}"
+    return
+  fi
+  load_path=$(make_var LOAD_PATH) || return 1
+  els=$(make_var ELS) || return 1
+  # Not local: its trap runs once this has returned.
+  out=$(mktemp -d "${TMPDIR:-/tmp}/lib-check-compile.XXXXXX") || return 1
+  trap 'rm -rf "$out"' EXIT
+  trap 'exit 130' INT TERM
+  mkdir "$out/elc" && : >"$out/began" || return 1
+  lib_compile "$load_path" compile "${MAKE_ARGS[@]}" >"$out/elc.tar" || status=$?
+  # Nothing in it: compiled here, or no file was.
+  [ -s "$out/elc.tar" ] || return "$status"
+  tar -C "$out/elc" -xf "$out/elc.tar" || return 1
+  for file in $els tests/*.el; do
+    if [ -f "$out/elc/${file}c" ]; then
+      touch -r "$out/began" "$out/elc/${file}c" && mv -f "$out/elc/${file}c" "${file}c" || return 1
+    else
+      rm -f "${file}c"
+    fi
+  done
+  return "$status"
+}
+
 check_alone() {
-  local load_path els file n=0 jobs failed=''
+  local load_path els
   load_path=$(make_var LOAD_PATH) || return 1
   els=$(make_var ELS) || return 1
   [ -n "$els" ] || { echo "its Makefile names no package file (ELS)"; return 1; }
-  jobs=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}
-  [ "$jobs" -ge 1 ] 2>/dev/null || jobs=1
-  # Not local: its trap runs once this has returned. The traps are the
-  # check's own subshell's: its Emacs, in the background, ignore a Ctrl-C.
-  out=$(mktemp -d "${TMPDIR:-/tmp}/lib-check-alone.XXXXXX") || return 1
-  trap 'rm -rf "$out"' EXIT
-  trap 'trap "" INT TERM; for n in $(jobs -p); do kill_tree "$n"; done; wait; exit 130' INT TERM
-  for file in $els; do
-    while [ "$(jobs -pr | wc -l | tr -d ' ')" -ge "$jobs" ]; do sleep 0.05; done
-    n=$((n + 1))
-    compile_alone "$file" "$out/$n" "$load_path" &
-  done
-  wait
-  n=0
-  for file in $els; do
-    n=$((n + 1))
-    [ -f "$out/$n.passed" ] || { failed="$failed $n:$file"; continue; }
-    echo "== $file"
-    cat "$out/$n.log"
-  done
-  [ -n "$failed" ] || return 0
-  for file in $failed; do
-    echo "== ${file#*:}: failed"
-    cat "$out/${file%%:*}.log"
-  done
-  return 1
-}
-
-# FILE compiled, LOAD_PATH its load-path: OUT.log what it said, OUT.passed
-# there if it passed.
-compile_alone() {
-  # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each; LOW too
-  COMPILE_TO="$2.elc" $LOW "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' $3 \
-    --eval '(setq byte-compile-error-on-warn t
-                  byte-compile-dest-file-function (lambda (_file) (getenv "COMPILE_TO")))' \
-    -f batch-byte-compile "$1" >"$2.log" 2>&1 </dev/null && : >"$2.passed"
+  # shellcheck disable=SC2086 # ELS: a file a word
+  lib_compile "$load_path" alone $els
 }
 
 # Its files' times, whatever the checkout: the library's scripts/test.sh
@@ -554,12 +573,6 @@ LABEL=heavy
 MACHINES=''
 # Set once test didn't run to its end on its machine.
 UNTESTED=0
-
-# make test may run the tests in Docker: the library's own script does, on a
-# Mac, and says so.
-may_use_docker() {
-  [ -f "$DIR/scripts/test-docker.sh" ] && [ "${TESTS_ON:-}" != local ] && [ "$(uname -s)" = Darwin ]
-}
 
 # MACHINES as this project's crew.json lists them. 1, said: the list isn't
 # known.
@@ -615,27 +628,34 @@ test_remotely() {
     sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec env TESTS_ON=local make test'
 }
 
-# Where test ran, by its log, said once it ended: its first line of the
-# remote machine's, or of the library's scripts/test-docker.sh (a test's own
-# output may have the like, later).
+# Where CHECK (compile, alone or test) ran, by its LOG, said once it ended:
+# its first line of the remote machine's, or of the library's
+# scripts/test-docker.sh (a test's own output may have the like, later). Of
+# compile and alone, only on a Mac: elsewhere they run here alone.
 say_place() {
-  local log=$1 line
-  if [ -n "$MACHINES" ]; then
+  local check=$1 log=$2 line='' why=''
+  if [ "$check" = test ] && [ -n "$MACHINES" ]; then
     line=$(sed -n '/^test runs on /{p;q;}' "$log")
     [ -z "$line" ] || ui_info "${line/runs/ran}"
     return 0
   fi
-  line=''
   ! may_use_docker || line=$(sed -n '/^test-docker\.sh: /{s///;/^in Docker (/{p;q;};/: the tests run on the Mac$/{p;q;};}' "$log")
   case $line in
     'in Docker ('*)
       line=${line#*\(}
       line=${line%%[;)]*}
-      ui_info "test ran in Docker, on this machine ($line)" ;;
+      ui_info "$check ran in Docker, on this machine ($line)"
+      return 0 ;;
     *': the tests run on the Mac')
-      ui_warn "test ran on the Mac itself, not in Docker: ${line%: the tests run on the Mac}" ;;
-    *) ui_info "test ran on this machine${TESTS_ON:+ (TESTS_ON=$TESTS_ON)}" ;;
+      ui_warn "$check ran on the Mac itself, not in Docker: ${line%: the tests run on the Mac}"
+      return 0 ;;
   esac
+  if [ "$check" = test ]; then
+    ui_info "test ran on this machine${TESTS_ON:+ (TESTS_ON=$TESTS_ON)}"
+  elif [ "$(uname -s)" = Darwin ] && ! may_use_docker; then
+    [ -f "$DIR/scripts/test-docker.sh" ] || why="$name has no scripts/test-docker.sh"
+    ui_info "$check ran on the Mac itself (${why:-TESTS_ON=local})"
+  fi
 }
 
 # STATUS, CHECK's, is its machine's failure: make ends with 0, 1 or 2 alone.
@@ -804,7 +824,7 @@ ended() {
     if [ "$check" = melpazoid ] && grep -qF "$FIRST_PUSH_LICENSE" "$log"; then
       ui_warn "melpazoid: $FIRST_PUSH_LICENSE"
     fi
-    [ "$check" != test ] || say_place "$log"
+    case "$check" in compile|alone|test) say_place "$check" "$log" ;; esac
     record "$check"
     return 0
   fi
@@ -816,7 +836,7 @@ ended() {
   fi
   forget "$check"
   ui_fail "$check ($seconds s): $log"
-  [ "$check" != test ] || say_place "$log"
+  case "$check" in compile|alone|test) say_place "$check" "$log" ;; esac
   if [ "$check" = melpazoid ] && grep -q '^Findings:' "$log"; then
     sed -n '/^Findings:/,$p' "$log" | sed 's/^/    /'
   else
@@ -834,13 +854,6 @@ failed() {
 untested() {
   ui_error "lib-check.sh: $name: test didn't run to its end on its remote machine: run it again (--from test) once that's mended, or here with LIB_CHECK_ON=local"
   exit 3
-}
-
-run_check() {
-  local check=$1 start=$SECONDS status=0
-  ui_step "$check"
-  run_logged "$check" || status=$?
-  ended "$check" "$status" $((SECONDS - start)) || failed "$check"
 }
 
 # The checks running in the background: CHECK:PID each.
@@ -861,6 +874,18 @@ stop_running() {
   local job
   for job in $RUNNING; do kill_tree "${job#*:}"; done
   RUNNING=''
+}
+
+# In the background, and waited for: a signal then stops it at once (its
+# container too), not once it ended.
+run_check() {
+  local check=$1 start=$SECONDS status=0
+  ui_step "$check"
+  run_logged "$check" &
+  RUNNING=" $check:$!"
+  wait "$!" || status=$?
+  RUNNING=''
+  ended "$check" "$status" $((SECONDS - start)) || failed "$check"
 }
 
 # CHECKS at once, each in the background, said as it ends; all waited for,
