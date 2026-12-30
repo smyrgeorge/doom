@@ -100,6 +100,8 @@ The crew's issues are the project's [Beads](issues.md) issues.
   app (`o` moves it to the stage's place and back, `q` closes it); `e` there opens it in Beads' issue view, to edit it.
 - The issue list draws each issue's type as the [issue list](issues.md#the-list) does: its icon in its colour, its
   first letter in a terminal (`config/beads/look.el`).
+- Under WAITING FOR YOU, each step's badge has a colour of the theme's: yellow, orange, violet, green, and teal for
+  `to do`.
 
 ## This project's crew
 
