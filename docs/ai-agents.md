@@ -226,8 +226,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | Check | What it is |
 |---|---|
 | `deps` | Its dependencies in `.deps/` at their latest commit, as its CI tests against them (`--no-update`: as they are) |
-| `compile` | `make compile`: the package and its tests, a warning an error |
-| `alone` | Each file of the package compiled alone, as melpazoid compiles it |
+| `compile` | `make compile`: the package and its tests, a warning an error. On a Mac, in Docker when it's running |
+| `alone` | Each file of the package compiled alone, as melpazoid compiles it. On a Mac, in Docker when it's running |
 | `lint` | `make lint`: package-lint and checkdoc |
 | `test` | `make test`, on a Mac in Docker when it's running |
 | `melpazoid` | `make melpazoid` (Docker), and no finding in its report |
@@ -236,9 +236,10 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   `melpazoid` run at once (`--from test`: both; `--from melpazoid`: it alone), each said as it ends; the run fails if
   either does, each failure shown. Its logs are in `$TMPDIR/lib-check/NAME/`.
 - `test` can run on [another machine](#the-tests-on-another-machine), to spare yours.
-- On a Mac with Docker running, `test` (and `make test` alone) of Agent UI, Agent workflow, Agent workspace and its
-  Telegram part runs in a Linux container, in the image of [this config's tests](tests.md) when it's there. Without
-  Docker it runs on the Mac, its result counting as usual. `lib-check.sh` says where it ran once it ended.
+- On a Mac with Docker running, `compile`, `alone` and `test` (and `make test` alone) of Agent UI, Agent workflow,
+  Agent workspace and its Telegram part run in a Linux container, in the image of [this config's tests](tests.md) when
+  it's there. Without Docker they run on the Mac, their result counting as usual. `lib-check.sh` says where each ran
+  once it ended.
 - Nothing else runs their tests on macOS (GitHub runs them on Ubuntu): `TESTS_ON=local` does, before `make test` or
   `lib-check.sh`.
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
@@ -298,7 +299,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `JOBS` | 4 | Test files `lib-check.sh --quick` runs at once, for the libraries that run several |
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs. A quick check's are in its `quick-AGENT/`, or `quick/` in `~/dev` |
 | `LIB_CHECK_ON` | not set | `local`: `lib-check.sh` runs `test` on your machine (on a Mac, in Docker when it's running), even with [another one](#the-tests-on-another-machine) listed |
-| `TESTS_ON` | not set | `local`: `test` runs on the Mac itself, not in Docker |
+| `TESTS_ON` | not set | `local`: `compile`, `alone` and `test` run on the Mac itself, not in Docker |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time. Beside it, `lib-check.lock.queue` has the turns of those that wait |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 | `LIB_CHECK_TIMES` | `~/.cache/agent-libraries/times` | Where the times of a library's tests are kept, a file a library, for `test` to start the slowest first in any checkout |

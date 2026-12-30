@@ -102,8 +102,8 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
 | Check | What | What it catches |
 |---|---|---|
 | `deps` | `make deps`, then each `.deps/` clone at its latest commit (a link to a working copy, `~/dev/agent-ui`, or to straight's repository, left as it is) | CI tests against the latest agent-shell, acp, vertico... |
-| `compile` | `make compile`, a warning an error | The package and its tests |
-| `alone` | Each package file compiled alone, as many at once as CPUs (`JOBS`) | A function of another file without its `declare-function` |
+| `compile` | `make compile`, a warning an error, on a Mac in Docker when it's running | The package and its tests |
+| `alone` | Each package file compiled alone, as many at once as CPUs (`JOBS`), on a Mac in Docker when it's running | A function of another file without its `declare-function` |
 | `lint` | `make lint` | package-lint, checkdoc (docstrings within 80 columns) |
 | `test` | `make test`, on a Mac in Docker when it's running | Its tests |
 | `melpazoid` | `make melpazoid` (Docker) | MELPA's review. A section "with ..." in its report is a finding. Its forward declarations, package and layout are information |
@@ -124,19 +124,20 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
     worktree has them. Else `test` isn't run, rather than against another version: 3 too, and it says which.
   - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's. It runs the tests directly,
     not in Docker (`TESTS_ON=local`).
-- **`test` on this machine, a Mac, runs in Docker** when it's running, in a full check and with `--quick`, as
-  `make test` alone does, for `agent-ui`, `agent-workflow`, `agent-workspace` and `agent-workspace-telegram`: their
-  `scripts/test-docker.sh`, the same file in the four, as is `scripts/test.Dockerfile` (change them together). On Linux,
-  directly.
-  - Once `test` ended, `lib-check.sh` says where it ran, from the line that script prints (change both together):
+- **`compile`, `alone`, and `test` on this machine, a Mac, run in Docker** when it's running, in a full check and with
+  `--quick`, for `agent-ui`, `agent-workflow`, `agent-workspace` and `agent-workspace-telegram`. So does `make test`
+  alone, but not `make compile`. It's their `scripts/test-docker.sh`, the same file in the four, as is
+  `scripts/test.Dockerfile` (change them together). On Linux, directly.
+  - Once each ended, `lib-check.sh` says where it ran, from the line that script prints (change both together):
     `test ran in Docker, on this machine (IMAGE)`.
-  - Without Docker (not installed, or not running), the tests run on the Mac, and the check says so. Their result counts
+  - Without Docker (not installed, or not running), they run on the Mac, and the check says so. Their result counts
     as usual. An `EMACS` of your own does the same.
-  - `compile`, `alone` and `lint` run on the Mac.
+  - The `.elc` files that `compile` makes in its container are put in the checkout, for `alone` and `test` to load.
+  - `lint` runs on the Mac.
   - It takes this config's tests' image, `doom-config-tests`, when it's there, else builds the library's own.
   - `TESTS_ON=local`, before `make test` or `lib-check.sh`, runs them on the Mac. Do it for a change to what differs
     there (processes, files, sockets, the display): nothing else runs them on macOS.
-  - `agent-workspace-remote`'s and `agent-panel`'s run on the Mac, as ever.
+  - `agent-workspace-remote`'s and `agent-panel`'s run on the Mac, as ever, and the check says why.
 - **What it checks:** your own worktree of the library, when you're a crew's agent with one; else `~/dev/NAME`. Its
   first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned

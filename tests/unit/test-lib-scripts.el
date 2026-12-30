@@ -77,6 +77,8 @@
 ;; lib-check's tests in Docker on a Mac, stand-ins of uname and of the
 ;; library's scripts/test-docker.sh: where they ran said, full or --quick, in
 ;; the working copy or a worktree; without Docker, their result counting.
+;; compile and alone there too: the .elc made in the container put in the
+;; checkout, what alone finds the same, a failure shown, stopped with the run.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -934,17 +936,47 @@ echo started >%s; while :; do sleep 0.1; done" told told told)))
 (defun +test-lib--dockered (libs)
   "LIBS's agent-workflow's `make test' run through a stand-in
 scripts/test-docker.sh, which says DOCKER_SAYS, as the libraries' own does,
-and notes its variables in docker.log."
+and notes its variables in docker.log. compile and alone run through it on a
+copy of the checkout when it says it's in Docker, else in the checkout; noted
+in containers.log. compile compiles its files and its tests' (*.el)."
   (let ((dir (concat libs "agent-workflow/")))
     (+test-lib--write (concat dir "scripts/test-docker.sh")
                       "#!/bin/sh
+case $1 in
+  */lib-compile.sh)
+    echo \"test-docker.sh: $DOCKER_SAYS\" >&2
+    echo \"$*\" >>containers.log
+    if [ -n \"$DOCKER_SLEEPS\" ]; then
+      trap 'echo removed >>containers.log; exit 130' TERM
+      sleep 60 & wait
+    fi
+    case $DOCKER_SAYS in
+      'in Docker'*)
+        copy=$(mktemp -d)
+        cp -Rp . \"$copy\" && cd \"$copy\" || exit 125
+        TESTS_OUT=$copy \"$@\"
+        status=$?
+        rm -rf \"$copy\"
+        exit $status ;;
+    esac
+    exec \"$@\" ;;
+esac
 echo \"TESTS_ON=$TESTS_ON TEST_TIMES=$TEST_TIMES EMACS=$1\" >>docker.log
 [ -z \"$DOCKER_SAYS\" ] || echo \"test-docker.sh: $DOCKER_SAYS\" >&2
 echo 'test-docker.sh: in Docker (a-test-s-own; x)'
 " #o755)
     (+test-lib--write (concat dir "Makefile")
-                      (string-replace "\ntest:\n" "\ntest:\n\t@scripts/test-docker.sh $(EMACS)\n" +test-lib--makefile))
-    (+test-lib--write (concat dir "tests/agent-workflow-extra-tests.el") "x\n")))
+                      (thread-last
+                        +test-lib--makefile
+                        (string-replace "\ntest:\n" "\ntest:\n\t@scripts/test-docker.sh $(EMACS)\n")
+                        (string-replace "deps compile lint:\n" "compile:
+\t@$(ASKED)
+\t@$(EMACS) -Q --batch --eval '(setq load-prefer-newer t)' $(LOAD_PATH) \\
+\t  --eval '(setq byte-compile-error-on-warn t)' -f batch-byte-compile $(ELS) $(wildcard tests/*.el)
+
+deps lint:\n")))
+    (+test-lib--write (concat dir "tests/agent-workflow-extra-tests.el")
+                      ";;; agent-workflow-extra-tests.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workflow-extra-tests)\n")))
 
 (defun +test-lib--system (libs name)
   "PATH with a `uname' before the others that says NAME for -s."
@@ -1038,6 +1070,158 @@ there, directly."
                                (with-temp-buffer
                                  (insert-file-contents (concat libs "agent-workflow/docker.log"))
                                  (buffer-string)))))))
+
+;; compile and alone, there too.
+
+(defun +test-lib--containers (libs)
+  "What the stand-in test-docker.sh ran compile and alone with, in order,
+what follows the -- alone; forgotten then."
+  (let ((log (concat libs "agent-workflow/containers.log")))
+    (when (file-exists-p log)
+      (prog1 (mapcar (lambda (line) (cadr (split-string line " -- ")))
+                     (split-string (with-temp-buffer (insert-file-contents log) (buffer-string)) "\n" t))
+        (delete-file log)))))
+
+(defun +test-lib--elc (libs)
+  "The .elc in agent-workflow of LIBS, its tests' too, sorted."
+  (let ((default-directory (concat libs "agent-workflow/")))
+    (append (file-expand-wildcards "*.elc") (file-expand-wildcards "tests/*.elc"))))
+
+(defconst +test-lib--all-elc
+  '("agent-workflow-extra.elc" "agent-workflow.elc" "tests/agent-workflow-extra-tests.elc"))
+
+(ert-deftest lib-scripts/compiled-in-docker ()
+  "On a Mac, compile and alone in Docker, a full check's and a quick one's:
+where, said once each ended. The .elc made there are in the checkout after,
+older than a file saved meanwhile; another file's left. A quick one's at a low
+priority there too, and this shell's TESTS_OUT not taken for the container's."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow/"))
+         (mac (+test-lib--system libs "Darwin")))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--write (concat dir "agent-workflow-autoloads.elc") "mine\n")
+    (dolist (how '(nil ("--quick" "extra")))
+      (mapc (lambda (file) (delete-file (concat dir file))) +test-lib--all-elc)
+      (let* ((began (current-time))
+             (run (apply #'+test-lib--check libs mac +test-lib--in-docker how)))
+        (should (eql (car run) 0))
+        (dolist (check '("compile" "alone"))
+          (should (string-match-p (format "✔ %s ([0-9]+ s)\n  • %s ran in Docker, on this machine (an-image:1)\n" check check)
+                                  (cdr run))))
+        (should-not (string-search "lint ran" (cdr run)))
+        (should (equal (+test-lib--elc libs) (cons "agent-workflow-autoloads.elc" +test-lib--all-elc)))
+        (should (equal (with-temp-buffer (insert-file-contents (concat dir "agent-workflow-autoloads.elc")) (buffer-string))
+                       "mine\n"))
+        (dolist (file +test-lib--all-elc)
+          (should (file-newer-than-file-p (concat dir file) (concat dir (string-remove-suffix "c" file))))
+          (should (time-less-p (time-subtract began 2)
+                               (file-attribute-modification-time (file-attributes (concat dir file))))))
+        (pcase-let ((`(,compile ,alone . ,more) (+test-lib--containers libs))
+                    (nice (if how "--nice 10 " "")))
+          (should (string-prefix-p (concat nice "compile EMACS=") compile))
+          (should (equal alone (concat nice "alone agent-workflow.el agent-workflow-extra.el")))
+          (should-not more))))
+    (let ((run (+test-lib--check libs mac "TESTS_OUT=/tmp" "--from" "compile"
+                                 "DOCKER_SAYS=Docker isn't running: the tests run on the Mac")))
+      (should (eql (car run) 0))
+      (should (file-exists-p (concat dir "agent-workflow-autoloads.elc"))))))
+
+(ert-deftest lib-scripts/compiled-on-the-mac-itself ()
+  "Docker not running, TESTS_ON=local, a library without
+scripts/test-docker.sh: compile and alone on the Mac, said and why, the check
+counting. On Linux: here, nothing said."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow/"))
+         (mac (+test-lib--system libs "Darwin"))
+         (check (lambda (said &rest args)
+                  (mapc (lambda (file) (delete-file (concat dir file))) +test-lib--all-elc)
+                  (let ((run (apply #'+test-lib--check libs args)))
+                    (should (eql (car run) 0))
+                    (should (equal (+test-lib--elc libs) +test-lib--all-elc))
+                    (dolist (check '("compile" "alone"))
+                      (if said
+                          (should (string-search (format "\n  %s\n" (format said check)) (cdr run)))
+                        (should-not (string-search (concat check " ran") (cdr run)))))))))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (funcall check "⚠ %s ran on the Mac itself, not in Docker: Docker isn't running" mac
+             "DOCKER_SAYS=Docker isn't running: the tests run on the Mac")
+    (should (+test-lib--stamp libs (+test-lib--git dir "rev-parse" "HEAD") "passed"))
+    (should (length= (+test-lib--containers libs) 2))
+    (funcall check "• %s ran on the Mac itself (TESTS_ON=local)" mac "TESTS_ON=local" "--quick" "extra")
+    (funcall check nil (+test-lib--system libs "Linux"))
+    (+test-lib--write (concat dir "Makefile")
+                      (string-replace "\t@scripts/test-docker.sh $(EMACS)\n" ""
+                                      (with-temp-buffer (insert-file-contents (concat dir "Makefile")) (buffer-string))))
+    (delete-file (concat dir "scripts/test-docker.sh"))
+    (funcall check "• %s ran on the Mac itself (agent-workflow has no scripts/test-docker.sh)" mac)
+    (should-not (+test-lib--containers libs))))
+
+(ert-deftest lib-scripts/failing-in-docker ()
+  "In the container as on the Mac: a warning in a file of the package or of
+the tests fails compile, its message shown, no .elc of it left, the others'
+there. A function whose declare-function is missing fails alone, though the
+source of a file it requires loads the function's, only to compile."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow/"))
+         (mac (+test-lib--system libs "Darwin")))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (dolist (file '("agent-workflow-extra.el" "tests/agent-workflow-extra-tests.el"))
+      (let ((text (with-temp-buffer (insert-file-contents (concat dir file)) (buffer-string))))
+        (should (eql (car (+test-lib--check libs mac +test-lib--in-docker "--quick")) 0))
+        (+test-lib--write (concat dir file) (concat text "(defun agent-workflow-bad () (test-lib-undefined))\n"))
+        (dolist (how '(nil ("--quick")))
+          (let ((run (apply #'+test-lib--check libs mac +test-lib--in-docker how)))
+            (should (eql (car run) 1))
+            (should (string-match-p "✖ compile .*\n  • compile ran in Docker" (cdr run)))
+            (should (string-match-p "^    .*test-lib-undefined.*not known to be defined" (cdr run)))
+            (should (equal (+test-lib--elc libs) (remove (concat file "c") +test-lib--all-elc)))))
+        (+test-lib--write (concat dir file) text)))
+    ;; agent-workflow requires, to compile alone, the file with the function.
+    (+test-lib--write (concat dir "agent-workflow-extra.el")
+                      ";;; agent-workflow-extra.el --- x  -*- lexical-binding: t; -*-\n(require 'agent-workflow)\n(defun agent-workflow-extra () (agent-workflow-last))\n(provide 'agent-workflow-extra)\n")
+    (+test-lib--write (concat dir "agent-workflow-last.el")
+                      ";;; agent-workflow-last.el --- x  -*- lexical-binding: t; -*-\n(defun agent-workflow-last () 1)\n(provide 'agent-workflow-last)\n")
+    (+test-lib--write (concat dir "agent-workflow.el")
+                      ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-\n(eval-when-compile (require 'agent-workflow-last))\n(provide 'agent-workflow)\n")
+    (dolist (where (list +test-lib--in-docker "TESTS_ON=local"))
+      (mapc #'delete-file (file-expand-wildcards (concat dir "*.elc")))
+      ;; Not a warning when compiled with the others, the source loaded.
+      (let ((run (+test-lib--check libs mac where)))
+        (should (eql (car run) 1))
+        (should (string-match-p "✔ compile " (cdr run)))
+        (should (string-match-p "✖ alone " (cdr run)))
+        (should (string-match-p "^    .*agent-workflow-last.*not known to be defined" (cdr run)))))))
+
+(ert-deftest lib-scripts/a-container-stopped-with-the-run ()
+  "The run stopped (TERM) while compile runs in its container: its
+test-docker.sh is told at once, which removes it, and the lock let go."
+  (pcase-let* ((libs (+test-lib--libs))
+               (lock (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+               (log (concat libs "agent-workflow/containers.log"))
+               (says (lambda () (if (file-exists-p log)
+                                    (with-temp-buffer (insert-file-contents log) (buffer-string))
+                                  "")))
+               (`(,env . ,arguments) (+test-lib--split (+test-lib--check-args
+                                                       libs (list (concat "LIB_CHECK_LOCK=" lock) "--from" "compile"
+                                                                  (+test-lib--system libs "Darwin")
+                                                                  +test-lib--in-docker "DOCKER_SLEEPS=1"))))
+               (process nil))
+    (+test-lib--dockered libs)
+    (setq process (let ((process-environment (+test-lib--environment env)))
+                    (make-process :name "lib-check" :connection-type 'pipe
+                                  :command (append (list "bash" +test-lib--check) arguments))))
+    (unwind-protect
+        (progn
+          (should (+test-wait-for (lambda () (string-search "compile EMACS=" (funcall says))) 30))
+          (signal-process process 'TERM)
+          (should (+test-wait-for (lambda () (not (process-live-p process))) 10))
+          (should (eql (process-exit-status process) 130))
+          (should (+test-wait-for (lambda () (string-suffix-p "removed\n" (funcall says))) 5))
+          (should-not (file-exists-p lock)))
+      (when (process-live-p process) (delete-process process)))))
 
 ;; ====== LIB-RELOAD ======
 
@@ -3038,7 +3222,7 @@ checked, not recorded. No test covering it: said, none run, a pass."
                      '("compile" "lint" "test")))
       (should (string-match-p "^==> compile and lint, at once$" (cdr run)))
       ;; Not beside compile, which takes the .elc it loads away meanwhile.
-      (should (string-match-p "✔ compile \\(?:.\\|\n\\)*\n==> alone\n  ✔ alone ([0-9]+ s)\n==> test$" (cdr run)))
+      (should (string-match-p "✔ compile \\(?:.\\|\n\\)*\n==> alone\n  ✔ alone ([0-9]+ s)\n\\(?:  • alone ran .*\n\\)?==> test$" (cdr run)))
       (should (equal (+test-lib--tests-run dir)
                      (list (concat "JOBS=4 tests/agent-workflow-test-helper.el " extra))))
       (should (string-match-p (concat "the quick check passed ([0-9]+ s), its tests: " extra "$") (cdr run)))
