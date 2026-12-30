@@ -5,9 +5,13 @@
 # ghostel's, are the host's, so tests needing them skip).
 #
 #   tests/linux/run.sh unit [names...]   unit tests (emacs --batch)
-#   tests/linux/run.sh e2e [names...]    end-to-end tests: a GUI Emacs under Xvfb
-#   tests/linux/run.sh all               both
+#   tests/linux/run.sh all [names...]    the same, and the end-to-end tests once
+#                                        enabled
 #   tests/linux/run.sh shell             a shell in the container
+#
+# The end-to-end tests (a GUI Emacs under Xvfb) are disabled, as in
+# tests/run.sh: `all' runs the unit tests and says so, `e2e' runs nothing and
+# exits 2. By hand: E2E_TESTS=1 tests/linux/run.sh e2e [names...].
 #
 # On a Mac, tests/run.sh runs its unit tests with this: its folder for the run
 # (TESTS_RUN) mounted, the image and the container named by it (IMAGE,
@@ -31,6 +35,18 @@ ROOT=$(cd "$HERE/../.." && pwd)
 DOOM_EMACS=${DOOM_EMACS:-$HOME/.config/emacs}
 KIND=${1:-unit}
 [ $# -gt 0 ] && shift
+
+# Before the image, which may take minutes to build.
+if [ "${E2E_TESTS:-}" != 1 ]; then
+  case "$KIND" in
+    e2e)
+      ui_error "linux/run.sh: the end-to-end tests are disabled, none run. By hand: E2E_TESTS=1 tests/linux/run.sh e2e${*:+ $*}"
+      exit 2 ;;
+    all)
+      ui_info "The end-to-end tests are disabled: the unit tests only (E2E_TESTS=1 runs both)"
+      KIND=unit ;;
+  esac
+fi
 
 # IMAGE: that one. SKIP_BUILD=1: the one CI built, by its plain name.
 if [ -n "${IMAGE:-}" ]; then
@@ -96,7 +112,7 @@ case "$KIND" in
     # files one at a time (unless E2E_JOBS says): several at once on that one
     # X server, on CI's 4 CPUs, one Emacs couldn't open the display, another's
     # waits ran out (the unit files stay parallel).
-    exec docker run "${args[@]}" --shm-size=1g -e EMACS_GUI=emacs -e "E2E_JOBS=${E2E_JOBS:-1}" "$image" \
+    exec docker run "${args[@]}" --shm-size=1g -e E2E_TESTS=1 -e EMACS_GUI=emacs -e "E2E_JOBS=${E2E_JOBS:-1}" "$image" \
       dbus-run-session -- xvfb-run -a -s '-screen 0 1920x1200x24' tests/run.sh "$KIND" "$@" ;;
   shell)
     exec docker run "${args[@]}" -i "$image" bash ;;

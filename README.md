@@ -443,7 +443,7 @@ use, such as mail, Telegram or the calendar, can be turned off there too
 - [Examples](docs/examples.md): each feature on files of its own, with screenshots
 - [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workspace-remote`, `cmd/agent-workflow`, `cmd/database`,
   `cmd/calendar`, `cmd/skills`, `cmd/telegram`
-- [Tests](docs/tests.md): unit and end-to-end tests, on macOS and Linux, on each push (GitHub Actions)
+- [Tests](docs/tests.md): the unit tests, on macOS and Linux, on each push (GitHub Actions)
 - [Your own settings](docs/local.md): `.local/`, kept out of git, over `config.el`'s
 - [Repository layout](docs/layout.md): what each file is for
 

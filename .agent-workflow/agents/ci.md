@@ -11,7 +11,7 @@ GitHub Actions failed on main: your message has what failed, each failed job's l
 commits and watches the Actions again. You never push.
 
 - Read the failed jobs' logs first: which test, which step, on which system (the Actions run on Linux and on macOS).
-- Reproduce it here when you can (`tests/run.sh unit NAME`, `tests/run.sh e2e NAME`; docs/tests.md).
+- Reproduce it here when you can (`tests/run.sh unit NAME`; docs/tests.md).
 - Fix the code when it's wrong. Change a test only when what it checks is wrong, never to make it pass. A test failing
   now and then is a race in the code or in the test: fix the race, not the timing.
 - Something only the runner had (a network fetch failing, a tool missing there): fix the workflow's setup if it's ours

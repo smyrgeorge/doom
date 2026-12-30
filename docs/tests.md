@@ -1,12 +1,11 @@
 # Tests
 
-Unit and end-to-end tests of this config, on macOS and Linux. Each test file runs in a throwaway Emacs, so your Emacs
-and its files are never touched.
+This config's tests, on macOS and Linux. Each test file runs in a throwaway Emacs, so your Emacs and its files are never
+touched. The end-to-end tests are [disabled](#the-end-to-end-tests-are-disabled).
 
 ```sh
 tests/run.sh               # unit tests
-tests/run.sh e2e           # end-to-end tests, in a GUI Emacs
-tests/run.sh all           # both
+tests/run.sh all           # the same: the whole suite, saying the end-to-end tests are disabled
 tests/run.sh unit tiling   # one file: tests/unit/test-tiling.el
 
 tests/linux/run.sh all             # the same on Linux, in Docker (from macOS too)
@@ -14,6 +13,25 @@ XWIDGETS=no tests/linux/run.sh all # on an Emacs without xwidgets, as most distr
 ```
 
 A failing or flaky test is a bug to fix in the config, not a test to relax.
+
+## The end-to-end tests are disabled
+
+The end-to-end tests (`tests/e2e/`, in a GUI Emacs) run nowhere by default, so merges, upgrades and GitHub don't wait
+for them. Their files stay, to come back later. Don't write new ones, or update them with a change: test it with unit
+tests.
+
+- `tests/run.sh all` and `tests/run.sh NAME` run the unit tests only, and say so in a line.
+- `tests/run.sh e2e` runs nothing, says how to run them, and exits 2. `tests/linux/run.sh e2e` does the same.
+
+`E2E_TESTS=1` runs them by hand. Nothing in the repository sets it:
+
+```sh
+E2E_TESTS=1 tests/run.sh e2e        # all of them
+E2E_TESTS=1 tests/run.sh e2e tabs   # one file: tests/e2e/test-tabs.el
+E2E_TESTS=1 tests/run.sh all        # after the unit tests
+```
+
+What this page says of the end-to-end tests is about these runs.
 
 ## Where they run
 
@@ -41,6 +59,7 @@ run:
 
 | Setting | Default | What |
 |---|---|---|
+| `E2E_TESTS` | Not set | `1`: the end-to-end tests are enabled |
 | `TESTS_ON` | Not set | `local`: the unit tests run on the Mac, not in Docker |
 | `JOBS` | The number of CPUs (in Docker, the container's) | How many unit test files run at once (`1`: one at a time) |
 | `E2E_JOBS` | 8, at most `JOBS` | How many end-to-end test files run at once (`1`: one at a time) |
@@ -53,7 +72,7 @@ run:
 | `TEST_LOGS` | None | A folder: each failed file's log is copied there, as `KIND-NAME.txt` (`unit-test-tabs.txt`) |
 
 - On Linux without a display, run the end-to-end tests under Xvfb, one at a time:
-  `E2E_JOBS=1 xvfb-run -a tests/run.sh e2e`.
+  `E2E_TESTS=1 E2E_JOBS=1 xvfb-run -a tests/run.sh e2e`.
 - A failed file's log is in the run's folder: the path after `full log:`, on the Mac too when it ran in Docker.
 - A run stopped or killed removes its container.
 - An end-to-end file still running at `E2E_TIMEOUT` is asked where it's stuck before it's stopped. Its backtrace goes
@@ -111,7 +130,8 @@ page in a covered frame.
 ## What tests need
 
 - The PDF and drawing tests copy PDF.js and Excalidraw from Doom's data folder, and skip without them. Opening a PDF or
-  a drawing once downloads them, or run `emacs --batch -l tests/helper.el -l tests/assets.el`.
+  a drawing once downloads them, or run `E2E_TESTS=1 emacs --batch -l tests/helper.el -l tests/assets.el`. Without
+  `E2E_TESTS`, it downloads PDF.js alone, all the unit tests need.
 - The Mermaid end-to-end tests draw with the real `mmdc`, and skip without it. If it can't draw, they fail at once with
   its message: its headless Chrome missing, `scripts/tools.sh` installs it again. The unit tests use a stand-in.
 - The tests don't see your shell's Beads settings: every `BEADS_` and `BD_` variable, and `AGENT_WORKSPACE_AGENT`. Run
@@ -124,7 +144,7 @@ page in a covered frame.
 |---|---|
 | `tests/unit/test-NAME.el` | Tests `config/NAME.el` or a part of it (`test-tabs.el`: `config/editor/tabs.el`) |
 | `tests/unit/test-lsp-LANGUAGE.el` | A language server's settings (`test-lsp-rust.el`: `config/lsp/rust.el`), sharing `tests/helper-lsp.el` |
-| `tests/e2e/test-NAME.el` | What needs a GUI: WebKit pages, child frames, the merge on screen |
+| `tests/e2e/test-NAME.el` | What needs a GUI: WebKit pages, child frames, the merge on screen ([disabled](#the-end-to-end-tests-are-disabled)) |
 | `tests/linux/` | The same tests on Linux, in Docker |
 | `tests/fixtures/` | What tests load: `diff-emacs.el` is the Emacs that `cmd/diff` starts in `test-cmd.el` |
 
@@ -176,8 +196,8 @@ use that command. It exits 3, printing why, when Docker isn't there.
 
 ## On GitHub
 
-Each push and pull request runs all the tests, unit and end-to-end (`.github/workflows/tests.yml`). Each machine is set
-up the way the README sets up yours, so every push tests the installers too. There are three jobs:
+Each push and pull request runs the unit tests (`.github/workflows/tests.yml`). Each machine is set up the way the
+README sets up yours, so every push tests the installers too. There are three jobs:
 
 | Job | What it runs |
 |---|---|
@@ -194,10 +214,8 @@ up the way the README sets up yours, so every push tests the installers too. The
 - Agent UI, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and agent-panel aren't
   pinned: each run clones their latest commits, as a fresh install does, never the cached ones. agent-workspace-remote
   isn't installed there yet: its GitHub is empty.
-- PDF.js and Excalidraw are downloaded (`tests/assets.el`), so no test skips for want of them.
+- PDF.js is downloaded (`tests/assets.el`), so no unit test skips for want of it.
 - A newer push to a branch cancels the run still going there.
-- In each job, the end-to-end tests run even when a unit test failed, so one failure doesn't hide the other. The job
-  fails if either does.
 - When a job fails, its failed test files' logs (`TEST_LOGS`) are kept with the run for 14 days, an artifact per job:
   `test-logs-macos`, `test-logs-linux-with-xwidgets` and `test-logs-linux-without-xwidgets`. They show what a test saw
   where it fails only on GitHub. `gh run download RUN_ID` fetches them.

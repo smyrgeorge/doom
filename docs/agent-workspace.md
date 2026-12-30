@@ -368,7 +368,7 @@ A suite that ends or is killed gives its place back.
 - A quick one (`--quick`) takes no place, and doesn't wait for a full one.
 - What you run yourself never waits for a place, and takes none. Neither do the flow's own steps
   ([publish and merge](#once-its-approved)): they run one at a time.
-- `tests/run.sh` with a test's name, `unit` or `e2e` takes no place.
+- `tests/run.sh` with a test's name or `unit` takes no place.
 
 ## On its worktree's files
 

@@ -34,7 +34,7 @@ Any change:
 This config's part, in your own worktree, on your branch:
 
 - Follow the project's AGENTS.md. Its docs are in docs/.
-- Run the tests that cover your change: tests/run.sh unit NAME (tests/unit/test-NAME.el), tests/run.sh e2e NAME for an end-to-end one. The whole suite is the flow's step merge's, on the merged code: name the tests you ran in your notes, as the reviewer goes by them.
+- Run the tests that cover your change: tests/run.sh unit NAME (tests/unit/test-NAME.el). The end-to-end tests (tests/e2e/) are disabled: don't run, write or update one. The whole suite is the flow's step merge's, on the merged code: name the tests you ran in your notes, as the reviewer goes by them.
 - Review it with git diff {main-branch}...HEAD.
 
 A library's part, in your worktree of it:
