@@ -24,7 +24,8 @@
 ;; in the background (its tests the package's); its beads-too-big monitor,
 ;; checked and with a bd of the test's, cleaning up a big Beads database while
 ;; nobody works; a terminal for git
-;; init, Beads' issue view and its types' look; what this config asks
+;; init, Beads' issue view and its types' look, the theme's colours on the
+;; steps' badges; what this config asks
 ;; without loading it (a frame the app's, a tab's avatar); the app's display
 ;; rule under Doom's popups; Z sleeps, s is evil-snipe's.
 
@@ -55,6 +56,25 @@ nil while its parts aren't loaded (a session starting, a frame, a tab)."
 
 ;; Its parts loaded, as the first use loads them.
 (require 'agent-workspace-parts)
+
+(ert-deftest agent-workspace-config/the-badges-in-the-theme-s-colours ()
+  "The issue list's badges take the theme's orange, violet and teal, as each
+theme loads; as they were with a colour not in hex."
+  (let ((faces '(agent-workspace-step-orange agent-workspace-step-violet agent-workspace-step-to-do)))
+    (mapc #'make-face faces)
+    (let ((were (mapcar (lambda (face) (face-attribute face :foreground)) faces))
+          (colours '((orange . "#da8548") (violet . "#a9a1e1") (teal . "#4db5bd")))
+          (now (lambda () (mapcar (lambda (face) (face-attribute face :foreground)) faces))))
+      (unwind-protect
+          (progn
+            (cl-letf (((symbol-function 'doom-color) (lambda (name &rest _) (alist-get name colours))))
+              (+my/agent-workspace-step-faces-h))
+            (should (equal (funcall now) (mapcar #'cdr colours)))
+            (cl-letf (((symbol-function 'doom-color) (lambda (&rest _) nil)))
+              (+my/agent-workspace-step-faces-h))
+            (should (equal (funcall now) (mapcar #'cdr colours))))
+        (cl-mapc (lambda (face was) (set-face-attribute face nil :foreground was)) faces were))))
+  (should (memq #'+my/agent-workspace-step-faces-h doom-load-theme-hook)))
 
 (ert-deftest agent-workspace-config/what-a-session-is-told ()
   "What a crew's agent is told: through this config's context (every

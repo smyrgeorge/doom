@@ -1,8 +1,8 @@
 ;;; $DOOMDIR/config/agent-workspace/doom.el -*- lexical-binding: t; -*-
 ;; What ties the agent workspace (its package) to this config: its keys in
 ;; evil's states, what this config asks of it without loading it, {branch:NAME}
-;; in its roles, a terminal offered to start git, the app's display rule kept
-;; under Doom's popups. Loaded from config/agent-workspace.el.
+;; in its roles, a terminal offered to start git, the theme's colours on its
+;; steps' badges, the app's display rule kept under Doom's popups. Loaded from config/agent-workspace.el.
 
 (defvar +popup--display-buffer-alist)
 (defvar agent-workspace--display-rule)
@@ -48,6 +48,26 @@
 (after! (evil agent-workspace-app-keys)
   (+my/agent-workspace-evil-keys)
   (add-hook 'agent-workspace-keys-bound-hook #'+my/agent-workspace-evil-keys))
+
+;; THE STEPS' BADGES in the theme's own colours: Emacs has no face for its
+;; orange, violet or teal, so the package's own stand in elsewhere. Its yellow
+;; and green are the theme's already.
+(defun +my/agent-workspace-step-faces-h ()
+  "The issue list's badges in the theme's orange, violet and teal."
+  (when (fboundp 'doom-color)
+    (pcase-dolist (`(,face . ,name) '((agent-workspace-step-orange . orange)
+                                      (agent-workspace-step-violet . violet)
+                                      (agent-workspace-step-to-do . teal)))
+      (when-let* (((facep face))
+                  (colour (doom-color name))
+                  ((stringp colour))
+                  ((string-prefix-p "#" colour)))
+        (set-face-attribute face nil :foreground colour)))))
+
+(after! agent-workspace-app-look
+  (+my/agent-workspace-step-faces-h))
+;; The package draws the list again after it.
+(add-hook 'doom-load-theme-hook #'+my/agent-workspace-step-faces-h)
 
 ;; ASKED WITHOUT LOADING IT
 ;; Its parts load the first time it's used (SPC o w, cmd/agent-workspace):
