@@ -18,10 +18,10 @@
 # tools by scripts/tools.sh) is built when it's missing or what it's made
 # from changed (tests/linux/image.sh): the first time Emacs compiles (~15
 # minutes). JOBS, NICE, E2E_TIMEOUT and E2E_WINDOW are passed on.
-# DOOM_EMACS (default ~/.config/emacs) is Doom's folder. The container's temp folder, where the tests'
-# folders go, is in memory (a tmpfs of RAM_DISK MB at most, taken as it's
-# written; default 4096), as on macOS (tests/run.sh): bd (Dolt) waits for
-# each write to reach the disk. RAM_DISK=0: on the disk.
+# DOOM_EMACS (default ~/.config/emacs) is Doom's folder. The container's temp
+# folder, where the tests' folders go, is in memory (a tmpfs of RAM_DISK MB at
+# most, taken as it's written; default 4096), as on macOS (tests/run.sh): bd
+# (Dolt) waits for each write to reach the disk. RAM_DISK=0: on the disk.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)

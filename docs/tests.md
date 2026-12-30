@@ -74,10 +74,10 @@ run:
   that alert. With it, macOS doesn't ask, and leaves the windows it saved alone. Your own Emacs still asks, the next
   time it starts.
 - `TEST_LOGS` works in `tests/linux/run.sh` too: the folder is mounted in its container.
-- On a Mac without Docker, the unit tests' folders (their Emacs's init folder, what their tests write) are on a RAM disk made for the
-  run. It takes memory only as it's written, and is hidden from the Finder. It's gone once the unit tests end, however
-  the run ends (`Ctrl+C`, killed, even with `kill -9`); a failed file's folder is copied beside its log first. A disk
-  an earlier run left is detached as the next one starts.
+- On a Mac without Docker, the unit tests' folders (their Emacs's init folder, what their tests write) are on a RAM disk
+  made for the run. It takes memory only as it's written, and is hidden from the Finder. It's gone once the unit tests
+  end, however the run ends (`Ctrl+C`, killed, even with `kill -9`); a failed file's folder is copied beside its log
+  first. A disk an earlier run left is detached as the next one starts.
 - The end-to-end tests' folders stay on the disk, as WebKit reads no page from another volume.
 - Each test Emacs has a folder of its own for Emacs servers' sockets (`XDG_RUNTIME_DIR`), and so do the Emacsen,
   daemons and `emacsclient` it starts: no test reaches your Emacs's server or deletes its socket. Your

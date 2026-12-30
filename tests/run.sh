@@ -126,6 +126,11 @@ USER_SOCKETS=$(IFS=:; echo "${USER_SOCKET_DIRS[*]}")
 # (below); in the container, its own temp folder (in memory), not the Mac's.
 WORK=$RUN
 [ -n "$IN_DOCKER" ] && WORK=$(mktemp -d /tmp/doom-tests.XXXXXXXXXX)
+# The name of the file with a test Emacs's pid while it runs (`stop' kills
+# it). Another in the container: its pids are other processes' on the Mac,
+# whose `stop' reads the same folder.
+PID=pid
+[ -n "$IN_DOCKER" ] && PID=container-pid
 # The container of the unit tests, once it's started (`run_docker').
 CONTAINER=''
 RAM_DEV=''
@@ -239,7 +244,7 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
       env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS" --batch -Q --init-directory="$work/home" \
       -l "$TESTS/helper.el" -l "$file" "${select[@]}" </dev/null >"$log" 2>&1 &
     pid=$!
-    echo "$pid" >"$tmp/pid"
+    echo "$pid" >"$tmp/$PID"
     wait "$pid"
     status=$?
   else
@@ -262,7 +267,7 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
       crashed "$status" && crash_note "$pid" "$tmp" "$work"
     fi
   fi
-  rm -f "$tmp/pid"
+  rm -f "$tmp/$PID"
   rm -rf "$sock"
   # How long it took, for the next run's order (`save_times').
   echo $((SECONDS - began)) >"$tmp/seconds"
@@ -289,7 +294,7 @@ e2e_once() {
     -l "$file" "${select[@]}" -f +test-e2e-run \
     </dev/null >>"$log" 2>&1 &
   pid=$!
-  echo "$pid" >"$tmp/pid"
+  echo "$pid" >"$tmp/$PID"
   # Its cap doesn't count the seconds its waits didn't, their page hidden
   # (tests/helper.el's A PAGE HIDDEN): its Emacs writes them to E2E_HIDDEN
   # as they pass, read here each round. Stuck, it adds none. Counted by the
@@ -695,7 +700,7 @@ ram_disk_watch() {
         sleep 1
       done
       [ -e "$ram/.metadata_never_index" ] || exit 0
-      for pidfile in "$RUN"/*/pid; do
+      for pidfile in "$RUN"/*/"$PID"; do
         [ -e "$pidfile" ] && kill "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null
       done
       sleep 1
@@ -796,7 +801,7 @@ stop() {  # Ctrl-C, the script killed, its terminal closed: the tests running st
   # shellcheck disable=SC2046 # one pid a word
   kill $(jobs -p) 2>/dev/null
   [ -n "$CONTAINER" ] && docker rm -f "$CONTAINER" >/dev/null 2>&1
-  for pidfile in "$RUN"/*/pid; do
+  for pidfile in "$RUN"/*/"$PID"; do
     [ -e "$pidfile" ] && kill "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null
   done
   [ -t 1 ] && printf '\r\033[K'

@@ -972,7 +972,10 @@ its environment: (STATUS OUTPUT CALLS), docker's calls since the last run."
               (format "(ert-deftest run/%s () %s (write-region (or (getenv \"IN_CONTAINER\") \"mac\") nil %S))\n"
                       name (if tags (format ":tags '%S" tags) "") (expand-file-name name ran))))
     `(("test-both.el" . ,(concat ";; run.sh: mac (one of them)\n" (test "anywhere") (test "mac-only" '(mac))))
-      ("test-plain.el" . ,(test "plain"))
+      ("test-plain.el" . ,(concat (test "plain")
+                                  ;; Its pid, where the Mac's run.sh kills none.
+                                  (format "(ert-deftest run/pid () (write-region (string-join (directory-files (car (file-expand-wildcards %S)) nil \"pid\") \" \") nil %S))\n"
+                                          (expand-file-name "../run-sh-*/doom-tests.*/unit-test-plain" ran) (expand-file-name "pid" ran))))
       ("test-fails.el" . "(ert-deftest run/fails () (message \"What it saw\") (should (= 1 2)))\n"))))
 
 (ert-deftest harness/run-sh-in-docker-on-a-mac ()
@@ -994,7 +997,10 @@ path shown and in TEST_LOGS, and isn't run again; the times come back."
       (should (string-match-p "unit +test-both +1 tests ·" output))
       (should (string-match-p "mac +test-both +1 tests ·" output))
       (should (string-search "All 3 test files passed" output))
-      (should (equal (mapcar where '("anywhere" "plain" "mac-only")) '("1" "1" "mac"))))
+      (should (equal (mapcar where '("anywhere" "plain" "mac-only")) '("1" "1" "mac")))
+      ;; A container's pid is another process's on the Mac: `stop' there
+      ;; kills those in the files named pid.
+      (should (equal (funcall where "pid") "container-pid")))
     (should (string-match-p "^unit test-plain 1 [0-9]+$"
                             (with-temp-buffer (insert-file-contents (expand-file-name "tests/.durations" dir))
                                               (buffer-string))))

@@ -1,8 +1,9 @@
 # The tests on Linux, and the unit tests on a Mac with Docker
-# (tests/linux/image.sh builds it; GitHub Actions too: docs/tests.md). Debian, set up as a user sets up theirs: Emacs by
-# scripts/emacs.sh (GNU's release built from source, with xwidgets: WebKitGTK;
-# XWIDGETS=no leaves them out, as most distributions do), then what init.el
-# and the config need by scripts/tools.sh; and what the tests need on top.
+# (tests/linux/image.sh builds it; GitHub Actions too: docs/tests.md).
+# Debian, set up as a user sets up theirs: Emacs by scripts/emacs.sh (GNU's
+# release built from source, with xwidgets: WebKitGTK; XWIDGETS=no leaves them
+# out, as most distributions do), then what init.el and the config need by
+# scripts/tools.sh; and what the tests need on top.
 # Doom isn't in it: the tests mount Doom's folder (synced for this Emacs).
 #
 # Built from the repository's root (`docker build -f tests/linux/Dockerfile
