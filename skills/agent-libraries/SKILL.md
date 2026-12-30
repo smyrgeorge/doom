@@ -105,7 +105,7 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
 | `compile` | `make compile`, a warning an error | The package and its tests |
 | `alone` | Each package file compiled alone, as many at once as CPUs (`JOBS`) | A function of another file without its `declare-function` |
 | `lint` | `make lint` | package-lint, checkdoc (docstrings within 80 columns) |
-| `test` | `make test` | Its tests |
+| `test` | `make test`, on a Mac in Docker when it's running | Its tests |
 | `melpazoid` | `make melpazoid` (Docker) | MELPA's review. A section "with ..." in its report is a finding. Its forward declarations, package and layout are information |
 
 - **In order, stopping at the first that fails**, its log's end shown. But `test` and `melpazoid` run at once, as
@@ -122,10 +122,17 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
   - `LIB_CHECK_ON=local` runs it here, whatever the list says.
   - `.deps/agent-ui` and `.deps/agent-workspace` must be links to the checkouts it's checked against, as an agent's
     worktree has them. Else `test` isn't run, rather than against another version: 3 too, and it says which.
-  - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's.
-- **`make test` on a Mac runs in Docker** when it's running, for `agent-ui`, `agent-workflow`, `agent-workspace` and
-  `agent-workspace-telegram`: their `scripts/test-docker.sh`, the same file in the four, as is `scripts/test.Dockerfile`
-  (change them together). Without Docker, on the Mac, said in a line.
+  - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's. It runs the tests directly,
+    not in Docker (`TESTS_ON=local`).
+- **`test` on this machine, a Mac, runs in Docker** when it's running, in a full check and with `--quick`, as `make
+  test` alone does, for `agent-ui`, `agent-workflow`, `agent-workspace` and `agent-workspace-telegram`: their
+  `scripts/test-docker.sh`, the same file in the four, as is `scripts/test.Dockerfile` (change them together). On Linux,
+  directly.
+  - Once `test` ended, `lib-check.sh` says where it ran, from the line that script prints (change both together):
+    `test ran in Docker, on this machine (IMAGE)`.
+  - Without Docker (not installed, or not running), the tests run on the Mac, and the check says so. Their result counts
+    as usual. An `EMACS` of your own does the same.
+  - `compile`, `alone` and `lint` run on the Mac.
   - It takes this config's tests' image, `doom-config-tests`, when it's there, else builds the library's own.
   - `TESTS_ON=local`, before `make test` or `lib-check.sh`, runs them on the Mac. Do it for a change to what differs
     there (processes, files, sockets, the display): nothing else runs them on macOS.
@@ -164,6 +171,7 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
   `.deps/agent-workspace`). A change of agent-workspace they need is pushed before them.
 - **Timing:** agent-workflow takes about 4 to 6 minutes: `deps` to `lint` about one, then its tests (about 3) and
   melpazoid (1.5 to 5, in Docker) at once. Run it in the background, then read its output.
+  - Docker shortens the tests that start programs: 8 test files of agent-workspace take 18 s there, 43 s on the Mac.
   - A late check failing: fix it. `--from compile`, `--from test` (the tests and melpazoid), or `--from melpazoid` (it
     alone, for a change that touches no code) tries the fix quicker, committed or not. Then commit it and run every
     check on that commit: a `--from` run counts only on a commit the checks it skips passed on, and the fix's commit is

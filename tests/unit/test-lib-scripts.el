@@ -74,6 +74,9 @@
 ;; --quick or LIB_CHECK_ON=local; a test failing there; the machine failing,
 ;; the list not known: 3, what passed kept, flow-publish asking; .deps/ not
 ;; linked to what it's checked against; stopped with the run.
+;; lib-check's tests in Docker on a Mac, stand-ins of uname and of the
+;; library's scripts/test-docker.sh: where they ran said, full or --quick, in
+;; the working copy or a worktree; without Docker, their result counting.
 
 (defconst +test-lib--check (expand-file-name "scripts/lib-check.sh" +test-root))
 (defconst +test-lib--reload (expand-file-name "scripts/lib-reload.sh" +test-root))
@@ -204,7 +207,7 @@ user's."
                 "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
                 ;; Not the shell's that runs the tests.
                 "JOBS" "FAIL_AT" "TOUCH_AT" "SLEEP_AT" "TEST_WAITS" "LOG_DIR" "AGENT_LIBS" "EMACSCLIENT" "PACKAGES" "DOOM"
-                "LIB_CHECK_POLL" "LIB_CHECK_ON" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
+                "LIB_CHECK_POLL" "LIB_CHECK_ON" "TESTS_ON" "TESTS_IMAGE" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
                 ;; An agent's shell's: its worktrees of the libraries not
                 ;; looked for unless a test gives them.
                 "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES"
@@ -786,7 +789,7 @@ by its log; recorded as any pass. LIB_CHECK_ON=local: here, nothing asked."
                      (list (format "machines --on heavy --project %s" root)
                            (format "run --on heavy --project %s --folder %s --send .deps -- sh -c %s"
                                    root dir
-                                   "echo \"test runs on $(uname -n) ($(uname -sm))\"; exec make test"))))
+                                   "echo \"test runs on $(uname -n) ($(uname -sm))\"; exec env TESTS_ON=local make test"))))
       (should (member "test AGENT_UI=" (+test-lib--calls libs)))
       (should (member (concat "lint AGENT_UI=" libs "agent-ui") (+test-lib--calls libs)))
       (should (string-search "test: on a remote machine labelled heavy (buildbox, farm), not here" (cdr run)))
@@ -925,6 +928,116 @@ echo started >%s; while :; do sleep 0.1; done" told told told)))
           (should (+test-wait-for (lambda () (string-suffix-p "stopped\n" (funcall says))) 10))
           (should (equal (funcall says) "started\nTERM\nstopped\n")))
       (when (process-live-p process) (delete-process process)))))
+
+;; ====== LIB-CHECK'S TESTS IN DOCKER ======
+
+(defun +test-lib--dockered (libs)
+  "LIBS's agent-workflow's `make test' run through a stand-in
+scripts/test-docker.sh, which says DOCKER_SAYS, as the libraries' own does,
+and notes its variables in docker.log."
+  (let ((dir (concat libs "agent-workflow/")))
+    (+test-lib--write (concat dir "scripts/test-docker.sh")
+                      "#!/bin/sh
+echo \"TESTS_ON=$TESTS_ON TEST_TIMES=$TEST_TIMES EMACS=$1\" >>docker.log
+[ -z \"$DOCKER_SAYS\" ] || echo \"test-docker.sh: $DOCKER_SAYS\" >&2
+echo 'test-docker.sh: in Docker (a-test-s-own; x)'
+" #o755)
+    (+test-lib--write (concat dir "Makefile")
+                      (string-replace "\ntest:\n" "\ntest:\n\t@scripts/test-docker.sh $(EMACS)\n" +test-lib--makefile))
+    (+test-lib--write (concat dir "tests/agent-workflow-extra-tests.el") "x\n")))
+
+(defun +test-lib--system (libs name)
+  "PATH with a `uname' before the others that says NAME for -s."
+  (let ((bin (concat libs "bin-" name)))
+    (+test-lib--write (concat bin "/uname")
+                      (format "#!/bin/sh\n[ \"$*\" = -s ] && echo %s || exec /usr/bin/env -i PATH=/usr/bin:/bin uname \"$@\"\n" name)
+                      #o755)
+    (concat "PATH=" bin path-separator (getenv "PATH"))))
+
+(defconst +test-lib--in-docker "DOCKER_SAYS=in Docker (an-image:1; TESTS_ON=local: on the Mac)")
+
+(ert-deftest lib-scripts/tests-in-docker ()
+  "On a Mac, the tests in Docker, a full check's and a quick one's, of the
+working copy and of an agent's worktree: where, said as the check starts and
+once they ended, whatever a test prints; given the file of their times.
+LIB_CHECK_ON=local: in Docker too. A test failing there: a check that failed."
+  (let* ((libs (+test-lib--libs))
+         (mac (+test-lib--system libs "Darwin"))
+         (ran "\n  • test ran in Docker, on this machine (an-image:1)\n"))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (let ((mine (+test-lib--worktree libs "agent-workflow"))
+          (times (concat libs "times")))
+      (dolist (who (list nil (+test-lib--agent libs)))
+        (dolist (how '(nil ("LIB_CHECK_ON=local") ("--quick" "extra")))
+          (let ((run (apply #'+test-lib--check libs mac +test-lib--in-docker (concat "LIB_CHECK_TIMES=" times)
+                            (append how who))))
+            (should (eql (car run) 0))
+            (should (string-search ran (cdr run)))
+            (unless (member "--quick" how)
+              (should (string-search "test: on this machine, in Docker if it's running (" (cdr run))))
+            (let ((log (expand-file-name "docker.log" (if who mine (concat libs "agent-workflow")))))
+              (should (equal (with-temp-buffer (insert-file-contents log) (buffer-string))
+                             (format "TESTS_ON= TEST_TIMES=%s/agent-workflow EMACS=%s\n" times +test-lib--emacs)))
+              (delete-file log))))))
+    (let ((run (+test-lib--check libs mac +test-lib--in-docker "--from" "test" "FAIL_AT=test")))
+      (should (eql (car run) 1))
+      (should (string-match-p "✖ test (.*\n  • test ran in Docker, on this machine (an-image:1)\n" (cdr run)))
+      (should (string-search "lib-check.sh: agent-workflow: test failed" (cdr run))))))
+
+(ert-deftest lib-scripts/tests-on-the-mac-itself ()
+  "Docker not running: said, the tests' result counting as usual, a pass
+recorded, a failure a check that failed. TESTS_ON=local, a library without
+scripts/test-docker.sh, Linux: on this machine, Docker not spoken of."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow"))
+         (mac (+test-lib--system libs "Darwin"))
+         (off "DOCKER_SAYS=Docker isn't running: the tests run on the Mac")
+         (said "\n  ⚠ test ran on the Mac itself, not in Docker: Docker isn't running\n"))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (let ((commit (+test-lib--git dir "rev-parse" "HEAD")))
+      (let ((run (+test-lib--check libs mac off)))
+        (should (eql (car run) 0))
+        (should (string-search said (cdr run)))
+        (should (+test-lib--stamp libs commit "passed")))
+      (let ((run (+test-lib--check libs mac off "--quick" "extra")))
+        (should (eql (car run) 0))
+        (should (string-search said (cdr run))))
+      (let ((run (+test-lib--check libs mac off "--from" "test" "FAIL_AT=test")))
+        (should (eql (car run) 1))
+        (should (string-search said (cdr run)))
+        (should-not (+test-lib--stamp libs commit "passed"))))
+    (pcase-dolist (`(,args . ,ran) `(((,mac "TESTS_ON=local") . "test ran on this machine (TESTS_ON=local)\n")
+                                     ((,(+test-lib--system libs "Linux")) . "test ran on this machine\n")))
+      (let ((run (apply #'+test-lib--check libs "--from" "test" args)))
+        (should (eql (car run) 0))
+        (should (string-search "test: on this machine (" (cdr run)))
+        (should (string-search ran (cdr run)))
+        (should-not (string-search "in Docker" (cdr run)))))
+    (delete-file (concat dir "/scripts/test-docker.sh"))
+    (+test-lib--write (concat dir "/Makefile") +test-lib--makefile)
+    (let ((run (+test-lib--check libs mac "--from" "test")))
+      (should (eql (car run) 0))
+      (should (string-search "test ran on this machine\n" (cdr run)))
+      (should-not (string-search "in Docker" (cdr run))))))
+
+(ert-deftest lib-scripts/a-remote-machine-before-docker ()
+  "A machine labelled heavy listed, on a Mac with Docker: the tests run
+there, directly."
+  (let ((libs (+test-lib--libs)))
+    (+test-lib--dockered libs)
+    (+test-lib--link-ui libs)
+    (let ((run (+test-lib--check libs "--from" "test" (+test-lib--system libs "Darwin")
+                                 (+test-lib--remote libs +test-lib--heavy))))
+      (should (eql (car run) 0))
+      (should (string-search "test: on a remote machine labelled heavy" (cdr run)))
+      (should (string-match-p "\n  • test ran on [^ \n]+ (" (cdr run)))
+      (should-not (string-search "in Docker" (cdr run)))
+      (should (string-prefix-p "TESTS_ON=local "
+                               (with-temp-buffer
+                                 (insert-file-contents (concat libs "agent-workflow/docker.log"))
+                                 (buffer-string)))))))
 
 ;; ====== LIB-RELOAD ======
 
