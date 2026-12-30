@@ -28,6 +28,7 @@ lib_tests_table() {
     agent-ui/agent-ui-review.el) echo staging components ;;
     agent-ui/assets/*) echo math doctor ;;
     agent-ui/bin/*) echo request mcp bug ;;
+    agent-ui/scripts/test-docker.sh|agent-ui/scripts/test.Dockerfile) echo test-docker ;;
     agent-ui/skills/*) echo agent source ;;
     agent-ui/tests/fixtures/agent-ui-dashboards/*) echo dashboards ;;
     agent-ui/tests/fixtures/image.png) echo panel ;;
@@ -54,6 +55,7 @@ lib_tests_table() {
     agent-workflow/agent-workflow-workflows.el) echo files flows ;;
     agent-workflow/agent-workflow-worktree.el) echo pool steps merge ;;
     agent-workflow/bin/*) echo files pane pool ;;
+    agent-workflow/scripts/test-docker.sh|agent-workflow/scripts/test.Dockerfile) echo test-docker ;;
     agent-workflow/skills/*) echo skill ;;
     agent-workflow/starters/*) echo files ;;
     agent-workflow/tests/flows/*) echo flows ;;
@@ -72,6 +74,7 @@ lib_tests_table() {
     agent-workspace/README.md|agent-workspace/skills/*) echo skill ;;
     agent-workspace/docs/customization.md) echo scaling ;;
     agent-workspace/scripts/compile.sh) echo compile ;;
+    agent-workspace/scripts/test-docker.sh|agent-workspace/scripts/test.Dockerfile) echo test-docker ;;
     agent-workspace/scripts/test.sh) echo test-script ;;
     agent-workspace/starters/crews/*) echo crews skill ;;
     agent-workspace/starters/flows/*) echo flow-starters flow-draft skill ;;
@@ -88,6 +91,7 @@ lib_tests_table() {
     agent-workspace-telegram/agent-workspace-telegram-crew-topics.el) echo crew-threads ;;
     agent-workspace-telegram/agent-workspace-telegram-parts.el) echo tests crews ;;
     agent-workspace-telegram/scripts/compile.sh) echo compile ;;
+    agent-workspace-telegram/scripts/test-docker.sh|agent-workspace-telegram/scripts/test.Dockerfile) echo test-docker ;;
     agent-workspace-telegram/scripts/test.sh) echo test-script ;;
 
     agent-panel/agent-panel-*.el|agent-panel/tests/fixtures/*) echo tests ;;
