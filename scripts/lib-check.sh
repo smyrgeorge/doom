@@ -38,7 +38,7 @@
 #   test       make test, the times of its files (TEST_TIMES) kept a library,
 #              not a checkout: a new worktree's run starts the slowest first.
 #              On a remote machine when this project lists one labelled
-#              heavy (below)
+#              heavy, else on this one: on a Mac, in Docker (both below)
 #   melpazoid  make melpazoid (Docker), and no finding in its report: a
 #              section "with ..." (its forward declarations, package and
 #              layout are information). A new library's GitHub empty, its
@@ -93,8 +93,23 @@
 #     time limit passed, no make there), or your Emacs, which reads the list,
 #     not answering, isn't a check that failed: said, exit status 3, nothing
 #     that passed on the commit taken back. test never runs here instead.
+#   - Directly there, never in a container (TESTS_ON=local).
 #   - LIB_CHECK_ON=local: here, whatever the list says.
 #   - The lock and the crew's place are kept meanwhile, as for a test here.
+#
+# test on this machine, in a full check and a --quick one: on a Mac, make
+# test runs the tests in Docker, in a Linux container, where programs start
+# faster (8 test files of agent-workspace: 18 s, 43 on the Mac), for the
+# libraries that have a scripts/test-docker.sh: agent-ui, agent-workflow,
+# agent-workspace and agent-workspace-telegram. agent-workspace-remote's
+# stay on the Mac (they start containers as their machines), agent-panel's
+# too. On Linux, directly. compile, alone and lint never run in Docker.
+#
+#   - Docker not installed, or not running: on the Mac itself, their result
+#     counting as any. The run says where they ran, and why there, once
+#     test ended, as test.log does from its start.
+#   - TESTS_ON=local: on the Mac itself. An EMACS of your own too: it's the
+#     Mac's, not the container's.
 #
 # One check at a time on this machine, whoever starts it (you, an agent here,
 # the crew's builders and reviewers): the libraries' tests time their agents, and a
@@ -151,9 +166,10 @@
 #
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
-# EMACS (default emacs) compiles and tests; JOBS (default: the number of
-# CPUs) is how many Emacs at once (alone; the library's make too, where it
-# takes it), 1 one after the other; LOG_DIR (default
+# EMACS (default emacs) compiles and tests (in Docker, the image's own
+# tests); TESTS_ON=local tests on the Mac, not in Docker; JOBS (default: the
+# number of CPUs) is how many Emacs at once (alone; the library's make too,
+# where it takes it), 1 one after the other; LOG_DIR (default
 # $TMPDIR/lib-check/NAME; --quick's, its quick/, or quick-AGENT/ for an
 # agent's worktree) gets a log a check. LIB_CHECK_FAILED (a file, for
 # scripts/flow-publish.sh) gets the checks that failed, named. Exit status:
@@ -539,17 +555,24 @@ MACHINES=''
 # Set once test didn't run to its end on its machine.
 UNTESTED=0
 
+# make test may run the tests in Docker: the library's own script does, on a
+# Mac, and says so.
+may_use_docker() {
+  [ -f "$DIR/scripts/test-docker.sh" ] && [ "${TESTS_ON:-}" != local ] && [ "$(uname -s)" = Darwin ]
+}
+
 # MACHINES as this project's crew.json lists them. 1, said: the list isn't
 # known.
 find_machines() {
-  local json status=0 log="$LOG_DIR/machines.log" listed
+  local json status=0 log="$LOG_DIR/machines.log" listed here='on this machine'
+  ! may_use_docker || here="$here, in Docker if it's running"
   if [ "${LIB_CHECK_ON:-}" = local ]; then
-    ui_info "test: on this machine (LIB_CHECK_ON=local)"
+    ui_info "test: $here (LIB_CHECK_ON=local)"
     return 0
   fi
   json=$("$REMOTE" machines --on "$LABEL" --project "$ROOT" 2>"$log" </dev/null) || status=$?
   if [ "$status" = 127 ]; then
-    ui_info "test: on this machine (agent-workspace-remote isn't installed)"
+    ui_info "test: $here (agent-workspace-remote isn't installed)"
     return 0
   fi
   # The names on the first line, then a line for each thing wrong in the list.
@@ -568,7 +591,7 @@ find_machines() {
   if [ -n "$MACHINES" ]; then
     ui_info "test: on a remote machine labelled $LABEL ($MACHINES), not here"
   else
-    ui_info "test: on this machine (no machine labelled $LABEL in this project's crew.json)"
+    ui_info "test: $here (no machine labelled $LABEL in this project's crew.json)"
   fi
 }
 
@@ -589,7 +612,30 @@ test_remotely() {
   echo "make test, on a remote machine labelled $LABEL ($MACHINES)"
   # shellcheck disable=SC2016 # expanded there
   "$REMOTE" run --on "$LABEL" --project "$ROOT" --folder "$DIR" --send .deps -- \
-    sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec make test'
+    sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec env TESTS_ON=local make test'
+}
+
+# Where test ran, by its log, said once it ended: its first line of the
+# remote machine's, or of the library's scripts/test-docker.sh (a test's own
+# output may have the like, later).
+say_place() {
+  local log=$1 line
+  if [ -n "$MACHINES" ]; then
+    line=$(sed -n '/^test runs on /{p;q;}' "$log")
+    [ -z "$line" ] || ui_info "${line/runs/ran}"
+    return 0
+  fi
+  line=''
+  ! may_use_docker || line=$(sed -n '/^test-docker\.sh: /{s///;/^in Docker (/{p;q;};/: the tests run on the Mac$/{p;q;};}' "$log")
+  case $line in
+    'in Docker ('*)
+      line=${line#*\(}
+      line=${line%%[;)]*}
+      ui_info "test ran in Docker, on this machine ($line)" ;;
+    *': the tests run on the Mac')
+      ui_warn "test ran on the Mac itself, not in Docker: ${line%: the tests run on the Mac}" ;;
+    *) ui_info "test ran on this machine${TESTS_ON:+ (TESTS_ON=$TESTS_ON)}" ;;
+  esac
 }
 
 # STATUS, CHECK's, is its machine's failure: make ends with 0, 1 or 2 alone.
@@ -752,14 +798,13 @@ run_logged() { (cd "$DIR" && "check_$1") >"$LOG_DIR/$1.log" 2>&1 </dev/null; }
 # its log's end shown (melpazoid's findings), and 1. Its machine's failure:
 # said, UNTESTED set, nothing taken back.
 ended() {
-  local check=$1 status=$2 seconds=$3 log="$LOG_DIR/$1.log" where=''
-  [ "$check" != test ] || [ -z "$MACHINES" ] || where=$(sed -n '/^test runs on /{p;q;}' "$log")
+  local check=$1 status=$2 seconds=$3 log="$LOG_DIR/$1.log"
   if [ "$status" = 0 ]; then
     ui_ok "$check ($seconds s)"
     if [ "$check" = melpazoid ] && grep -qF "$FIRST_PUSH_LICENSE" "$log"; then
       ui_warn "melpazoid: $FIRST_PUSH_LICENSE"
     fi
-    [ -z "$where" ] || ui_info "${where/runs/ran}"
+    [ "$check" != test ] || say_place "$log"
     record "$check"
     return 0
   fi
@@ -771,7 +816,7 @@ ended() {
   fi
   forget "$check"
   ui_fail "$check ($seconds s): $log"
-  [ -z "$where" ] || ui_info "${where/runs/ran}"
+  [ "$check" != test ] || say_place "$log"
   if [ "$check" = melpazoid ] && grep -q '^Findings:' "$log"; then
     sed -n '/^Findings:/,$p' "$log" | sed 's/^/    /'
   else
