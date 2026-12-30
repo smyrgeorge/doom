@@ -123,6 +123,13 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
   - `.deps/agent-ui` and `.deps/agent-workspace` must be links to the checkouts it's checked against, as an agent's
     worktree has them. Else `test` isn't run, rather than against another version: 3 too, and it says which.
   - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's.
+- **`make test` on a Mac runs in Docker** when it's running, for `agent-ui`, `agent-workflow`, `agent-workspace` and
+  `agent-workspace-telegram`: their `scripts/test-docker.sh`, the same file in the four, as is `scripts/test.Dockerfile`
+  (change them together). Without Docker, on the Mac, said in a line.
+  - It takes this config's tests' image, `doom-config-tests`, when it's there, else builds the library's own.
+  - `TESTS_ON=local`, before `make test` or `lib-check.sh`, runs them on the Mac. Do it for a change to what differs
+    there (processes, files, sockets, the display): nothing else runs them on macOS.
+  - `agent-workspace-remote`'s and `agent-panel`'s run on the Mac, as ever.
 - **What it checks:** your own worktree of the library, when you're a crew's agent with one; else `~/dev/NAME`. Its
   first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned
