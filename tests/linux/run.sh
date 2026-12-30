@@ -9,12 +9,16 @@
 #   tests/linux/run.sh all               both
 #   tests/linux/run.sh shell             a shell in the container
 #
+# On a Mac, tests/run.sh runs its unit tests with this: its folder for the run
+# (TESTS_RUN) mounted, the image and the container named by it (IMAGE,
+# CONTAINER).
+#
 # XWIDGETS=no: an Emacs without xwidgets (most distributions'): its own
 # image. The image (tests/linux/Dockerfile: Emacs by scripts/emacs.sh, the
-# tools by scripts/tools.sh) is built, or brought up to date from its cached
-# layers, each run: the first time Emacs compiles (~15 minutes).
-# DOOM_EMACS (default ~/.config/emacs) is Doom's folder; E2E_TIMEOUT and
-# E2E_WINDOW are passed on. The container's temp folder, where the tests'
+# tools by scripts/tools.sh) is built when it's missing or what it's made
+# from changed (tests/linux/image.sh): the first time Emacs compiles (~15
+# minutes). JOBS, NICE, E2E_TIMEOUT and E2E_WINDOW are passed on.
+# DOOM_EMACS (default ~/.config/emacs) is Doom's folder. The container's temp folder, where the tests'
 # folders go, is in memory (a tmpfs of RAM_DISK MB at most, taken as it's
 # written; default 4096), as on macOS (tests/run.sh): bd (Dolt) waits for
 # each write to reach the disk. RAM_DISK=0: on the disk.
@@ -28,13 +32,17 @@ DOOM_EMACS=${DOOM_EMACS:-$HOME/.config/emacs}
 KIND=${1:-unit}
 [ $# -gt 0 ] && shift
 
-image=doom-config-tests
-xwidgets=${XWIDGETS:-yes}
-[ "$xwidgets" = no ] && image=doom-config-tests:no-xwidgets
-# SKIP_BUILD=1: the image as it is (CI built it already).
-if [ -z "${SKIP_BUILD:-}" ]; then
-  ui_step "The $image image $(ui_dim "(cached layers; Emacs from source the first time: ~15 minutes)")"
-  docker build --build-arg "XWIDGETS=$xwidgets" -t "$image" -f "$HERE/Dockerfile" "$ROOT"
+# IMAGE: that one. SKIP_BUILD=1: the one CI built, by its plain name.
+if [ -n "${IMAGE:-}" ]; then
+  image=$IMAGE
+elif [ -n "${SKIP_BUILD:-}" ]; then
+  image=doom-config-tests
+  [ "${XWIDGETS:-yes}" = no ] && image=doom-config-tests:no-xwidgets
+else
+  if ! image=$("$HERE/image.sh"); then
+    [ -n "$image" ] && ui_error "$0: $image"
+    exit 1
+  fi
 fi
 
 # Doom's straight folder links into its repos by their absolute path: Doom's
@@ -52,12 +60,32 @@ ram_disk=${RAM_DISK:-4096}
 if [ "$ram_disk" -gt 0 ] 2>/dev/null; then
   args+=(--tmpfs "/tmp:rw,exec,mode=1777,size=${ram_disk}m")
 fi
+# The agent libraries' working copies, where Doom's packages link to them.
+[ -d "$HOME/dev" ] && args+=(-v "$HOME/dev:$HOME/dev:ro")
+# In a worktree, .git is a file naming a folder of the main checkout's: git
+# finds it at its own path.
+if git_dir=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) &&
+    [ "$git_dir" != "$ROOT/.git" ]; then
+  args+=(-v "$git_dir:$git_dir:ro")
+fi
+# On a Mac, root is refused what a file's mode refuses, as its user is there
+# (tests of unreadable folders). Not on Linux: the mounted folders are another
+# user's there, TEST_LOGS written to.
+if [ "$(uname -s)" = Darwin ]; then
+  args+=(--cap-drop DAC_OVERRIDE --cap-drop DAC_READ_SEARCH)
+fi
+for name in JOBS NICE NO_COLOR; do
+  [ -n "${!name:-}" ] && args+=(-e "$name=${!name}")
+done
+[ -n "${CONTAINER:-}" ] && args+=(--name "$CONTAINER")
+[ -n "${TESTS_RUN:-}" ] && args+=(-v "$TESTS_RUN:$TESTS_RUN" -e "TESTS_RUN=$TESTS_RUN")
 [ -t 1 ] && args+=(-t)
 # TEST_LOGS (tests/run.sh: the failed files' logs copied there): the host's
-# folder, mounted.
+# folder, mounted at its own path.
 if [ -n "${TEST_LOGS:-}" ]; then
   mkdir -p "$TEST_LOGS"
-  args+=(-v "$(cd "$TEST_LOGS" && pwd):/test-logs" -e TEST_LOGS=/test-logs)
+  logs=$(cd "$TEST_LOGS" && pwd)
+  args+=(-v "$logs:$logs" -e "TEST_LOGS=$logs")
 fi
 
 case "$KIND" in

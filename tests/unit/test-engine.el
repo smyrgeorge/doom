@@ -5,6 +5,7 @@
 ;; whisper.el's own recording. Stand-in ffmpeg and whisper-cli: ffmpeg copies
 ;; the file, whisper-cli says what the file asks it to (a text, silence, an
 ;; error), each logging its calls.
+;; run.sh: mac (the real whisper.cpp, as scripts/whisper.sh built it here)
 
 (defvar +test-engine--directory
   (file-name-as-directory (make-temp-file (+test-tmp-file "engine/whisper-") t))
@@ -209,6 +210,7 @@ error called back, the WAV gone, the next file still transcribed."
 repository's .whisper/): ffmpeg converts whisper.cpp's jfk.mp3, whisper-cli
 transcribes it. Skipped where it isn't built (CI); scripts/whisper.sh
 --upgrade runs it on a new release."
+  :tags '(mac)
   (let* ((dir (file-name-as-directory (or (getenv "WHISPER_DIR") (expand-file-name ".whisper/" +test-root))))
          (sample (expand-file-name "whisper.cpp/samples/jfk.mp3" dir))
          (exec-path (remove +test-engine--bin exec-path))
