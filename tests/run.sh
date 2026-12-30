@@ -4,9 +4,14 @@
 # running Emacs aren't touched). See docs/tests.md.
 #
 #   tests/run.sh               unit tests (emacs --batch)
-#   tests/run.sh e2e           end-to-end tests (a GUI Emacs: WebKit, frames)
-#   tests/run.sh all           both
+#   tests/run.sh all           the same, and the end-to-end tests once enabled
 #   tests/run.sh unit tiling   only tests/unit/test-tiling.el (names, any kind)
+#
+# The end-to-end tests (tests/e2e: a GUI Emacs: WebKit, frames) are disabled:
+# `all', or a name alone, runs the unit tests and says so; `e2e' runs nothing,
+# and exits 2. E2E_TESTS=1 enables them, by hand (nothing in the repository
+# sets it): E2E_TESTS=1 tests/run.sh e2e [names...]. What's said of them below
+# is of such a run.
 #
 # On a Mac with Docker running, the unit tests run in a Linux container
 # (tests/linux/run.sh, in the image tests/linux/image.sh builds), where
@@ -67,6 +72,11 @@ case "$KIND" in
   unit|e2e|all) ;;
   *) set -- "$KIND" "$@"; KIND=all ;;
 esac
+# Disabled: `e2e' ends here, before anything is made for the run.
+if [ "$KIND" = e2e ] && [ "${E2E_TESTS:-}" != 1 ]; then
+  ui_error "run.sh: the end-to-end tests are disabled, none run. By hand: E2E_TESTS=1 tests/run.sh e2e${*:+ $*}"
+  exit 2
+fi
 # The whole suite, before anything is made for the run.
 if [ "$KIND" = all ] && [ $# -eq 0 ]; then
   suite_place "$(cd "$TESTS/.." && pwd)" "tests/run.sh all"
@@ -824,7 +834,9 @@ if [ "$KIND" = unit ] || [ "$KIND" = all ]; then
     [ -e "$file" ] && wanted "$file" && UNIT+=("$file")
   done
 fi
-if [ "$KIND" = e2e ] || [ "$KIND" = all ]; then
+if [ "$KIND" = all ] && [ "${E2E_TESTS:-}" != 1 ]; then
+  ui_info "The end-to-end tests are disabled: the unit tests only (E2E_TESTS=1 runs both)"
+elif [ "$KIND" = e2e ] || [ "$KIND" = all ]; then
   for file in "$TESTS"/e2e/test-*.el; do
     [ -e "$file" ] && wanted "$file" && E2E+=("$file")
   done

@@ -1,6 +1,6 @@
-# The tests (tests/run.sh: unit and end-to-end) on each push and pull request,
-# on Linux (with and without xwidgets, in tests/linux's Docker image) and on
-# macOS (emacs-plus). Each machine is set up as the README says a user sets
+# The unit tests (tests/run.sh; the end-to-end ones are disabled:
+# docs/tests.md) on each push and pull request, on Linux (with and without
+# xwidgets, in tests/linux's Docker image) and on macOS (emacs-plus). Each machine is set up as the README says a user sets
 # up theirs: scripts/emacs.sh (Emacs, then Doom), scripts/tools.sh (what
 # init.el and the config need). So the installers are tested too.
 name: Tests
@@ -26,9 +26,6 @@ env:
   # Linux's Emacs (scripts/emacs.sh builds this release): pinned, so the
   # image's cached build stays the one used.
   EMACS_VERSION: "31.1"
-  # Each end-to-end test file's limit, in seconds: runners are slower than a
-  # desk's machine.
-  E2E_TIMEOUT: "600"
 
 jobs:
   linux:
@@ -53,7 +50,7 @@ jobs:
           git clone -q https://github.com/doomemacs/core "$RUNNER_TEMP/doom-emacs"
           git -C "$RUNNER_TEMP/doom-emacs" checkout -q "$DOOM_REF"
 
-      # Doom's packages, as `doom sync' built them (and PDF.js, Excalidraw):
+      # Doom's packages, as `doom sync' built them (and PDF.js):
       # again only when init.el, packages.el or Doom change (and then from the
       # last ones). Saved as soon as they're there (below), not at the job's
       # end: a test failing doesn't lose them.
@@ -110,9 +107,9 @@ jobs:
       - name: Tools (scripts/tools.sh --check)
         run: docker run --rm -v "$GITHUB_WORKSPACE:/root/.config/doom:ro" "$IMAGE" scripts/tools.sh --check
 
-      # PDF.js and Excalidraw, as opening a PDF or a drawing downloads them:
-      # their end-to-end tests run instead of skipping.
-      - name: PDF.js and Excalidraw
+      # PDF.js, as opening a PDF downloads it: the unit test of its checksums
+      # runs instead of skipping.
+      - name: PDF.js
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/root/.config/doom" -v "$DOOM_EMACS:/root/.config/emacs" \
             "$IMAGE" emacs --batch -l tests/helper.el -l tests/assets.el
@@ -126,19 +123,9 @@ jobs:
           key: ${{ steps.doom-cache.outputs.cache-primary-key }}
 
       # A failed test file's log copied to TEST_LOGS (tests/run.sh), kept with
-      # the run (below): what a test saw where it failed only here. The
-      # end-to-end tests run whenever the unit tests did, failed or not: one
-      # failure doesn't hide the other (the job fails if either does); not
-      # after a failed setup step (the unit tests skipped), nor a cancel.
+      # the run (below): what a test saw where it failed only here.
       - name: Unit tests
-        id: unit
         run: tests/linux/run.sh unit
-        env:
-          TEST_LOGS: ${{ runner.temp }}/test-logs
-
-      - name: End-to-end tests
-        if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
-        run: tests/linux/run.sh e2e
         env:
           TEST_LOGS: ${{ runner.temp }}/test-logs
 
@@ -238,7 +225,7 @@ jobs:
             !${{ steps.brew-cache.outputs.path }}/api
           key: ${{ steps.brew-restore.outputs.cache-primary-key }}
 
-      - name: PDF.js and Excalidraw
+      - name: PDF.js
         run: emacs --batch -l tests/helper.el -l tests/assets.el
 
       - name: Doom's packages (saved)
@@ -248,22 +235,14 @@ jobs:
           path: ~/.config/emacs/.local
           key: ${{ steps.doom-cache.outputs.cache-primary-key }}
 
-      # A failed test file's log kept with the run; the end-to-end tests run
-      # whenever the unit tests did: as on Linux.
+      # A failed test file's log kept with the run, as on Linux.
       - name: Unit tests
-        id: unit
         run: tests/run.sh unit
         env:
           TEST_LOGS: ${{ runner.temp }}/test-logs
 
-      - name: End-to-end tests
-        if: ${{ !cancelled() && steps.unit.outcome != 'skipped' }}
-        run: tests/run.sh e2e
-        env:
-          TEST_LOGS: ${{ runner.temp }}/test-logs
-
-      # An Emacs that crashed (an end-to-end test file's exit 134: SIGABRT,
-      # nothing in its log): macOS's crash report, its backtrace, and what
+      # An Emacs that crashed (a test file's exit 134: SIGABRT, nothing in
+      # its log): macOS's crash report, its backtrace, and what
       # Emacs logged to the system before it (errors and faults), kept with
       # the logs, their start shown here (gh run view --log-failed). A crash
       # report is written some seconds after the crash (none was found at

@@ -17,7 +17,7 @@
 #
 # DOOM_BIN (default: ~/.config/emacs/bin/doom) and DOOMSCRIPT_BIN (default:
 # doomscript beside it) run Doom; TESTS (default: all) is what tests/run.sh
-# runs: all, unit or e2e.
+# runs: all or unit (the end-to-end tests are disabled: docs/tests.md).
 
 set -euo pipefail
 

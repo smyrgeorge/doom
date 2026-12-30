@@ -386,9 +386,11 @@ own (its tests/), FILES its unit tests ((NAME . CONTENT) each; NAME
 
 (defun +test-harness--run-sh-env (dir env)
   "The environment of the copy of run.sh in DIR: ENV (\"VAR=value\" each),
-this Emacs its EMACS, its runs' folders in DIR (TMPDIR), 2 at once."
+this Emacs its EMACS, its runs' folders in DIR (TMPDIR), 2 at once.
+E2E_TESTS=1 if the kind run is \"e2e\", else not set, unless ENV says."
   (append env
-          (list (concat "EMACS=" (expand-file-name invocation-name invocation-directory))
+          (list (if (equal +test-harness--kind "e2e") "E2E_TESTS=1" "E2E_TESTS")
+                (concat "EMACS=" (expand-file-name invocation-name invocation-directory))
                 (concat "TMPDIR=" dir) "JOBS=2")
           process-environment))
 
@@ -504,6 +506,87 @@ the user's `run.sh all'."
       (should-not (string-search "asked:" (cadr (+test-harness--run-sh files agent "a"))))
       (should-not (string-search "asked:" (cadr (+test-harness--run-sh files '("AGENT_WORKSPACE_AGENT"))))))
     (should-not (string-search "asked:" (cadr (+test-harness--run-sh files agent))))))
+
+;; The end-to-end tests disabled, unless E2E_TESTS=1. Their Emacs, run or
+;; not, is a stand-in that notes the files it's given.
+
+(defun +test-harness--e2e-emacs ()
+  "A stand-in for EMACS_GUI, its test passing: its path. It notes its
+arguments, a line a run, in the file of that path and \".ran\"."
+  (let ((emacs (expand-file-name "emacs" (make-temp-file (+test-tmp-file "fake-emacs-") t))))
+    (with-temp-file emacs
+      (insert "#!/bin/bash\necho \"$*\" >>\"$0.ran\"\n"
+              "echo 'Ran 1 tests, 1 results as expected, 0 unexpected (2026-12-30 18:00:00+0200, 0.1 sec)'\n"))
+    (set-file-modes emacs #o755)
+    emacs))
+
+(defconst +test-harness--e2e-files
+  '(("test-tabs.el" . "(ert-deftest run/tabs () (should t))\n")
+    ("test-fails.el" . "(ert-deftest run/fails () (should nil))\n")
+    ("e2e/test-tabs.el" . "") ("e2e/test-merge.el" . ""))
+  "Unit and end-to-end test files, for `+test-harness--run-sh'.")
+
+(ert-deftest harness/run-sh-end-to-end-tests-disabled ()
+  "`run.sh all' and `run.sh NAME' run the unit tests only, saying in a line
+that the end-to-end tests are disabled; a unit test failing still fails
+them. `run.sh e2e' runs nothing, says how to run them by hand, and exits 2.
+`run.sh unit' says nothing of them. Any E2E_TESTS but 1: disabled too."
+  (let* ((emacs (+test-harness--e2e-emacs))
+         (said "The end-to-end tests are disabled: the unit tests only (E2E_TESTS=1 runs both)")
+         (run (lambda (kind env &rest names)
+                (let ((+test-harness--kind kind)
+                      (+test-harness--durations nil))
+                  (apply #'+test-harness--run-sh +test-harness--e2e-files
+                         (append env (list (concat "EMACS_GUI=" emacs) "RAM_DISK=0" "AGENT_WORKSPACE_AGENT"))
+                         names)))))
+    (pcase-let ((`(,status ,output) (funcall run "all" nil)))
+      (should (= status 1))
+      (should (= (length (split-string output (regexp-quote said))) 2))
+      (should (string-search "1 failed: unit/test-fails; 1 passed" output)))
+    (pcase-let ((`(,status ,output) (funcall run "tabs" '("E2E_TESTS=0"))))
+      (should (= status 0))
+      (should (string-search said output))
+      (should (string-search "All 1 test files passed" output)))
+    (pcase-let ((`(,status ,output) (funcall run "e2e" '("E2E_TESTS"))))
+      (should (= status 2))
+      (should (equal output "✖ run.sh: the end-to-end tests are disabled, none run. By hand: E2E_TESTS=1 tests/run.sh e2e\n")))
+    (pcase-let ((`(,status ,output) (funcall run "e2e" '("E2E_TESTS") "tabs")))
+      (should (= status 2))
+      (should (string-suffix-p "E2E_TESTS=1 tests/run.sh e2e tabs\n" output)))
+    (should-not (string-search "end-to-end" (cadr (funcall run "unit" nil "tabs"))))
+    (should-not (file-exists-p (concat emacs ".ran")))))
+
+(ert-deftest harness/run-sh-end-to-end-tests-by-hand ()
+  "With E2E_TESTS=1, `run.sh e2e tabs' runs tests/e2e/test-tabs.el alone, and
+`run.sh tabs' the unit file of that name too, nothing said of disabled."
+  (dolist (case '(("e2e" ("tabs") "All 1 test files passed")
+                  ("tabs" () "All 2 test files passed")))
+    (pcase-let* ((`(,kind ,names ,passed) case)
+                 (emacs (+test-harness--e2e-emacs))
+                 (+test-harness--kind kind)
+                 (+test-harness--durations nil)
+                 (`(,status ,output)
+                  (apply #'+test-harness--run-sh +test-harness--e2e-files
+                         (list "E2E_TESTS=1" (concat "EMACS_GUI=" emacs) "RAM_DISK=0") names))
+                 (ran (with-temp-buffer (insert-file-contents (concat emacs ".ran"))
+                                        (split-string (buffer-string) "\n" t))))
+      (should (equal (list status output) (list 0 output)))
+      (should (string-match-p "e2e +test-tabs +1 tests" output))
+      (should (string-search passed output))
+      (should-not (string-search "disabled" output))
+      (should (= (length ran) 1))
+      (should (string-search "/tests/e2e/test-tabs.el " (car ran))))))
+
+(ert-deftest harness/github-runs-no-end-to-end-test ()
+  "GitHub's workflow runs the unit tests in each job, and never enables or
+runs the end-to-end ones."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name ".github/workflows/tests.yml" +test-root))
+    (let (runs)
+      (while (re-search-forward "run: \\(tests/.*\\)" nil t) (push (match-string 1) runs))
+      (should (equal (nreverse runs) '("tests/linux/run.sh unit" "tests/run.sh unit"))))
+    (goto-char (point-min))
+    (should-not (re-search-forward "E2E_\\|run\\.sh \\(?:e2e\\|all\\)" nil t))))
 
 (ert-deftest harness/no-git-maintenance-beside-a-bd-template ()
   "Making a bd project starts no git maintenance: it went on in the
@@ -942,7 +1025,7 @@ running; bin/dies: its container ends at once; bin/hangs: never. The folder."
 no EMACS nor JOBS of its own, no other docker found."
   (append env
           (list (concat "PATH=" (expand-file-name "bin" dir) ":/usr/bin:/bin:/usr/sbin:/sbin")
-                "EMACS" "JOBS" "TESTS_ON" "TEST_LOGS" "TESTS_RUN" (concat "TMPDIR=" dir) "RAM_DISK=0")
+                "EMACS" "JOBS" "TESTS_ON" "TEST_LOGS" "TESTS_RUN" "E2E_TESTS" (concat "TMPDIR=" dir) "RAM_DISK=0")
           process-environment))
 
 (defun +test-harness--docker-run (dir env &rest args)
@@ -1023,6 +1106,34 @@ path shown and in TEST_LOGS, and isn't run again; the times come back."
     (pcase-let ((`(,status ,output ,_) (+test-harness--docker-run dir nil "unit" "plain")))
       (should (= status 1))
       (should (string-search "The container ended before its tests did (exit 137)" output)))))
+
+(ert-deftest harness/linux-run-sh-end-to-end-tests-disabled ()
+  "`tests/linux/run.sh all' runs the unit tests in its container, saying the
+end-to-end ones are disabled; `e2e' runs nothing, builds no image, says how
+to run them by hand, and exits 2. With E2E_TESTS=1, the container's run.sh
+gets it, and runs the kind asked for."
+  (let* ((dir (+test-harness--docker '(("test-a.el" . "(ert-deftest run/a () (should t))\n"))))
+         (run (lambda (env &rest args)
+                (let ((process-environment (+test-harness--docker-env dir env))
+                      (calls (expand-file-name "bin/calls" dir)))
+                  (when (file-exists-p calls) (delete-file calls))
+                  (with-temp-buffer
+                    (let ((status (apply #'call-process "bash" nil t nil
+                                         (expand-file-name "tests/linux/run.sh" dir) args)))
+                      (list status (buffer-string) (+test-harness--docker-calls dir))))))))
+    (pcase-let ((`(,status ,output ,calls) (funcall run nil "e2e" "tabs")))
+      (should (= status 2))
+      (should (equal output "✖ linux/run.sh: the end-to-end tests are disabled, none run. By hand: E2E_TESTS=1 tests/linux/run.sh e2e tabs\n"))
+      (should-not calls))
+    (write-region "" nil (expand-file-name "bin/dies" dir))
+    (pcase-let ((`(,_ ,output ,calls) (funcall run nil "all")))
+      (should (string-search "The end-to-end tests are disabled: the unit tests only" output))
+      (should (string-suffix-p " tests/run.sh unit" (car (+test-harness--docker-called "run" calls)))))
+    (pcase-let ((`(,_ ,output ,calls) (funcall run '("E2E_TESTS=1") "e2e" "tabs")))
+      (should-not (string-search "disabled" output))
+      (let ((call (car (+test-harness--docker-called "run" calls))))
+        (should (string-search " -e E2E_TESTS=1 " call))
+        (should (string-suffix-p " tests/run.sh e2e tabs" call))))))
 
 (ert-deftest harness/run-sh-without-docker-on-the-mac ()
   "The unit tests run on the Mac, all of them, when Docker isn't running or
