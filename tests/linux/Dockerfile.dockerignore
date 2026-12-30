@@ -6,3 +6,4 @@
 !scripts/emacs.sh
 !scripts/tools.sh
 !init.el
+!tests/linux/grammars.el

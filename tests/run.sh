@@ -8,6 +8,15 @@
 #   tests/run.sh all           both
 #   tests/run.sh unit tiling   only tests/unit/test-tiling.el (names, any kind)
 #
+# On a Mac with Docker running, the unit tests run in a Linux container
+# (tests/linux/run.sh, in the image tests/linux/image.sh builds), where
+# programs start faster; then, on the Mac, those only it can run: the tests
+# tagged `mac' (ert's :tags) of the files with a line ";; run.sh: mac". No
+# Docker: all on the Mac, saying so. TESTS_ON=local: on the Mac, as is a run
+# with an EMACS of its own. A test failing in Docker is a failure, not run
+# again on the Mac. On Linux: here, no container. The end-to-end tests
+# always run here.
+#
 # EMACS (default: emacs) runs the unit tests, EMACS_GUI (default: macOS's
 # Emacs.app if there's one, else emacs) the end-to-end ones; E2E_TIMEOUT (default 180) seconds per
 # end-to-end file, not counting those its waits spent with their page hidden
@@ -62,12 +71,23 @@ esac
 if [ "$KIND" = all ] && [ $# -eq 0 ]; then
   suite_place "$(cd "$TESTS/.." && pwd)" "tests/run.sh all"
 fi
+case "${TESTS_ON:-}" in
+  ''|local) ;;
+  *) ui_error "run.sh: TESTS_ON=$TESTS_ON: local, or not set"; exit 2 ;;
+esac
+# In the container a Mac's run.sh started: its folder for the run (mounted
+# here at the same path), where the logs, the times and the result go. Not
+# seen by the tests, which run a run.sh of their own.
+IN_DOCKER=${TESTS_RUN:-}
+unset TESTS_RUN
+OWN_EMACS=${EMACS:-}
 EMACS=${EMACS:-emacs}
 if [ -z "${EMACS_GUI:-}" ]; then
   EMACS_GUI=/Applications/Emacs.app/Contents/MacOS/Emacs
   [ -x "$EMACS_GUI" ] || EMACS_GUI=emacs
 fi
 E2E_TIMEOUT=${E2E_TIMEOUT:-180}
+OWN_JOBS=${JOBS:-}
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 1)}
 E2E_JOBS=${E2E_JOBS:-$((JOBS < 8 ? JOBS : 8))}
 RAM_DISK=${RAM_DISK:-4096}
@@ -81,10 +101,15 @@ NICE=${NICE:-10}
 TIMES=$TESTS/.durations
 # A template with X's: GNU's and BSD's mktemp both take it.
 TMP_ROOT=${TMPDIR:-/tmp}
-RUN=$(mktemp -d "${TMP_ROOT%/}/doom-tests.XXXXXXXXXX")
-# Whose run it is: a later run leaves its RAM disk alone while it runs
-# (`ram_disks_left').
-echo $$ >"$RUN/run.pid"
+if [ -n "$IN_DOCKER" ]; then
+  RUN=$IN_DOCKER
+  TIMES=$RUN/durations
+else
+  RUN=$(mktemp -d "${TMP_ROOT%/}/doom-tests.XXXXXXXXXX")
+  # Whose run it is: a later run leaves its RAM disk alone while it runs
+  # (`ram_disks_left').
+  echo $$ >"$RUN/run.pid"
+fi
 # The test Emacsen's server sockets, each file's in a folder of its own
 # here (`run_file'): in /tmp, as a socket's path has at most ~104
 # characters (the run's folder's took most of them). Its run.pid: a later
@@ -98,8 +123,16 @@ USER_SOCKET_DIRS=("${TMP_ROOT%/}/emacs$(id -u)")
 [ -n "${XDG_RUNTIME_DIR:-}" ] && USER_SOCKET_DIRS+=("${XDG_RUNTIME_DIR%/}/emacs")
 USER_SOCKETS=$(IFS=:; echo "${USER_SOCKET_DIRS[*]}")
 # Where the unit test files' own folders go: the RAM disk, if there's one
-# (below).
+# (below); in the container, its own temp folder (in memory), not the Mac's.
 WORK=$RUN
+[ -n "$IN_DOCKER" ] && WORK=$(mktemp -d /tmp/doom-tests.XXXXXXXXXX)
+# The name of the file with a test Emacs's pid while it runs (`stop' kills
+# it). Another in the container: its pids are other processes' on the Mac,
+# whose `stop' reads the same folder.
+PID=pid
+[ -n "$IN_DOCKER" ] && PID=container-pid
+# The container of the unit tests, once it's started (`run_docker').
+CONTAINER=''
 RAM_DEV=''
 FAILED=()
 PASSED=0
@@ -194,21 +227,24 @@ ran() {  # ran KIND FILE PARTS: each of FILE's parts done
 # a test to check it uses none of them.
 run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's frame in SLOT
   local kind=$1 file=$2 part=$3 parts=$4 slot=${5:-0} slots=${6:-1} tmp work log status pid waited hidden seconds sock
-  local select=()
+  local select=() chosen=t
   local began=$SECONDS
   tmp=$(folder "$RUN" "$kind" "$file" "$part" "$parts")
   work=$(folder "$(work_root "$kind")" "$kind" "$file" "$part" "$parts")
   log="$tmp/log.txt"
   mkdir -p "$tmp" "$work/home"
   sock=$(mktemp -d "$SOCKETS/XXXXXX")
-  if [ "$kind" = unit ]; then
-    select=(-f ert-run-tests-batch-and-exit)
-    [ "$parts" -gt 1 ] && select=(--eval "(ert-run-tests-batch-and-exit (+test-part-selector $part $parts))")
+  if [ "$kind" != e2e ]; then
+    [ "$parts" -gt 1 ] && chosen="(+test-part-selector $part $parts)"
+    # The tests only a Mac can run: on it alone, the others in Docker.
+    [ "$kind" = mac ] && chosen="(list 'and '(tag mac) $chosen)"
+    [ -n "$IN_DOCKER" ] && chosen="(list 'and '(not (tag mac)) $chosen)"
+    select=(--eval "(ert-run-tests-batch-and-exit $chosen)")
     TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
       env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS" --batch -Q --init-directory="$work/home" \
       -l "$TESTS/helper.el" -l "$file" "${select[@]}" </dev/null >"$log" 2>&1 &
     pid=$!
-    echo "$pid" >"$tmp/pid"
+    echo "$pid" >"$tmp/$PID"
     wait "$pid"
     status=$?
   else
@@ -231,7 +267,7 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
       crashed "$status" && crash_note "$pid" "$tmp" "$work"
     fi
   fi
-  rm -f "$tmp/pid"
+  rm -f "$tmp/$PID"
   rm -rf "$sock"
   # How long it took, for the next run's order (`save_times').
   echo $((SECONDS - began)) >"$tmp/seconds"
@@ -258,7 +294,7 @@ e2e_once() {
     -l "$file" "${select[@]}" -f +test-e2e-run \
     </dev/null >>"$log" 2>&1 &
   pid=$!
-  echo "$pid" >"$tmp/pid"
+  echo "$pid" >"$tmp/$PID"
   # Its cap doesn't count the seconds its waits didn't, their page hidden
   # (tests/helper.el's A PAGE HIDDEN): its Emacs writes them to E2E_HIDDEN
   # as they pass, read here each round. Stuck, it adds none. Counted by the
@@ -544,6 +580,87 @@ save_times() {  # save_times KIND FILE...: how long each file (each part) took, 
   return 0
 }
 
+# The unit tests' image, in IMAGE, if they're to run in Docker: on a Mac, with
+# Docker running. 1 if they run here, said why unless it's what was asked.
+# The run ends if the image doesn't build: that's to fix.
+docker_image() {
+  local status
+  IMAGE=''
+  [ -z "$IN_DOCKER" ] && [ "$(uname -s)" = Darwin ] && [ "${TESTS_ON:-}" != local ] || return 1
+  if [ -n "$OWN_EMACS" ]; then
+    ui_info "The unit tests run on the Mac, with EMACS=$OWN_EMACS"
+    return 1
+  fi
+  # In the background, and waited for: a signal ends the run at once.
+  "$TESTS/linux/image.sh" >"$RUN/image" </dev/null &
+  wait $!
+  status=$?
+  read -r IMAGE <"$RUN/image"
+  case "$status" in
+    0) ;;
+    3)
+      ui_warn "$IMAGE: the unit tests run on the Mac"
+      return 1 ;;
+    *)
+      ui_error "run.sh: no image to run the unit tests in (TESTS_ON=local runs them on the Mac)"
+      exit 1 ;;
+  esac
+}
+
+# The unit test files FILE... in a container: a run.sh there, for this one.
+# It shows each result, and leaves in $RUN their logs, their times and its
+# result, "passed N" and "failed KIND/NAME" lines (`docker_result').
+run_docker() {  # run_docker FILE...
+  local file names=() word name status logs=''
+  for file in "$@"; do names+=("$(basename "$file" .el)"); done
+  CONTAINER=doom-tests-${RUN##*.}
+  docker_watch
+  cp "$TIMES" "$RUN/durations" 2>/dev/null
+  [ -n "${TEST_LOGS:-}" ] && logs=$RUN/test-logs
+  # JOBS as you gave it: by default, the container's CPUs.
+  JOBS=$OWN_JOBS IMAGE=$IMAGE CONTAINER=$CONTAINER TESTS_RUN=$RUN TEST_LOGS=$logs \
+    "$TESTS/linux/run.sh" unit "${names[@]}" &
+  wait $!
+  status=$?
+  : >"$RUN/docker.over"
+  [ -s "$RUN/durations" ] && cp "$RUN/durations" "$TIMES" 2>/dev/null
+  if [ -n "$logs" ] && [ -n "$(ls "$logs" 2>/dev/null)" ]; then
+    mkdir -p "$TEST_LOGS" && cp "$logs"/* "$TEST_LOGS/"
+  fi
+  if [ ! -e "$RUN/docker.result" ]; then
+    ui_fail "The container ended before its tests did (exit $status)"
+    FAILED+=("the unit tests in Docker")
+    return
+  fi
+  while read -r word name; do
+    case "$word" in
+      passed) PASSED=$((PASSED + name)) ;;
+      failed) FAILED+=("$name") ;;
+    esac
+  done <"$RUN/docker.result"
+}
+
+docker_result() {  # in the container: the run's result, for the Mac's run.sh
+  { echo "passed $PASSED"
+    [ ${#FAILED[@]} -gt 0 ] && printf 'failed %s\n' "${FAILED[@]}"
+  } >"$RUN/docker.result"
+}
+
+# The container removed however the run ends, its tests with it: its traps do
+# (`stop'), and, kill -9 running none, a watcher of its own, as the RAM
+# disk's (`ram_disk_watch').
+docker_watch() {
+  local run=$$
+  (
+    ( trap '' INT TERM HUP QUIT
+      while kill -0 "$run" 2>/dev/null && [ ! -e "$RUN/docker.over" ]; do
+        sleep 1
+      done
+      [ -e "$RUN/docker.over" ] || docker rm -f "$CONTAINER"
+    ) </dev/null >/dev/null 2>&1 &
+  )
+}
+
 # On macOS, the unit test files' folders on a RAM disk (see above), at
 # $RUN/ram: hidden from the Finder, not indexed; on the disk if it can't be
 # made.
@@ -583,7 +700,7 @@ ram_disk_watch() {
         sleep 1
       done
       [ -e "$ram/.metadata_never_index" ] || exit 0
-      for pidfile in "$RUN"/*/pid; do
+      for pidfile in "$RUN"/*/"$PID"; do
         [ -e "$pidfile" ] && kill "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null
       done
       sleep 1
@@ -683,7 +800,8 @@ stop() {  # Ctrl-C, the script killed, its terminal closed: the tests running st
   # (their pid files then stay), then the Emacs they started.
   # shellcheck disable=SC2046 # one pid a word
   kill $(jobs -p) 2>/dev/null
-  for pidfile in "$RUN"/*/pid; do
+  [ -n "$CONTAINER" ] && docker rm -f "$CONTAINER" >/dev/null 2>&1
+  for pidfile in "$RUN"/*/"$PID"; do
     [ -e "$pidfile" ] && kill "$(cat "$pidfile" 2>/dev/null)" 2>/dev/null
   done
   [ -t 1 ] && printf '\r\033[K'
@@ -711,17 +829,38 @@ if [ "$KIND" = e2e ] || [ "$KIND" = all ]; then
     [ -e "$file" ] && wanted "$file" && E2E+=("$file")
   done
 fi
-sockets_list
+# Not in the container: its $RUN is the Mac's run's, whose list it would empty.
+[ -n "$IN_DOCKER" ] || sockets_list
 sockets_left
 ram_disks_left
-[ ${#UNIT[@]} -gt 0 ] && ram_disk
-[ ${#UNIT[@]} -gt 0 ] && run_files unit "$JOBS" "${UNIT[@]}"
-ram_disk_gone
+if [ ${#UNIT[@]} -gt 0 ]; then
+  if docker_image; then
+    ui_step "The unit tests, in Docker $(ui_dim "($IMAGE; TESTS_ON=local: on the Mac)")"
+    run_docker "${UNIT[@]}"
+    MAC=()
+    while IFS= read -r file; do
+      MAC+=("$file")
+    done < <(grep -l '^;; run\.sh: mac' "${UNIT[@]}")
+    if [ ${#MAC[@]} -gt 0 ]; then
+      ui_step "Those only the Mac can run"
+      run_files mac "$JOBS" "${MAC[@]}"
+    fi
+  else
+    ram_disk
+    run_files unit "$JOBS" "${UNIT[@]}"
+    ram_disk_gone
+  fi
+fi
 [ ${#E2E[@]} -gt 0 ] && run_files e2e "$E2E_JOBS" "${E2E[@]}"
 
 if [ $((PASSED + ${#FAILED[@]})) -eq 0 ]; then
   ui_error "run.sh: no test file${NAMES[*]:+ named ${NAMES[*]}} ($KIND)"
   exit 2
+fi
+if [ -n "$IN_DOCKER" ]; then
+  docker_result
+  [ ${#FAILED[@]} -eq 0 ] || exit 1
+  exit 0
 fi
 echo
 if [ ${#FAILED[@]} -eq 0 ]; then

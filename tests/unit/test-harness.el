@@ -10,7 +10,9 @@
 ;; from macOS's crash report, run again only for WebKit's display link's
 ;; crash; an end-to-end Emacs started so macOS doesn't ask it to reopen its
 ;; windows after a crash; a test Emacs's servers' sockets in a folder of its
-;; own, and run.sh failing if your Emacs's changed.
+;; own, and run.sh failing if your Emacs's changed; on a Mac, its unit tests
+;; in Docker (a stand-in docker).
+;; run.sh: mac (the RAM disk's tests)
 
 ;; The screen's lock as presence asks it: its variables special here.
 (+test-load "config/presence/lock")
@@ -794,6 +796,7 @@ test by name."
   "Killed with kill -9 (no trap runs), its RAM disk detached all the same
 and its test still running stopped: a watcher of its own sees it gone. A
 run so killed left its disk mounted, its memory taken (doom-694)."
+  :tags '(mac)
   (skip-unless (and (eq system-type 'darwin) (executable-find "hdiutil")))
   (let* ((dir (+test-harness--run-sh-copy
                '(("test-long.el" . "(ert-deftest run/long ()
@@ -828,6 +831,7 @@ run so killed left its disk mounted, its memory taken (doom-694)."
 run.pid isn't a run.sh running, and one without (made before it) untouched
 for 6 hours. Kept: a run's going on (its run.pid a run.sh running), and one
 without a run.pid changed lately (an older run.sh's, running)."
+  :tags '(mac)
   (skip-unless (and (eq system-type 'darwin) (executable-find "hdiutil")))
   (let* ((root (file-name-as-directory (make-temp-file (+test-tmp-file "run-sh-left-") t)))
          (runs (mapcar (lambda (name)
@@ -857,6 +861,7 @@ without a run.pid changed lately (an older run.sh's, running)."
   "On macOS, the files' folders (TEST_TMP) on a RAM disk of the run's own,
 hidden from the Finder; a failed file's folder copied beside its log; the
 disk gone once the run ends. RAM_DISK=0: on the disk, beside the log."
+  :tags '(mac)
   (skip-unless (and (eq system-type 'darwin) (executable-find "hdiutil")))
   (let ((files '(("test-disk.el" . "(ert-deftest run/disk ()
   (write-region (getenv \"TEST_TMP\") nil (expand-file-name \"where\" (getenv \"TEST_TMP\")))
@@ -878,6 +883,235 @@ disk gone once the run ends. RAM_DISK=0: on the disk, beside the log."
       (should (= status 1))
       (should (equal (with-temp-buffer (insert-file-contents (concat folder "where")) (buffer-string))
                      (directory-file-name folder))))))
+
+;; ====== ON A MAC, IN DOCKER ======
+
+(defun +test-harness--docker (files)
+  "A copy of tests/run.sh on FILES (`+test-harness--run-sh-copy'), with what
+runs its unit tests in Docker, and a bin/ of stand-ins: a uname saying what
+bin/system does (Darwin), this Emacs, and a docker, its calls noted in
+bin/calls. That one runs the container's command here, IN_CONTAINER=1 in
+its environment (`+test-harness--docker-run'). bin/stopped: it isn't
+running; bin/dies: its container ends at once; bin/hangs: never. The folder."
+  (let* ((dir (+test-harness--run-sh-copy files))
+         (bin (expand-file-name "bin/" dir))
+         (script (lambda (name &rest lines)
+                   (let ((file (expand-file-name name bin)))
+                     (with-temp-file file
+                       (insert "#!/bin/bash\nbin=" (shell-quote-argument (directory-file-name bin)) "\n"
+                               (string-join lines "\n") "\n"))
+                     (set-file-modes file #o755)))))
+    (make-directory bin)
+    (make-directory (expand-file-name "tests/linux/" dir))
+    (dolist (file (append '("tests/linux/run.sh" "tests/linux/image.sh" "tests/linux/Dockerfile"
+                            "tests/linux/Dockerfile.dockerignore")
+                          (with-temp-buffer
+                            (insert-file-contents (expand-file-name "linux/Dockerfile.dockerignore" +test-dir))
+                            (let (copied)
+                              (while (re-search-forward "^!\\(.*\\)" nil t) (push (match-string 1) copied))
+                              copied))))
+      (copy-file (expand-file-name file +test-root) (expand-file-name file dir) t))
+    (write-region "Darwin\n" nil (expand-file-name "system" bin))
+    (funcall script "uname" "cat \"$bin/system\"")
+    (funcall script "emacs" (concat "exec " (shell-quote-argument (expand-file-name invocation-name invocation-directory))
+                                    " \"$@\""))
+    (funcall script "docker"
+             "echo \"$*\" >>\"$bin/calls\""
+             "case \"$1 $2\" in"
+             "  version*) [ ! -e \"$bin/stopped\" ]; exit ;;"
+             "  'image inspect') grep -qxF \"$3\" \"$bin/images\" 2>/dev/null; exit ;;"
+             "  build*) while [ \"$1\" != -t ]; do shift; done; echo \"$2\" >>\"$bin/images\"; exit ;;"
+             "  run*) shift ;;"
+             "  *) exit ;;"
+             "esac"
+             "[ -e \"$bin/dies\" ] && exit 137"
+             "[ -e \"$bin/hangs\" ] && exec sleep 60"
+             "while :; do"
+             "  case \"$1\" in"
+             "    -e) export \"${2?}\"; shift 2 ;;"
+             "    -v|--tmpfs|--cap-drop|--name) shift 2 ;;"
+             "    -*) shift ;;"
+             "    *) break ;;"
+             "  esac"
+             "done"
+             "shift; cd \"$bin/..\"; IN_CONTAINER=1 exec \"$@\"")
+    dir))
+
+(defun +test-harness--docker-env (dir env)
+  "The environment of the run.sh in DIR (`+test-harness--docker'), ENV first:
+no EMACS nor JOBS of its own, no other docker found."
+  (append env
+          (list (concat "PATH=" (expand-file-name "bin" dir) ":/usr/bin:/bin:/usr/sbin:/sbin")
+                "EMACS" "JOBS" "TESTS_ON" "TEST_LOGS" "TESTS_RUN" (concat "TMPDIR=" dir) "RAM_DISK=0")
+          process-environment))
+
+(defun +test-harness--docker-run (dir env &rest args)
+  "The run.sh in DIR (`+test-harness--docker') run with ARGS, ENV added to
+its environment: (STATUS OUTPUT CALLS), docker's calls since the last run."
+  (let ((calls (expand-file-name "bin/calls" dir))
+        (process-environment (+test-harness--docker-env dir env)))
+    (when (file-exists-p calls) (delete-file calls))
+    (with-temp-buffer
+      (let ((status (apply #'call-process "bash" nil t nil (expand-file-name "tests/run.sh" dir) args)))
+        (list status (buffer-string) (+test-harness--docker-calls dir))))))
+
+(defun +test-harness--docker-calls (dir)
+  "The calls of DIR's stand-in docker."
+  (let ((calls (expand-file-name "bin/calls" dir)))
+    (if (file-exists-p calls)
+        (with-temp-buffer (insert-file-contents calls) (split-string (buffer-string) "\n" t))
+      nil)))
+
+(defun +test-harness--docker-called (word calls)
+  "Those of CALLS whose first word is WORD."
+  (seq-filter (lambda (call) (string-prefix-p (concat word " ") call)) calls))
+
+(defun +test-harness--docker-files (ran)
+  "Unit test files whose tests say in the folder RAN where they ran."
+  (cl-flet ((test (name &optional tags)
+              (format "(ert-deftest run/%s () %s (write-region (or (getenv \"IN_CONTAINER\") \"mac\") nil %S))\n"
+                      name (if tags (format ":tags '%S" tags) "") (expand-file-name name ran))))
+    `(("test-both.el" . ,(concat ";; run.sh: mac (one of them)\n" (test "anywhere") (test "mac-only" '(mac))))
+      ("test-plain.el" . ,(concat (test "plain")
+                                  ;; Its pid, where the Mac's run.sh kills none.
+                                  (format "(ert-deftest run/pid () (write-region (string-join (directory-files (car (file-expand-wildcards %S)) nil \"pid\") \" \") nil %S))\n"
+                                          (expand-file-name "../run-sh-*/doom-tests.*/unit-test-plain" ran) (expand-file-name "pid" ran))))
+      ("test-fails.el" . "(ert-deftest run/fails () (message \"What it saw\") (should (= 1 2)))\n"))))
+
+(ert-deftest harness/run-sh-in-docker-on-a-mac ()
+  "On a Mac with Docker, the unit tests run in a container, those tagged mac
+on the Mac, in the same command. The image is built once, not again until
+what it's made from changes. A failure there is the run's, its log at the
+path shown and in TEST_LOGS, and isn't run again; the times come back."
+  (let* ((ran (file-name-as-directory (make-temp-file (+test-tmp-file "docker-ran-") t)))
+         (logs (expand-file-name "logs" ran))
+         (dir (+test-harness--docker (+test-harness--docker-files ran)))
+         (where (lambda (name) (with-temp-buffer (insert-file-contents (expand-file-name name ran)) (buffer-string)))))
+    (pcase-let ((`(,status ,output ,calls)
+                 (+test-harness--docker-run dir '("JOBS=3") "unit" "both" "plain")))
+      (should (equal (list status output) (list 0 output)))
+      (should (= (length (+test-harness--docker-called "build" calls)) 1))
+      (let ((run (car (+test-harness--docker-called "run" calls))))
+        (should (string-search " -e JOBS=3 " run))
+        (should (string-match-p " doom-config-tests:[0-9a-f]\\{12\\} tests/run\\.sh unit test-both test-plain\\'" run)))
+      (should (string-match-p "unit +test-both +1 tests ·" output))
+      (should (string-match-p "mac +test-both +1 tests ·" output))
+      (should (string-search "All 3 test files passed" output))
+      (should (equal (mapcar where '("anywhere" "plain" "mac-only")) '("1" "1" "mac")))
+      ;; A container's pid is another process's on the Mac: `stop' there
+      ;; kills those in the files named pid.
+      (should (equal (funcall where "pid") "container-pid")))
+    (should (string-match-p "^unit test-plain 1 [0-9]+$"
+                            (with-temp-buffer (insert-file-contents (expand-file-name "tests/.durations" dir))
+                                              (buffer-string))))
+    ;; `all' too; failing there, not run again here.
+    (pcase-let ((`(,status ,output ,calls)
+                 (+test-harness--docker-run dir (list (concat "TEST_LOGS=" logs) "AGENT_WORKSPACE_AGENT") "all")))
+      (should (= status 1))
+      (should-not (+test-harness--docker-called "build" calls))
+      (should-not (string-search "JOBS=" (car (+test-harness--docker-called "run" calls))))
+      (should (string-search "1 failed: unit/test-fails; 3 passed" output))
+      (should (= (length (split-string output "test-fails +FAIL")) 2))
+      (should (string-match "full log: \\(.*\\)" output))
+      (should (file-exists-p (match-string 1 output)))
+      (should (equal (directory-files logs nil "\\`[^.]") '("unit-test-fails.txt"))))
+    ;; What the image is made from changed: built again.
+    (write-region "\n" nil (expand-file-name "scripts/tools.sh" dir) t)
+    (should (+test-harness--docker-called "build" (nth 2 (+test-harness--docker-run dir nil "unit" "plain"))))
+    ;; A container that ends before its tests: a failure.
+    (write-region "" nil (expand-file-name "bin/dies" dir))
+    (pcase-let ((`(,status ,output ,_) (+test-harness--docker-run dir nil "unit" "plain")))
+      (should (= status 1))
+      (should (string-search "The container ended before its tests did (exit 137)" output)))))
+
+(ert-deftest harness/run-sh-without-docker-on-the-mac ()
+  "The unit tests run on the Mac, all of them, when Docker isn't running or
+isn't installed, saying so in a line; with TESTS_ON=local, and with an EMACS
+of its own. On Linux, here, Docker not looked for."
+  (let* ((ran (file-name-as-directory (make-temp-file (+test-tmp-file "docker-ran-") t)))
+         (dir (+test-harness--docker (+test-harness--docker-files ran)))
+         (bin (expand-file-name "bin/" dir)))
+    (cl-flet ((check (said env)
+                (dolist (name '("anywhere" "mac-only")) (delete-file (expand-file-name name ran)))
+                (pcase-let ((`(,status ,output ,calls) (+test-harness--docker-run dir env "unit" "both")))
+                  (should (equal (list status output) (list 0 output)))
+                  (should-not (+test-harness--docker-called "run" calls))
+                  (should (string-match-p "unit +test-both +2 tests ·" output))
+                  (dolist (name '("anywhere" "mac-only"))
+                    (should (equal (with-temp-buffer (insert-file-contents (expand-file-name name ran)) (buffer-string))
+                                   "mac")))
+                  (if said (should (string-search said output))
+                    (should-not (string-search "on the Mac" output))
+                    (should-not calls)))))
+      (check nil '("TESTS_ON=local"))
+      (check "The unit tests run on the Mac, with EMACS="
+             (list (concat "EMACS=" (expand-file-name "emacs" bin))))
+      (write-region "" nil (expand-file-name "stopped" bin))
+      (check "Docker isn't running: the unit tests run on the Mac" nil)
+      (write-region "Linux\n" nil (expand-file-name "system" bin))
+      (check nil nil)
+      (write-region "Darwin\n" nil (expand-file-name "system" bin))
+      (delete-file (expand-file-name "docker" bin))
+      (check "Docker isn't installed: the unit tests run on the Mac" nil))
+    (should (= (car (+test-harness--docker-run dir '("TESTS_ON=mars") "unit")) 2))))
+
+(ert-deftest harness/run-sh-stopped-its-container-removed ()
+  "A run stopped (SIGTERM) or killed (SIGKILL: no trap runs) leaves no
+container: removed by its name."
+  (dolist (signal '(SIGTERM SIGKILL))
+    (let* ((dir (+test-harness--docker '(("test-a.el" . "(ert-deftest run/a () (should t))\n"))))
+           (called (lambda (word) (car (+test-harness--docker-called word (+test-harness--docker-calls dir)))))
+           (process (progn
+                      (write-region "" nil (expand-file-name "bin/hangs" dir))
+                      (let ((process-environment (+test-harness--docker-env dir nil)))
+                        (make-process :name "run-sh" :noquery t :buffer nil :connection-type 'pipe
+                                      :command (list "bash" (expand-file-name "tests/run.sh" dir) "unit"))))))
+      (unwind-protect
+          (progn
+            (should (+test-wait-for (lambda () (funcall called "run")) 30))
+            (signal-process process signal)
+            (should (+test-wait-for (lambda () (funcall called "rm")) 15))
+            (let ((run (funcall called "run"))
+                  (rm (funcall called "rm")))
+              (should (string-match " --name \\(doom-tests-[^ ]+\\) " run))
+              (should (equal rm (concat "rm -f " (match-string 1 run))))))
+        (when (process-live-p process) (delete-process process))))))
+
+(ert-deftest harness/run-sh-in-docker-your-emacs-s-socket-changed ()
+  "Its unit tests run in a container, run.sh still checks your Emacs's
+server sockets on the Mac: one deleted or made again while the container
+runs fails the run. The container's run.sh, its folder for the run the
+Mac's, emptied the Mac's list."
+  ;; In /tmp: a socket's path is short.
+  (let* ((tmp (file-name-as-directory (make-temp-file "/tmp/doom-h." t)))
+         (yours (expand-file-name (format "emacs%d/" (user-uid)) tmp))
+         (server (expand-file-name "server" yours))
+         (other (expand-file-name "other" yours))
+         (serve (lambda (socket)
+                  (make-network-process :name "your-server" :family 'local :server t :noquery t
+                                        :service socket)))
+         servers)
+    (unwind-protect
+        (cl-flet ((run (body)
+                    (+test-harness--docker-run
+                     (+test-harness--docker `(("test-sockets.el" . ,(format "(ert-deftest run/sockets () %s)\n" body))))
+                     (list (concat "TMPDIR=" tmp)) "unit")))
+          (make-directory yours)
+          (set-file-modes yours #o700)
+          (setq servers (list (funcall serve server) (funcall serve other)))
+          (pcase-let ((`(,status ,output ,calls) (run "(should t)")))
+            (should (equal (list status output) (list 0 output)))
+            (should (+test-harness--docker-called "run" calls)))
+          (pcase-let ((`(,status ,output ,calls)
+                       (run (format "(delete-file %S) (delete-file %S) (make-network-process :name \"o\" :family 'local :server t :service %S)"
+                                    server other other))))
+            (should (+test-harness--docker-called "run" calls))
+            (should (string-search "All 1 test files passed" output))
+            (should (= status 1))
+            (should (string-search (concat server " deleted, its Emacs still serving it") output))
+            (should (string-search (concat other " made again") output))))
+      (mapc #'delete-process servers)
+      (delete-directory tmp t))))
 
 ;; ====== A TEST EMACS CRASHED ======
 

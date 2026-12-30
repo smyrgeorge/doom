@@ -15,6 +15,21 @@ XWIDGETS=no tests/linux/run.sh all # on an Emacs without xwidgets, as most distr
 
 A failing or flaky test is a bug to fix in the config, not a test to relax.
 
+## Where they run
+
+| Tests | On a Mac | On Linux |
+|---|---|---|
+| Unit | In Docker, in the [Linux image](#on-linux), where programs start faster | Directly |
+| Unit, those only a Mac can run | On the Mac, after the others, in the same command | Skipped, or directly if they can run |
+| End-to-end | On the Mac, in its GUI Emacs | Directly |
+
+- Without Docker (not installed, or not running), the unit tests run on the Mac, and a line says so.
+- `TESTS_ON=local tests/run.sh` runs them on the Mac when Docker is there. So does an `EMACS` of your own.
+- The image is built when it's missing, or when what it's made from changed (`tests/linux/Dockerfile`, the install
+  scripts, `init.el`), before any test starts. The first build takes about 15 minutes.
+- A test that fails in Docker is a failure. It isn't run again on the Mac.
+- An image that doesn't build stops the run.
+
 ## Running them
 
 `tests/run.sh all` run by an agent of a crew first waits for one of the crew's
@@ -26,9 +41,10 @@ run:
 
 | Setting | Default | What |
 |---|---|---|
-| `JOBS` | The number of CPUs | How many unit test files run at once (`1`: one at a time) |
+| `TESTS_ON` | Not set | `local`: the unit tests run on the Mac, not in Docker |
+| `JOBS` | The number of CPUs (in Docker, the container's) | How many unit test files run at once (`1`: one at a time) |
 | `E2E_JOBS` | 8, at most `JOBS` | How many end-to-end test files run at once (`1`: one at a time) |
-| `EMACS` | `emacs` | The Emacs for the unit tests |
+| `EMACS` | `emacs` | The Emacs for the unit tests. On a Mac, they then run there, not in Docker |
 | `EMACS_GUI` | macOS's `/Applications/Emacs.app`, else `emacs` | The GUI Emacs for the end-to-end tests |
 | `E2E_TIMEOUT` | 180 | Seconds each end-to-end test file may take, not counting those its page was hidden |
 | `E2E_WINDOW` | Off screen | `front`: show the end-to-end tests' frames whole, each a step down and right of the one before |
@@ -38,7 +54,8 @@ run:
 
 - On Linux without a display, run the end-to-end tests under Xvfb, one at a time:
   `E2E_JOBS=1 xvfb-run -a tests/run.sh e2e`.
-- A failed file's log is in the run's folder: the path after `full log:`.
+- A failed file's log is in the run's folder: the path after `full log:`, on the Mac too when it ran in Docker.
+- A run stopped or killed removes its container.
 - An end-to-end file still running at `E2E_TIMEOUT` is asked where it's stuck before it's stopped. Its backtrace goes
   in its log and under its result, then `TIMED OUT after 180s`. One stuck in a Lisp loop may have its test reported as
   `QUIT` instead, with the test's backtrace, and its next tests run. A file that doesn't answer within 5 seconds is
@@ -57,10 +74,10 @@ run:
   that alert. With it, macOS doesn't ask, and leaves the windows it saved alone. Your own Emacs still asks, the next
   time it starts.
 - `TEST_LOGS` works in `tests/linux/run.sh` too: the folder is mounted in its container.
-- On macOS, the unit tests' folders (their Emacs's init folder, what their tests write) are on a RAM disk made for the
-  run. It takes memory only as it's written, and is hidden from the Finder. It's gone once the unit tests end, however
-  the run ends (`Ctrl+C`, killed, even with `kill -9`); a failed file's folder is copied beside its log first. A disk
-  an earlier run left is detached as the next one starts.
+- On a Mac without Docker, the unit tests' folders (their Emacs's init folder, what their tests write) are on a RAM disk
+  made for the run. It takes memory only as it's written, and is hidden from the Finder. It's gone once the unit tests
+  end, however the run ends (`Ctrl+C`, killed, even with `kill -9`); a failed file's folder is copied beside its log
+  first. A disk an earlier run left is detached as the next one starts.
 - The end-to-end tests' folders stay on the disk, as WebKit reads no page from another volume.
 - Each test Emacs has a folder of its own for Emacs servers' sockets (`XDG_RUNTIME_DIR`), and so do the Emacsen,
   daemons and `emacsclient` it starts: no test reaches your Emacs's server or deletes its socket. Your
@@ -130,10 +147,14 @@ page in a covered frame.
   as it is, on `examples/telegram/stand-in.el`'s server, answering as TDLib would: the login's steps, the chats, a
   message coming in or sent. The Telegram example runs on it too. `+test-telegram-with` runs a test with both.
 
+A test that only a Mac can run (a RAM disk, native compilation, a program built there) has the tag `mac`
+(`:tags '(mac)`), and its file the line `;; run.sh: mac`. The other tests of the file run in Docker.
+
 A line in a test file changes how it runs:
 
 | Line | What |
 |---|---|
+| `;; run.sh: mac` | Its tests tagged `mac` run on the Mac when the others run in Docker |
 | `;; run.sh: alone` | It runs before the others, with none beside it: for a test timing itself by the clock (`test-large-files.el`) |
 | `;; run.sh: slow` | It starts before the rest when no run has timed it yet (a new clone, CI), so its time runs beside theirs rather than after |
 | `;; run.sh: split N` | It runs in N Emacsen at once, each running every Nth of its tests by name, started first as a slow one is. Its result is still one line (`21 tests · 44.4 s, in 3 parts`) |
@@ -141,9 +162,14 @@ A line in a test file changes how it runs:
 ## On Linux
 
 `tests/linux/run.sh` runs the tests in a Debian image, set up by `scripts/emacs.sh` and `scripts/tools.sh`, with or
-without xwidgets. The image is built the first time (about 15 minutes), then from its cached layers.
+without xwidgets. `tests/linux/image.sh` builds the image if it isn't there, and prints its name. Scripts that need it
+use that command. It exits 3, printing why, when Docker isn't there.
 
-- The config and Doom's folder are mounted read-only.
+- The image's tag is a hash of what it's made from, so checkouts that differ each have theirs. The 3 newest are kept.
+- It has what the tests need beyond the config's tools: a newer pandoc than Debian's, `dolt`, and Tree-sitter grammars
+  built for Linux (`tests/linux/grammars.el`).
+- The config, Doom's folder and `~/dev` (the agent libraries' working copies) are mounted read-only. So is a worktree's
+  Git folder, in the main checkout.
 - The end-to-end tests run under Xvfb, one at a time, as they share one X server.
 - The container's temp folder, where the tests' folders are, is in memory, as macOS's RAM disk is (`RAM_DISK`).
 - Tests needing what only the host built (ghostel's native module) skip there.

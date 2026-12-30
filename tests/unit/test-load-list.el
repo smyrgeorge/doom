@@ -1,6 +1,7 @@
 ;;; tests/unit/test-load-list.el -*- lexical-binding: t; -*-
 ;; config/emacs/load-list.el: the top-level `current-load-list', which every
 ;; `require' walks, emptied after native compilation and when Emacs is idle.
+;; run.sh: mac (native compilation: the tests' image has none)
 
 (+test-load "config/emacs")
 
@@ -11,6 +12,7 @@
   "A file loaded again and again, its native version swapped in each time in
 the background: the list is empty after each, the functions native, their file
 still found."
+  :tags '(mac)
   (skip-unless (and (fboundp 'native-comp-available-p) (native-comp-available-p)))
   (require 'comp-run)
   (let* ((eln (file-name-as-directory (make-temp-file "eln" t)))
