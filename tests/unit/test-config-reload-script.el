@@ -11,7 +11,7 @@
 ;; run. A file failing: said, the others loaded, 1. FILE...: those, as they
 ;; are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in; nothing of Emacs's changed: said, no Emacs
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
-;; uses: 2. scripts/flow-load.sh, a flow's step the coordinator runs: the
+;; uses: 2. Another load going: waited for. scripts/flow-load.sh, a flow's step the coordinator runs: the
 ;; branch's merge loaded, each exit status, run twice.
 
 (require 'server)
@@ -77,7 +77,8 @@ a side commit: a long history, as this config's."
 Emacs side, config.el loading config/a.el, which loads config/a/one.el;
 packages.el, init.el. Its folder."
   (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "config-reload/config-") t))))
-    (dolist (file '("scripts/config-reload.sh" "scripts/flow-load.sh" "scripts/ui.sh" "config/emacs/reload.el"))
+    (dolist (file '("scripts/config-reload.sh" "scripts/flow-load.sh" "scripts/ui.sh" "scripts/lock.sh"
+                    "config/emacs/reload.el"))
       (make-directory (file-name-directory (expand-file-name file dir)) t)
       (copy-file (expand-file-name file +test-root) (expand-file-name file dir)))
     (+test-crs--git dir "init" "-q")
@@ -158,6 +159,7 @@ started, gone after. SPEC: (SETUP DIR [USER-DIR])."
     (let ((process-environment
            (append (list (concat "EMACS_SOCKET_NAME=" socket)
                          (concat "EMACSCLIENT=" (or +test-crs--client "emacsclient"))
+                         (concat "LOAD_LOCK=" dir ".git/load.lock") "LOCK_POLL=0.1"
                          "NO_COLOR=1")
                    process-environment)))
       (cons (apply #'call-process "bash" nil t nil (expand-file-name "scripts/config-reload.sh" dir) args)
@@ -330,6 +332,50 @@ with no parent: 2."
         (should (eql (car run) 2))
         (should (string-match-p "config-reload\\.sh: " (cdr run)))))))
 
+;; ====== ONE LOAD AT A TIME ======
+
+(ert-deftest config-reload-script/waits-for-another-load ()
+  "Another load into Emacs going (lib-reload.sh's): it waits, saying which,
+your Emacs not asked meanwhile, then loads; the lock let go. Nothing to
+load: it waits for none."
+  (let* ((dir (+test-crs--config))
+         (lock (concat dir ".git/load.lock"))
+         (asked (concat dir ".git/asked"))
+         (client (concat dir ".git/client"))
+         (output (generate-new-buffer " *config-reload*"))
+         (other (start-process "lib-reload.sh" nil "sh" "-c" "sleep 60; :" "lib-reload.sh"))
+         process)
+    (+test-crs--merge dir '(("config/a/one.el" . "(defun +test-crs-one () 'x)")))
+    (with-temp-file client (insert (format "#!/bin/sh\n: >'%s'\nexit 1\n" asked)))
+    (set-file-modes client #o755)
+    (unwind-protect
+        (progn
+          (make-symbolic-link (format "%d lib-reload.sh 10:00:00 lib-reload.sh agent-ui" (process-id other)) lock)
+          (+test-crs--write dir '(("docs/y.md" . "y")))
+          (should (eql (car (+test-crs--run dir "/nonexistent/socket" "docs/y.md")) 0))
+          (setq process
+                (let ((process-environment (append (list (concat "EMACSCLIENT=" client) (concat "LOAD_LOCK=" lock)
+                                                         "LOCK_POLL=0.1" "NO_COLOR=1")
+                                                   process-environment)))
+                  (make-process :name "config-reload" :buffer output :connection-type 'pipe
+                                :command (list "bash" (expand-file-name "scripts/config-reload.sh" dir)))))
+          (should (+test-wait-for
+                   (lambda ()
+                     (string-search (format "waiting to load into your Emacs: lib-reload.sh agent-ui (pid %d, since 10:00:00)"
+                                            (process-id other))
+                                    (with-current-buffer output (buffer-string))))
+                   10))
+          (should-not (file-exists-p asked))
+          (delete-file lock)
+          (should (+test-wait-for (lambda () (not (process-live-p process))) 10))
+          ;; It went on: this client answers for no Emacs.
+          (should (file-exists-p asked))
+          (should (eql (process-exit-status process) 3))
+          (should-not (file-symlink-p lock)))
+      (dolist (each (list process other))
+        (when (process-live-p each) (delete-process each)))
+      (kill-buffer output))))
+
 ;; ====== FLOW-LOAD ======
 
 (defun +test-crs--load (dir socket &rest env)
@@ -341,6 +387,7 @@ SOCKET's, ENV over its environment: (STATUS . OUTPUT)."
                    (list "AGENT_WORKSPACE_BRANCH=feature" "AGENT_WORKSPACE_ISSUE=doom-x"
                          (concat "EMACS_SOCKET_NAME=" socket)
                          (concat "EMACSCLIENT=" (or +test-crs--client "emacsclient"))
+                         (concat "LOAD_LOCK=" dir ".git/load.lock") "LOCK_POLL=0.1"
                          "NO_COLOR=1")
                    process-environment)))
       (cons (call-process "bash" nil t nil (expand-file-name "scripts/flow-load.sh" dir))

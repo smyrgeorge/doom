@@ -38,6 +38,10 @@
 # all the same; an autoload cookie (;;;###autoload) added or changed is the
 # one thing that waits for doom sync.
 #
+# One load into your Emacs at a time, this script's and config-reload.sh's,
+# whoever starts them: another waits, saying for which (scripts/lock.sh,
+# LOAD_LOCK the lock).
+#
 # EMACSCLIENT (default emacsclient) reaches your Emacs; AGENT_LIBS (default
 # ~/dev) has the working copies; PACKAGES (default: this config's packages.el)
 # has their recipes; DOOM (default ~/.config/emacs/bin/doom) syncs. Exit
@@ -50,6 +54,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
+# shellcheck source=scripts/lock.sh
+. "$ROOT/scripts/lock.sh"
 
 LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 
@@ -90,6 +96,12 @@ ask() {
   reply=${reply#\"}
   printf '%s' "${reply%\"}"
 }
+
+# ====== ONE LOAD AT A TIME ======
+# Its build folder too: until this script ends.
+
+trap lock_free EXIT
+lock_load "$name" || exit 1
 
 # ====== WHERE YOUR EMACS HAS IT ======
 
@@ -161,7 +173,7 @@ defaults=$(mktemp "${TMPDIR:-/tmp}/lib-reload-defaults.XXXXXX")
 before=$(mktemp "${TMPDIR:-/tmp}/lib-reload-before.XXXXXX")
 vlog=$(mktemp "${TMPDIR:-/tmp}/lib-reload-$name-defaults.XXXXXX")
 form_file=$(mktemp "${TMPDIR:-/tmp}/lib-reload-form.XXXXXX")
-trap 'rm -f "$compile" "$defaults" "$before" "$form_file"' EXIT
+trap 'rm -f "$compile" "$defaults" "$before" "$form_file"; lock_free' EXIT
 cat >"$defaults" <<'EOF'
 ;; -*- lexical-binding: t; -*-
 ;; Its variables and faces as a fresh Emacs has them, each file of

@@ -282,6 +282,10 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - `scripts/flow-publish.sh` publishes an issue's branch of every library that has it, with these scripts, as the step
   `publish` of the crew's [flow](agent-workspace.md#once-its-approved), with no agent in it. It checks again what it had
   to rebase. Its exit status: 0 published (or nothing to), 1 the change's fault, anything else a question for you.
+- Publishes of different libraries run at the same time, each in a folder of its own. Their full checks still take turns.
+  A publish of a library that another one publishes waits, and says which.
+- One load into your Emacs runs at a time, `lib-reload.sh`'s or `config-reload.sh`'s, whoever starts it. Another waits,
+  and says which.
 - `lib-reload.sh` links what straight's build folder lacks, compiles there in a process of its own, then loads what
   your Emacs has loaded of the library (what it loads on first use too: agent-ui's types) and empties its caches.
 - A variable whose default changed in the library (a table's new entry, a new default) gets its new one, as a restart
@@ -303,7 +307,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time. Beside it, `lib-check.lock.queue` has the turns of those that wait |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 | `LIB_CHECK_TIMES` | `~/.cache/agent-libraries/times` | Where the times of a library's tests are kept, a file a library, for `test` to start the slowest first in any checkout |
-| `LIB_PUBLISH_DIR` | `~/.cache/agent-libraries/publish` | Where `flow-publish.sh` makes its worktrees, removed as it ends |
+| `LIB_PUBLISH_DIR` | `~/.cache/agent-libraries/publish` | Where `flow-publish.sh` makes its worktrees, in a folder for each run (`run.PID`), removed as it ends. A library being published has its lock there (`NAME.lock`) |
+| `LOAD_LOCK` | `~/.cache/agent-libraries/load.lock` | The lock that keeps loads into your Emacs one at a time |
+| `LOCK_POLL` | 1 | Seconds between two looks at one of these two locks, for a script that waits |
 
 ### The tests on another machine
 

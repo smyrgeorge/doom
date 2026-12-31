@@ -64,7 +64,9 @@
 ;; an issue's branch of each library pushed or landed, in order, from
 ;; worktrees of its own, removed after; checked again when rebased, its
 ;; branch moved with the worktree that has it; each exit status; run twice,
-;; two at once, after one killed.
+;; after one killed; two at once on different libraries, one after the
+;; other on the same; stopped as it waits. scripts/lock.sh, its locks and
+;; lib-reload's: one load at a time.
 ;; lib-check's --quick: the tests that cover a change chosen (its file's, those
 ;; a table names, a helper's, those named), what none covers said; compile,
 ;; alone, lint and those tests alone; its pass recorded apart, refused by
@@ -204,6 +206,9 @@ user's."
             (list (concat "LIB_CHECK_STAMPS=" (make-temp-name (+test-tmp-file "lib-scripts/stamps-")))))
           (unless (seq-some (lambda (var) (string-prefix-p "LIB_CHECK_TIMES=" var)) env)
             (list (concat "LIB_CHECK_TIMES=" (make-temp-name (+test-tmp-file "lib-scripts/times-")))))
+          ;; Nor the lock of the user's loads.
+          (unless (seq-some (lambda (var) (string-prefix-p "LOAD_LOCK=" var)) env)
+            (list (concat "LOAD_LOCK=" (make-temp-name (+test-tmp-file "lib-scripts/load-")))))
           (list "NO_COLOR=1" (concat "EMACS=" +test-lib--emacs)
                 ;; Who rebases, in lib-push.sh.
                 "GIT_AUTHOR_NAME=t" "GIT_AUTHOR_EMAIL=t@t" "GIT_COMMITTER_NAME=t" "GIT_COMMITTER_EMAIL=t@t"
@@ -215,7 +220,7 @@ user's."
                 "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES"
                 ;; Nor a flow's step's.
                 "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_ISSUE" "LIB_ISSUE_BRANCH" "LIB_ISSUE_WORKTREES"
-                "LIB_CHECK_FAILED" "LIB_PUBLISH_DIR" "LIB_PUBLISH_POLL" "MELPAZOID_DOCKER"
+                "LIB_CHECK_FAILED" "LIB_PUBLISH_DIR" "LOCK_POLL" "MELPAZOID_DOCKER"
                 ;; No agent-workspace to ask for a place for a test suite:
                 ;; the user's crew's never taken.
                 "DOOM_EMACS_DIR=/no/such/doom")
@@ -2778,24 +2783,33 @@ esac
                             (shell-quote-argument libs) (shell-quote-argument +test-lib--emacs))
                     #o755))
 
+(defun +test-lib--runs (libs)
+  "What flow-publish.sh's runs have in LIBS now: their folders and locks."
+  (and (file-exists-p (concat libs "publish"))
+       (directory-files (concat libs "publish") nil "\\`[^.]")))
+
 (defun +test-lib--publish (libs &rest env)
   "flow-publish.sh on LIBS for the branch feat/doom-x-y, ENV (VAR=value
 each) over its environment: (STATUS . OUTPUT). Its worktrees are gone
 after, whatever its status."
-  (let ((run (apply #'+test-lib--run +test-lib--publish
-                    (append env
-                            (list "AGENT_WORKSPACE_BRANCH=feat/doom-x-y" "AGENT_WORKSPACE_ISSUE=doom-x"
-                                  (concat "AGENT_LIBS=" libs)
-                                  (concat "LIB_CHECK_STAMPS=" libs "stamps")
-                                  (concat "LIB_PUBLISH_DIR=" libs "publish")
-                                  "LIB_PUBLISH_POLL=0.1"
-                                  (concat "LOG_DIR=" libs "logs")
-                                  (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--clean-report))
-                                  (concat "PACKAGES=" libs "packages.el")
-                                  (concat "EMACSCLIENT=" (+test-lib--publish-client libs)))))))
-    (should-not (file-exists-p (concat libs "publish")))
+  (let ((run (apply #'+test-lib--run-publish libs env)))
+    (should-not (+test-lib--runs libs))
     (should-not (string-search "/publish/" (+test-lib--git (concat libs "agent-workflow") "worktree" "list")))
     run))
+
+(defun +test-lib--run-publish (libs &rest env)
+  "As `+test-lib--publish', whatever is there after."
+  (apply #'+test-lib--run +test-lib--publish
+           (append env
+                   (list "AGENT_WORKSPACE_BRANCH=feat/doom-x-y" "AGENT_WORKSPACE_ISSUE=doom-x"
+                         (concat "AGENT_LIBS=" libs)
+                         (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                         (concat "LIB_PUBLISH_DIR=" libs "publish")
+                         "LOCK_POLL=0.1"
+                         (concat "LOG_DIR=" libs "logs")
+                         (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--clean-report))
+                         (concat "PACKAGES=" libs "packages.el")
+                         (concat "EMACSCLIENT=" (+test-lib--publish-client libs))))))
 
 (defun +test-lib--loads (libs)
   "The libraries loaded into the stand-in Emacs, in order; forgotten then."
@@ -3007,27 +3021,196 @@ machine back, published. A test failing there: 1, its builder's."
     (should (eql (car (+test-lib--publish libs (+test-lib--remote libs +test-lib--heavy))) 0))
     (should-not (equal (+test-lib--on-github libs "agent-workflow") first))))
 
-(ert-deftest lib-scripts/publish-one-at-a-time ()
-  "What one killed left (its folder, a worktree in it) removed, then it
-goes on; another that runs waited for."
+(defun +test-lib--gone ()
+  "The pid of a process that ended."
+  (let ((process (start-process "gone" nil "true")))
+    (while (process-live-p process) (accept-process-output process 0.1))
+    (process-id process)))
+
+(defun +test-lib--stand-in (script)
+  "A process that runs as SCRIPT would, by its name, for a minute."
+  (start-process script nil "sh" "-c" "sleep 60; :" script))
+
+(defun +test-lib--publishing (libs branch issue &rest env)
+  "flow-publish.sh started on LIBS for BRANCH of ISSUE, ENV over its
+environment: its process, its output in its buffer."
+  (let ((process-environment
+         (+test-lib--environment
+          (append env
+                  (list (concat "AGENT_WORKSPACE_BRANCH=" branch) (concat "AGENT_WORKSPACE_ISSUE=" issue)
+                        (concat "AGENT_LIBS=" libs) (concat "LIB_CHECK_STAMPS=" libs "stamps")
+                        (concat "LIB_PUBLISH_DIR=" libs "publish") "LOCK_POLL=0.1"
+                        (concat "LIB_CHECK_LOCK=" libs "check.lock") "LIB_CHECK_POLL=0.1"
+                        (concat "LOAD_LOCK=" libs "load.lock") (concat "LOG_DIR=" libs "logs-" issue)
+                        (concat "MELPAZOID_REPORT=" (+test-lib--report libs +test-lib--clean-report))
+                        (concat "PACKAGES=" libs "packages.el")
+                        (concat "EMACSCLIENT=" (+test-lib--publish-client libs)))))))
+    (make-process :name issue :noquery t :connection-type 'pipe :buffer (generate-new-buffer " *flow-publish*")
+                  :command (list "bash" +test-lib--publish))))
+
+(defun +test-lib--says (process text)
+  "Wait for PROCESS to have written TEXT."
+  (unless (+test-wait-for (lambda () (string-search text (+test-lib--said process))) 30)
+    (ert-fail (list "It didn't say" text (+test-lib--said process)))))
+
+(ert-deftest lib-scripts/publish-after-one-killed ()
+  "What a killed run left (its lock, its folder, a worktree in it) removed,
+its pid another program's since or nobody's; what a run that goes on has
+is left alone."
   (let* ((libs (+test-lib--libs))
          (dir (+test-lib--issue libs))
          (work (concat libs "publish/"))
-         (gone (let ((process (start-process "gone" nil "true")))
-                 (while (process-live-p process) (accept-process-output process 0.1))
-                 (process-id process))))
+         (copy (concat libs "agent-workflow"))
+         (other (+test-lib--stand-in "flow-publish.sh"))
+         (theirs (format "run.%d" (process-id other))))
     (+test-lib--pass libs "agent-workflow" (+test-lib--git dir "rev-parse" "HEAD"))
-    (+test-lib--write (concat work "holder") (format "%d\n" gone))
-    (+test-lib--git (concat libs "agent-workflow") "worktree" "add" "-q" "--detach" (concat work "agent-workflow"))
-    (let ((run (+test-lib--publish libs)))
-      (should (eql (car run) 0))
-      (should (string-search (format "one that ended without cleaning up (pid %d)" gone) (cdr run))))
-    ;; One that ends in a second.
-    (let ((other (start-process "other" nil "sh" "-c" "sleep 1; rm -rf \"$1\"" "sh" work)))
-      (+test-lib--write (concat work "holder") (format "%d\n" (process-id other)))
-      (let ((run (+test-lib--publish libs)))
-        (should (eql (car run) 0))
-        (should (string-search (format "waiting: another publishes (pid %d)" (process-id other)) (cdr run)))))))
+    (make-directory work t)
+    (unwind-protect
+        (progn
+          ;; One that goes on, on agent-ui.
+          (make-symbolic-link (format "%d flow-publish.sh 10:00:00 doom-z publishes it" (process-id other))
+                              (concat work "agent-ui.lock"))
+          (+test-lib--git (concat libs "agent-ui") "worktree" "add" "-q" "--detach" (concat work theirs "/agent-ui"))
+          ;; This Emacs's pid: alive, and no flow-publish.sh.
+          (dolist (pid (list (+test-lib--gone) (emacs-pid)))
+            (make-symbolic-link (format "%d flow-publish.sh 10:00:00 doom-y publishes it" pid)
+                                (concat work "agent-workflow.lock"))
+            (+test-lib--git copy "worktree" "add" "-q" "--detach" (format "%srun.%d/agent-workflow" work pid))
+            (let ((run (+test-lib--run-publish libs)))
+              (should (eql (car run) 0))
+              (should (string-search (format "one that ended without letting go (pid %d): its lock taken over" pid) (cdr run)))
+              (should (string-search (format "one that ended without cleaning up (pid %d)" pid) (cdr run))))
+            (should (equal (+test-lib--runs libs) (list "agent-ui.lock" theirs)))
+            (should-not (string-search "/publish/" (+test-lib--git copy "worktree" "list"))))
+          (should (file-exists-p (concat work theirs "/agent-ui/.git")))
+          (should (string-search theirs (+test-lib--git (concat libs "agent-ui") "worktree" "list"))))
+      (delete-process other))))
+
+(ert-deftest lib-scripts/publish-two-libraries-at-once ()
+  "Two on different libraries go at once, each in its folder: one's check
+going, the other publishes its own, checked already. A third, on the
+first's library, waits, saying for which; stopped as it waits, it ends at
+once, the first left alone; the first goes on to publish."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (head (+test-lib--git dir "rev-parse" "HEAD"))
+         (ui (+test-lib--worktree libs "agent-ui" "ken" "feat/doom-y-z"))
+         (ui-head (+test-lib--commit libs ui "a.txt" "a\n"))
+         processes)
+    (+test-lib--pass libs "agent-ui" ui-head)
+    (+test-lib--git (concat libs "agent-workflow") "branch" "feat/doom-w-w" "main")
+    ;; The full checks' turn, held till the test lets it go.
+    (+test-lib--hold (concat libs "check.lock"))
+    (unwind-protect
+        (let ((first (+test-lib--publishing libs "feat/doom-x-y" "doom-x")))
+          (push first processes)
+          (+test-lib--says first "waiting: another check runs")
+          (should (equal (+test-lib--runs libs) (list "agent-workflow.lock" (format "run.%d" (process-id first)))))
+          ;; Another library's: published meanwhile.
+          (let ((second (+test-lib--publishing libs "feat/doom-y-z" "doom-y")))
+            (push second processes)
+            (should (+test-wait-for (lambda () (not (process-live-p second))) 30))
+            (should (eql (process-exit-status second) 0))
+            (should (equal (+test-lib--on-github libs "agent-ui") ui-head)))
+          (should (process-live-p first))
+          (should (file-exists-p (format "%spublish/run.%d/agent-workflow/.git" libs (process-id first))))
+          ;; The same library's.
+          (let ((third (+test-lib--publishing libs "feat/doom-w-w" "doom-w" "LOCK_POLL=60")))
+            (push third processes)
+            (+test-lib--says third (format "waiting to publish agent-workflow: doom-x (feat/doom-x-y) publishes it (pid %d, since "
+                                           (process-id first)))
+            (signal-process third 'TERM)
+            (should (+test-wait-for (lambda () (not (process-live-p third))) 5))
+            (should (eql (process-exit-status third) 130)))
+          (should (equal (+test-lib--runs libs) (list "agent-workflow.lock" (format "run.%d" (process-id first)))))
+          (delete-directory (concat libs "check.lock") t)
+          (should (+test-wait-for (lambda () (not (process-live-p first))) 60))
+          (should (eql (process-exit-status first) 0))
+          (should (equal (+test-lib--on-github libs "agent-workflow") head))
+          (should-not (+test-lib--runs libs)))
+      (+test-lib--end processes))))
+
+(ert-deftest lib-scripts/one-load-at-a-time ()
+  "Another load into Emacs going: lib-reload.sh waits, saying which, its
+Emacs sent nothing and its build folder left meanwhile, then loads; the
+lock let go. Stopped as it waits: it ends at once, the other's lock kept.
+One left by a load that was killed: taken over."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (lock (concat libs "load.lock"))
+         (other (+test-lib--stand-in "config-reload.sh"))
+         (holds (lambda (pid) (make-symbolic-link (format "%d config-reload.sh 10:00:00 config-reload.sh 1a2b Bell" pid) lock)))
+         (start (lambda (poll)
+                  (let ((process-environment
+                         (+test-lib--environment
+                          (list (concat "AGENT_LIBS=" libs) (concat "PACKAGES=" libs "packages.el") (concat "LOAD_LOCK=" lock)
+                                (concat "LOCK_POLL=" poll) (concat "EMACSCLIENT=" (+test-lib--client libs build))))))
+                    (make-process :name "lib-reload" :noquery t :connection-type 'pipe
+                                  :buffer (generate-new-buffer " *lib-reload*")
+                                  :command (list "bash" +test-lib--reload "agent-workflow")))))
+         (waits (format "waiting to load into your Emacs: config-reload.sh 1a2b Bell (pid %d, since 10:00:00)"
+                        (process-id other)))
+         processes)
+    (unwind-protect
+        (progn
+          (funcall holds (process-id other))
+          (let ((stopped (funcall start "60")))
+            (push stopped processes)
+            (+test-lib--says stopped waits)
+            (signal-process stopped 'TERM)
+            (should (+test-wait-for (lambda () (not (process-live-p stopped))) 5))
+            (should (file-symlink-p lock)))
+          (let ((process (funcall start "0.1")))
+            (push process processes)
+            (+test-lib--says process waits)
+            (should-not (+test-lib--forms libs))
+            (should (file-symlink-p (expand-file-name "agent-workflow-gone.el" build)))
+            (delete-file lock)
+            (should (+test-wait-for (lambda () (not (process-live-p process))) 60))
+            (should (eql (process-exit-status process) 0))
+            (should (length= (+test-lib--forms libs) 2))
+            (should-not (file-symlink-p lock)))
+          (funcall holds (+test-lib--gone))
+          (let ((run (+test-lib--reload libs build (concat "LOAD_LOCK=" lock))))
+            (should (eql (car run) 0))
+            (should (string-search "its lock taken over" (cdr run)))
+            (should-not (file-symlink-p lock)))
+          ;; No lock can be made there.
+          (let ((run (+test-lib--reload libs build (concat "LOAD_LOCK=" libs "packages.el/load.lock"))))
+            (should (eql (car run) 1))
+            (should (string-search "lib-reload.sh: its lock can't be made" (cdr run)))))
+      (+test-lib--end processes)
+      (delete-process other))))
+
+(ert-deftest lib-scripts/a-dead-lock-taken-by-one ()
+  "Several that find one left by a killed script: one takes it at a time,
+none beside another."
+  (let* ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "lib-scripts/lock-") t)))
+         (lock (concat dir "a.lock"))
+         (script (+test-lib--write (concat dir "taker.sh")
+                                   (format "ROOT=%s; . \"$ROOT/scripts/ui.sh\"; . \"$ROOT/scripts/lock.sh\"
+trap lock_free EXIT
+for _ in 1 2 3; do
+  lock_take '%s' x y || exit 1
+  mkdir '%sin' || exit 9
+  sleep 0.02
+  rmdir '%sin'
+  lock_free
+done
+" (shell-quote-argument (directory-file-name +test-root)) lock dir dir)))
+         (process-environment (append '("LOCK_POLL=0.01" "NO_COLOR=1") process-environment)))
+    (make-symbolic-link (format "%d taker.sh 10:00:00 x" (+test-lib--gone)) lock)
+    (let ((processes (mapcar (lambda (n) (make-process :name (format "taker-%d" n) :noquery t :connection-type 'pipe
+                                                       :buffer (generate-new-buffer " *taker*")
+                                                       :command (list "bash" script)))
+                             (number-sequence 1 8))))
+      (unwind-protect
+          (progn
+            (should (+test-wait-for (lambda () (not (seq-some #'process-live-p processes))) 60))
+            (dolist (process processes)
+              (should (eql (process-exit-status process) 0)))
+            (should-not (file-symlink-p lock)))
+        (+test-lib--end processes)))))
 
 (ert-deftest lib-scripts/publish-stopped ()
   "Stopped (TERM) while a check compiles: it ends at once, what it ran
@@ -3035,7 +3218,6 @@ stopped, its worktrees gone, nothing pushed."
   (let* ((libs (+test-lib--libs))
          (_ (+test-lib--issue libs))
          (first (+test-lib--on-github libs "agent-workflow"))
-         (pid-file (concat libs "publish/agent-workflow/compile.pid"))
          (process-environment
           (+test-lib--environment
            (list "AGENT_WORKSPACE_BRANCH=feat/doom-x-y" (concat "AGENT_LIBS=" libs)
@@ -3043,6 +3225,7 @@ stopped, its worktrees gone, nothing pushed."
                  (concat "LOG_DIR=" libs "logs") "SLEEP_AT=compile")))
          (process (make-process :name "publish" :noquery t :connection-type 'pipe
                                 :command (list "bash" +test-lib--publish)))
+         (pid-file (format "%spublish/run.%d/agent-workflow/compile.pid" libs (process-id process)))
          pid)
     (should (+test-wait-for (lambda ()
                               (and (file-exists-p pid-file)
@@ -3054,7 +3237,7 @@ stopped, its worktrees gone, nothing pushed."
     (should (+test-wait-for (lambda () (not (process-live-p process))) 20))
     (should (eql (process-exit-status process) 130))
     (should (+test-wait-for (lambda () (not (process-attributes pid))) 5))
-    (should-not (file-exists-p (concat libs "publish")))
+    (should-not (+test-lib--runs libs))
     (should (equal (+test-lib--on-github libs "agent-workflow") first))))
 
 ;; ====== LIB-CHECK --QUICK ======
