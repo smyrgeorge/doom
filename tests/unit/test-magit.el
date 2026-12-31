@@ -1,6 +1,7 @@
 ;;; tests/unit/test-magit.el -*- lexical-binding: t; -*-
 ;; config/git.el, config/git/magit.el: the commit graph like tig (box-drawing lines, lanes in
-;; colour, the date and author in the margin), git-delta diffs without the
+;; colour, the date and author in the margin; in the status buffer, on the
+;; commits' lines), git-delta diffs without the
 ;; delta settings of ~/.gitconfig (--no-gitconfig: its line numbers broke
 ;; staging / discarding hunks, "corrupt patch"), TODOs in the status buffer.
 ;; Real git (and delta, rg when installed) in temp repos, with a temp HOME and
@@ -146,13 +147,13 @@ the margin."
   (should (equal magit-log-margin '(t "%Y-%m-%d %H:%M " magit-log-margin-width t 18))))
 
 (ert-deftest magit/status-commits-open-with-the-graph ()
-  "The status buffer's commits: the same graph, 20 of them, recent and
+  "The status buffer's commits: the same graph, 40 of them, recent and
 unpushed ones open."
   (should (equal (get 'magit-status-mode 'magit-log-default-arguments)
                  '("--graph" "--color" "-n256" "--decorate")))
   ;; No margin: it took the window's width from the diffs too (L L shows it).
   (should (equal magit-status-margin '(nil "%Y-%m-%d %H:%M " magit-log-margin-width t 18)))
-  (should (= magit-log-section-commit-count 20))
+  (should (= magit-log-section-commit-count 40))
   (should (eq (alist-get 'recent magit-section-initial-visibility-alist) 'show))
   (should (eq (alist-get 'unpushed magit-section-initial-visibility-alist) 'show)))
 
@@ -285,9 +286,9 @@ margin."
 
 (ert-deftest magit/status-recent-commits-open-with-the-graph ()
   "SPC g g without an upstream: \"Recent commits\" (magit makes it an
-`unpushed' section, folded) open, 20 of them, the graph drawn."
+`unpushed' section, folded) open, 40 of them, the graph drawn."
   (+test-magit-with-repo nil
-    (dotimes (i 25)
+    (dotimes (i 45)
       (+test-magit--git "commit" "-q" "--allow-empty" "-m" (format "commit %d" i)))
     (+test-magit--status)
     (with-current-buffer (magit-get-mode-buffer 'magit-status-mode)
@@ -296,9 +297,9 @@ margin."
         (should (string-prefix-p "Recent commits"
                                  (buffer-substring-no-properties (oref recent start) (oref recent end))))
         (should-not (oref recent hidden))
-        (should (= (length (oref recent children)) 20))
+        (should (= (length (oref recent children)) 40))
         (should (equal (mapcar #'cadr (+test-magit--displays (oref recent start) (oref recent end)))
-                       (make-list 20 ?*))))
+                       (make-list 40 ?*))))
       ;; Magit's own default: folded.
       (let ((magit-section-initial-visibility-alist
              (seq-remove (lambda (e) (memq (car e) '(recent unpushed)))
@@ -370,6 +371,159 @@ hides or shows it."
           (should unpushed)
           (should-not (oref unpushed hidden))
           (should (= (length (oref unpushed children)) 1)))))))
+
+;; ====== THE STATUS BUFFER'S AUTHORS AND DATES ======
+
+(defconst +test-magit--info-re
+  "\\` Tester \\{13\\}[0-9]\\{4\\}-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]\\'"
+  "A commit line's author and date as drawn: a stretch, 18 columns of author.")
+
+(defun +test-magit--infos (window)
+  "The overlays drawing the commits' author and date in WINDOW, in order."
+  (with-current-buffer (window-buffer window)
+    (sort (seq-filter (lambda (ov) (and (overlay-get ov 'after-string)
+                                        (eq (overlay-get ov 'window) window)))
+                      (overlays-in (point-min) (point-max)))
+          (lambda (a b) (< (overlay-end a) (overlay-end b))))))
+
+(defmacro +test-magit-with-status-window (columns &rest body)
+  "BODY in the status buffer, alone in WINDOW in a frame COLUMNS wide."
+  (declare (indent 1))
+  `(let ((size (window-total-width (frame-root-window))))
+     (unwind-protect
+         (progn
+           (set-frame-size nil ,columns (frame-height))
+           (+test-magit--status)
+           (let* ((status (magit-get-mode-buffer 'magit-status-mode))
+                  (window (get-buffer-window status)))
+             (delete-other-windows window)
+             (with-current-buffer status
+               (run-window-configuration-change-hook)
+               ,@body)))
+       (set-frame-size nil size (frame-height)))))
+
+(ert-deftest magit/status-commits-show-author-and-date ()
+  "Each recent commit's author and date once, right-aligned at the end of its
+line, in the log margin's look; no margin, the text as it was."
+  (+test-magit-with-repo nil
+    (dotimes (i 3)
+      (+test-magit--git "commit" "-q" "--allow-empty" "-m" (format "commit %d" i)))
+    (+test-magit-with-status-window 100
+      (let* ((infos (+test-magit--infos window))
+             (recent (+test-magit--section 'unpushed)))
+        (should (equal (mapcar #'overlay-end infos)
+                       (mapcar (lambda (section) (1- (oref section end))) (oref recent children))))
+        (dolist (ov infos)
+          (let ((string (overlay-get ov 'after-string)))
+            (should (string-match-p +test-magit--info-re string))
+            ;; 18 + 1 + 16 columns, and one free at the window's edge.
+            (should (equal (get-text-property 0 'display string)
+                           `(space :align-to (- right (,(* 36 (window-font-width window)))))))
+            (should (eq (get-text-property 1 'face string) 'magit-log-author))
+            (should (eq (get-text-property (1- (length string)) 'face string) 'magit-log-date))
+            (should-not (overlay-get ov 'display))))
+        (should-not (cdr (window-margins window)))
+        ;; Copied: the line and the hash as before.
+        (goto-char (oref (car (oref recent children)) start))
+        (should (string-match-p "\\`[0-9a-f]+ \\* main commit 2\\'"
+                                (filter-buffer-substring (point) (line-end-position))))
+        (should (eq (oref (magit-current-section) type) 'commit))
+        (magit-copy-section-value nil)
+        (should (equal (current-kill 0) (string-trim (+test-magit--git "rev-parse" "HEAD"))))
+        ;; RET, at the line's start and at its end.
+        (dolist (pos (list (point) (1- (line-end-position))))
+          (with-current-buffer status
+            (goto-char pos)
+            (save-window-excursion
+              (call-interactively #'magit-show-commit)
+              (should (derived-mode-p 'magit-revision-mode)))))
+        ;; Refreshed: once again, none left over.
+        (with-current-buffer status
+          (magit-refresh-buffer)
+          (should (= (length (+test-magit--infos window)) 3)))))))
+
+(ert-deftest magit/status-unpushed-and-unpulled-show-author-and-date ()
+  (+test-magit-with-repo nil
+    (let ((bare (make-temp-file (+test-tmp-file "magit-remote-") t)))
+      (+test-magit--git "commit" "-q" "--allow-empty" "-m" "base")
+      (+test-magit--git "init" "-q" "--bare" bare)
+      (+test-magit--git "remote" "add" "origin" bare)
+      (+test-magit--git "commit" "-q" "--allow-empty" "-m" "theirs")
+      (+test-magit--git "push" "-q" "-u" "origin" "main")
+      (+test-magit--git "reset" "-q" "--hard" "HEAD~1")
+      (+test-magit--git "commit" "-q" "--allow-empty" "-m" "mine")
+      (+test-magit-with-status-window 100
+        (dolist (type '(unpushed unpulled))
+          (let ((section (+test-magit--section type)))
+            (should (= (length (oref section children)) 1))
+            (should (= (seq-count (lambda (ov) (<= (oref section start) (overlay-start ov)
+                                                   (overlay-end ov) (oref section end)))
+                                  (+test-magit--infos window))
+                       1))))))))
+
+(ert-deftest magit/status-long-subject-cut-before-the-author ()
+  "A subject longer than the room left is cut with …; its text stays."
+  (+test-magit-with-repo nil
+    (let ((subject (concat "long " (make-string 100 ?x))))
+      (+test-magit--git "commit" "-q" "--allow-empty" "-m" subject)
+      (+test-magit-with-status-window 100
+        (let* ((ov (car (+test-magit--infos window)))
+               (start (save-excursion (goto-char (overlay-start ov)) (line-beginning-position))))
+          (should (equal (overlay-get ov 'display) "…"))
+          ;; 62 columns, the …, one free; then the author, date and one free.
+          (should (= (- (overlay-start ov) start) 62))
+          (should (string-suffix-p subject (buffer-substring-no-properties start (overlay-end ov)))))))))
+
+(ert-deftest magit/status-author-and-date-follow-the-width ()
+  "Hidden in a pane where they'd leave fewer than 40 columns, back once it's
+wide; each window of the buffer by its own width."
+  (+test-magit-with-repo nil
+    (+test-magit--git "commit" "-q" "--allow-empty" "-m" "x")
+    (+test-magit-with-status-window 160
+      (should (= (length (+test-magit--infos window)) 1))
+      (let ((other (split-window window 60 'right)))
+        (set-window-buffer other status)
+        (run-window-configuration-change-hook)
+        (should-not (+test-magit--infos window))
+        (should (= (length (+test-magit--infos other)) 1))
+        (delete-window other)
+        (run-window-configuration-change-hook)
+        (should (= (length (+test-magit--infos window)) 1))
+        ;; None left over from the window deleted.
+        (should (= (length +my/magit--commit-info-overlays) 1))))))
+
+(ert-deftest magit/status-author-and-date-once-with-the-margin ()
+  "L L: in the margin, not on the lines; again: back on the lines."
+  (+test-magit-with-repo nil
+    (+test-magit--git "commit" "-q" "--allow-empty" "-m" "x")
+    (+test-magit-with-status-window 100
+      (magit-toggle-margin)
+      (should (equal (cdr (window-margins window)) 36))
+      (should-not (+test-magit--infos window))
+      (magit-refresh-buffer)
+      (should-not (+test-magit--infos window))
+      (magit-toggle-margin)
+      (should-not (cdr (window-margins window)))
+      (should (= (length (+test-magit--infos window)) 1)))))
+
+(ert-deftest magit/status-diffs-whole-beside-the-author-and-date ()
+  "An unstaged change open in the status buffer: no margin, nothing drawn on
+its lines."
+  (+test-magit-with-repo nil
+    (+test-magit--write "f.txt" "a\n")
+    (+test-magit--git "add" ".")
+    (+test-magit--git "commit" "-qm" "f")
+    (+test-magit--write "f.txt" (concat (make-string 95 ?b) "\n"))
+    (+test-magit-with-status-window 100
+      (let ((unstaged (+test-magit--section 'unstaged)))
+        (magit-section-show (car (oref unstaged children)))
+        (run-window-configuration-change-hook)
+        (goto-char (oref unstaged start))
+        (should (search-forward (concat "+" (make-string 95 ?b)) (oref unstaged end) t))
+        (should-not (cdr (window-margins window)))
+        (should (= (window-body-width window) 100))
+        (should (= (length (+test-magit--infos window)) 1))
+        (should (> (overlay-start (car (+test-magit--infos window))) (oref unstaged end)))))))
 
 ;; ====== DELTA ======
 

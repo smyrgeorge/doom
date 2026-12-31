@@ -10,6 +10,9 @@ panel to stage files from, and a three-way merge for conflicts.
   process log, and the diff shown while you write a commit message, open below as in Doom.
 - Diffs are rendered by `git-delta`.
 - The status buffer lists the repository's TODO comments.
+- The status buffer lists the 40 most recent commits, or those not pushed yet, and those not pulled yet. Each has its
+  author and date at the right end of its line. A subject too long for the room left is cut with `…`. In a pane too
+  narrow for them, the author and date are hidden. `L L` shows them in the margin instead.
 - The log draws the branch graph with lines, a colour per lane. The author and date are in the margin, hidden in a pane
   too narrow for them.
 
