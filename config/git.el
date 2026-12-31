@@ -8,11 +8,12 @@
 
 ;; COMMIT GRAPH
 ;; Commits are shown as a tree, like tig: in the log (l l) and in the status
-;; buffer's commit sections (SPC g g: open, 20 commits), each branch's lane in
+;; buffer's commit sections (SPC g g: open, 40 commits), each branch's lane in
 ;; its own colour, drawn with box-drawing lines instead of ASCII (`*' `|' `/'
-;; `\'). The log has the date and author in the margin; the status buffer
-;; doesn't: a margin takes its width from the whole window, and its diffs and
-;; headers were cut where it starts (L L there shows it, for that buffer).
+;; `\'). The log has the author and date in the margin. The status buffer has
+;; them at the right end of its commits' lines instead (config/git/magit.el):
+;; a margin takes its width from the whole window, and its diffs and headers
+;; were cut where it starts (L L there shows it, for that buffer).
 (defvar +my/magit-graph-glyphs
   '((?* . "●") (?| . "│") (?/ . "╱") (?\\ . "╲") (?- . "─"))
   "How the characters of git's graph are drawn.")
@@ -20,9 +21,11 @@
 ;; THE MARGIN IN A NARROW PANE
 ;; The margin (the log's date and author: 36 columns) is hidden where it would
 ;; leave fewer columns of text than this, and shown again once the pane is
-;; wide enough (config/git/magit.el). L L still hides or shows it.
+;; wide enough (config/git/magit.el). L L still hides or shows it. The status
+;; buffer's authors and dates are hidden and shown again by the same rule.
 (defvar +my/magit-margin-min-text 40
-  "The fewest columns of text a magit buffer's margin may leave its window.")
+  "The fewest columns of text a magit buffer's margin may leave its window
+(in the status buffer: its commits' author and date, their line).")
 
 (after! magit-log
   (put 'magit-log-mode 'magit-log-default-arguments
@@ -34,9 +37,10 @@
   ;; (magit folds "Recent commits"), with more of them.
   (put 'magit-status-mode 'magit-log-default-arguments
        '("--graph" "--color" "-n256" "--decorate"))
-  ;; No margin (see above); its look, when L L shows it, the log's.
+  ;; No margin (see above). Its look is the log's: L L's margin has it, and
+  ;; the author and date on the commits' lines.
   (setq magit-status-margin '(nil "%Y-%m-%d %H:%M " magit-log-margin-width t 18)
-        magit-log-section-commit-count 20)
+        magit-log-section-commit-count 40)
   (add-to-list 'magit-section-initial-visibility-alist '(recent . show))
   (add-to-list 'magit-section-initial-visibility-alist '(unpushed . show)))
 
@@ -88,6 +92,6 @@ its git folder watched while no file of it is open.")
 
 ;; ====== CODE ======
 
-(load! "git/magit")                     ; delta, TODOs, the graph drawn
+(load! "git/magit")                     ; delta, TODOs, the graph, authors and dates
 (load! "git/diff-pane")                 ; SPC g d
 (load! "git/gutter")                    ; the gutter following git outside Emacs
