@@ -290,7 +290,8 @@ its agent's commands say which part it's in, with nothing to report.
 
 The crew's
 [coordinator](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/working-together.md#a-step-that-code-does)
-does the last three steps itself, one issue at a time, in your main checkout:
+does the last three steps itself, in your main checkout, for several issues at once when they
+[don't get in each other's way](#several-issues-at-once):
 
 1. **`publish`:** each agent library the issue changed is pushed to its GitHub's `main`, `~/dev/NAME` moved to it, and
    loaded into your Emacs. With `~/dev/NAME` on another branch (you build a big change there), it lands on that branch
@@ -313,6 +314,25 @@ does the last three steps itself, one issue at a time, in your main checkout:
 - **The first time, and after each change of `build.yml`,** you're asked before a step runs what the file names: `Run
   it` trusts the file as it is.
 - Each command's output is in `.agent-shell/agent-workspace/steps/ISSUE.STEP.log`.
+
+#### Several issues at once
+
+Each repository has its own queue, so a change waits only for those that touch the same code. Up to 4 steps run at once.
+
+| Step | Waits for |
+|---|---|
+| `publish` | Steps on the same libraries, on those they're built on, or on those built on them, and a merge whose suite runs. With no library changed: nothing |
+| `merge` | Another merge, a `load`, and every publish of a library, as its suite loads the libraries. With nothing to merge: nothing |
+| `load` | A merge, or another `load` |
+
+- So `agent-workflow` and `agent-workspace` are published side by side, `agent-workspace` and `agent-workspace-remote`
+  one after the other.
+- The full checks of two publishes still [take turns](ai-agents.md#agent-libraries), and so do their loads into your
+  Emacs. The log of the one that waits says for which.
+- The [flow's pane](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md#the-coordinator-in-the-flows-pane)
+  names the issue that a waiting one waits for.
+- `crew.json` has the limit and what each repository's tests read, under `coordinator`: `steps_at_once` and `reads`
+  ([its options](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-coordinators-options)).
 
 ### investigate
 
@@ -369,7 +389,7 @@ A suite that ends or is killed gives its place back.
   place.
 - A quick one (`--quick`) takes no place, and doesn't wait for a full one.
 - What you run yourself never waits for a place, and takes none. Neither do the flow's own steps
-  ([publish and merge](#once-its-approved)): they run one at a time.
+  ([publish and merge](#once-its-approved)). Of theirs, one full check or suite runs at a time.
 - `tests/run.sh` with a test's name or `unit` takes no place.
 
 ## On its worktree's files
@@ -424,7 +444,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/flows/build.yml` | [build](#build): your step, where a fix waits, then the builder's and the reviewer's, their parts, then those that no agent does |
 | `.agent-workspace/flows/investigate.yml` | [investigate](#investigate): the investigator's step, its fixes sent to `build` |
 | `.agent-workspace/monitors/beads-too-big.el` | [This project's monitors](#this-projects-monitors): the Beads database cleaned up when its journal has grown, while the crew is idle |
-| `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the lead, which a fresh clone starts, the layout and the settings, [scaling](#this-projects-crew) on; each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
+| `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the lead, which a fresh clone starts, the layout and the settings, [scaling](#this-projects-crew) on, [the coordinator's](#several-issues-at-once); each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |
@@ -436,6 +456,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `cmd/agent-workspace` | The package's command line (its `bin/agent-workspace`), for this config's docs and scripts |
 | `examples/agent-workspace.el` | `M-x +my/example-agent-workspace`, with its stand-in agents |
 | `scripts/flow-publish.sh`, `scripts/flow-load.sh` | What the flow's steps `publish` and `load` run ([Once it's approved](#once-its-approved)) |
+| `scripts/lock.sh` | Their locks: one publish at a time on a library, one load at a time into your Emacs |
 | `tests/unit/test-agent-workspace-config.el` | Tests of this config's layer (the package has its own) |
 | `tests/unit/test-agent-workspace-flow.el` | Tests of what comes once a change is approved, on the flow's own file |
 | `tests/e2e/test-agent-workspace.el`, `tests/e2e/test-agent-workspace-sidebar.el` | The app and the crew under treemacs in a GUI Emacs, with this config |

@@ -310,6 +310,8 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
   - Sets a `defface` whose spec changed (a new colour, a new attribute) to its new one, as `eval-defun` does. Named
     `face set again to its new spec`.
   - About 3 seconds; Emacs waits a tenth of one.
+- **One load at a time,** this script's or `config-reload.sh`'s, whoever starts it: another waits, saying which it waits
+  for (`LOAD_LOCK`, `~/.cache/agent-libraries/load.lock`).
 - **What keeps running:** runs, crews and canvases. Their functions change, their state doesn't.
   - If a struct's slots, or the shape of a file a library saves, changed: check that its saved state still reads
     back, or tell the user to restart.
@@ -368,6 +370,8 @@ planner has completed it.
 - **The step `publish`:** on each library of the issue, the full check, then `lib-push.sh`, which pushes (or lands on
   BASE) and loads. A conflict or a failing check returns the issue to the builders, why in its notes.
 - **Several at once:** on different libraries, or the same one.
+  - The step `publish` runs for several issues at once when their libraries are unrelated. The same library, or one and a
+    library it's built on: one after the other ([Steps of a flow](#steps-of-a-flow-scriptsflow-publishsh-and-scriptsflow-loadsh)).
   - One full check runs at a time, whoever starts it: the others wait for it, and run in the order they arrived. Quick
     ones don't wait.
   - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. The step `publish` rebases its
@@ -422,9 +426,19 @@ an agent of the crew uses `lib-check.sh`, any other `lib-push.sh` too.
   | 2, any other | Ask the user | Uncommitted changes or a commit of its own in `~/dev/NAME`, no network, no Docker, the tests' remote machine failing | The branch isn't merged, Emacs loads another config |
 
 - **Run twice, they pass:** what's published or merged already is only loaded again.
-- **`flow-publish.sh` works in worktrees of its own,** in `~/.cache/agent-libraries/publish/` (`LIB_PUBLISH_DIR`),
-  removed as it ends. The scripts find them by `LIB_ISSUE_WORKTREES` and `LIB_ISSUE_BRANCH`, which it alone sets. One
-  runs at a time; a second waits.
+- **`flow-publish.sh` works in worktrees of its own,** in `~/.cache/agent-libraries/publish/run.PID/`
+  (`LIB_PUBLISH_DIR`), removed as it ends. The scripts find them by `LIB_ISSUE_WORKTREES` and `LIB_ISSUE_BRANCH`, which
+  it alone sets. What a killed run left there, the next one removes. It leaves alone that of a run that goes on.
+- **Which run at once:** the flow says what each step holds, and `.agent-workspace/crew.json` the rest
+  (`settings.coordinator`).
+  - `publish` has `holds: changed`: the libraries that have the issue's branch, none for an issue that changes none.
+    `load` has `holds: project`. `merge` holds this config when there's something to merge.
+  - `reads` lists the libraries that each repository's tests read. A step that changes one of them waits for the check to
+    end, and the check for it. So a merge's suite, which loads all six from `~/dev`, never sees one change.
+  - `steps_at_once` is 4.
+  - Run by hand, the scripts have their own locks (`scripts/lock.sh`): one publish at a time on a library, one load at a
+    time into Emacs. A library and one it's built on aren't kept apart then: don't publish the two by hand at once.
+  - The full checks take turns by `lib-check.sh`'s lock.
 - **BASE moved, or no pass recorded:** it runs `lib-check.sh`, then `lib-push.sh` again, 3 checks of a library at most.
   A rebased branch is moved to its new commits, in the agent's worktree that has it too.
 - **It stops at the first library that fails,** and says which were published before it: they stay so, and the builder
@@ -444,6 +458,7 @@ this config lists it wherever the others are:
   A library built on agent-ui or agent-workspace: `lib_on_agent_ui` and `lib_on_agent_workspace` in `lib-where.sh`
   name it, so `lib-check.sh` gives that one's checkout to `make`, and `lib-push.sh` wants its commits on its GitHub
   first. On another: `lib-where.sh` finds its checkout too.
+- `.agent-workspace/crew.json`'s `reads`: a line with the libraries it's built on, and itself in `project`'s.
 - `packages.el` (from `~/dev/NAME` when it's there; while its repository is empty, only once `NAME.el` is in it, as
   agent-workspace-remote), the repos dashboard (`.agent-ui/dashboards/repos.el`), CI's
   unpinned packages (`.github/workflows/tests.yml`).

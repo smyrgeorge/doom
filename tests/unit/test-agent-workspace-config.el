@@ -241,6 +241,41 @@ an idle worker's minute too (doom-8ybr), and no warning."
           (should-not warnings))
       (remhash +test-root agent-workspace--roles-cache))))
 
+(ert-deftest agent-workspace-config/what-the-libraries-tests-read ()
+  "The coordinator's options of this project (doom-7c46.6), read as on a
+fresh clone: 4 steps at once, and what each repository's tests read: a
+library's those it's built on, as scripts/lib-where.sh has them, this
+config's every library. No warning."
+  (let* ((agent-workspace-crew-file "no-local-crew/crew.json")
+         (agent-workspace-local-roles-directory "no-local-roles/")
+         (agent-workspace--roles-quiet t)
+         (agent-workspace--crew-settings (make-hash-table :test #'equal))
+         (agent-workspace--crew-project-settings (make-hash-table :test #'equal))
+         (warnings nil)
+         (folder (lambda (name) (agent-workspace--flow-true-folder (expand-file-name name "~/dev/"))))
+         (built-on (lambda (name)
+                     (cl-loop for (base . test) in '(("agent-ui" . "lib_on_agent_ui")
+                                                     ("agent-workspace" . "lib_on_agent_workspace"))
+                              when (eql 0 (call-process "bash" nil nil nil "-c" "ROOT=$1; . \"$1/scripts/lib-where.sh\"; \"$2\" \"$3\""
+                                                        "bash" (directory-file-name +test-root) test name))
+                              collect (funcall folder base)))))
+    (remhash +test-root agent-workspace--roles-cache)
+    (unwind-protect
+        (cl-letf (((symbol-function 'display-warning) (lambda (_type message &rest _) (push message warnings))))
+          (agent-workspace--steps-limit-check +test-root)
+          (should-not warnings)
+          (should (equal (agent-workspace--steps-limit +test-root) '(4 . ".agent-workspace/crew.json")))
+          (let ((reads (agent-workspace--steps-reads +test-root)))
+            (should (consp reads))
+            (should (equal (funcall built-on "agent-workspace-remote")
+                           (list (funcall folder "agent-ui") (funcall folder "agent-workspace"))))
+            (dolist (name +test-awcfg--libraries)
+              (ert-info (name)
+                (should (equal (sort (cdr (assoc (funcall folder name) reads)) #'string<) (funcall built-on name)))))
+            (should (equal (sort (cdr (assoc (agent-workspace--flow-true-folder +test-root) reads)) #'string<)
+                           (sort (mapcar folder +test-awcfg--libraries) #'string<)))))
+      (remhash +test-root agent-workspace--roles-cache))))
+
 (defconst +test-awcfg--starter-lines-out
   '(("lead" "e23ec9cb" "- When the user asks to move the crew to flows")
     ("investigator" "964c59bb" "Write what you found into the issue")
@@ -562,7 +597,10 @@ them."
           (should (equal (ways "load") '(("done" end) ("failed" back "build"))))
           (should (equal (runs "publish") '(run "scripts/flow-publish.sh")))
           (should (equal (runs "merge") '(merge "tests/run.sh all")))
-          (should (equal (runs "load") '(run "scripts/flow-load.sh"))))
+          (should (equal (runs "load") '(run "scripts/flow-load.sh")))
+          ;; One queue a repository (doom-7c46.6).
+          (should (equal (mapcar (lambda (job) (plist-get (cdr (assoc job jobs)) :holds)) '("publish" "merge" "load"))
+                         '(("changed") nil ("project")))))
         ;; What they run is there, and may be run.
         (dolist (file '("scripts/flow-publish.sh" "tests/run.sh" "scripts/flow-load.sh"))
           (should (file-executable-p (expand-file-name file +test-root)))))
