@@ -53,3 +53,11 @@ n=$(wc -l <runs); [ $n -le %d ] || n=%d
 (ert-deftest github-retry/one-that-works ()
   "Run once, whatever it printed of a host."
   (should (equal (seq-take (+test-github-retry--run "0" (cons 0 +test-github-retry--504)) 2) '(0 1))))
+
+(ert-deftest github-retry/its-questions-answered-again ()
+  "Run again, what it asks is answered y; the first time, nothing is."
+  (let ((asks "TEXT\nif read -r answer; then echo \"told $answer\"; else echo 'told nothing'; fi\ncat <<'TEXT'\n"))
+    (pcase-let ((`(,status ,runs ,output)
+                 (+test-github-retry--run "0" (cons 255 (concat +test-github-retry--504 "\n" asks)) (cons 0 asks))))
+      (should (equal (list status runs) '(0 2)))
+      (should (string-match-p "told nothing\\(.\\|\n\\)*told y" output)))))

@@ -103,7 +103,7 @@ jobs:
       - name: Doom (scripts/emacs.sh)
         run: |
           sudo chown -R 0:0 "$DOOM_EMACS"
-          tests/github/retry.sh docker run --rm -v "$GITHUB_WORKSPACE:/root/.config/doom" -v "$DOOM_EMACS:/root/.config/emacs" \
+          tests/github/retry.sh docker run --rm -i -v "$GITHUB_WORKSPACE:/root/.config/doom" -v "$DOOM_EMACS:/root/.config/emacs" \
             -e EMACS_VERSION "$IMAGE" scripts/emacs.sh
 
       - name: Tools (scripts/tools.sh --check)

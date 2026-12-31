@@ -7,7 +7,7 @@
 # Codeberg answered 504 for some minutes, cloning one of Doom's packages: Doom
 # tries a clone three times, a second apart, so `doom sync' failed, and the
 # macOS job with it, no test run. scripts/emacs.sh and scripts/tools.sh go on
-# from where they were when run again. Here, not in emacs.sh: a change to that
+# from where they were when run again (docker run -i: see below). Here, not in emacs.sh: a change to that
 # one builds Emacs again in the test images.
 #
 # RETRY_PAUSES: the seconds before each new try (default: 18 minutes in all).
@@ -28,8 +28,15 @@ read -ra pauses <<<"${RETRY_PAUSES-60 120 300 600}"
 output=$(mktemp "${TMPDIR:-/tmp}/retry.XXXXXX") || exit 1
 trap 'rm -f "$output"' EXIT
 
+# Run again, its questions are answered y: `doom sync' asks whether to build
+# the packages again after a sync cut short, and fails with no answer.
+answer=no
 for pause in ${pauses[@]+"${pauses[@]}"} last; do
-  "$@" 2>&1 | tee "$output"
+  if [ "$answer" = yes ]; then
+    "$@" < <(yes 2>/dev/null) 2>&1 | tee "$output"
+  else
+    "$@" </dev/null 2>&1 | tee "$output"
+  fi
   status=${PIPESTATUS[0]}
   [ "$status" -ne 0 ] || exit 0
   why=$(grep -aoE "$down" "$output" | tail -1)
@@ -37,6 +44,7 @@ for pause in ${pauses[@]+"${pauses[@]}"} last; do
   [ "$pause" != last ] || break
   ui_warn "a host is down ($why): $1 run again in $pause s"
   sleep "$pause"
+  answer=yes
 done
 ui_fail "a host is still down ($why)"
 exit "$status"

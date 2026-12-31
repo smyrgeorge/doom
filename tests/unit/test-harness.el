@@ -583,7 +583,7 @@ runs the end-to-end ones."
   (with-temp-buffer
     (insert-file-contents (expand-file-name ".github/workflows/tests.yml" +test-root))
     (let (runs)
-      (while (re-search-forward "run: \\(tests/.*\\)" nil t) (push (match-string 1) runs))
+      (while (re-search-forward "run: .*?\\(tests/\\(?:linux/\\)?run\\.sh.*\\)" nil t) (push (match-string 1) runs))
       (should (equal (nreverse runs) '("tests/linux/run.sh unit" "tests/run.sh unit"))))
     (goto-char (point-min))
     (should-not (re-search-forward "E2E_\\|run\\.sh \\(?:e2e\\|all\\)" nil t))))
