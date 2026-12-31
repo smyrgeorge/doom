@@ -1017,7 +1017,9 @@ the run, once."
   "A check reads a copy of its dependencies, which another's deps doesn't
 change, here and on a machine: the shared clone, brought to its latest, is
 put back a commit while the check runs. agent-ui in it is the one it's
-checked against, whatever .deps/ has. The copy is gone after."
+checked against, whatever .deps/ has. A link to a checkout elsewhere is
+copied too (Docker mounts no link's folder), without its .deps/ nor its git
+folder. The copy is gone after."
   (dolist (remote '(nil t))
     (let* ((libs (+test-lib--libs))
            (dir (expand-file-name "agent-workflow/" libs))
@@ -1028,15 +1030,19 @@ checked against, whatever .deps/ has. The copy is gone after."
                         (concat (string-replace "\ntest:\n" "
 test:
 \t@ls $(DEPS_DIR)/dep >read.log; cat $(DEPS_DIR)/agent-ui/agent-ui.el >>read.log
+\t@test -L $(DEPS_DIR)/elsewhere || ls -A $(DEPS_DIR)/elsewhere >>read.log
 " (string-replace "deps compile lint:\n" "lint: back\ndeps compile lint:\n" +test-lib--makefile))
                                 "\nback:\n\t@git -C .deps/dep reset -q --hard HEAD~1 2>/dev/null || rm -f .deps/dep/b.txt\n"))
       (make-directory (expand-file-name ".deps/agent-ui" dir))
+      (dolist (file '("elsewhere.el" ".deps/x" ".git/x"))
+        (+test-lib--write (concat libs "elsewhere/" file) "x\n"))
+      (make-symbolic-link (concat libs "elsewhere") (expand-file-name ".deps/elsewhere" dir))
       (let ((run (apply #'+test-lib--check libs (concat "LIB_CHECK_LOCK=" lock)
                         (and remote (list (+test-lib--remote libs +test-lib--heavy))))))
         (should (eql (car run) 0))
         (should-not (file-exists-p (expand-file-name "b.txt" dep)))
         (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "read.log" dir)) (buffer-string))
-                       "a.txt\nb.txt\n(provide 'agent-ui)\n"))
+                       "a.txt\nb.txt\n(provide 'agent-ui)\nelsewhere.el\n"))
         (should-not (+test-lib--left lock))
         (should-not (file-symlink-p (expand-file-name ".deps/.check" dir)))))))
 

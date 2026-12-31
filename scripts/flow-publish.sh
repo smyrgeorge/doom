@@ -44,8 +44,9 @@
 # library it publishes (LIB_PUBLISH_DIR/NAME.lock, scripts/lock.sh), in the
 # order above, so that no two wait for each other: one on the same library
 # waits, saying which it waits for. What one killed left there is removed by
-# the next. Their full checks run one at a time all the same (lib-check.sh's
-# lock), and so do their loads into your Emacs (lib-reload.sh's). A library
+# the next. Their full checks take turns when their tests run here, and
+# overlap when these run on a remote machine (lib-check.sh); their loads into
+# your Emacs take turns (lib-reload.sh). A library
 # and one it's built on: the coordinator keeps their publishes apart (reads,
 # in .agent-workspace/crew.json), these locks don't.
 #

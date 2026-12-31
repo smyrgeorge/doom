@@ -257,10 +257,13 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   it, and `flow-publish.sh` runs the full check, once for the issues it publishes together.
 - A quick pass is recorded apart, with its test files, for the reviewer: `lib-push.sh` refuses a commit that has only
   that. In an agent's worktree, a quick check doesn't wait for a full one, nor for a place.
-- One full check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
-  agents. A second one waits, saying which holds the lock, then runs. Those that wait run in the order they arrived, a
-  publish's check too. One that's stopped or killed loses its turn. `--no-wait` fails at once instead, when a check runs
-  or waits. A lock left by a check that died is taken over, by the first that waits.
+- One full check runs at a time on your machine, whoever starts it (you, an agent, the crew's): the libraries' tests
+  time their agents. When `test` runs on [another machine](#the-tests-on-another-machine), full checks of different
+  libraries overlap. `deps` and `melpazoid` still take turns, and each check has a copy of its dependencies.
+- A check that waits says for what (the tests on this machine, its library, `deps` or `melpazoid`), and which check it
+  waits for. Those that wait run in the order they arrived, a publish's check too. One that's stopped or killed loses
+  its turn. `--no-wait` fails at once instead, when a check runs or waits. A lock left by a check that died is taken
+  over, by the first that waits.
 - Run by an agent of the crew, a full check is also one of the crew's
   [test suites](agent-workspace.md#test-suites-at-once): it waits for a place too.
 - `lib-check.sh` checks a commit: commit first. Each check passing on it, nothing uncommitted before and after, is
@@ -284,7 +287,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   to rebase. Its exit status: 0 published (or nothing to), 1 the change's fault, anything else a question for you.
 - It publishes up to 4 issues together: their branches on top of each other, one full check of each library, one push
   and one load. Each branch then moves to its own last commit there. If it fails, every branch stays as it was.
-- Publishes of different libraries run at the same time, each in a folder of its own. Their full checks still take turns.
+- Publishes of different libraries run at the same time, each in a folder of its own. Their full checks take turns,
+  unless their tests run on another machine.
   A publish of a library that another one publishes waits, and says which.
 - One load into your Emacs runs at a time, `lib-reload.sh`'s or `config-reload.sh`'s, whoever starts it. Another waits,
   and says which.
@@ -306,7 +310,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs. A quick check's are in its `quick-AGENT/`, or `quick/` in `~/dev` |
 | `LIB_CHECK_ON` | not set | `local`: `lib-check.sh` runs `test` on your machine (on a Mac, in Docker when it's running), even with [another one](#the-tests-on-another-machine) listed |
 | `TESTS_ON` | not set | `local`: `compile`, `alone` and `test` run on the Mac itself, not in Docker |
-| `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock that keeps checks one at a time. Beside it, `lib-check.lock.queue` has the turns of those that wait |
+| `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock of the tests on this machine. Beside it: the other locks (`.deps`, `.melpazoid`, `.NAME`), the turns of those that wait for each (`.queue`), and the checks' copies of their dependencies (`.copies`) |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 | `LIB_CHECK_TIMES` | `~/.cache/agent-libraries/times` | Where the times of a library's tests are kept, a file a library, for `test` to start the slowest first in any checkout |
 | `LIB_PUBLISH_DIR` | `~/.cache/agent-libraries/publish` | Where `flow-publish.sh` makes its worktrees, in a folder for each run (`run.PID`), removed as it ends. A library being published has its lock there (`NAME.lock`) |
@@ -330,10 +334,14 @@ isn't committed:
 
 - **On the machine:** `sh`, `rsync`, `ps`, and the commands in `needs`, Emacs 31 among them.
   `cmd/agent-workspace-remote check` says what's missing, not that one is too old. `bd` and `perl` are for Agent
-  workspace's tests. Agent workspace remote's also need Docker: those that do are skipped without it.
+  workspace's tests. `ssh HOST env` must show a UTF-8 locale (`LANG=C.UTF-8`), else tests with accents in them fail.
+  Agent workspace remote's also need Docker: those that do are skipped without it.
 - **Its keys, and trusting it:** see Agent workspace remote's
   [machines](https://github.com/smyrgeorge/agent-workspace-remote/blob/main/docs/machines.md). Emacs asks you before
   the first run there.
+- **How many at once:** the machine's `max_jobs`, 1 without it. Full checks of different libraries then overlap, their
+  tests taking turns there. With 2, or with two machines, their tests overlap too. Tests that time their agents may miss
+  beside others: give a machine 2 only if it has the processors for both.
 - **Where `test` runs** is said as the check starts. Which machine it was is said once `test` ended, and in `test.log`.
 - **The tests then run on that machine's system,** Linux for example, and no longer on macOS.
 - **A test that fails there** fails the check, its output shown.

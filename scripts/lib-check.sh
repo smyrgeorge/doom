@@ -81,23 +81,23 @@
 # test on a remote machine: when this project's crew.json lists one labelled
 # heavy (agent-workspace-remote's docs/machines.md), test runs there, not
 # here, to leave this machine its CPUs: `cmd/agent-workspace-remote run --on
-# heavy', which sends the checkout's files and its .deps/. Every other check
+# heavy', which sends the checkout's files and the check's own dependencies.
+# Every other check
 # stays here, and --quick whole. The run says so as it starts, and which
 # machine it was once test ended, as test.log does. None listed, or
 # agent-workspace-remote not installed: here, as ever.
 #
-#   - make there gets no variable: AGENT_UI and AGENT_WORKSPACE are paths
-#     here, and .deps/ has links to those checkouts, sent as their files. One
-#     that isn't such a link (a clone of its own, or missing): test isn't run,
-#     rather than against another version. EMACS, JOBS and the files' times
-#     (LIB_CHECK_TIMES) are this machine's too: the machine's own count there.
+#   - make there gets DEPS_DIR alone: AGENT_UI and AGENT_WORKSPACE are paths
+#     here, and the dependencies sent have links to those checkouts, sent as
+#     their files. EMACS, JOBS and the files' times (LIB_CHECK_TIMES) are this
+#     machine's too: the machine's own count there.
 #   - The machine failing (not reached, not trusted, the connection lost, its
 #     time limit passed, no make there), or your Emacs, which reads the list,
 #     not answering, isn't a check that failed: said, exit status 3, nothing
 #     that passed on the commit taken back. test never runs here instead.
 #   - Directly there, never in a container (TESTS_ON=local).
 #   - LIB_CHECK_ON=local: here, whatever the list says.
-#   - The lock and the crew's place are kept meanwhile, as for a test here.
+#   - The crew's place is kept meanwhile, as for a test here.
 #
 # compile, alone, and test on this machine, in a full check and a --quick
 # one: on a Mac, they run in Docker, each in a Linux container of its own,
@@ -120,18 +120,38 @@
 #     the sources would make it slower). They're the container's Emacs's:
 #     keep its version the Mac's.
 #
-# One check at a time on this machine, whoever starts it (you, an agent here,
-# the crew's builders and reviewers): the libraries' tests time their agents, and a
-# second run beside them makes them miss (melpazoid's Docker runs beside
-# them all the same: a test it makes miss is a bug to fix). A second waits,
-# saying which holds the lock, then runs; those that wait run in the order
-# they arrived, one stopped or killed losing its turn. --no-wait: it fails at
-# once instead, when a check runs or waits. A lock left by a check that died
-# is taken over, by the first that waits. LIB_CHECK_LOCK (default
-# ~/.cache/agent-libraries/lib-check.lock) is the lock, LIB_CHECK_LOCK.queue
-# the turns of those that wait. Beside the tests' timing, two would share the
-# clones in .deps/ (an agent's worktree's are links to the working copy's),
-# which `deps' resets.
+# Full checks at once, whoever starts them (you, an agent here, a publish):
+# one whose test runs on this machine has no other such check beside it, as
+# the libraries' tests time their agents, and a second run beside them makes
+# them miss (melpazoid's Docker runs beside them all the same: a test it makes
+# miss is a bug to fix). One whose test runs on a remote machine doesn't wait
+# for that: how many run there is the machine's max_jobs in crew.json (1 by
+# default), which agent-workspace-remote keeps to; what it says of its wait is
+# said here. So with no machine listed, or LIB_CHECK_ON=local, one at a time.
+# Whatever its machine, a check also waits for:
+#
+#   its library  another full check of it: the same logs, maybe the same
+#                checkout
+#   deps         another's check deps, which resets the clones in .deps/ that
+#                checkouts share by links. deps then copies them into a folder
+#                of the check's own (LIB_CHECK_LOCK.copies/PID), which every
+#                later check reads (make's DEPS_DIR), the remote machine sent
+#                it too. In it, agent-ui (and agent-workspace) is the checkout
+#                it's checked against. Skipped (--from), they're copied as
+#                they are
+#   melpazoid    another's melpazoid (one Docker image name, one port), its
+#                tests not waiting for it
+#
+# It says what it waits for, and which check has it. Those that wait go in the
+# order they arrived, one stopped or killed losing its turn. --no-wait: it
+# fails at once instead, before its first check, when another has or waits for
+# one of these. A lock left by a check that died is taken over, by the first
+# that waits; deps' and melpazoid's once what it ran has ended too. The copy it
+# left is removed by the next check.
+#
+# LIB_CHECK_LOCK (default ~/.cache/agent-libraries/lib-check.lock) is the lock
+# of the tests here, the others beside it (.LIBRARY, .deps, .melpazoid), each
+# with the turns of those that wait in its .queue.
 #
 # A --quick one of an agent's worktree doesn't wait for them, nor takes a
 # place for a test suite (below): waiting a full one's 10 minutes would lose
@@ -378,8 +398,11 @@ try_lock() {
 }
 
 say_waiting() {
-  local lock=$1 what=$2
-  ui_info "waiting for $what: another check runs: $(lock_holder "$lock" || echo 'the next one, about to')${BEFORE:+; the first that waits: $BEFORE}"
+  local lock=$1 what=$2 holder
+  holder=$(lock_holder "$lock" || echo 'the next one, about to')
+  # It took the lock as this one looked.
+  case $holder in "${BEFORE%)},"*) BEFORE='' ;; esac
+  ui_info "waiting for $what: another check runs: $holder${BEFORE:+; the first that waits: $BEFORE}"
 }
 
 # LOCK taken once it's this check's turn, WHAT it waits for said (--no-wait: it
@@ -487,10 +510,12 @@ repair_deps() {
 }
 
 # ====== ITS OWN DEPENDENCIES ======
-# A full check's: a folder of LOCK.copies named by its pid, with a copy of each
-# clone in .deps/, so that another check's `deps' changes nothing under it.
-# make is given it as DEPS_DIR. A link to a checkout that no check resets stays
-# one, and agent-ui (and agent-workspace) is the one it's checked against.
+# A full check's: a folder of LOCK.copies named by its pid, with the files of
+# each folder in .deps/, so that another check's `deps' changes nothing under
+# it. make is given it as DEPS_DIR. A link's too (straight's repository of a
+# package): Docker mounts none to a folder outside. agent-ui (and
+# agent-workspace) alone is a link, to the one it's checked against, which make
+# is given by its own path.
 
 COPIES=$LOCK.copies
 OWN_DEPS=$COPIES/$$
@@ -513,11 +538,8 @@ copy_deps() {
     [ "$base" != agent-ui ] || [ -z "$AGENT_UI_DIR" ] || continue
     [ "$base" != agent-workspace ] || [ -z "$AGENT_WORKSPACE_DIR" ] || continue
     real=$(cd "$dep" && pwd -P) || return 1
-    if [ -L "$dep" ] && [ "$(basename "$(dirname "$real")")" != .deps ]; then
-      ln -s "$real" "$OWN_DEPS/$base" || return 1
-    else
-      cp -Rp "$real" "$OWN_DEPS/$base" || return 1
-    fi
+    mkdir "$OWN_DEPS/$base" || return 1
+    tar -C "$real" --exclude ./.git --exclude ./.deps -cf - . | tar -C "$OWN_DEPS/$base" -xpf - || return 1
   done
   [ -z "$AGENT_UI_DIR" ] || ln -s "$AGENT_UI_DIR" "$OWN_DEPS/agent-ui" || return 1
   [ -z "$AGENT_WORKSPACE_DIR" ] || ln -s "$AGENT_WORKSPACE_DIR" "$OWN_DEPS/agent-workspace" || return 1
