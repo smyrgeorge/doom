@@ -1014,7 +1014,8 @@ the run, once."
     (should (equal (length (split-string (cdr run) (regexp-quote (concat "  • test: " says "\n")))) 2))))
 
 (ert-deftest lib-scripts/dependencies-of-its-own ()
-  "A check reads a copy of its dependencies, which another's deps doesn't
+  "make deps is given .deps/, for the next check to find what it cloned.
+A check reads a copy of its dependencies, which another's deps doesn't
 change, here and on a machine: the shared clone, brought to its latest, is
 put back a commit while the check runs. agent-ui in it is the one it's
 checked against, whatever .deps/ has. A link to a checkout elsewhere is
@@ -1032,6 +1033,7 @@ test:
 \t@ls $(DEPS_DIR)/dep >read.log; cat $(DEPS_DIR)/agent-ui/agent-ui.el >>read.log
 \t@test -L $(DEPS_DIR)/elsewhere || ls -A $(DEPS_DIR)/elsewhere >>read.log
 " (string-replace "deps compile lint:\n" "lint: back\ndeps compile lint:\n" +test-lib--makefile))
+                                "\ndeps: given\ngiven:\n\t@echo $(DEPS_DIR) >given.log\n"
                                 "\nback:\n\t@git -C .deps/dep reset -q --hard HEAD~1 2>/dev/null || rm -f .deps/dep/b.txt\n"))
       (make-directory (expand-file-name ".deps/agent-ui" dir))
       (dolist (file '("elsewhere.el" ".deps/x" ".git/x"))
@@ -1043,8 +1045,27 @@ test:
         (should-not (file-exists-p (expand-file-name "b.txt" dep)))
         (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "read.log" dir)) (buffer-string))
                        "a.txt\nb.txt\n(provide 'agent-ui)\nelsewhere.el\n"))
+        (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "given.log" dir)) (buffer-string))
+                       ".deps\n"))
         (should-not (+test-lib--left lock))
         (should-not (file-symlink-p (expand-file-name ".deps/.check" dir)))))))
+
+(ert-deftest lib-scripts/dependencies-of-its-own-in-docker ()
+  "In Docker, compile and alone are given the folder of the check's own
+dependencies to mount, the tests' among them; a quick check has none."
+  (let* ((libs (+test-lib--libs))
+         (mac (+test-lib--system libs "Darwin"))
+         (lock (+test-lib--lock))
+         (log (concat libs "agent-workflow/containers.log")))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (pcase-dolist (`(,args . ,count) '((nil . 2) (("--quick" "extra") . 0)))
+      (should (eql (car (apply #'+test-lib--check libs mac +test-lib--in-docker (concat "LIB_CHECK_LOCK=" lock) args)) 0))
+      (should (equal (with-temp-buffer
+                       (insert-file-contents log)
+                       (how-many (concat " -L " (regexp-quote lock) "\\.copies/[0-9]+ ") (point-min)))
+                     count))
+      (delete-file log))))
 
 (ert-deftest lib-scripts/waiting-for-deps-or-its-library ()
   "Another check bringing the dependencies up to date, or one of the same

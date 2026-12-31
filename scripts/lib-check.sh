@@ -561,7 +561,8 @@ update_deps() {
   if [ "$LIB_WORKTREE" = 1 ]; then
     link_deps || return 1
   fi
-  make deps "${MAKE_ARGS[@]}" || return 1
+  # The checkout's, not this check's own: it lacks none for the next.
+  make deps "${MAKE_ARGS[@]}" DEPS_DIR=.deps || return 1
   [ "$update" = 1 ] || { echo "(--no-update: .deps/ as it is)"; return 0; }
   local dep
   local real
@@ -611,13 +612,14 @@ may_use_docker() {
 
 # scripts/lib-compile.sh with ARGS (what it does, and to what), LOAD_PATH's
 # folders its Emacs's: in Docker if it may, else here. Its own folder is on
-# that path for test-docker.sh to mount it. TESTS_OUT tells it that it's in
+# that path for test-docker.sh to mount it, and the check's own dependencies'
+# (make compile there reads the tests' too). TESTS_OUT tells it that it's in
 # the container: not one of this shell's.
 lib_compile() {
   local load_path=$1 run=()
   shift
   ! may_use_docker || run=(env -u TESTS_OUT scripts/test-docker.sh)
-  [ "$quick" = 0 ] || set -- --nice 10 "$@"
+  if [ "$quick" = 1 ]; then set -- --nice 10 "$@"; else load_path="-L $OWN_DEPS $load_path"; fi
   # shellcheck disable=SC2086 # LOAD_PATH: -L DIR, a word each
   ${run[@]+"${run[@]}"} "$ROOT/scripts/lib-compile.sh" "$EMACS" -Q --batch --eval '(setq load-prefer-newer t)' \
     -L "$ROOT/scripts" $load_path -- "$@"
