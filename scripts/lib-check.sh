@@ -314,7 +314,7 @@ BEFORE=''
 # LOCK's holder, in words: agent-workflow (pid 4242, since 23:45:01).
 lock_holder() {
   local pid lib since
-  read -r pid lib since <"$1/holder" 2>/dev/null || return 1
+  read -r pid lib since 2>/dev/null <"$1/holder" || return 1
   printf '%s (pid %s, since %s)' "$lib" "$pid" "$since"
 }
 
