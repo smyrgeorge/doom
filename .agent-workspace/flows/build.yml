@@ -7,8 +7,8 @@
 #
 # Up to 4 of those run at once (steps_at_once in .agent-workspace/crew.json), one at a time on a repository: a step waits
 # for those that change what it changes, or what its tests read (reads, there). So agent-ui's publish waits for
-# agent-workspace's, and a merge whose suite runs keeps every library as it is. Issues with nothing to do at a step wait
-# for none.
+# agent-workspace's, and a merge whose suite runs keeps every library as it is. An issue with nothing to
+# publish, or nothing to merge, waits for none there.
 name: build
 description: >-
   A change to this config or to an agent library, built by a builder and reviewed by a reviewer, then pushed, merged and

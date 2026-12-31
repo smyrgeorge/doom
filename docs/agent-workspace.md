@@ -333,6 +333,7 @@ Each repository has its own queue, so a change waits only for those that touch t
   names the issue that a waiting one waits for.
 - `crew.json` has the limit and what each repository's tests read, under `coordinator`: `steps_at_once` and `reads`
   ([its options](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-coordinators-options)).
+  After an edit, `gR` in the app reads it.
 
 ### investigate
 
