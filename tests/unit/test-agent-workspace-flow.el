@@ -130,15 +130,23 @@ builder in its crew, and what's written down in `out'."
   "Issue ID now, bd's."
   (car (json-parse-string (+test-awflow--run "bd" "show" id "--json") :object-type 'alist :array-type 'list)))
 
+;; What the coordinator does is read in Emacs, never asked of bd in a wait: a
+;; bd show each time round kept Emacs waiting, and took the CPU and the
+;; database from the coordinator's own bd. On a busy machine its steps took
+;; twice as long, and a minute wasn't enough (doom-h81e).
+(defun +test-awflow--settled-p (project &rest ids)
+  "Non-nil if the coordinator does nothing in PROJECT, and will do nothing
+by itself: no look under way or to come, and no step but those of IDS."
+  (not (or (agent-workspace--steps-get project :look)
+           (agent-workspace--steps-get project :timer)
+           (seq-remove (lambda (work) (member (plist-get work :id) ids)) (agent-workspace--steps-get project :works)))))
+
 (defun +test-awflow--went (project id)
   "The coordinator's steps in PROJECT done, till issue ID is closed, or at a
 role's step again, or the user is asked: its status, its assignee and its
 labels."
   (agent-workspace--steps-soon project)
-  (should (+test-wait-for
-           ;; Not looking for steps, doing none, and no look to come.
-           (lambda () (not (seq-some (lambda (key) (agent-workspace--steps-get project key)) '(:look :works :timer))))
-           90))
+  (should (+test-wait-for (lambda () (+test-awflow--settled-p project)) 90))
   (should-not (mapcar (lambda (question) (plist-get question :text)) (agent-workspace-questions project)))
   (let ((issue (+test-awflow--issue id)))
     (list (alist-get 'status issue) (or (alist-get 'assignee issue) "")
@@ -265,13 +273,16 @@ passes every step beside them."
             (remote (+test-awflow--change (concat libs "agent-workspace-remote") "Remote" "agent-workspace-remote"))
             (none (+test-awflow--change nil "None")))
         (agent-workspace--steps-soon project)
-        (+test-awflow--until "nothing to do: closed" (lambda () (+test-awflow--closed-p none)))
+        (+test-awflow--until "nothing to do" (lambda () (+test-awflow--settled-p project flow space)))
+        (should (+test-awflow--closed-p none))
         (let ((waits (+test-awflow--waits project)))
           (should (equal (assoc again waits) (list again "publish" (list flow))))
           (should (equal (assoc remote waits) (list remote "publish" (list space)))))
         (should (equal (+test-awflow--started out "publish") (sort (list flow space none) #'string<)))
         (+test-awflow--go out "publish" space)
-        (+test-awflow--until "agent-workspace-remote after agent-workspace" (lambda () (+test-awflow--closed-p remote)))
+        (+test-awflow--until "agent-workspace-remote after agent-workspace"
+                             (lambda () (+test-awflow--settled-p project flow)))
+        (should (+test-awflow--closed-p remote))
         (should-not (member again (+test-awflow--started out "publish")))
         (+test-awflow--go out "publish" flow)
         (should (equal (car (+test-awflow--went project again)) "closed"))
@@ -291,9 +302,10 @@ library is published."
             (none (+test-awflow--change nil "None")))
         (agent-workspace--steps-soon project)
         ;; It would load a checkout that the merge is about to change.
-        (+test-awflow--until "nothing to merge: at load"
-                             (lambda () (equal (assoc none (+test-awflow--waits project)) (list none "load" (list merge)))))
-        (should (equal (assoc panel (+test-awflow--waits project)) (list panel "publish" (list merge))))
+        (+test-awflow--until "nothing to merge" (lambda () (+test-awflow--settled-p project merge)))
+        (let ((waits (+test-awflow--waits project)))
+          (should (equal (assoc none waits) (list none "load" (list merge))))
+          (should (equal (assoc panel waits) (list panel "publish" (list merge)))))
         (should-not (member panel (+test-awflow--started out "publish")))
         (+test-awflow--go out "suite" "-")
         (should (equal (car (+test-awflow--went project panel)) "closed"))
