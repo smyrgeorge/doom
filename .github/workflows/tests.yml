@@ -98,10 +98,12 @@ jobs:
       # this Emacs). The container runs as root, and Doom's CLI refuses to run
       # as root unless its folder is root's (bin/doom): given to root here,
       # back to the runner's user after (the cache, saved by it, reads it).
+      # Run again when a host its packages come from is down (retry.sh), as on
+      # macOS.
       - name: Doom (scripts/emacs.sh)
         run: |
           sudo chown -R 0:0 "$DOOM_EMACS"
-          docker run --rm -v "$GITHUB_WORKSPACE:/root/.config/doom" -v "$DOOM_EMACS:/root/.config/emacs" \
+          tests/github/retry.sh docker run --rm -i -v "$GITHUB_WORKSPACE:/root/.config/doom" -v "$DOOM_EMACS:/root/.config/emacs" \
             -e EMACS_VERSION "$IMAGE" scripts/emacs.sh
 
       - name: Tools (scripts/tools.sh --check)
@@ -209,12 +211,14 @@ jobs:
           key: brew-macos-${{ steps.macos.outputs.version }}-${{ hashFiles('scripts/emacs.sh', 'scripts/tools.sh') }}-${{ steps.brew-cache.outputs.week }}
 
       # emacs-plus's Emacs.app, then Doom's modules and `doom sync'.
+      # A host down for some minutes (Codeberg was) fails no job:
+      # run again after a pause (tests/github/retry.sh).
       - name: Emacs and Doom (scripts/emacs.sh)
-        run: scripts/emacs.sh
+        run: tests/github/retry.sh scripts/emacs.sh
 
       # Doom's tools, the modules' servers, formatters and linters, the fonts.
       - name: Tools (scripts/tools.sh)
-        run: scripts/tools.sh
+        run: tests/github/retry.sh scripts/tools.sh
 
       - name: Homebrew's downloads (saved)
         if: steps.brew-restore.outputs.cache-hit != 'true'

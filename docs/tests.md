@@ -146,6 +146,7 @@ page in a covered frame.
 | `tests/unit/test-lsp-LANGUAGE.el` | A language server's settings (`test-lsp-rust.el`: `config/lsp/rust.el`), sharing `tests/helper-lsp.el` |
 | `tests/e2e/test-NAME.el` | What needs a GUI: WebKit pages, child frames, the merge on screen ([disabled](#the-end-to-end-tests-are-disabled)) |
 | `tests/linux/` | The same tests on Linux, in Docker |
+| `tests/github/` | What only GitHub's runs use |
 | `tests/fixtures/` | What tests load: `diff-emacs.el` is the Emacs that `cmd/diff` starts in `test-cmd.el` |
 
 - `test-keys.el` checks the keys of both systems. `+test-on-macos` and `+test-on-linux`, in `tests/helper.el`, run code
@@ -214,6 +215,11 @@ README sets up yours, so every push tests the installers too. There are three jo
 - Agent UI, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and agent-panel aren't
   pinned: each run clones their latest commits, as a fresh install does, never the cached ones. agent-workspace-remote
   isn't installed there yet: its GitHub is empty.
+- A package host that's down for a few minutes doesn't fail a job. When `emacs.sh` (or `tools.sh`, on macOS) fails and
+  its output says a host didn't answer, `tests/github/retry.sh` runs it again, up to 4 times over 18 minutes. Any other
+  failure ends the job at once.
+- "The job was not acquired by Runner" on a macOS job, cancelled after 15 minutes, means GitHub had no Mac free. Nothing
+  ran: `gh run rerun RUN_ID --failed` starts it again.
 - PDF.js is downloaded (`tests/assets.el`), so no unit test skips for want of it.
 - A newer push to a branch cancels the run still going there.
 - When a job fails, its failed test files' logs (`TEST_LOGS`) are kept with the run for 14 days, an artifact per job:
