@@ -12,7 +12,8 @@
 ;; are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in; nothing of Emacs's changed: said, no Emacs
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
 ;; uses: 2. Another load going: waited for. scripts/flow-load.sh, a flow's step the coordinator runs: the
-;; branch's merge loaded, each exit status, run twice.
+;; branch's merge loaded, each exit status, run twice; of two merged
+;; together, each its own.
 
 (require 'server)
 
@@ -413,6 +414,26 @@ file failing: 1."
       (+test-crs--git dir "checkout" "-q" "main")
       (+test-crs--git dir "merge" "-q" "--no-ff" "--no-edit" "refs/heads/feature")
       (should (eql (car (+test-crs--load dir (plist-get setup :socket))) 1)))))
+
+(ert-deftest config-reload-script/a-flow-s-load-of-two-merged-together ()
+  "Two branches merged one after the other, main moved to the last merge: each
+one's load has its own files, not the other's."
+  (let ((dir (+test-crs--config)))
+    (+test-crs (setup dir)
+      (dolist (branch '(("feature" "config/a/one.el" . "(defun +test-crs-one () 'merged)")
+                        ("other" "config/a.el" . "(defvar +test-crs-a 1)\n(defvar +test-crs-b 2)\n(load! \"a/one\")")))
+        (+test-crs--git dir "checkout" "-q" "-b" (car branch) "main")
+        (+test-crs--commit dir "On the branch" (list (cdr branch))))
+      (+test-crs--git dir "checkout" "-q" "--detach" "main")
+      (dolist (branch '("feature" "other"))
+        (+test-crs--git dir "merge" "-q" "--no-ff" "--no-edit" (concat "refs/heads/" branch)))
+      (+test-crs--git dir "checkout" "-q" "-B" "main")
+      (pcase-dolist (`(,branch ,own ,not) '(("feature" "config/a/one\\.el" "config/a\\.el")
+                                            ("other" "config/a\\.el" "config/a/one\\.el")))
+        (let ((run (+test-crs--load dir (plist-get setup :socket) (concat "AGENT_WORKSPACE_BRANCH=" branch))))
+          (should (eql (car run) 0))
+          (should (+test-crs--said run (concat "  ✔ " own " (")))
+          (should-not (+test-crs--said run (concat "  ✔ " not " ("))))))))
 
 (ert-deftest config-reload-script/a-flow-s-load-of-nothing ()
   "No branch, none of that name, one with nothing of its own, one changing

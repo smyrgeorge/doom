@@ -254,7 +254,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   working copy is on: `X.el`'s are `tests/X-tests.el`, a test helper's are those that require it, and
   `scripts/lib-tests.sh` has a table for the rest. Name more after it (`--quick minimap room`). It says which test files
   it ran, and each changed file that no test covers. It fetches nothing and runs no melpazoid. The crew's builders run
-  it, and `flow-publish.sh` runs the full check once an issue.
+  it, and `flow-publish.sh` runs the full check, once for the issues it publishes together.
 - A quick pass is recorded apart, with its test files, for the reviewer: `lib-push.sh` refuses a commit that has only
   that. In an agent's worktree, a quick check doesn't wait for a full one, nor for a place.
 - One full check runs at a time, whoever starts it (you, an agent, the crew's): the libraries' tests time their
@@ -282,6 +282,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - `scripts/flow-publish.sh` publishes an issue's branch of every library that has it, with these scripts, as the step
   `publish` of the crew's [flow](agent-workspace.md#once-its-approved), with no agent in it. It checks again what it had
   to rebase. Its exit status: 0 published (or nothing to), 1 the change's fault, anything else a question for you.
+- It publishes up to 4 issues together: their branches on top of each other, one full check of each library, one push
+  and one load. Each branch then moves to its own last commit there. If it fails, every branch stays as it was.
 - Publishes of different libraries run at the same time, each in a folder of its own. Their full checks still take turns.
   A publish of a library that another one publishes waits, and says which.
 - One load into your Emacs runs at a time, `lib-reload.sh`'s or `config-reload.sh`'s, whoever starts it. Another waits,

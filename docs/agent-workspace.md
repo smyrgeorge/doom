@@ -158,7 +158,7 @@ role file here has a limit.
   selected by its label. An issue labelled `agent-ui` gets it a worktree of `~/dev/agent-ui` on the issue's branch, in
   `.agent-shell/repositories/NAME/agent-ui`, NAME the agent's. It runs the
   [quick check](ai-agents.md#agent-libraries) on its commit (`scripts/lib-check.sh NAME --quick`): the tests that cover
-  the change, which it names in its notes. The full check runs once, at the step `publish`.
+  the change, which it names in its notes. The full check runs at the step `publish`.
 - An issue that changes both keeps both, under the one issue.
 - Then it hands the issue to the reviewer, with everything committed and what it started in the background stopped, and
   ends its turn.
@@ -334,6 +334,20 @@ Each repository has its own queue, so a change waits only for those that touch t
 - `crew.json` has the limit and what each repository's tests read, under `coordinator`: `steps_at_once` and `reads`
   ([its options](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-coordinators-options)).
   After an edit, `gR` in the app reads it.
+
+#### Several issues with one check
+
+Issues that wait at `publish` for the same library, or at `merge`, go together, up to 4 (`batch` in `build.yml`). So the
+long part runs once for all of them: a library's full check, or the whole suite.
+
+- **`publish`** puts their branches on top of each other, checks the result, pushes it and loads it once. Each issue's
+  branch then points at its own last commit in the library.
+- **`merge`** gives each issue a merge commit of its own, then runs the suite once. `load` is done for each issue, with
+  its own files.
+- An issue never waits for others to come: alone, it goes at once.
+- **When it fails,** each half is tried again, down to one issue alone. Only an issue that fails alone goes back to
+  `build`. Until then, its branch has no commit of another issue.
+- The step's log names each issue, and what was published for it.
 
 ### investigate
 

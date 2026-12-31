@@ -13,9 +13,11 @@
 # run by anyone else (you, an agent without one), on the working copy.
 #
 # scripts/flow-publish.sh, which isn't an agent, names them itself:
-# LIB_ISSUE_BRANCH, an issue's branch, and LIB_ISSUE_WORKTREES, a folder with
-# a worktree of each library that has it (NAME, detached at the branch's
-# commit: an agent's worktree may have the branch itself). Whoever runs it.
+# LIB_ISSUE_BRANCH, an issue's branch (or several issues', to say), and
+# LIB_ISSUE_WORKTREES, a folder with a worktree of each library that has it
+# (NAME, detached at the branch's commit, or at the last of several put on top
+# of each other: an agent's worktree may have the branch itself). Whoever runs
+# it.
 #
 # AGENT_REPOSITORIES (default the main checkout's .agent-shell/repositories)
 # has the agents' worktrees.

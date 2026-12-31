@@ -65,7 +65,10 @@
 ;; worktrees of its own, removed after; checked again when rebased, its
 ;; branch moved with the worktree that has it; each exit status; run twice,
 ;; after one killed; two at once on different libraries, one after the
-;; other on the same; stopped as it waits. scripts/lock.sh, its locks and
+;; other on the same; stopped as it waits. Several issues at once (doom-7c46.3):
+;; one check, one push and one load a library, each branch moved to its own
+;; last commit once that's done, left as it was otherwise; in conflict, no
+;; check; main or a branch moving meanwhile; killed after the push. scripts/lock.sh, its locks and
 ;; lib-reload's: one load at a time.
 ;; lib-check's --quick: the tests that cover a change chosen (its file's, those
 ;; a table names, a helper's, those named), what none covers said; compile,
@@ -219,7 +222,7 @@ user's."
                 ;; looked for unless a test gives them.
                 "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES"
                 ;; Nor a flow's step's.
-                "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_ISSUE" "LIB_ISSUE_BRANCH" "LIB_ISSUE_WORKTREES"
+                "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_ISSUE" "AGENT_WORKSPACE_BATCH" "LIB_ISSUE_BRANCH" "LIB_ISSUE_WORKTREES"
                 "LIB_CHECK_FAILED" "LIB_PUBLISH_DIR" "LOCK_POLL" "MELPAZOID_DOCKER"
                 ;; No agent-workspace to ask for a place for a test suite:
                 ;; the user's crew's never taken.
@@ -2493,19 +2496,20 @@ user's to merge and push, not to run lib-push.sh, which wouldn't push them."
 
 ;; ====== A LIBRARY BUILT ON AGENT-WORKSPACE ======
 
-(defun +test-lib--telegram (libs)
-  "A stand-in agent-workspace-telegram in LIBS, built on agent-workspace
-\(its main file there): its Makefile noting each target with the Agent UI
-and Agent workspace it's given, its main file. Its folder."
-  (let ((dir (expand-file-name "agent-workspace-telegram/" libs)))
+(defun +test-lib--telegram (libs &optional name)
+  "A stand-in agent-workspace-telegram (or NAME) in LIBS, built on
+agent-workspace (its main file there): its Makefile noting each target with
+the Agent UI and Agent workspace it's given, its main file. Its folder."
+  (let* ((name (or name "agent-workspace-telegram"))
+         (dir (expand-file-name (concat name "/") libs)))
     (+test-lib--write (expand-file-name "agent-workspace/agent-workspace.el" libs) "(provide 'agent-workspace)\n")
     (+test-lib--write (expand-file-name "Makefile" dir)
-                      (string-replace "agent-workflow.el agent-workflow-extra.el" "agent-workspace-telegram.el"
+                      (string-replace "agent-workflow.el agent-workflow-extra.el" (concat name ".el")
                                       (string-replace "AGENT_UI=$(AGENT_UI)\""
                                                       "AGENT_UI=$(AGENT_UI) AGENT_WORKSPACE=$(AGENT_WORKSPACE)\""
                                                       +test-lib--makefile)))
-    (+test-lib--write (expand-file-name "agent-workspace-telegram.el" dir)
-                      ";;; agent-workspace-telegram.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workspace-telegram)\n")
+    (+test-lib--write (expand-file-name (concat name ".el") dir)
+                      (format ";;; %s.el --- x  -*- lexical-binding: t; -*-\n(provide '%s)\n" name name))
     dir))
 
 (defun +test-lib--check-telegram (libs &rest args)
@@ -2766,7 +2770,9 @@ NO_SERVER. Its file."
         (make-symbolic-link file (format "%sbuilds/%s/%s.el" libs name name) t))))
   (+test-lib--write (concat libs "packages.el")
                     (mapconcat (lambda (name) (format "(package! %s :recipe (:local-repo \"~/dev/%s\"))\n" name name))
-                               '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram") ""))
+                               '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-telegram"
+                                 "agent-workspace-remote")
+                               ""))
   (+test-lib--write (concat libs "publish-client")
                     (format "#!/bin/sh
 [ -n \"$NO_SERVER\" ] && exit 1
@@ -3239,6 +3245,208 @@ stopped, its worktrees gone, nothing pushed."
     (should (+test-wait-for (lambda () (not (process-attributes pid))) 5))
     (should-not (+test-lib--runs libs))
     (should (equal (+test-lib--on-github libs "agent-workflow") first))))
+
+;; ====== FLOW-PUBLISH, SEVERAL ISSUES ======
+
+(defconst +test-lib--several "AGENT_WORKSPACE_BATCH=doom-x feat/doom-x-y\ndoom-z feat/doom-z-w"
+  "What flow-publish.sh is told of two issues.")
+
+(defun +test-lib--second (libs file text)
+  "FILE holding TEXT committed on agent-workflow's branch feat/doom-z-w of
+LIBS, from main, in ken's worktree: that worktree."
+  (let ((dir (+test-lib--worktree libs "agent-workflow" "ken" "feat/doom-z-w")))
+    (+test-lib--commit libs dir file text)
+    dir))
+
+(defun +test-lib--subjects (dir ref)
+  "The subjects of REF's commits in DIR, the last first."
+  (split-string (+test-lib--git dir "log" "--format=%s" ref) "\n"))
+
+(defun +test-lib--times (text output)
+  "How many times OUTPUT has TEXT."
+  (1- (length (split-string output (regexp-quote text)))))
+
+(ert-deftest lib-scripts/publish-several ()
+  "Two issues of a library, GitHub's main moved: one check, one push, one
+load; each branch at its own last commit there, with its worktree, nothing
+uncommitted there lost; each issue named, one without a branch too. Again:
+nothing pushed, no branch moved."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (other (+test-lib--second libs "b.txt" "b\n"))
+         (copy (concat libs "agent-workflow"))
+         (batch (concat +test-lib--several "\ndoom-n ")))
+    (+test-lib--theirs libs "c.txt" "c\n")
+    (+test-lib--write (concat dir "/notes.txt") "mine\n")
+    (+test-lib--write (concat dir "/agent-workflow-extra.el") "edited\n")
+    (let ((run (+test-lib--publish libs batch)))
+      (should (eql (car run) 0))
+      (should (equal (+test-lib--times "for lib-push.sh: every check passed on" (cdr run)) 1))
+      (should (equal (+test-lib--times "==> Pushed" (cdr run)) 1))
+      (should (equal (+test-lib--loads libs) '("agent-workflow")))
+      (should (string-match-p "✔ doom-x: agent-workflow, on its GitHub's main: [0-9a-f]+ Change a.txt" (cdr run)))
+      (should (string-match-p "✔ doom-z: agent-workflow, on its GitHub's main: [0-9a-f]+ Change b.txt" (cdr run)))
+      (should (string-search "doom-n: no library has its branch" (cdr run))))
+    (let ((head (+test-lib--on-github libs "agent-workflow")))
+      (should (equal (+test-lib--subjects copy "main") '("Change b.txt" "Change a.txt" "Change c.txt" "First")))
+      (dotimes (_ 2)
+        (should (equal (+test-lib--git copy "rev-parse" "main") head))
+        (should (equal (+test-lib--git other "rev-parse" "HEAD") head))
+        (should (equal (+test-lib--git dir "rev-parse" "HEAD") (+test-lib--git copy "rev-parse" "main~1")))
+        (should (equal (+test-lib--git dir "symbolic-ref" "--short" "HEAD") "feat/doom-x-y"))
+        (should (equal (+test-lib--git dir "status" "--porcelain") "M agent-workflow-extra.el\n?? notes.txt"))
+        (let ((run (+test-lib--publish libs batch)))
+          (should (eql (car run) 0))
+          (should-not (string-search "==> Pushed" (cdr run))))
+        (should (equal (+test-lib--on-github libs "agent-workflow") head))))))
+
+(ert-deftest lib-scripts/publish-several-that-fail ()
+  "A check failing: 1, nothing pushed, each branch as it was, though GitHub's
+main moved. In conflict with each other, or with main: 1, no check run and
+no other library pushed. One line alone: as one issue, its branch rebased
+even so."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (other (+test-lib--second libs "b.txt" "b\n"))
+         (ui (+test-lib--worktree libs "agent-ui"))
+         (heads (lambda () (mapcar (lambda (dir) (+test-lib--git dir "rev-parse" "HEAD")) (list dir other ui))))
+         (fails (lambda (says &rest env)
+                  (let ((before (funcall heads))
+                        (github (mapcar (lambda (name) (+test-lib--on-github libs name)) '("agent-ui" "agent-workflow")))
+                        (run (apply #'+test-lib--publish libs +test-lib--several env)))
+                    (should (eql (car run) 1))
+                    (should (string-search says (cdr run)))
+                    (should (equal (funcall heads) before))
+                    (should (equal (mapcar (lambda (name) (+test-lib--on-github libs name)) '("agent-ui" "agent-workflow"))
+                                   github))
+                    (cdr run)))))
+    (+test-lib--theirs libs "c.txt" "c\n")
+    ;; agent-ui's branch has nothing of its own yet.
+    (funcall fails "agent-workflow: lint failed on " "FAIL_AT=lint")
+    (+test-lib--loads libs)
+    (+test-lib--pass libs "agent-ui" (+test-lib--commit libs ui "a.txt" "a\n"))
+    (let ((before (+test-lib--git dir "rev-parse" "HEAD")))
+      (+test-lib--commit libs other "a.txt" "another\n")
+      (should-not (string-search "lib-check.sh:" (funcall fails "the branches of doom-x, doom-z conflict")))
+      (+test-lib--git other "reset" "-q" "--hard" "HEAD~1")
+      (+test-lib--theirs libs "b.txt" "theirs\n")
+      (funcall fails "or with main's commits")
+      (should-not (+test-lib--loads libs))
+      (should (eql (car (+test-lib--publish libs "AGENT_WORKSPACE_BATCH=doom-x feat/doom-x-y" "FAIL_AT=lint")) 1))
+      (should-not (equal (+test-lib--git dir "rev-parse" "HEAD") before))
+      (should (equal (+test-lib--subjects dir "HEAD") '("Change a.txt" "Change b.txt" "Change c.txt" "First"))))))
+
+(ert-deftest lib-scripts/publish-several-libraries ()
+  "One issue changes agent-workspace, another that and agent-workspace-remote:
+both libraries published, agent-workspace first."
+  (let* ((libs (+test-lib--libs))
+         (names '("agent-workspace" "agent-workspace-remote")))
+    (+test-lib--telegram libs "agent-workspace-remote")
+    ;; Its checks: the remote's stand-ins.
+    (+test-lib--write (concat libs "agent-workspace/Makefile")
+                      (with-temp-buffer
+                        (insert-file-contents (concat libs "agent-workspace-remote/Makefile"))
+                        (string-replace "agent-workspace-remote.el" "agent-workspace.el" (buffer-string))))
+    (+test-lib--write (concat libs "agent-workspace/agent-workspace.el")
+                      ";;; agent-workspace.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-workspace)\n")
+    (dolist (name (append '("agent-ui" "agent-workflow") names)) (+test-lib--github libs name))
+    (let ((first (+test-lib--worktree libs "agent-workspace"))
+          (second (+test-lib--worktree libs "agent-workspace" "ken" "feat/doom-z-w"))
+          (remote (+test-lib--worktree libs "agent-workspace-remote" "ken" "feat/doom-z-w")))
+      (+test-lib--commit libs first "a.txt" "a\n")
+      (+test-lib--commit libs second "b.txt" "b\n")
+      (+test-lib--commit libs remote "b.txt" "b\n")
+      (let ((run (+test-lib--publish libs +test-lib--several)))
+        (should (eql (car run) 0))
+        (should (equal (+test-lib--loads libs) names))
+        (should (equal (+test-lib--times "for lib-push.sh: every check passed on" (cdr run)) 2)))
+      (should (equal (+test-lib--subjects second "HEAD") '("Change b.txt" "Change a.txt" "First")))
+      (should (equal (+test-lib--on-github libs "agent-workspace") (+test-lib--git second "rev-parse" "HEAD")))
+      (should (equal (+test-lib--git first "rev-parse" "HEAD") (+test-lib--git second "rev-parse" "HEAD~1")))
+      (should (equal (+test-lib--on-github libs "agent-workspace-remote") (+test-lib--git remote "rev-parse" "HEAD"))))))
+
+(ert-deftest lib-scripts/publish-several-land ()
+  "The working copy on another branch, one issue's branch made on the other's:
+landed there, nothing pushed, each at its own last commit."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs "feat/coordinator"))
+         (other (+test-lib--worktree libs "agent-workflow" "ken" "feat/doom-z-w" "feat/doom-x-y"))
+         (copy (concat libs "agent-workflow"))
+         (refs (+test-lib--refs libs)))
+    (+test-lib--commit libs other "b.txt" "b\n")
+    (+test-lib--commit libs "agent-workflow" "c.txt" "c\n")
+    (let ((run (+test-lib--publish libs +test-lib--several)))
+      (should (eql (car run) 0))
+      (should (string-search "doom-x: agent-workflow, on feat/coordinator, nothing pushed: " (cdr run))))
+    (should (equal (+test-lib--refs libs) refs))
+    (should (equal (+test-lib--subjects copy "feat/coordinator") '("Change b.txt" "Change a.txt" "Change c.txt" "First")))
+    (should (equal (+test-lib--git other "rev-parse" "HEAD") (+test-lib--git copy "rev-parse" "feat/coordinator")))
+    (should (equal (+test-lib--git dir "rev-parse" "HEAD") (+test-lib--git copy "rev-parse" "feat/coordinator~1")))))
+
+(ert-deftest lib-scripts/publish-several-as-things-move ()
+  "GitHub's main moving during the check: put together again on it, checked
+again, then pushed. A commit made on a branch meanwhile: the rest published,
+that branch left with it, 2; again: published too."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (other (+test-lib--second libs "b.txt" "b\n"))
+         (go (concat libs "go"))
+         (process (+test-lib--publishing libs "" "several" +test-lib--several (concat "TEST_WAITS=" go)))
+         mine)
+    (unwind-protect
+        (progn
+          (+test-lib--says process "test and melpazoid, at once")
+          (+test-lib--theirs libs "c.txt" "c\n")
+          (setq mine (+test-lib--commit libs dir "more.txt" "more\n"))
+          (+test-lib--write go "")
+          (should (+test-wait-for (lambda () (not (process-live-p process))) 60))
+          (should (eql (process-exit-status process) 2))
+          (let ((said (+test-lib--said process)))
+            (should (equal (+test-lib--times "for lib-push.sh: every check passed on" said) 2))
+            (should (string-search "published, but feat/doom-x-y changed meanwhile" said))))
+      (+test-lib--end (list process)))
+    (should-not (+test-lib--runs libs))
+    (should (equal (+test-lib--git dir "rev-parse" "HEAD") mine))
+    (should (equal (+test-lib--git other "rev-parse" "HEAD") (+test-lib--on-github libs "agent-workflow")))
+    (should (equal (+test-lib--subjects other "HEAD") '("Change b.txt" "Change a.txt" "Change c.txt" "First")))
+    (should (eql (car (+test-lib--publish libs +test-lib--several)) 0))
+    (should (equal (+test-lib--subjects dir "HEAD")
+                   '("Change more.txt" "Change b.txt" "Change a.txt" "Change c.txt" "First")))
+    (should (equal (+test-lib--git dir "rev-parse" "HEAD") (+test-lib--on-github libs "agent-workflow")))))
+
+(ert-deftest lib-scripts/publish-several-after-one-killed ()
+  "Killed as its push reached GitHub: no branch moved yet. Run again, for one
+of the issues alone: each moved to its own last commit there, nothing pushed
+again."
+  (let* ((libs (+test-lib--libs))
+         (dir (+test-lib--issue libs))
+         (other (+test-lib--second libs "b.txt" "b\n"))
+         (before (+test-lib--git other "rev-parse" "HEAD")))
+    (+test-lib--theirs libs "c.txt" "c\n")
+    (+test-lib--write (concat libs "github/agent-workflow.git/hooks/post-receive")
+                      (format "#!/bin/sh
+read -r pid _ <<EOF
+$(readlink %s)
+EOF
+kill -9 \"$pid\" $(pgrep -P \"$pid\")
+" (shell-quote-argument (concat libs "publish/agent-workflow.lock")))
+                      #o755)
+    (let ((process (+test-lib--publishing libs "" "several" +test-lib--several)))
+      (unwind-protect
+          (progn
+            (should (+test-wait-for (lambda () (not (process-live-p process))) 60))
+            (should (eql (process-exit-status process) 9)))
+        (+test-lib--end (list process))))
+    (delete-file (concat libs "github/agent-workflow.git/hooks/post-receive"))
+    (let ((head (+test-lib--on-github libs "agent-workflow")))
+      (should (equal (+test-lib--git other "rev-parse" "HEAD") before))
+      (let ((run (+test-lib--publish libs "AGENT_WORKSPACE_BATCH=doom-z feat/doom-z-w")))
+        (should (eql (car run) 0))
+        (should-not (string-search "==> Pushed" (cdr run))))
+      (should (equal (+test-lib--on-github libs "agent-workflow") head))
+      (should (equal (+test-lib--git (concat libs "agent-workflow") "rev-parse" "main") head))
+      (should (equal (+test-lib--git other "rev-parse" "HEAD") head))
+      (should (equal (+test-lib--git dir "rev-parse" "HEAD") (+test-lib--git other "rev-parse" "HEAD~1"))))))
 
 ;; ====== LIB-CHECK --QUICK ======
 
