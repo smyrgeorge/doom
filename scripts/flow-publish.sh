@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# An issue's changes to the agent libraries published, as a step of a flow
-# (`run: scripts/flow-publish.sh'), by agent-workspace's coordinator, not an
-# agent (skills/agent-libraries/SKILL.md):
+# An issue's changes to the agent libraries published, or several issues'
+# together, as a step of a flow (`run: scripts/flow-publish.sh'), by
+# agent-workspace's coordinator, not an agent
+# (skills/agent-libraries/SKILL.md):
 #
 #   AGENT_WORKSPACE_BRANCH=feat/x-y scripts/flow-publish.sh
+#   AGENT_WORKSPACE_BATCH=$'x feat/x-y\nz feat/z-w' scripts/flow-publish.sh
 #
 # Each library whose working copy's repository has the issue's branch, in the
 # order they're built on each other (agent-ui first, agent-workspace before
@@ -21,6 +23,21 @@
 # may have the branch itself. A branch rebased is moved there, with the
 # worktree that has it (nothing uncommitted there lost: git reset --keep).
 #
+# Several issues (the flow's batch: says how many at most): in each library,
+# the branches it has are put on top of each other, in the order given, on
+# its GitHub's main (or the branch its working copy is on). That's done in
+# every library before the first check: branches that conflict end it with 1,
+# nothing checked. Then the last commit of each library is checked once,
+# pushed with those below it, and loaded once. What it lands on having moved
+# meanwhile, they're put on it again, from the branches as they were, and
+# checked again. An issue's branch moves only once its library is published,
+# to its own last commit there: till then it has no commit of another's, and a
+# run that fails leaves it as it was. Which issue is at fault isn't said: the
+# coordinator tries fewer at a time, down to one alone.
+#
+# Killed between the push and the branches moved: LIB_PUBLISH_DIR/NAME.moves
+# says where they go, and the next run on that library moves them first.
+#
 # Run twice, it passes: what's published already is only loaded again.
 #
 # Several run at once, on different libraries. Each takes a lock for every
@@ -32,9 +49,10 @@
 # and one it's built on: the coordinator keeps their publishes apart (reads,
 # in .agent-workspace/crew.json), these locks don't.
 #
-# Its environment, the coordinator's: AGENT_WORKSPACE_BRANCH (empty: the
-# issue has none, nothing to do); AGENT_WORKSPACE_ISSUE, said. The scripts'
-# own (AGENT_LIBS, EMACSCLIENT, LIB_CHECK_STAMPS...) go on to them.
+# Its environment, the coordinator's: AGENT_WORKSPACE_BATCH, a line for each
+# issue, its id, a space and its branch (empty: it has none, nothing to do);
+# without it, AGENT_WORKSPACE_BRANCH, and AGENT_WORKSPACE_ISSUE, said. The
+# scripts' own (AGENT_LIBS, EMACSCLIENT, LIB_CHECK_STAMPS...) go on to them.
 #
 # Exit status: 0 published, or nothing to; 1 the change's fault, for its
 # builder (a check fails, its commits conflict with what's there, it doesn't
@@ -65,21 +83,47 @@ export GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true GIT_PAGER=cat
 case "${1:-}" in
   '') ;;
   -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
-  *) ui_error "flow-publish.sh: it takes no argument: the issue's branch is AGENT_WORKSPACE_BRANCH"; exit 2 ;;
+  *) ui_error "flow-publish.sh: it takes no argument: the issues are AGENT_WORKSPACE_BATCH, or one's branch AGENT_WORKSPACE_BRANCH"; exit 2 ;;
 esac
-[ -n "${AGENT_WORKSPACE_BRANCH+set}" ] || {
-  ui_error "flow-publish.sh: no AGENT_WORKSPACE_BRANCH, the issue's branch"; exit 2; }
-BRANCH=$AGENT_WORKSPACE_BRANCH
-REF=refs/heads/$BRANCH
-issue=${AGENT_WORKSPACE_ISSUE:-the issue}
 
-if [ -z "$BRANCH" ]; then
-  ui_ok "$issue has no branch: no library to publish"
-  exit 0
+# ====== ITS ISSUES ======
+
+# ISSUES[i]'s branch is BRANCHES[i], maybe empty.
+ISSUES=() BRANCHES=()
+if [ -n "${AGENT_WORKSPACE_BATCH:-}" ]; then
+  while read -r id branch; do
+    [ -n "$id" ] || continue
+    ISSUES+=("$id")
+    BRANCHES+=("$branch")
+  done <<<"$AGENT_WORKSPACE_BATCH"
+elif [ -n "${AGENT_WORKSPACE_BRANCH+set}" ]; then
+  ISSUES=("${AGENT_WORKSPACE_ISSUE:-the issue}")
+  BRANCHES=("$AGENT_WORKSPACE_BRANCH")
 fi
-if ! git check-ref-format "$REF" || [ "$BRANCH" = main ]; then
-  ui_error "flow-publish.sh: not an issue's branch: $BRANCH"
-  exit 2
+[ ${#ISSUES[@]} -gt 0 ] || {
+  ui_error "flow-publish.sh: no AGENT_WORKSPACE_BRANCH, the issue's branch, nor AGENT_WORKSPACE_BATCH, several issues'"; exit 2; }
+
+# BATCH: 1 with several issues. issue, BRANCH: the one's; with several, all of
+# them, to say.
+BATCH=0 issue='' BRANCH=''
+[ ${#ISSUES[@]} -eq 1 ] || BATCH=1
+for i in "${!ISSUES[@]}"; do
+  issue=${issue:+$issue, }${ISSUES[$i]}
+  branch=${BRANCHES[$i]}
+  [ -n "$branch" ] || continue
+  if ! git check-ref-format "refs/heads/$branch" || [ "$branch" = main ]; then
+    ui_error "flow-publish.sh: not an issue's branch: $branch"
+    exit 2
+  fi
+  BRANCH=${BRANCH:+$BRANCH, }$branch
+done
+if [ -z "$BRANCH" ]; then
+  if [ "$BATCH" = 1 ]; then
+    ui_ok "$issue have no branch: no library to publish"
+  else
+    ui_ok "$issue has no branch: no library to publish"
+  fi
+  exit 0
 fi
 
 published=()
@@ -100,13 +144,22 @@ stop() {
 c() { local name=$1; shift; git -C "$LIBS_DIR/$name" "$@" </dev/null; }
 w() { local name=$1; shift; git -C "$WORK/$name" "$@" </dev/null; }
 
+# Library NAME has BRANCH.
+has() { [ -n "$2" ] && c "$1" rev-parse -q --verify "refs/heads/$2^{commit}" >/dev/null; }
+
+# COMMIT of library NAME, its short hash and subject.
+said() { c "$1" log -1 --format='%h %s' "$2"; }
+
 # ====== ITS LIBRARIES ======
 
 libs=()
 for name in $LIBS; do
   [ -e "$LIBS_DIR/$name/.git" ] || continue
-  c "$name" rev-parse -q --verify "$REF^{commit}" >/dev/null || continue
-  libs+=("$name")
+  for branch in "${BRANCHES[@]}"; do
+    has "$name" "$branch" || continue
+    libs+=("$name")
+    break
+  done
 done
 if [ ${#libs[@]} -eq 0 ]; then
   ui_ok "no library has a branch $BRANCH: nothing to publish"
@@ -151,8 +204,10 @@ ended() {
 
 trap ended EXIT
 trap 'exit 130' INT TERM HUP
+holds="$issue ($BRANCH) publishes it"
+[ "$BATCH" = 0 ] || holds="$issue publish it together"
 for name in "${libs[@]}"; do
-  lock_take "$RUNS/$name.lock" "$issue ($BRANCH) publishes it" "publish $name" || exit 2
+  lock_take "$RUNS/$name.lock" "$holds" "publish $name" || exit 2
 done
 # As git and the scripts say it, links resolved.
 RUNS=$(cd "$RUNS" && pwd -P)
@@ -168,16 +223,87 @@ done
 WORK=$RUNS/run.$$
 mkdir "$WORK"
 
+# ====== THE BRANCHES MOVED ======
+
+# The worktree of library NAME that has BRANCH, if one does.
+holder() {
+  c "$1" worktree list --porcelain | REF=refs/heads/$2 awk '
+    /^worktree / { dir = substr($0, 10) }
+    $0 == "branch " ENVIRON["REF"] { print dir }'
+}
+
+# BRANCH of library NAME, at OLD, moved to NEW, with the worktree that has it.
+# 1: it isn't, UNMOVED saying why.
+UNMOVED=''
+move() {
+  local name=$1 branch=$2 old=$3 new=$4 dir
+  dir=$(holder "$name" "$branch")
+  if [ -n "$dir" ] && [ -d "$dir" ]; then
+    git -C "$dir" reset -q --keep "$new" </dev/null || {
+      UNMOVED="$branch was rebased, and not moved to it in $dir, which has it (uncommitted changes?)"
+      return 1
+    }
+  else
+    c "$name" update-ref "refs/heads/$branch" "$new" "$old" || {
+      UNMOVED="$branch was rebased, and not moved to it (git update-ref)"
+      return 1
+    }
+  fi
+  ui_info "$branch moved to $(said "$name" "$new")"
+}
+
+# Library NAME's NAME.moves (record, below), what it pushed being published:
+# each branch moved. One with a commit made on it since is left, named in
+# CHANGED. One that can't be moved stays in the file for the next run: 1.
+CHANGED=''
+settle() {
+  local name=$1 branch old new at left=''
+  CHANGED=''
+  while read -r branch old new; do
+    at=$(c "$name" rev-parse -q --verify "refs/heads/$branch") || continue
+    [ "$at" != "$new" ] || continue
+    if [ "$at" != "$old" ]; then
+      CHANGED=${CHANGED:+$CHANGED, }$branch
+    elif ! move "$name" "$branch" "$old" "$new"; then
+      left=$left$branch' '$old' '$new$'\n'
+    fi
+  done < <(sed 1d "$RUNS/$name.moves")
+  if [ -n "$left" ]; then
+    { sed -n 1p "$RUNS/$name.moves"; printf '%s' "$left"; } >"$WORK/moves"
+    mv -f "$WORK/moves" "$RUNS/$name.moves"
+    return 1
+  fi
+  rm -f "${RUNS:?}/${name:?}.moves"
+}
+
+# What a run killed as it pushed several issues left to move.
+for name in "${libs[@]}"; do
+  [ -f "$RUNS/$name.moves" ] || continue
+  read -r target tip <"$RUNS/$name.moves" || true
+  case $target in
+    refs/remotes/*) c "$name" fetch -q origin || stop 2 "$name: its GitHub not reached (git fetch origin)" ;;
+  esac
+  if c "$name" merge-base --is-ancestor "$tip" "$target" 2>/dev/null; then
+    ui_warn "$name: one that ended without cleaning up published $(said "$name" "$tip"): its branches moved"
+    settle "$name" || stop 2 "$name: $UNMOVED"
+  else
+    rm -f "${RUNS:?}/${name:?}.moves"
+  fi
+done
+
 # ====== ITS WORKTREES ======
 
-# A branch of library NAME, other than main and the issue's, with commits
-# the issue's has too and main hasn't, here or on GitHub: pushing the
-# issue's to main would push them. Nothing if none.
+# A branch of library NAME, other than main and the issues' (of which BRANCH
+# is one), with commits BRANCH has too and main hasn't, here or on GitHub:
+# pushing BRANCH to main would push them. Nothing if none.
 shares_commits() {
-  local name=$1 other base
+  local name=$1 ref=refs/heads/$2 other base branch
   while IFS= read -r other; do
-    case $other in "$REF"|refs/heads/main) continue ;; esac
-    base=$(c "$name" merge-base "$REF" "$other") || continue
+    [ "$other" != refs/heads/main ] || continue
+    for branch in "${BRANCHES[@]}"; do
+      [ "$other" != "refs/heads/$branch" ] || continue 2
+    done
+    base=$(c "$name" merge-base "$ref" "$other") || continue
     c "$name" merge-base --is-ancestor "$base" refs/heads/main 2>/dev/null && continue
     c "$name" merge-base --is-ancestor "$base" refs/remotes/origin/main 2>/dev/null && continue
     printf '%s' "${other#refs/heads/}"
@@ -185,21 +311,92 @@ shares_commits() {
   done < <(c "$name" for-each-ref --format='%(refname)' refs/heads)
 }
 
+# The branch library NAME's working copy is on; nothing: a detached HEAD.
+copy_on() { c "$1" symbolic-ref -q --short HEAD || true; }
+
+# Several issues' branches of library NAME on top of each other, on what they
+# land on as it's now, its worktree at the last one's commit. From the
+# branches as they were at the start (NAME.tips: ISSUE BRANCH COMMIT each),
+# whatever was put together before. In NAME.stack, for each: ISSUE BRANCH, its
+# commit at the start, and its own last one there; in NAME.on, NAME.base and
+# NAME.top, the branch it lands on, its ref, and the last commit.
+stack() {
+  local name=$1 on base top id branch old new
+  on=$(copy_on "$name")
+  [ -n "$on" ] || stop 2 "$LIBS_DIR/$name is on a detached HEAD, not a branch"
+  base=refs/heads/$on
+  if [ "$on" = main ]; then
+    c "$name" fetch -q origin || stop 2 "$name: its GitHub not reached (git fetch origin)"
+    base=refs/remotes/origin/main
+  fi
+  # Its GitHub empty, a new library's: on its main here, if it has one.
+  top=$(c "$name" rev-parse -q --verify "$base^{commit}" || c "$name" rev-parse -q --verify "refs/heads/$on^{commit}" || true)
+  : >"$WORK/$name.stack"
+  while read -r id branch old; do
+    new=$old
+    if [ -z "$top" ] || w "$name" merge-base --is-ancestor "$top" "$old"; then
+      top=$old
+    elif ! w "$name" merge-base --is-ancestor "$old" "$top"; then
+      w "$name" checkout -q --detach "$old" || stop 2 "$name: its worktree not put on $branch"
+      # The same commits each time, so that what passed on them still counts;
+      # and no branch moved by the user's rebase.updateRefs.
+      if ! w "$name" -c rebase.updateRefs=false rebase -q --committer-date-is-author-date "$top" >"$WORK/rebase.log" 2>&1; then
+        if [ -z "$(w "$name" diff --name-only --diff-filter=U)" ]; then
+          sed 's/^/    /' "$WORK/rebase.log" >&2
+          stop 2 "$name: $branch not rebased, above, though nothing conflicts"
+        fi
+        w "$name" diff --name-only --diff-filter=U | sed 's/^/    /'
+        w "$name" rebase --abort >/dev/null 2>&1 || true
+        stop 1 "$name: the branches of $issue conflict with each other, or with $on's commits, in the files above: nothing of it pushed, each branch left as it was"
+      fi
+      new=$(w "$name" rev-parse HEAD)
+      top=$new
+    fi
+    echo "$id $branch $old $new" >>"$WORK/$name.stack"
+  done <"$WORK/$name.tips"
+  w "$name" checkout -q --detach "$top" || stop 2 "$name: its worktree not put on $top"
+  echo "$on" >"$WORK/$name.on"
+  echo "$base" >"$WORK/$name.base"
+  echo "$top" >"$WORK/$name.top"
+}
+
 ui_step "$issue: $BRANCH in ${libs[*]}"
 for name in "${libs[@]}"; do
-  on=$(c "$name" symbolic-ref -q --short HEAD || true)
-  [ "$on" != "$BRANCH" ] ||
-    stop 2 "$LIBS_DIR/$name is on $BRANCH itself, the issue's branch: switch it to the branch the issue's lands on"
-  if [ "$on" = main ]; then
-    other=$(shares_commits "$name")
-    [ -z "$other" ] ||
-      stop 2 "$name: $BRANCH has commits of $other that main hasn't: pushing it would push them. Merge $other into main first, or put $LIBS_DIR/$name on it"
-  fi
-  c "$name" worktree add -q --detach "$WORK/$name" "$REF" >/dev/null ||
-    stop 2 "no worktree of $name made at $BRANCH"
-  w "$name" rev-parse HEAD >"$WORK/$name.tip"
-  ui_ok "$name: $(w "$name" log -1 --format='%h %s')"
+  on=$(copy_on "$name")
+  : >"$WORK/$name.tips"
+  for i in "${!ISSUES[@]}"; do
+    branch=${BRANCHES[$i]}
+    has "$name" "$branch" || continue
+    [ "$on" != "$branch" ] ||
+      stop 2 "$LIBS_DIR/$name is on $branch itself, the issue's branch: switch it to the branch the issue's lands on"
+    if [ "$on" = main ]; then
+      other=$(shares_commits "$name" "$branch")
+      [ -z "$other" ] ||
+        stop 2 "$name: $branch has commits of $other that main hasn't: pushing it would push them. Merge $other into main first, or put $LIBS_DIR/$name on it"
+    fi
+    tip=$(c "$name" rev-parse "refs/heads/$branch")
+    echo "${ISSUES[$i]} $branch $tip" >>"$WORK/$name.tips"
+    # The first one's: stack puts the others on it.
+    [ -e "$WORK/$name" ] || c "$name" worktree add -q --detach "$WORK/$name" "$tip" >/dev/null ||
+      stop 2 "no worktree of $name made at $branch"
+    if [ "$BATCH" = 1 ]; then
+      ui_ok "${ISSUES[$i]}: $name: $(said "$name" "$tip")"
+    else
+      echo "$tip" >"$WORK/$name.tip"
+      ui_ok "$name: $(said "$name" "$tip")"
+    fi
+  done
 done
+if [ "$BATCH" = 1 ]; then
+  for i in "${!ISSUES[@]}"; do
+    grep -q "^${ISSUES[$i]} " "$WORK"/*.tips || ui_ok "${ISSUES[$i]}: no library has its branch, nothing to publish"
+  done
+  # Each of them, before the first check.
+  for name in "${libs[@]}"; do
+    stack "$name"
+    ui_ok "$name: together, up to $(said "$name" "$(cat "$WORK/$name.top")")"
+  done
+fi
 
 # ====== PUBLISHED ======
 
@@ -216,40 +413,51 @@ run() {
   return "$status"
 }
 
-# The worktree of library NAME that has the issue's branch, if one does.
-holder() {
-  c "$1" worktree list --porcelain | REF=$REF awk '
-    /^worktree / { dir = substr($0, 10) }
-    $0 == "branch " ENVIRON["REF"] { print dir }'
-}
-
-# The branch of library NAME moved to its worktree's commit, if lib-push.sh
-# rebased it: what its builder gets if it's returned, and what's in main once
-# it's pushed (agent-workspace then removes it).
+# One issue's branch of library NAME moved to its worktree's commit, if
+# lib-push.sh rebased it: what its builder gets if it's returned, and what's
+# in main once it's pushed (agent-workspace then removes it).
 move_branch() {
-  local name=$1 old new dir
+  local name=$1 old new
   old=$(cat "$WORK/$name.tip")
   new=$(w "$name" rev-parse HEAD)
   [ "$old" != "$new" ] || return 0
   # A commit made on it meanwhile isn't lost.
-  [ "$(c "$name" rev-parse "$REF")" = "$old" ] ||
+  [ "$(c "$name" rev-parse "refs/heads/$BRANCH")" = "$old" ] ||
     stop 2 "$name: $BRANCH changed while it was published: run this step again"
-  dir=$(holder "$name")
-  if [ -n "$dir" ] && [ -d "$dir" ]; then
-    git -C "$dir" reset -q --keep "$new" </dev/null ||
-      stop 2 "$name: $BRANCH was rebased, and not moved to it in $dir, which has it (uncommitted changes?)"
-  else
-    c "$name" update-ref "$REF" "$new" "$old" ||
-      stop 2 "$name: $BRANCH was rebased, and not moved to it (git update-ref)"
-  fi
+  move "$name" "$BRANCH" "$old" "$new" || stop 2 "$name: $UNMOVED"
   echo "$new" >"$WORK/$name.tip"
-  ui_info "$BRANCH moved to $(w "$name" log -1 --format='%h %s')"
+}
+
+# Where several issues' branches of library NAME go once it's published, as
+# stack says, noted before the push: NAME.moves, the ref it lands on and the
+# commit, then BRANCH OLD NEW each.
+record() {
+  local name=$1 id branch old new
+  {
+    echo "$(cat "$WORK/$name.base") $(cat "$WORK/$name.top")"
+    while read -r id branch old new; do echo "$branch $old $new"; done <"$WORK/$name.stack"
+  } >"$WORK/moves"
+  mv -f "$WORK/moves" "$RUNS/$name.moves"
+}
+
+# Several issues' branches of library NAME moved if lib-push.sh published it,
+# else left as they were.
+move_branches() {
+  local name=$1
+  if ! c "$name" merge-base --is-ancestor "$(cat "$WORK/$name.top")" "$(cat "$WORK/$name.base")" 2>/dev/null; then
+    rm -f "${RUNS:?}/${name:?}.moves"
+    return 0
+  fi
+  settle "$name" || stop 2 "$name: published, but $UNMOVED"
+  [ -z "$CHANGED" ] ||
+    stop 2 "$name: published, but $CHANGED changed meanwhile, and is left as it is: run this step again"
 }
 
 # lib-check.sh on library NAME, or stopped: its builder's when a check
 # fails, yours when what the check needs isn't there.
 check() {
-  local name=$1 status=0 failed
+  local name=$1 status=0 failed together=''
+  [ "$BATCH" = 0 ] || together=", the last of $issue together: nothing of it pushed, each branch left as it was"
   rm -f "$WORK/failed"
   run lib-check.sh "$name" || status=$?
   [ "$status" != 0 ] || return 0
@@ -266,16 +474,29 @@ check() {
       c "$name" ls-remote -q origin HEAD >/dev/null 2>&1 ||
         stop 2 "$name: melpazoid failed, and GitHub isn't reached (the network?)" ;;
   esac
-  stop 1 "$name: $failed failed on $(w "$name" log -1 --format='%h %s') (lib-check.sh $name)"
+  stop 1 "$name: $failed failed on $(w "$name" log -1 --format='%h %s') (lib-check.sh $name)$together"
 }
 
 publish() {
-  local name=$1 status checks=0 checked='' on
-  on=$(c "$name" symbolic-ref -q --short HEAD || true)
+  local name=$1 status checks=0 checked='' on id branch old new line
   while :; do
+    on=$(copy_on "$name")
     status=0
-    run lib-push.sh "$name" || status=$?
-    move_branch "$name"
+    if [ "$BATCH" = 1 ]; then
+      [ "$on" = "$(cat "$WORK/$name.on")" ] || stack "$name"
+      record "$name"
+      run lib-push.sh "$name" || status=$?
+      move_branches "$name"
+      # What it lands on moved: lib-push.sh rebased them all, or couldn't.
+      if [ "$status" = 11 ] || [ "$(w "$name" rev-parse HEAD)" != "$(cat "$WORK/$name.top")" ]; then
+        stack "$name"
+        ui_info "$name: put together again on $on, up to $(said "$name" "$(cat "$WORK/$name.top")")"
+        continue
+      fi
+    else
+      run lib-push.sh "$name" || status=$?
+      move_branch "$name"
+    fi
     case $status in
       0) break ;;
       3) stop 3 "$name: published at $(w "$name" log -1 --format='%h %s'), but there's no Emacs to load it into: run this step again once it's there" ;;
@@ -292,10 +513,14 @@ publish() {
       *) stop 2 "$name: lib-push.sh refused (exit $status), above" ;;
     esac
   done
-  if [ "$on" = main ]; then
-    published+=("$name, on its GitHub's main: $(w "$name" log -1 --format='%h %s')")
+  line="$name, on its GitHub's main"
+  [ "$on" = main ] || line="$name, on $on, nothing pushed"
+  if [ "$BATCH" = 1 ]; then
+    while read -r id branch old new; do
+      published+=("$id: $line: $(said "$name" "$new")")
+    done <"$WORK/$name.stack"
   else
-    published+=("$name, on $on, nothing pushed: $(w "$name" log -1 --format='%h %s')")
+    published+=("$line: $(w "$name" log -1 --format='%h %s')")
   fi
 }
 
