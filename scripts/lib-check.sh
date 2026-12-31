@@ -276,36 +276,39 @@ if lib_on_agent_workspace "$name" && [ -f "$LIB_AGENT_WORKSPACE/agent-workspace.
   MAKE_ARGS+=("AGENT_WORKSPACE=$AGENT_WORKSPACE_DIR")
 fi
 
-# ====== ONE AT A TIME ======
-# A folder made (atomically) for the time of a check, its holder in it: its
-# pid, library and start. Those that wait for it have a turn each, a file of
-# QUEUE named NUMBER.PID.LIBRARY, its number after the last one's there: only
-# the first whose check is alive tries to take the lock.
+# ====== TURNS ======
+# A lock is a folder made (atomically) for as long as a check has it, its
+# holder in it: its pid, library and start. Those that wait for it have a turn
+# each, a file of LOCK.queue named NUMBER.PID.LIBRARY, its number after the
+# last one's there: only the first whose check is alive tries to take it.
+# Several are taken in this order alone, so that no two wait for each other:
+# LOCK (the tests here), LOCK.LIBRARY, then LOCK.deps or LOCK.melpazoid.
 
 LOCK=${LIB_CHECK_LOCK:-$HOME/.cache/agent-libraries/lib-check.lock}
-# A quick one's of an agent's worktree: that worktree's.
-[ "$quick" = 0 ] || [ "$LIB_WORKTREE" = 0 ] || LOCK=$LOCK.$AGENT-$name
-QUEUE=$LOCK.queue
-TURN='' HELD=0 NAP=''
+# Those this check holds.
+HELD=()
+TURN='' NAP=''
+# The first check that waits before this one, as try_lock last saw.
+BEFORE=''
 
-# The lock's holder, in words: agent-workflow (pid 4242, since 23:45:01).
+# LOCK's holder, in words: agent-workflow (pid 4242, since 23:45:01).
 lock_holder() {
   local pid lib since
-  read -r pid lib since <"$LOCK/holder" 2>/dev/null || return 1
+  read -r pid lib since <"$1/holder" 2>/dev/null || return 1
   printf '%s (pid %s, since %s)' "$lib" "$pid" "$since"
 }
 
-# This check's turn, after those there. Two arriving at the same instant may
-# get the same number: their pids then order them.
+# This check's turn for LOCK, after those there. Two arriving at the same
+# instant may get the same number: their pids then order them.
 take_turn() {
-  local file last=0
-  mkdir -p "$QUEUE"
-  for file in "$QUEUE"/[0-9]*; do
+  local queue=$1.queue file last=0
+  mkdir -p "$queue"
+  for file in "$queue"/[0-9]*; do
     [ -e "$file" ] || continue
     last=${file##*/}
     last=${last%%.*}
   done
-  TURN=$QUEUE/$(printf '%08d' $((10#$last + 1))).$$.$name
+  TURN=$queue/$(printf '%08d' $((10#$last + 1))).$$.$name
   : >"$TURN"
 }
 
@@ -318,11 +321,12 @@ check_alive() {
   case $command in ''|*lib-check.sh*) return 0 ;; *) return 1 ;; esac
 }
 
-# The first check that waits before this one (before any, if this one has no
-# turn), in words; nothing if none does. Turns of checks that died removed.
+# The first check that waits for LOCK before this one (before any, if this one
+# has no turn), in words; nothing if none does. Turns of checks that died
+# removed.
 waits_before() {
   local file pid lib
-  for file in "$QUEUE"/[0-9]*; do
+  for file in "$1.queue"/[0-9]*; do
     [ -e "$file" ] || continue
     [ "$file" != "$TURN" ] || return 0
     pid=${file##*/}
@@ -337,52 +341,64 @@ waits_before() {
   done
 }
 
-# This check's turn and lock given back, as it ends.
-let_go() {
-  stop_running
-  [ -z "$NAP" ] || kill "$NAP" 2>/dev/null || true
-  [ -z "$TURN" ] || rm -f "$TURN"
-  [ "$HELD" = 0 ] || rm -rf "$LOCK"
+holds() {
+  local lock
+  for lock in ${HELD[@]+"${HELD[@]}"}; do
+    [ "$lock" != "$1" ] || return 0
+  done
+  return 1
 }
 
-take_lock() {
-  local said=0 pid before
-  mkdir -p "$(dirname "$LOCK")"
-  trap let_go EXIT
-  trap 'exit 130' INT TERM
-  [ "$wait" = 0 ] || take_turn
-  while :; do
-    before=$(waits_before)
-    pid=''
-    if [ -z "$before" ]; then
-      ! mkdir "$LOCK" 2>/dev/null || break
-      pid=$(cut -d' ' -f1 "$LOCK/holder" 2>/dev/null || true)
-      if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-        ui_warn "a check that ended without letting go held the lock: $(lock_holder); taken over"
-        rm -rf "$LOCK"
-        continue
-      fi
-      # Its holder not written yet: being taken this instant, or left so by a
-      # check killed just then (a minute on: taken over).
-      if [ -z "$pid" ]; then
-        if [ -n "$(find "$LOCK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-          rm -rf "$LOCK"
-        else
-          sleep 1
-        fi
-        continue
-      fi
+# LOCK taken, if nobody has it and none waits before this check: else 1.
+try_lock() {
+  local lock=$1 pid worker
+  BEFORE=$(waits_before "$lock")
+  [ -z "$BEFORE" ] || return 1
+  while ! mkdir "$lock" 2>/dev/null; do
+    pid=$(cut -d' ' -f1 "$lock/holder" 2>/dev/null || true)
+    if [ -n "$pid" ]; then
+      ! kill -0 "$pid" 2>/dev/null || return 1
+      # Killed, what it ran with the lock (start_check) may go on.
+      worker=$(cat "$lock/worker" 2>/dev/null || true)
+      [ -z "$worker" ] || ! check_alive "$worker" || return 1
+      ui_warn "a check that ended without letting go held the lock: $(lock_holder "$lock"); taken over"
+      rm -rf "$lock"
+    # Its holder not written yet: being taken this instant, or left so by a
+    # check killed just then (a minute on: taken over).
+    elif [ -n "$(find "$lock" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
+      rm -rf "$lock"
+    else
+      sleep 1
     fi
+  done
+  HELD+=("$lock")
+  printf '%s %s %s\n' "$$" "$name" "$(date +%H:%M:%S)" >"$lock/holder"
+  [ -z "$TURN" ] || rm -f "$TURN"
+  TURN=''
+}
+
+say_waiting() {
+  local lock=$1 what=$2
+  ui_info "waiting for $what: another check runs: $(lock_holder "$lock" || echo 'the next one, about to')${BEFORE:+; the first that waits: $BEFORE}"
+}
+
+# LOCK taken once it's this check's turn, WHAT it waits for said (--no-wait: it
+# fails at once). The wait isn't counted in the time the checks took.
+take_lock() {
+  local lock=$1 what=$2 said=0 began=$SECONDS
+  mkdir -p "$(dirname "$lock")"
+  [ "$wait" = 0 ] || take_turn "$lock"
+  until try_lock "$lock"; do
     if [ "$wait" = 0 ]; then
-      if [ -n "$before" ]; then
-        ui_error "lib-check.sh: another check waits for its turn: $before (--no-wait)"
+      if [ -n "$BEFORE" ]; then
+        ui_error "lib-check.sh: no turn for $what: another check waits for its turn: $BEFORE (--no-wait)"
       else
-        ui_error "lib-check.sh: another check runs: $(lock_holder) (--no-wait)"
+        ui_error "lib-check.sh: no turn for $what: another check runs: $(lock_holder "$lock" || echo 'the next one, about to') (--no-wait)"
       fi
       exit 1
     fi
     if [ "$said" = 0 ]; then
-      ui_info "waiting: another check runs: $(lock_holder || echo 'the next one, about to')${before:+; the first that waits: $before}"
+      say_waiting "$lock" "$what"
       said=1
     fi
     # In the background, and waited for: a signal then ends this check at
@@ -392,10 +408,27 @@ take_lock() {
     wait "$NAP" || true
     NAP=''
   done
-  HELD=1
-  printf '%s %s %s\n' "$$" "$name" "$(date +%H:%M:%S)" >"$LOCK/holder"
+  SECONDS=$began
+}
+
+# LOCK given back, if this check holds it.
+drop_lock() {
+  local lock kept=()
+  for lock in ${HELD[@]+"${HELD[@]}"}; do
+    if [ "$lock" = "$1" ]; then rm -rf "$lock"; else kept+=("$lock"); fi
+  done
+  HELD=(${kept[@]+"${kept[@]}"})
+}
+
+# What this check has given back, as it ends: its turn, its dependencies, its
+# locks.
+let_go() {
+  local lock
+  stop_running
+  [ -z "$NAP" ] || kill "$NAP" 2>/dev/null || true
   [ -z "$TURN" ] || rm -f "$TURN"
-  TURN=''
+  drop_deps
+  for lock in ${HELD[@]+"${HELD[@]}"}; do rm -rf "$lock"; done
 }
 
 # ====== THE CHECKS ======
@@ -453,7 +486,56 @@ repair_deps() {
   ui_warn ".deps was a link to $target: the link removed, a folder of links to its dependencies in its place"
 }
 
+# ====== ITS OWN DEPENDENCIES ======
+# A full check's: a folder of LOCK.copies named by its pid, with a copy of each
+# clone in .deps/, so that another check's `deps' changes nothing under it.
+# make is given it as DEPS_DIR. A link to a checkout that no check resets stays
+# one, and agent-ui (and agent-workspace) is the one it's checked against.
+
+COPIES=$LOCK.copies
+OWN_DEPS=$COPIES/$$
+# In the checkout, a link to it while test runs on a remote machine, which is
+# sent what's in the checkout. In .deps/, for git to ignore it.
+SENT_DEPS=.deps/.check
+
+# In the checkout, LOCK.deps held. What checks that were killed left removed.
+copy_deps() {
+  local dep base real
+  for dep in "$COPIES"/[0-9]*; do
+    [ -d "$dep" ] || continue
+    # This pid's: an older check's.
+    if [ "${dep##*/}" = $$ ] || ! check_alive "${dep##*/}"; then rm -rf "$dep"; fi
+  done
+  mkdir -p "$OWN_DEPS" || return 1
+  for dep in .deps/*; do
+    [ -d "$dep" ] || continue
+    base=${dep##*/}
+    [ "$base" != agent-ui ] || [ -z "$AGENT_UI_DIR" ] || continue
+    [ "$base" != agent-workspace ] || [ -z "$AGENT_WORKSPACE_DIR" ] || continue
+    real=$(cd "$dep" && pwd -P) || return 1
+    if [ -L "$dep" ] && [ "$(basename "$(dirname "$real")")" != .deps ]; then
+      ln -s "$real" "$OWN_DEPS/$base" || return 1
+    else
+      cp -Rp "$real" "$OWN_DEPS/$base" || return 1
+    fi
+  done
+  [ -z "$AGENT_UI_DIR" ] || ln -s "$AGENT_UI_DIR" "$OWN_DEPS/agent-ui" || return 1
+  [ -z "$AGENT_WORKSPACE_DIR" ] || ln -s "$AGENT_WORKSPACE_DIR" "$OWN_DEPS/agent-workspace" || return 1
+  echo "copied for this check: $OWN_DEPS"
+}
+
+# A copy that can't all be removed (what wrote in it still ending) goes with
+# the next check.
+drop_deps() {
+  [ "$(readlink "$DIR/$SENT_DEPS" 2>/dev/null)" != "$OWN_DEPS" ] || rm -f "$DIR/$SENT_DEPS"
+  rm -rf "$OWN_DEPS" 2>/dev/null || true
+}
+
 check_deps() {
+  update_deps && copy_deps
+}
+
+update_deps() {
   if [ "$LIB_WORKTREE" = 1 ]; then
     link_deps || return 1
   fi
@@ -608,24 +690,14 @@ find_machines() {
   fi
 }
 
-# .deps/NAME, sent, is CHECKOUT, the one the other checks are run against.
-sent_as_checked() {
-  local name=$1 checkout=$2
-  [ -n "$checkout" ] || return 0
-  [ "$(cd ".deps/$name" 2>/dev/null && pwd -P)" != "$(cd "$checkout" && pwd -P)" ] || return 0
-  echo "test not run: .deps/$name, which a remote machine is sent, isn't a link to $checkout, which the library is checked against"
-  return 125
-}
-
 # make's own exit status, or the machine's failure (test_unchecked). It says
 # where it runs, from there: of several machines, the first free one.
 test_remotely() {
-  sent_as_checked agent-ui "$AGENT_UI_DIR" || return
-  sent_as_checked agent-workspace "$AGENT_WORKSPACE_DIR" || return
+  mkdir -p .deps && ln -sfn "$OWN_DEPS" "$SENT_DEPS" || return 125
   echo "make test, on a remote machine labelled $LABEL ($MACHINES)"
   # shellcheck disable=SC2016 # expanded there
-  "$REMOTE" run --on "$LABEL" --project "$ROOT" --folder "$DIR" --send .deps -- \
-    sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec env TESTS_ON=local make test'
+  "$REMOTE" run --on "$LABEL" --project "$ROOT" --folder "$DIR" --send "$SENT_DEPS" -- \
+    sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec env TESTS_ON=local make test DEPS_DIR="$1"' sh "$SENT_DEPS"
 }
 
 # Where CHECK (compile, alone or test) ran, by its LOG, said once it ended:
@@ -856,7 +928,7 @@ untested() {
   exit 3
 }
 
-# The checks running in the background: CHECK:PID each.
+# The checks running in the background: CHECK:START:PID each, START as SECONDS.
 RUNNING=''
 
 # PID and the processes it started, theirs too, sent TERM: the deepest
@@ -872,41 +944,72 @@ kill_tree() {
 # they ignore a Ctrl-C (bash's way), so it reaches them only so.
 stop_running() {
   local job
-  for job in $RUNNING; do kill_tree "${job#*:}"; done
+  for job in $RUNNING; do kill_tree "${job##*:}"; done
   RUNNING=''
+}
+
+# CHECK started in the background, in RUNNING. deps and melpazoid each hold
+# their lock till it ends: this check killed, it's kept while they go on.
+start_check() {
+  run_logged "$1" &
+  RUNNING="$RUNNING $1:$SECONDS:$!"
+  case $1 in deps|melpazoid) echo "$!" >"$LOCK.$1/worker" ;; esac
 }
 
 # In the background, and waited for: a signal then stops it at once (its
 # container too), not once it ended.
 run_check() {
-  local check=$1 start=$SECONDS status=0
+  local check=$1 start status=0
+  case $check in deps|melpazoid) holds "$LOCK.$check" || take_lock "$LOCK.$check" "$check" ;; esac
+  start=$SECONDS
   ui_step "$check"
-  run_logged "$check" &
-  RUNNING=" $check:$!"
-  wait "$!" || status=$?
+  start_check "$check"
+  wait "${RUNNING##*:}" || status=$?
   RUNNING=''
+  drop_lock "$LOCK.$check"
   ended "$check" "$status" $((SECONDS - start)) || failed "$check"
 }
 
 # CHECKS at once, each in the background, said as it ends; all waited for,
-# the run failing if any did (they're named in their order).
+# the run failing if any did (they're named in their order). melpazoid once
+# it's its turn, the others not waiting for it.
 run_together() {
-  local check job status start=$SECONDS failures='' named=''
+  local check job status start failures='' named='' waiting='' line=''
   named=$(printf '%s, ' "$@" | sed 's/, $//; s/\(.*\), /\1 and /')
   ui_step "$named, at once"
   named=''
   for check in "$@"; do
-    run_logged "$check" &
-    RUNNING="$RUNNING $check:$!"
+    if [ "$check" = melpazoid ] && ! holds "$LOCK.melpazoid"; then
+      take_turn "$LOCK.melpazoid"
+      if ! try_lock "$LOCK.melpazoid"; then
+        say_waiting "$LOCK.melpazoid" melpazoid
+        waiting=1
+        continue
+      fi
+    fi
+    start_check "$check"
   done
-  while [ -n "$RUNNING" ]; do
+  while [ -n "$RUNNING$waiting" ]; do
     sleep 0.5
+    if [ -n "$waiting" ] && try_lock "$LOCK.melpazoid"; then
+      waiting=''
+      ui_info "melpazoid: its turn"
+      start_check melpazoid
+    fi
+    # Its machine full: said in its log, by agent-workspace-remote.
+    if [ -n "$MACHINES" ] && [ -z "$line" ]; then
+      line=$(sed -n '/^agent-workspace-remote: .*: waiting for a place/{s/^agent-workspace-remote: //p;q;}' "$LOG_DIR/test.log" 2>/dev/null || true)
+      [ -z "$line" ] || ui_info "test: $line"
+    fi
     for job in $RUNNING; do
-      kill -0 "${job#*:}" 2>/dev/null && continue
+      kill -0 "${job##*:}" 2>/dev/null && continue
       status=0
-      wait "${job#*:}" || status=$?
+      wait "${job##*:}" || status=$?
       RUNNING=${RUNNING/ $job/}
-      check=${job%:*}
+      check=${job%%:*}
+      start=${job#*:}
+      start=${start%:*}
+      drop_lock "$LOCK.$check"
       ended "$check" "$status" $((SECONDS - start)) || failures="$failures $check "
     done
   done
@@ -932,7 +1035,17 @@ if [ "$link_only" = 1 ]; then
   ui_ok "$name: $DIR/.deps set up (no check run)"
   exit 0
 fi
-take_lock
+trap let_go EXIT
+trap 'exit 130' INT TERM
+if [ "$quick" = 1 ] && [ "$LIB_WORKTREE" = 1 ]; then
+  take_lock "$LOCK.$AGENT-$name" "your worktree of $name"
+else
+  # Before the first check, and before it waits: not known, it's said at once.
+  [ "$quick" = 1 ] || [ "$from" = melpazoid ] || find_machines || exit 3
+  [ -n "$MACHINES" ] || take_lock "$LOCK" "the tests on this machine"
+  # Another of this library's runs in the same checkout, or has its logs.
+  take_lock "$LOCK.$name" "$name"
+fi
 if [ "$quick" = 1 ]; then
   :
 elif [ "$wait" = 0 ]; then
@@ -968,8 +1081,15 @@ if [ "$quick" = 1 ]; then
   passed_quick
   exit 0
 fi
-# Before the first check: not known, it's said at once, not minutes later.
-[ "$from" = melpazoid ] || find_machines || exit 3
+# Now, not once the tests start: it fails at once, or not at all.
+[ "$wait" = 1 ] || take_lock "$LOCK.melpazoid" melpazoid
+MAKE_ARGS+=("DEPS_DIR=$OWN_DEPS")
+if [ "$from" != deps ]; then
+  take_lock "$LOCK.deps" deps
+  (cd "$DIR" && copy_deps) >"$LOG_DIR/deps-copy.log" 2>&1 </dev/null ||
+    { ui_error "lib-check.sh: $DIR/.deps not copied for this check: $LOG_DIR/deps-copy.log"; exit 1; }
+  drop_lock "$LOCK.deps"
+fi
 started=0 ran=''
 for check in $STEPS; do
   [ "$check" = "$from" ] && started=1
