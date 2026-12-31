@@ -15,15 +15,22 @@
 # is recorded): scripts/lib-check.sh, then again. No library with that branch:
 # nothing to do, 0.
 #
-# It works in worktrees of its own, detached at the branch's commit, in
-# LIB_PUBLISH_DIR (default ~/.cache/agent-libraries/publish), removed as it
-# ends: an agent's worktree may have the branch itself. A branch rebased is
-# moved there, with the worktree that has it (nothing uncommitted there
-# lost: git reset --keep).
+# It works in worktrees of its own, detached at the branch's commit, in a
+# folder of its own, run.PID of LIB_PUBLISH_DIR (default
+# ~/.cache/agent-libraries/publish), removed as it ends: an agent's worktree
+# may have the branch itself. A branch rebased is moved there, with the
+# worktree that has it (nothing uncommitted there lost: git reset --keep).
 #
-# Run twice, it passes: what's published already is only loaded again. One
-# runs at a time: a second waits for the first (LIB_PUBLISH_DIR/holder its
-# pid); what one killed left there is removed first.
+# Run twice, it passes: what's published already is only loaded again.
+#
+# Several run at once, on different libraries. Each takes a lock for every
+# library it publishes (LIB_PUBLISH_DIR/NAME.lock, scripts/lock.sh), in the
+# order above, so that no two wait for each other: one on the same library
+# waits, saying which it waits for. What one killed left there is removed by
+# the next. Their full checks run one at a time all the same (lib-check.sh's
+# lock), and so do their loads into your Emacs (lib-reload.sh's). A library
+# and one it's built on: the coordinator keeps their publishes apart (reads,
+# in .agent-workspace/crew.json), these locks don't.
 #
 # Its environment, the coordinator's: AGENT_WORKSPACE_BRANCH (empty: the
 # issue has none, nothing to do); AGENT_WORKSPACE_ISSUE, said. The scripts'
@@ -41,12 +48,16 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
+# shellcheck source=scripts/lock.sh
+. "$ROOT/scripts/lock.sh"
 
 LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 LIBS_DIR=${AGENT_LIBS:-$HOME/dev}
 LIBS_DIR=${LIBS_DIR%/}
-WORK=${LIB_PUBLISH_DIR:-$HOME/.cache/agent-libraries/publish}
-WORK=${WORK%/}
+RUNS=${LIB_PUBLISH_DIR:-$HOME/.cache/agent-libraries/publish}
+RUNS=${RUNS%/}
+# This run's folder in it, once it holds its libraries.
+WORK=''
 # Checks of one library at most: what it lands on may move during each.
 CHECKS=3
 export GIT_TERMINAL_PROMPT=0 GIT_EDITOR=true GIT_PAGER=cat
@@ -102,19 +113,20 @@ if [ ${#libs[@]} -eq 0 ]; then
   exit 0
 fi
 
-# ====== ONE AT A TIME ======
+# ====== ONE AT A TIME ON A LIBRARY ======
 
-# Its worktrees gone, their links in .deps/ not followed, and WORK.
-clear_work() {
-  local name
+# A run's folder DIR gone, with its worktrees, their links in .deps/ not
+# followed.
+clear_run() {
+  local dir=$1 name
   for name in $LIBS; do
-    [ -e "$WORK/$name" ] || continue
-    c "$name" worktree remove --force "$WORK/$name" >/dev/null 2>&1 || {
-      rm -rf "${WORK:?}/$name"
-      c "$name" worktree remove --force "$WORK/$name" >/dev/null 2>&1 || true
+    [ -e "$dir/$name" ] || continue
+    c "$name" worktree remove --force "$dir/$name" >/dev/null 2>&1 || {
+      rm -rf "${dir:?}/$name"
+      c "$name" worktree remove --force "$dir/$name" >/dev/null 2>&1 || true
     }
   done
-  rm -rf "$WORK"
+  rm -rf "${dir:?}"
 }
 
 # PID and what it started, theirs too, sent TERM: a script alone would wait
@@ -126,38 +138,35 @@ kill_tree() {
 }
 
 child=''
-# The script running stopped too, then the worktrees it works in removed.
+# The script running stopped too, then the worktrees it works in removed, and
+# its libraries let go.
 ended() {
   if [ -n "$child" ]; then
     kill_tree "$child"
     wait "$child" 2>/dev/null || true
   fi
-  clear_work
+  [ -z "$WORK" ] || clear_run "$WORK"
+  lock_free
 }
 
-mkdir -p "$(dirname "$WORK")"
-said=0
-until mkdir "$WORK" 2>/dev/null; do
-  pid=$(cat "$WORK/holder" 2>/dev/null || true)
-  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-    ui_warn "one that ended without cleaning up (pid $pid): its worktrees removed"
-    clear_work
-  elif [ -z "$pid" ] && [ -n "$(find "$WORK" -maxdepth 0 -mmin +1 2>/dev/null)" ]; then
-    # Killed before it wrote its pid.
-    clear_work
-  else
-    if [ -n "$pid" ] && [ "$said" = 0 ]; then
-      ui_info "waiting: another publishes (pid $pid)"
-      said=1
-    fi
-    sleep "${LIB_PUBLISH_POLL:-2}"
-  fi
-done
-echo "$$" >"$WORK/holder"
 trap ended EXIT
 trap 'exit 130' INT TERM HUP
+for name in "${libs[@]}"; do
+  lock_take "$RUNS/$name.lock" "$issue ($BRANCH) publishes it" "publish $name" || exit 2
+done
 # As git and the scripts say it, links resolved.
-WORK=$(cd "$WORK" && pwd -P)
+RUNS=$(cd "$RUNS" && pwd -P)
+# What runs that were killed left: another's that goes on is left alone. Its
+# own pid's is an older one's.
+for dir in "$RUNS"/run.*; do
+  [ -d "$dir" ] || continue
+  pid=${dir##*.}
+  [ "$pid" = "$$" ] || ! lock_alive "$pid" flow-publish.sh || continue
+  ui_warn "one that ended without cleaning up (pid $pid): its worktrees removed"
+  clear_run "$dir"
+done
+WORK=$RUNS/run.$$
+mkdir "$WORK"
 
 # ====== ITS WORKTREES ======
 

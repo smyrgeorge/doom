@@ -4,6 +4,11 @@
 # from the commands its agent runs: a part's regexp matches one at its start, or after && or ;, not a grep for it or a
 # watch on it. Once it's approved, no agent has it: the crew's coordinator does publish, merge and load, in your main
 # checkout. This file says what they run, so it's yours to trust: changed, you're asked before the next one runs.
+#
+# Up to 4 of those run at once (steps_at_once in .agent-workspace/crew.json), one at a time on a repository: a step waits
+# for those that change what it changes, or what its tests read (reads, there). So agent-ui's publish waits for
+# agent-workspace's, and a merge whose suite runs keeps every library as it is. An issue with nothing to
+# publish, or nothing to merge, waits for none there.
 name: build
 description: >-
   A change to this config or to an agent library, built by a builder and reviewed by a reviewer, then pushed, merged and
@@ -36,10 +41,11 @@ jobs:
     parts:
       check: '\(^\|&& \|; \)[^ "]*scripts/lib-check\.sh agent-'
   # The libraries first: this config's tests load them from ~/dev. Pushed, or landed on the branch ~/dev/NAME is on when
-  # that isn't main; then loaded. No library changed: it passes.
+  # that isn't main; then loaded. No library changed: it passes. It holds the libraries that have the issue's branch.
   publish:
     needs: review
     run: scripts/flow-publish.sh
+    holds: changed
     outcomes:
       done: continue
       failed: rerun build
@@ -52,9 +58,12 @@ jobs:
     outcomes:
       done: continue
       failed: rerun build
+  # It reads this checkout, so no merge lands meanwhile. A library loaded by a publish at the same time: the scripts take
+  # turns (scripts/lock.sh).
   load:
     needs: merge
     run: scripts/flow-load.sh
+    holds: project
     outcomes:
       done: end
       failed: rerun build

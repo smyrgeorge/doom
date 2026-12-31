@@ -7,7 +7,9 @@
 ;; scripts/flow-publish.sh and scripts/flow-load.sh (their own tests:
 ;; test-lib-scripts.el, test-config-reload-script.el) and tests/run.sh, the
 ;; suite. A change of this config, of a library alone, of both; a step
-;; failing, its issue back to the builders with why.
+;; failing, its issue back to the builders with why. Several at once, by
+;; what this project's crew.json says the tests read: which steps run beside
+;; which, a stand-in held meanwhile, and what one that waits waits for.
 ;; run.sh: split 3
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
@@ -51,15 +53,17 @@
 
 (defun +test-awflow--stand-in (name)
   "A stand-in for the command NAME: it writes its step, issue and branch down
-\(and the README it sees), and fails when told to (NAME.fails)."
+\(and the README it sees), then waits while told to (NAME.ISSUE.waits),
+and fails when told to (NAME.fails)."
   (format "#!/bin/sh
 echo \"%s ${AGENT_WORKSPACE_ISSUE:--} ${AGENT_WORKSPACE_BRANCH:--} $(cat README)\" >>\"$FLOW_TEST/log\"
+while [ -e \"$FLOW_TEST/%s.${AGENT_WORKSPACE_ISSUE:--}.waits\" ]; do sleep 0.05; done
 [ ! -e \"$FLOW_TEST/%s.fails\" ] || { echo \"%s says no\"; exit 1; }
-" name name name))
+" name name name name))
 
 (defmacro +test-awflow (&rest body)
   "BODY in a throwaway project, `project', with this project's flows and
-roles, the libraries' working copies in `libs' (agent-ui alone there), a
+roles, its committed crew.json, the libraries' working copies in `libs', a
 builder in its crew, and what's written down in `out'."
   (declare (indent 0))
   `(progn
@@ -77,15 +81,19 @@ builder in its crew, and what's written down in `out'."
               (agent-workspace--roles-quiet t)
               (agent-workspace--crews (make-hash-table :test #'equal))
               (agent-workspace--steps (make-hash-table :test #'equal))
+              (agent-workspace--crew-settings (make-hash-table :test #'equal))
+              (agent-workspace--crew-project-settings (make-hash-table :test #'equal))
               (agent-workspace--questions nil)
               (agent-workspace-question-functions nil))
          (make-directory project t)
          (make-directory out t)
-         (+test-awflow--repository (concat libs "agent-ui"))
+         (dolist (name '("agent-ui" "agent-workflow" "agent-workspace" "agent-workspace-remote"))
+           (+test-awflow--repository (concat libs name)))
          (+test-bd-init "--quiet" "--prefix" "t")
          (+test-awflow--run "git" "checkout" "-q" "-B" "main")
          (+test-git-user)
          (copy-directory (expand-file-name ".agent-workspace/flows" +test-root) ".agent-workspace/flows" nil t t)
+         (copy-file (expand-file-name ".agent-workspace/crew.json" +test-root) ".agent-workspace/crew.json")
          ;; The roles' libraries: the throwaway ones.
          (dolist (file (directory-files (expand-file-name ".agent-workspace/roles" +test-root) t "\\.md\\'"))
            (+test-awflow--write (concat ".agent-workspace/roles/" (file-name-nondirectory file))
@@ -190,3 +198,96 @@ done; the library is published before the merge is tried."
       (dolist (file (directory-files out t "\\.fails\\'\\|\\`log\\'")) (delete-file file))
       (should (equal (car (+test-awflow--went project id)) "closed"))
       (should (equal (mapcar (lambda (line) (car (split-string line))) (+test-awflow--log out)) '("publish" "load"))))))
+
+;; ====== SEVERAL AT ONCE ======
+
+(defun +test-awflow--change (repository title &rest labels)
+  "An approved issue TITLE with LABELS, its branch in REPOSITORY changing its
+README (nil: it has none). Its id."
+  (let ((id (apply #'+test-awflow--approved title labels)))
+    (when repository
+      (+test-awflow--branch repository (format "feat/%s-%s" id (downcase title)) "README" (concat title "\n")))
+    id))
+
+(defun +test-awflow--hold (out step id)
+  "ID's command at STEP waits, once started, till `+test-awflow--go'."
+  (write-region "" nil (format "%s%s.%s.waits" out step id) nil 'silent))
+
+(defun +test-awflow--go (out step id)
+  "ID's command at STEP goes on."
+  (delete-file (format "%s%s.%s.waits" out step id)))
+
+(defun +test-awflow--started (out step)
+  "The issues whose command at STEP started, sorted, as written down in OUT."
+  (sort (cl-loop for line in (+test-awflow--log out)
+                 for (name id) = (split-string line)
+                 when (equal name step) collect id)
+        #'string<))
+
+(defun +test-awflow--closed-p (id)
+  "Non-nil if issue ID is closed."
+  (equal (alist-get 'status (+test-awflow--issue id)) "closed"))
+
+(defun +test-awflow--waits (project)
+  "What the flow's pane says PROJECT's issues wait for: (ID STEP AFTER) each."
+  (cl-flet ((issues (command)
+              (mapcar #'agent-workspace--issue
+                      (json-parse-string (+test-awflow--run "bd" command "--json") :object-type 'alist :array-type 'list))))
+    (cl-letf (((symbol-function 'agent-workspace-issues-data)
+               (lambda (_) (list :doing (issues "list") :ready (issues "ready")))))
+      (mapcar (lambda (wait) (list (plist-get (plist-get wait :issue) :id) (plist-get wait :job) (plist-get wait :after)))
+              (agent-workspace-steps-waiting project)))))
+
+(defun +test-awflow--until (what test)
+  "Wait for TEST to be non-nil; WHAT it is."
+  (ert-info (what) (should (+test-wait-for test 60))))
+
+(ert-deftest agent-workspace-flow/publishes-of-unrelated-libraries-at-once ()
+  "agent-workflow's publish and agent-workspace's go at once. A second of
+agent-workflow waits for the first, agent-workspace-remote's for
+agent-workspace's, which it's built on, each said. An issue with no change
+passes every step beside them."
+  (+test-awflow
+    (let* ((flow (+test-awflow--change (concat libs "agent-workflow") "Flow" "agent-workflow"))
+           (space (+test-awflow--change (concat libs "agent-workspace") "Space" "agent-workspace")))
+      (dolist (id (list flow space)) (+test-awflow--hold out "publish" id))
+      (agent-workspace--steps-soon project)
+      (+test-awflow--until "both publish"
+                           (lambda () (equal (+test-awflow--started out "publish") (sort (list flow space) #'string<))))
+      (let ((again (+test-awflow--change (concat libs "agent-workflow") "Again" "agent-workflow"))
+            (remote (+test-awflow--change (concat libs "agent-workspace-remote") "Remote" "agent-workspace-remote"))
+            (none (+test-awflow--change nil "None")))
+        (agent-workspace--steps-soon project)
+        (+test-awflow--until "nothing to do: closed" (lambda () (+test-awflow--closed-p none)))
+        (let ((waits (+test-awflow--waits project)))
+          (should (equal (assoc again waits) (list again "publish" (list flow))))
+          (should (equal (assoc remote waits) (list remote "publish" (list space)))))
+        (should (equal (+test-awflow--started out "publish") (sort (list flow space none) #'string<)))
+        (+test-awflow--go out "publish" space)
+        (+test-awflow--until "agent-workspace-remote after agent-workspace" (lambda () (+test-awflow--closed-p remote)))
+        (should-not (member again (+test-awflow--started out "publish")))
+        (+test-awflow--go out "publish" flow)
+        (should (equal (car (+test-awflow--went project again)) "closed"))
+        (dolist (id (list flow space)) (should (+test-awflow--closed-p id)))))))
+
+(ert-deftest agent-workspace-flow/no-library-changes-under-a-merge-s-suite ()
+  "A merge's suite going: a library's publish waits for it, said, and an
+issue with nothing to merge passes its merge. The suite passed, the
+library is published."
+  (+test-awflow
+    (let ((merge (+test-awflow--change project "Merge")))
+      ;; The suite isn't told its issue.
+      (+test-awflow--hold out "suite" "-")
+      (agent-workspace--steps-soon project)
+      (+test-awflow--until "the suite" (lambda () (+test-awflow--started out "suite")))
+      (let ((panel (+test-awflow--change (concat libs "agent-ui") "Corners" "agent-ui"))
+            (none (+test-awflow--change nil "None")))
+        (agent-workspace--steps-soon project)
+        ;; It would load a checkout that the merge is about to change.
+        (+test-awflow--until "nothing to merge: at load"
+                             (lambda () (equal (assoc none (+test-awflow--waits project)) (list none "load" (list merge)))))
+        (should (equal (assoc panel (+test-awflow--waits project)) (list panel "publish" (list merge))))
+        (should-not (member panel (+test-awflow--started out "publish")))
+        (+test-awflow--go out "suite" "-")
+        (should (equal (car (+test-awflow--went project panel)) "closed"))
+        (dolist (id (list merge none)) (should (+test-awflow--closed-p id)))))))

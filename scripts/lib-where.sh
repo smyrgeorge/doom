@@ -107,7 +107,9 @@ lib_shown() {
 
 # NAME is built on Agent UI: checked against its checkout, pushed after it.
 # A library left out isn't (agent-panel: agent-shell alone): a new one built
-# on Agent UI goes here, else it's checked and pushed without it.
+# on Agent UI goes here, else it's checked and pushed without it. And in
+# .agent-workspace/crew.json's reads, for a flow's steps not to change what
+# its checks read (a test compares the two).
 lib_on_agent_ui() {
   case $1 in
     agent-workflow|agent-workspace|agent-workspace-telegram|agent-workspace-remote) return 0 ;;

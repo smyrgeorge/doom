@@ -26,6 +26,10 @@
 #    commandp's error). It never restarts Emacs nor runs doom sync: a
 #    restart ends every agent's session, the one running this too.
 #
+# One load into your Emacs at a time, this script's and lib-reload.sh's,
+# whoever starts them: another waits, saying for which (scripts/lock.sh,
+# LOAD_LOCK the lock).
+#
 # Its files are read from this checkout, the one your Emacs loads its config
 # from. EMACSCLIENT (default emacsclient) reaches your Emacs. Exit status: 0
 # loaded (or nothing to), 1 a file failed (said which), 2 a wrong use (your
@@ -36,6 +40,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
+# shellcheck source=scripts/lock.sh
+. "$ROOT/scripts/lock.sh"
 
 commit='' files=()
 while [ $# -gt 0 ]; do
@@ -74,7 +80,7 @@ changes=$(mktemp "${TMPDIR:-/tmp}/config-reload-changes.XXXXXX")
 old=$(mktemp -d "${TMPDIR:-/tmp}/config-reload-old.XXXXXX")
 report=$(mktemp "${TMPDIR:-/tmp}/config-reload-report.XXXXXX")
 errors=$(mktemp "${TMPDIR:-/tmp}/config-reload-errors.XXXXXX")
-trap 'rm -rf "$changes" "$old" "$report" "$errors"' EXIT
+trap 'rm -rf "$changes" "$old" "$report" "$errors"; lock_free' EXIT
 
 if [ ${#files[@]} -eq 1 ] && [ ! -e "${files[0]}" ] && [ ! -e "$ROOT/${files[0]}" ] &&
      git rev-parse -q --verify "${files[0]}^{commit}" >/dev/null; then
@@ -144,6 +150,9 @@ fi
 restart=()
 failed=0
 if [ ${#load[@]} -gt 0 ]; then
+  # Before it asks your Emacs anything: busy with another load, it could
+  # answer too late.
+  lock_load "$label" || exit 1
   # Your Emacs, and the config it loads: this checkout's.
   dir=$("$EMACSCLIENT" --timeout=10 --eval '(expand-file-name doom-user-dir)' 2>"$errors") || {
     ui_error "config-reload.sh: no Emacs to reach ($EMACSCLIENT): start it, as a server"

@@ -43,6 +43,7 @@ loads, changed before that package loaded.
 | Setting | Default | What |
 |---|---|---|
 | `EMACSCLIENT` | `emacsclient` | How it reaches your Emacs |
+| `LOAD_LOCK` | `~/.cache/agent-libraries/load.lock` | The lock that keeps loads into your Emacs one at a time, `scripts/lib-reload.sh`'s too. A second one says which it waits for |
 
 It loads from the checkout your Emacs loads its config from, and refuses to run from another. Exit status: 0 loaded (or
 nothing to load), 1 a file failed, 2 a wrong use (from another checkout too), 3 no Emacs running.

@@ -15,6 +15,33 @@
     "sources_off": []
   },
   "settings": {
+    "coordinator": {
+      "steps_at_once": 4,
+      "reads": {
+        "agent-workflow": [
+          "agent-ui"
+        ],
+        "agent-workspace": [
+          "agent-ui"
+        ],
+        "agent-workspace-telegram": [
+          "agent-ui",
+          "agent-workspace"
+        ],
+        "agent-workspace-remote": [
+          "agent-ui",
+          "agent-workspace"
+        ],
+        "project": [
+          "agent-ui",
+          "agent-workflow",
+          "agent-workspace",
+          "agent-workspace-telegram",
+          "agent-workspace-remote",
+          "agent-panel"
+        ]
+      }
+    },
     "telegram": {
       "threads": "on-demand"
     },
