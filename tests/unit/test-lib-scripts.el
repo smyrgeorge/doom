@@ -1,5 +1,5 @@
 ;;; tests/unit/test-lib-scripts.el -*- lexical-binding: t; -*-
-;; run.sh: split 2
+;; run.sh: split 4
 ;; scripts/lib-check.sh, scripts/lib-push.sh and scripts/lib-reload.sh: the
 ;; agent libraries' checks before a push, the commit they passed on pushed,
 ;; and one brought into your running Emacs (skills/agent-libraries/). On a
@@ -77,8 +77,13 @@
 ;; lib-check's tests on a remote machine, a stand-in agent-workspace-remote
 ;; running them here: when the project lists one labelled heavy, not with
 ;; --quick or LIB_CHECK_ON=local; a test failing there; the machine failing,
-;; the list not known: 3, what passed kept, flow-publish asking; .deps/ not
-;; linked to what it's checked against; stopped with the run.
+;; the list not known: 3, what passed kept, flow-publish asking; stopped with
+;; the run.
+;; Full checks at once (doom-7c46.4): two libraries' overlap when their tests
+;; run on a machine, whoever tests here; each on a copy of its dependencies;
+;; one waiting for deps, for melpazoid (its tests going on) or for its library
+;; says so, --no-wait failing at once; killed, melpazoid's lock kept while it
+;; goes on, its copy removed by the next.
 ;; lib-check's tests in Docker on a Mac, stand-ins of uname and of the
 ;; library's scripts/test-docker.sh: where they ran said, full or --quick, in
 ;; the working copy or a worktree; without Docker, their result counting.
@@ -537,7 +542,7 @@ check that died is taken over. A check lets go of it as it ends."
       (unwind-protect
           (progn
             (should (+test-wait-for (lambda () (with-current-buffer out
-                                                 (string-search "waiting: another check runs: agent-ui" (buffer-string))))
+                                                 (string-search "waiting for the tests on this machine: another check runs: agent-ui" (buffer-string))))
                                     10))
             (should-not (+test-lib--calls libs))
             (delete-directory lock t)
@@ -573,7 +578,7 @@ POLL seconds: its process, once it said it waits."
                           (make-process :name "lib-check" :buffer (generate-new-buffer " *lib-check*")
                                         :command (append (list "bash" +test-lib--check) arguments)
                                         :connection-type 'pipe))))
-    (should (+test-wait-for (lambda () (string-search "waiting: " (+test-lib--said process))) 10))
+    (should (+test-wait-for (lambda () (string-search "waiting for " (+test-lib--said process))) 10))
     process))
 
 (defun +test-lib--said (process)
@@ -617,7 +622,7 @@ waits, leaving the lock and the turns as they are."
           (let ((turns (directory-files queue nil "\\`[0-9]")))
             (should (length= turns 3))
             ;; Each says who holds the lock, and who waits before it.
-            (should (string-search (format "waiting: another check runs: agent-ui (pid %d, since 10:00:00); the first that waits: agent-workflow (pid %d)"
+            (should (string-search (format "waiting for the tests on this machine: another check runs: agent-ui (pid %d, since 10:00:00); the first that waits: agent-workflow (pid %d)"
                                            (emacs-pid) (process-id (car processes)))
                                    (+test-lib--said (nth 2 processes))))
             (signal-process (car processes) 'STOP)
@@ -797,10 +802,11 @@ by its log; recorded as any pass. LIB_CHECK_ON=local: here, nothing asked."
       (should (eql (car run) 0))
       (should (equal (seq-take (+test-lib--remote-asked libs) 2)
                      (list (format "machines --on heavy --project %s" root)
-                           (format "run --on heavy --project %s --folder %s --send .deps -- sh -c %s"
+                           (format "run --on heavy --project %s --folder %s --send .deps/.check -- sh -c %s"
                                    root dir
-                                   "echo \"test runs on $(uname -n) ($(uname -sm))\"; exec env TESTS_ON=local make test"))))
+                                   "echo \"test runs on $(uname -n) ($(uname -sm))\"; exec env TESTS_ON=local make test DEPS_DIR=\"$1\" sh .deps/.check"))))
       (should (member "test AGENT_UI=" (+test-lib--calls libs)))
+      (should-not (file-symlink-p (concat dir "/.deps/.check")))
       (should (member (concat "lint AGENT_UI=" libs "agent-ui") (+test-lib--calls libs)))
       (should (string-search "test: on a remote machine labelled heavy (buildbox, farm), not here" (cdr run)))
       (should (string-match-p "✔ test ([0-9]+ s)\n  • test ran on [^ \n]+ (" (cdr run)))
@@ -846,9 +852,8 @@ here, given what they always were. What's wrong in the list: said."
       (should (string-search "lib-check.sh: agent-workflow: test failed" (cdr run))))))
 
 (ert-deftest lib-scripts/a-remote-machine-failing ()
-  "The machine failing (124, 125, no make there), .deps/ not linked to the
-checkout it's checked against, the list not known: 3, said, nothing that
-passed on the commit taken back, nothing run here. melpazoid failing
+  "The machine failing (124, 125, no make there), the list not known: 3,
+said, nothing that passed on the commit taken back, nothing run here. melpazoid failing
 beside it: 1, melpazoid named alone."
   (let* ((libs (+test-lib--libs))
          (dir (concat libs "agent-workflow/"))
@@ -882,15 +887,6 @@ beside it: 1, melpazoid named alone."
           (should (string-search "    no Emacs server answered\n" (cdr run)))
           (should (string-search "which machines this project lists for test isn't known" (cdr run)))))
       (should-not (+test-lib--calls libs))
-      ;; A clone of its own, or none.
-      (delete-file (concat dir ".deps/agent-ui"))
-      (dolist (make (list #'ignore (lambda () (make-directory (concat dir ".deps/agent-ui")))))
-        (funcall make)
-        (let ((run (+test-lib--check libs "--from" "test" (+test-lib--remote libs +test-lib--heavy))))
-          (should (eql (car run) 3))
-          (should (string-search (format "isn't a link to %sagent-ui, which the library is checked against" libs)
-                                 (cdr run)))
-          (should-not (seq-some (lambda (call) (string-prefix-p "test" call)) (+test-lib--calls libs)))))
       (should (+test-lib--stamp libs commit "passed"))
       (let ((run (+test-lib--check libs "--from" "test" "FAIL_AT=melpazoid" (funcall failing 125))))
         (should (eql (car run) 1))
@@ -938,6 +934,216 @@ echo started >%s; while :; do sleep 0.1; done" told told told)))
           (should (+test-wait-for (lambda () (string-suffix-p "stopped\n" (funcall says))) 10))
           (should (equal (funcall says) "started\nTERM\nstopped\n")))
       (when (process-live-p process) (delete-process process)))))
+
+;; ====== FULL CHECKS AT ONCE ======
+
+(defun +test-lib--panel (libs)
+  "A stand-in agent-panel in LIBS, with a dependency of its own that leads
+into agent-workflow's .deps/. Its folder."
+  (let ((dir (expand-file-name "agent-panel/" libs)))
+    (+test-lib--write (expand-file-name "Makefile" dir)
+                      (string-replace "agent-workflow.el agent-workflow-extra.el" "agent-panel.el" +test-lib--makefile))
+    (+test-lib--write (expand-file-name "agent-panel.el" dir)
+                      ";;; agent-panel.el --- x  -*- lexical-binding: t; -*-\n(provide 'agent-panel)\n")
+    (make-directory (expand-file-name ".deps" dir))
+    (make-symbolic-link (concat libs "agent-workflow/.deps/dep") (expand-file-name ".deps/dep" dir))
+    dir))
+
+(defun +test-lib--start (libs name lock &rest args)
+  "lib-check.sh started on NAME of LIBS, with LOCK and ARGS: its process."
+  (pcase-let* ((`(,env . ,arguments)
+                (+test-lib--split (cons name (cdr (+test-lib--check-args
+                                                   libs (append (list (concat "LIB_CHECK_LOCK=" lock) "LIB_CHECK_POLL=0.1")
+                                                                args))))))
+               (process-environment (+test-lib--environment env)))
+    (make-process :name name :noquery t :connection-type 'pipe :buffer (generate-new-buffer " *lib-check*")
+                  :command (append (list "bash" +test-lib--check) arguments))))
+
+(defun +test-lib--passes (process)
+  "Wait for the check PROCESS to end, passed."
+  (should (+test-wait-for (lambda () (not (process-live-p process))) 40))
+  (unless (eql (process-exit-status process) 0)
+    (ert-fail (list "It didn't pass" (+test-lib--said process)))))
+
+(defun +test-lib--lock ()
+  "The name of a lock that nobody has."
+  (make-temp-name (+test-tmp-file "lib-scripts/lock-")))
+
+(defun +test-lib--left (lock)
+  "What checks left beside LOCK: locks, turns and copies."
+  (append (seq-filter #'file-exists-p
+                      (mapcar (lambda (end) (concat lock end)) '("" ".deps" ".melpazoid" ".agent-workflow" ".agent-panel")))
+          (seq-mapcat (lambda (end)
+                        (let ((dir (concat lock end)))
+                          (and (file-directory-p dir) (directory-files dir t "\\`[0-9]"))))
+                      '(".queue" ".deps.queue" ".melpazoid.queue" ".agent-workflow.queue" ".copies"))))
+
+(ert-deftest lib-scripts/remote-tests-overlap ()
+  "Two libraries' full checks, their tests on a machine: at once, each one's
+tests waiting for the other's to have started, while another check has the
+tests' turn here. That one is waited for with LIB_CHECK_ON=local."
+  (let* ((libs (+test-lib--libs))
+         (lock (+test-lib--lock))
+         (remote (+test-lib--remote
+                  libs +test-lib--heavy
+                  (format "mkdir -p %smet; : >%smet/$$; n=0
+until [ \"$(ls %smet | wc -l)\" -ge 2 ]; do sleep 0.1; n=$((n + 1)); [ $n -lt 200 ] || exit 1; done" libs libs libs)))
+         processes)
+    (+test-lib--panel libs)
+    (+test-lib--hold lock)
+    (unwind-protect
+        (progn
+          (setq processes (mapcar (lambda (name) (+test-lib--start libs name lock remote))
+                                  '("agent-workflow" "agent-panel")))
+          (mapc #'+test-lib--passes processes)
+          (should (equal (+test-lib--left lock) (list lock)))
+          (let ((run (+test-lib--check libs remote "LIB_CHECK_ON=local" "--no-wait" (concat "LIB_CHECK_LOCK=" lock))))
+            (should (eql (car run) 1))
+            (should (string-search "no turn for the tests on this machine: another check runs: agent-ui" (cdr run)))))
+      (+test-lib--end processes))))
+
+(ert-deftest lib-scripts/a-full-machine-said ()
+  "The machine full: what agent-workspace-remote says of its wait, said by
+the run, once."
+  (let* ((libs (+test-lib--libs))
+         (says "buildbox: waiting for a place (max_jobs 1): make test")
+         (run (+test-lib--check libs "--from" "test"
+                                (+test-lib--remote libs +test-lib--heavy
+                                                   (format "echo 'agent-workspace-remote: %s' >&2; sleep 2" says)))))
+    (should (eql (car run) 0))
+    (should (equal (length (split-string (cdr run) (regexp-quote (concat "  • test: " says "\n")))) 2))))
+
+(ert-deftest lib-scripts/dependencies-of-its-own ()
+  "make deps is given .deps/, for the next check to find what it cloned.
+A check reads a copy of its dependencies, which another's deps doesn't
+change, here and on a machine: the shared clone, brought to its latest, is
+put back a commit while the check runs. agent-ui in it is the one it's
+checked against, whatever .deps/ has. A link to a checkout elsewhere is
+copied too (Docker mounts no link's folder), without its .deps/ nor its git
+folder. The copy is gone after."
+  (dolist (remote '(nil t))
+    (let* ((libs (+test-lib--libs))
+           (dir (expand-file-name "agent-workflow/" libs))
+           (dep (expand-file-name ".deps/dep" dir))
+           (lock (+test-lib--lock)))
+      ;; lint puts the shared one back; the tests look at theirs.
+      (+test-lib--write (expand-file-name "Makefile" dir)
+                        (concat (string-replace "\ntest:\n" "
+test:
+\t@ls $(DEPS_DIR)/dep >read.log; cat $(DEPS_DIR)/agent-ui/agent-ui.el >>read.log
+\t@test -L $(DEPS_DIR)/elsewhere || ls -A $(DEPS_DIR)/elsewhere >>read.log
+" (string-replace "deps compile lint:\n" "lint: back\ndeps compile lint:\n" +test-lib--makefile))
+                                "\ndeps: given\ngiven:\n\t@echo $(DEPS_DIR) >given.log\n"
+                                "\nback:\n\t@git -C .deps/dep reset -q --hard HEAD~1 2>/dev/null || rm -f .deps/dep/b.txt\n"))
+      (make-directory (expand-file-name ".deps/agent-ui" dir))
+      (dolist (file '("elsewhere.el" ".deps/x" ".git/x"))
+        (+test-lib--write (concat libs "elsewhere/" file) "x\n"))
+      (make-symbolic-link (concat libs "elsewhere") (expand-file-name ".deps/elsewhere" dir))
+      (let ((run (apply #'+test-lib--check libs (concat "LIB_CHECK_LOCK=" lock)
+                        (and remote (list (+test-lib--remote libs +test-lib--heavy))))))
+        (should (eql (car run) 0))
+        (should-not (file-exists-p (expand-file-name "b.txt" dep)))
+        (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "read.log" dir)) (buffer-string))
+                       "a.txt\nb.txt\n(provide 'agent-ui)\nelsewhere.el\n"))
+        (should (equal (with-temp-buffer (insert-file-contents (expand-file-name "given.log" dir)) (buffer-string))
+                       ".deps\n"))
+        (should-not (+test-lib--left lock))
+        (should-not (file-symlink-p (expand-file-name ".deps/.check" dir)))))))
+
+(ert-deftest lib-scripts/dependencies-of-its-own-in-docker ()
+  "In Docker, compile and alone are given the folder of the check's own
+dependencies to mount, the tests' among them; a quick check has none."
+  (let* ((libs (+test-lib--libs))
+         (mac (+test-lib--system libs "Darwin"))
+         (lock (+test-lib--lock))
+         (log (concat libs "agent-workflow/containers.log")))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (pcase-dolist (`(,args . ,count) '((nil . 2) (("--quick" "extra") . 0)))
+      (should (eql (car (apply #'+test-lib--check libs mac +test-lib--in-docker (concat "LIB_CHECK_LOCK=" lock) args)) 0))
+      (should (equal (with-temp-buffer
+                       (insert-file-contents log)
+                       (how-many (concat " -L " (regexp-quote lock) "\\.copies/[0-9]+ ") (point-min)))
+                     count))
+      (delete-file log))))
+
+(ert-deftest lib-scripts/waiting-for-deps-or-its-library ()
+  "Another check bringing the dependencies up to date, or one of the same
+library running: it waits, saying for which, then runs. --no-wait: it fails
+at once, saying which too."
+  (pcase-dolist (`(,end . ,what) '((".deps" . "deps") (".agent-workflow" . "agent-workflow")))
+    (let* ((libs (+test-lib--libs))
+           (lock (+test-lib--lock))
+           (held (concat lock end))
+           (process nil))
+      (+test-lib--hold held)
+      (let ((run (+test-lib--check libs "--no-wait" (concat "LIB_CHECK_LOCK=" lock))))
+        (should (eql (car run) 1))
+        (should (string-search (format "no turn for %s: another check runs: agent-ui (pid " what) (cdr run)))
+        (should-not (+test-lib--calls libs)))
+      (should (equal (+test-lib--left lock) (list held)))
+      (unwind-protect
+          (progn
+            (setq process (+test-lib--start libs "agent-workflow" lock))
+            (+test-lib--says process (format "waiting for %s: another check runs: agent-ui" what))
+            (should-not (+test-lib--calls libs))
+            (delete-directory held t)
+            (+test-lib--passes process)
+            (should-not (+test-lib--left lock)))
+        (+test-lib--end (list process))))))
+
+(ert-deftest lib-scripts/melpazoid-takes-turns ()
+  "Another check's melpazoid running: this one's waits, said, the tests
+beside it going on; then it runs. --no-wait: it fails before any check."
+  (let* ((libs (+test-lib--libs))
+         (lock (+test-lib--lock))
+         (held (concat lock ".melpazoid"))
+         (process nil))
+    (+test-lib--hold held)
+    (let ((run (+test-lib--check libs "--no-wait" (concat "LIB_CHECK_LOCK=" lock))))
+      (should (eql (car run) 1))
+      (should (string-search "no turn for melpazoid: another check runs: agent-ui (pid " (cdr run)))
+      (should-not (+test-lib--calls libs)))
+    (unwind-protect
+        (progn
+          (setq process (+test-lib--start libs "agent-workflow" lock))
+          (+test-lib--says process "waiting for melpazoid: another check runs: agent-ui")
+          (+test-lib--says process "✔ test (")
+          (should-not (member "melpazoid" (+test-lib--calls libs)))
+          (delete-directory held t)
+          (+test-lib--passes process)
+          (should (member "melpazoid" (+test-lib--calls libs)))
+          (should-not (+test-lib--left lock)))
+      (+test-lib--end (list process)))))
+
+(ert-deftest lib-scripts/a-check-killed-as-melpazoid-runs ()
+  "A check killed (KILL) while its melpazoid runs: the next one's waits till
+that has ended, then takes the lock over; the copy it left is removed."
+  (let* ((libs (+test-lib--libs))
+         (lock (+test-lib--lock))
+         (pid-file (concat libs "agent-workflow/melpazoid.pid"))
+         (pid nil) first next)
+    (+test-lib--panel libs)
+    (unwind-protect
+        (progn
+          (setq first (+test-lib--start libs "agent-workflow" lock "SLEEP_AT=melpazoid"))
+          (+test-lib--says first "✔ test (")
+          (should (+test-wait-for (lambda () (and (file-exists-p pid-file)
+                                                  (> (file-attribute-size (file-attributes pid-file)) 0)))
+                                  10))
+          (setq pid (string-to-number (with-temp-buffer (insert-file-contents pid-file) (buffer-string))))
+          (signal-process first 'KILL)
+          (should (+test-wait-for (lambda () (not (process-live-p first))) 10))
+          (setq next (+test-lib--start libs "agent-panel" lock))
+          (+test-lib--says next "waiting for melpazoid: another check runs: agent-workflow")
+          (should-not (file-exists-p (format "%s.copies/%d" lock (process-id first))))
+          (signal-process pid 'KILL)
+          (+test-lib--passes next)
+          (should (string-search "a check that ended without letting go held the lock: agent-workflow" (+test-lib--said next)))
+          ;; Its library's lock: for that library's next check.
+          (should (equal (+test-lib--left lock) (list (concat lock ".agent-workflow")))))
+      (when (and pid (process-attributes pid)) (signal-process pid 'KILL))
+      (+test-lib--end (delq nil (list first next))))))
 
 ;; ====== LIB-CHECK'S TESTS IN DOCKER ======
 
@@ -3110,7 +3316,7 @@ once, the first left alone; the first goes on to publish."
     (unwind-protect
         (let ((first (+test-lib--publishing libs "feat/doom-x-y" "doom-x")))
           (push first processes)
-          (+test-lib--says first "waiting: another check runs")
+          (+test-lib--says first "waiting for the tests on this machine: another check runs")
           (should (equal (+test-lib--runs libs) (list "agent-workflow.lock" (format "run.%d" (process-id first)))))
           ;; Another library's: published meanwhile.
           (let ((second (+test-lib--publishing libs "feat/doom-y-z" "doom-y")))

@@ -327,8 +327,9 @@ Each repository has its own queue, so a change waits only for those that touch t
 
 - So `agent-workflow` and `agent-workspace` are published side by side, `agent-workspace` and `agent-workspace-remote`
   one after the other.
-- The full checks of two publishes still [take turns](ai-agents.md#agent-libraries), and so do their loads into your
-  Emacs. The log of the one that waits says for which.
+- The full checks of two publishes [take turns](ai-agents.md#agent-libraries), unless their tests run on
+  [another machine](ai-agents.md#the-tests-on-another-machine). Their loads into your Emacs
+  always do. The log of the one that waits says for which.
 - The [flow's pane](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/the-app.md#the-coordinator-in-the-flows-pane)
   names the issue that a waiting one waits for.
 - `crew.json` has the limit and what each repository's tests read, under `coordinator`: `steps_at_once` and `reads`
@@ -400,11 +401,12 @@ A suite that ends or is killed gives its place back.
   in `.agent-shell/agent-workspace/` over the project's in `.agent-workspace/`, or
   `agent-workspace-scaling-max-test-suites` in your `config.el`. After an edit of `crew.json`, `gR` in the app reads
   it.
-- One full `lib-check.sh` still runs at a time, the others in the order they arrived. One waiting for another holds no
-  place.
+- One full `lib-check.sh` still runs its tests on your machine at a time, the others in the order they arrived. One
+  waiting for that holds no place.
 - A quick one (`--quick`) takes no place, and doesn't wait for a full one.
 - What you run yourself never waits for a place, and takes none. Neither do the flow's own steps
-  ([publish and merge](#once-its-approved)). Of theirs, one full check or suite runs at a time.
+  ([publish and merge](#once-its-approved)). Of theirs, one full check or suite runs its tests on
+  your machine at a time.
 - `tests/run.sh` with a test's name or `unit` takes no place.
 
 ## On its worktree's files

@@ -115,14 +115,12 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
 - **Everything passes before a push**, melpazoid with no finding. Its exit status alone doesn't say: the script reads
   the report.
 - **`test` on a remote machine:** when this project's `crew.json` lists one labelled `heavy`, a full check runs `test`
-  there (`cmd/agent-workspace-remote run --on heavy`), `.deps/` sent too. The other checks stay here, and `--quick`
+  there (`cmd/agent-workspace-remote run --on heavy`), its dependencies sent too. The other checks stay here, and `--quick`
   whole. The run says where as it starts, then which machine it was; so does `test.log`.
   - Exit status 3: the machine failed (not reached, not trusted, its time passed, no `make` there), or the user's Emacs,
     which reads the list, didn't answer. No check failed, and what passed on the commit stays. It isn't the change's
     fault: tell the user. `test` never runs here instead.
   - `LIB_CHECK_ON=local` runs it here, whatever the list says.
-  - `.deps/agent-ui` and `.deps/agent-workspace` must be links to the checkouts it's checked against, as an agent's
-    worktree has them. Else `test` isn't run, rather than against another version: 3 too, and it says which.
   - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's. It runs the tests directly,
     not in Docker (`TESTS_ON=local`).
 - **`compile`, `alone`, and `test` on this machine, a Mac, run in Docker** when it's running, in a full check and with
@@ -184,12 +182,17 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
   (`LIB_CHECK_TIMES`, given to the tests as `TEST_TIMES`), so a new worktree's run has them too.
   - `make test` without `lib-check.sh` keeps its own, in `.test-times` in the checkout.
   - A run of a few files updates theirs alone.
-- **One full check at a time.** The libraries' tests time their agents. Two full checks at once make them miss.
+- **Full checks at once:** the libraries' tests time their agents, and miss when two suites run side by side.
   melpazoid's Docker runs beside them all the same: a test it makes miss is a bug to fix, in the test's timing.
-  - The script holds a lock while it runs, whoever starts it: you, the user, the crew's agents. A second check waits,
-    saying which one holds it, then runs.
+  - `test` on this machine: one full check at a time, whoever starts it: you, the user, the crew's agents.
+  - `test` on a remote machine: it doesn't wait for those. As many run there as the machine's `max_jobs` in `crew.json`
+    (1 by default), so with 1 the tests take turns and the rest overlaps.
+  - Two full checks of the same library never overlap.
+  - `deps` takes turns, then copies the clones into a folder of the check's own, which the later checks read: another
+    check's `deps` changes nothing under it. `melpazoid` takes turns too, the tests beside it going on.
+  - A check that waits says for what, and which check has it. Those waiting go in the order they arrived.
   - `--no-wait` fails at once instead. A lock left by a check that died is taken over.
-  - Run by an agent of the crew, it then waits for one of the crew's places for test suites too, which it shares with
+  - Run by an agent of the crew, a full check waits for one of the crew's places for test suites too, which it shares with
     `tests/run.sh all`: 2 at once (`max_test_suites`), those holding them named.
 - **A test failing is a bug to fix,** in the code or in the test's timing. Never skip it, and never relax it to pass.
 
@@ -373,8 +376,8 @@ planner has completed it.
 - **Several at once:** on different libraries, or the same one.
   - The step `publish` runs for several issues at once when their libraries are unrelated. The same library, or one and a
     library it's built on: one after the other ([Steps of a flow](#steps-of-a-flow-scriptsflow-publishsh-and-scriptsflow-loadsh)).
-  - One full check runs at a time, whoever starts it: the others wait for it, and run in the order they arrived. Quick
-    ones don't wait.
+  - Their full checks take turns, in the order they arrived, unless `test` runs on a remote machine
+    ([Full checks at once](#the-checks-scriptslib-checksh-name)). Quick ones don't wait.
   - Issues that wait for the same library are published together, up to 4, with one full check
     ([A batch](#a-batch-several-issues-at-once)).
   - An issue published after another on the same library: GitHub's `main` (or BASE) has moved. The step `publish` rebases
@@ -442,7 +445,7 @@ an agent of the crew uses `lib-check.sh`, any other `lib-push.sh` too.
   - `steps_at_once` is 4.
   - Run by hand, the scripts have their own locks (`scripts/lock.sh`): one publish at a time on a library, one load at a
     time into Emacs. A library and one it's built on aren't kept apart then: don't publish the two by hand at once.
-  - The full checks take turns by `lib-check.sh`'s lock.
+  - The full checks take turns, or overlap, by `lib-check.sh`'s own locks.
 - **BASE moved, or no pass recorded:** it runs `lib-check.sh`, then `lib-push.sh` again, 3 checks of a library at most.
   A rebased branch is moved to its new commits, in the agent's worktree that has it too. In a batch, only once its
   library is published.
