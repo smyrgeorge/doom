@@ -95,7 +95,8 @@ scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/
 scripts/lib-check.sh agent-ui --quick            # only the tests that cover the change: what a builder runs
 ```
 
-- **The full check** (without `--quick`) is what a push needs. In the crew, the step `publish` runs it, once an issue.
+- **The full check** (without `--quick`) is what a push needs. In the crew, the step `publish` runs it, once for up
+  to 4 issues.
   Outside the crew, run it before `lib-push.sh`.
 - **The quick check** ([below](#the-quick-check---quick)) is what the crew's builder runs before handing over.
 
@@ -374,9 +375,11 @@ planner has completed it.
     library it's built on: one after the other ([Steps of a flow](#steps-of-a-flow-scriptsflow-publishsh-and-scriptsflow-loadsh)).
   - One full check runs at a time, whoever starts it: the others wait for it, and run in the order they arrived. Quick
     ones don't wait.
-  - Two issues on the same library: for the second, GitHub's `main` (or BASE) has moved. The step `publish` rebases its
-    branch on it, runs `lib-check.sh` again, then pushes. Its commits conflicting: the issue goes back to `build`, and
-    the builder who's given it rebases them.
+  - Issues that wait for the same library are published together, up to 4, with one full check
+    ([A batch](#a-batch-several-issues-at-once)).
+  - An issue published after another on the same library: GitHub's `main` (or BASE) has moved. The step `publish` rebases
+    its branch on it, runs `lib-check.sh` again, then pushes. Its commits conflicting: the issue goes back to `build`,
+    and the builder who's given it rebases them.
   - `lib-check.sh` records what passed on each commit: a check of another commit of the same library leaves it passed.
 - **`~/dev` is the user's:** what their Emacs loads. No agent of the crew edits there (their roles deny it); only
   `lib-push.sh` changes it, moving a library's BASE to what it pushed or landed. Uncommitted changes there, or a commit
@@ -416,6 +419,7 @@ an agent of the crew uses `lib-check.sh`, any other `lib-push.sh` too.
 | `flow-load.sh` | `config-reload.sh` on the merge that brought the issue's branch into this config; says what waits for a restart | No such branch, or nothing of its own in it |
 
 - **The issue's branch** is `AGENT_WORKSPACE_BRANCH` in their environment, never an argument. Empty: the issue has none.
+  `flow-publish.sh` reads `AGENT_WORKSPACE_BATCH` first, a line for each issue: its id, a space, its branch.
 - **Their exit status:**
 
   | Status | Means | `flow-publish.sh` | `flow-load.sh` |
@@ -440,11 +444,35 @@ an agent of the crew uses `lib-check.sh`, any other `lib-push.sh` too.
     time into Emacs. A library and one it's built on aren't kept apart then: don't publish the two by hand at once.
   - The full checks take turns by `lib-check.sh`'s lock.
 - **BASE moved, or no pass recorded:** it runs `lib-check.sh`, then `lib-push.sh` again, 3 checks of a library at most.
-  A rebased branch is moved to its new commits, in the agent's worktree that has it too.
+  A rebased branch is moved to its new commits, in the agent's worktree that has it too. In a batch, only once its
+  library is published.
 - **It stops at the first library that fails,** and says which were published before it: they stay so, and the builder
   fixes the rest with commits on top.
 - **BASE is `main`, but the branch has commits of another branch not merged into `main`** (it was made while
-  `~/dev/NAME` was on a big change's): it pushes nothing, and asks.
+  `~/dev/NAME` was on a big change's): it pushes nothing, and asks. Another issue's of the same batch doesn't count.
+
+### A batch: several issues at once
+
+`publish` and `merge` have `batch: 4` in the flow: up to 4 issues that wait there for the same repository go in one run.
+`load` has none: it takes no time.
+
+- **`flow-publish.sh` with several issues,** for each library that one of them changes:
+  1. It puts their branches on top of each other on BASE, in the queue's order, in its own worktree. It does this for
+     every library before the first check.
+  2. It runs the full check once, on the last commit, then pushes (or lands) it and loads the library once.
+  3. It moves each issue's branch to that issue's own last commit there, with the worktree that has it.
+- **Branches that conflict,** with each other or with BASE: 1, before any check.
+- **BASE moved during the check:** it puts them together again on it, from the branches as they were, and checks again.
+- **A run that fails** leaves every branch of the library as it was. A library published before it stays so.
+- **A commit made on a branch during the run** stays there. The rest is published, and it asks the user: run again, it
+  publishes that commit too.
+- **Killed between the push and the moves:** `NAME.moves`, beside the library's lock, says where the branches go. The
+  next run on that library moves them first.
+- **It never says which issue is at fault.** On 1, the coordinator runs it again on each half, down to one issue alone,
+  and returns only that one.
+- **A library that doesn't load in Emacs** is pushed by then, so each issue fails alone too, and all are returned.
+- **`merge`** gives each branch a merge commit of its own and runs the suite once, on all of them. So `flow-load.sh`
+  finds each issue's merge, and loads its files alone.
 
 ## A new library
 

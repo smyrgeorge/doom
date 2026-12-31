@@ -10,6 +10,7 @@
 ;; failing, its issue back to the builders with why. Several at once, by
 ;; what this project's crew.json says the tests read: which steps run beside
 ;; which, a stand-in held meanwhile, and what one that waits waits for.
+;; Several that wait together, published and merged as one.
 ;; run.sh: split 3
 
 (load (expand-file-name "beads-autoloads" (file-name-directory (locate-library "beads"))) nil t)
@@ -53,9 +54,15 @@
 
 (defun +test-awflow--stand-in (name)
   "A stand-in for the command NAME: it writes its step, issue and branch down
-\(and the README it sees), then waits while told to (NAME.ISSUE.waits),
-and fails when told to (NAME.fails)."
+\(of several issues, their ids and branches, a + between; and the README it
+sees), then waits while told to (NAME.ISSUE.waits), and fails when told
+to (NAME.fails)."
   (format "#!/bin/sh
+case $AGENT_WORKSPACE_BATCH in *'
+'*)
+  AGENT_WORKSPACE_ISSUE=$(printf '%%s\\n' \"$AGENT_WORKSPACE_BATCH\" | cut -d' ' -f1 | paste -sd+ -)
+  AGENT_WORKSPACE_BRANCH=$(printf '%%s\\n' \"$AGENT_WORKSPACE_BATCH\" | cut -d' ' -f2 | paste -sd+ -) ;;
+esac
 echo \"%s ${AGENT_WORKSPACE_ISSUE:--} ${AGENT_WORKSPACE_BRANCH:--} $(cat README)\" >>\"$FLOW_TEST/log\"
 while [ -e \"$FLOW_TEST/%s.${AGENT_WORKSPACE_ISSUE:--}.waits\" ]; do sleep 0.05; done
 [ ! -e \"$FLOW_TEST/%s.fails\" ] || { echo \"%s says no\"; exit 1; }
@@ -291,3 +298,35 @@ library is published."
         (+test-awflow--go out "suite" "-")
         (should (equal (car (+test-awflow--went project panel)) "closed"))
         (dolist (id (list merge none)) (should (+test-awflow--closed-p id)))))))
+
+(ert-deftest agent-workspace-flow/several-go-together ()
+  "Two issues of a library, approved while it's published for another: one
+publish for both. Two of this config: one suite on both, a merge and a load
+each. All closed."
+  (+test-awflow
+    (let ((first (+test-awflow--change (concat libs "agent-ui") "First" "agent-ui")))
+      (+test-awflow--hold out "publish" first)
+      (agent-workspace--steps-soon project)
+      (+test-awflow--until "the first's" (lambda () (+test-awflow--started out "publish")))
+      (let ((library (list (+test-awflow--change (concat libs "agent-ui") "Second" "agent-ui")
+                           (+test-awflow--change (concat libs "agent-ui") "Third" "agent-ui"))))
+        (+test-awflow--go out "publish" first)
+        (+test-awflow--went project (car library))
+        (dolist (id (cons first library)) (should (+test-awflow--closed-p id)))
+        (should (equal (length (+test-awflow--started out "publish")) 2))
+        (should (equal (sort (split-string (car (remove first (+test-awflow--started out "publish"))) "+") #'string<)
+                       (sort (copy-sequence library) #'string<))))
+      (delete-file (concat out "log"))
+      ;; Past publish already: they wait at merge together.
+      (let ((ids (mapcar (lambda (title)
+                           (let ((id (+test-awflow--run "bd" "create" "--silent" "--type" "feature" "--title" title
+                                                        "--labels" "flow:build,step:merge")))
+                             (+test-awflow--branch project (format "feat/%s-%s" id (downcase title)) title "x\n")
+                             id))
+                         '("Bell" "Horn"))))
+        (+test-awflow--went project (car ids))
+        (dolist (id ids) (should (+test-awflow--closed-p id)))
+        (should (equal (length (+test-awflow--started out "suite")) 1))
+        (should (equal (+test-awflow--started out "load") (sort (copy-sequence ids) #'string<)))
+        (should (length= (split-string (+test-awflow--run "git" "log" "--format=%h" "--merges" "main") "\n" t) 2))
+        (dolist (file '("Bell" "Horn")) (should (file-exists-p (concat project file))))))))

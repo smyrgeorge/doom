@@ -9,6 +9,10 @@
 # for those that change what it changes, or what its tests read (reads, there). So agent-ui's publish waits for
 # agent-workspace's, and a merge whose suite runs keeps every library as it is. An issue with nothing to
 # publish, or nothing to merge, waits for none there.
+#
+# Publishes that wait for the same library go together, up to 4 (batch), with one full check of it, and so do merges,
+# with one run of the suite. One that fails for several is tried again on each half of them, down to one issue alone:
+# only that one goes back to the builders.
 name: build
 description: >-
   A change to this config or to an agent library, built by a builder and reviewed by a reviewer, then pushed, merged and
@@ -46,6 +50,7 @@ jobs:
     needs: review
     run: scripts/flow-publish.sh
     holds: changed
+    batch: 4
     outcomes:
       done: continue
       failed: rerun build
@@ -53,13 +58,14 @@ jobs:
   merge:
     needs: publish
     uses: merge
+    batch: 4
     with:
       suite: tests/run.sh all
     outcomes:
       done: continue
       failed: rerun build
   # It reads this checkout, so no merge lands meanwhile. A library loaded by a publish at the same time: the scripts take
-  # turns (scripts/lock.sh).
+  # turns (scripts/lock.sh). One issue at a time: it takes no time.
   load:
     needs: merge
     run: scripts/flow-load.sh

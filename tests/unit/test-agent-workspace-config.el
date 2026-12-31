@@ -600,7 +600,10 @@ them."
           (should (equal (runs "load") '(run "scripts/flow-load.sh")))
           ;; One queue a repository (doom-7c46.6).
           (should (equal (mapcar (lambda (job) (plist-get (cdr (assoc job jobs)) :holds)) '("publish" "merge" "load"))
-                         '(("changed") nil ("project")))))
+                         '(("changed") nil ("project"))))
+          ;; Several issues with one check, or one suite (doom-7c46.3).
+          (should (equal (mapcar (lambda (job) (plist-get (cdr (assoc job jobs)) :batch)) '("publish" "merge" "load"))
+                         '(4 4 nil))))
         ;; What they run is there, and may be run.
         (dolist (file '("scripts/flow-publish.sh" "tests/run.sh" "scripts/flow-load.sh"))
           (should (file-executable-p (expand-file-name file +test-root)))))
