@@ -231,3 +231,5 @@ the next redraw).")
   (load! "commit/sidebar")
   (load! "commit/message")
   (load! "commit/refresh"))
+(when +my/neomacs-p
+  (load! "commit/neomacs"))

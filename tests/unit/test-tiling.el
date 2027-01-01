@@ -394,13 +394,14 @@ SPC w a says so, the panes as they were, none deleted."
 
 (ert-deftest tiling/arrange-failing-halfway-puts-the-panes-back ()
   "A split failing while SPC w a lays the panes out (the others deleted, not
-all made again): the panes as they were, what each showed, its tabs, the
-selected one; the error said."
+all made again): the panes as they were, what each showed, its tabs, its
+share of the stack, the selected one; the error said."
   (+test-tiling
     (let ((names (+test-tiling--fill 'tall))
           (split (symbol-function 'split-window))
           (calls 0))
       (select-window (get-buffer-window "P3"))
+      (set-window-parameter nil '+my/tiling-share 0.4)
       (let* ((layout (+test-tiling--layout))
              (panes (+my/tiling--panes))
              (tabs (mapcar (lambda (pane) (window-parameter pane 'tab-line-buffers)) panes)))
@@ -415,6 +416,7 @@ selected one; the error said."
         (should (equal (+test-tiling--layout) layout))
         (should (equal (+my/tiling--panes) panes))
         (should (equal (mapcar (lambda (pane) (window-parameter pane 'tab-line-buffers)) panes) tabs))
+        (should (equal (window-parameter nil '+my/tiling-share) 0.4))
         (should (equal (+test-tiling--names (+my/tiling--ordered-panes)) names))
         (should (equal (buffer-name (window-buffer (selected-window))) "P3"))))))
 

@@ -17,6 +17,14 @@ own.
 `+my/smooth-scroll-idle` (0.5) is how many seconds after its last step a scroll in neomacs counts as over. Until then, the stripe
 and the mode line are drawn a few times a second only.
 
+A pane closed and brought back (`winner-undo`) is as it was in both: its tabs' order, its place as the main pane, its
+size, what `q` does there. Neomacs by itself keeps only the window parameters in `window-persistent-parameters`, so the
+config lists there those it needs. To keep one of yours:
+
+```elisp
+(add-to-list 'window-persistent-parameters '(my-parameter . t))
+```
+
 ## Telling them apart
 
 `+my/neomacs-p` is non-nil in neomacs, and nil in Emacs. `config.el` sets it before it loads `.local/init.el`, so
@@ -45,4 +53,5 @@ the part itself checks nothing:
   the other.
 
 Today `config/editor/neomacs.el` has the scrolling and the bars, `config/stripe/neomacs.el` the stripe, and
-`config/treemacs/neomacs.el` the sidebar's rows.
+`config/treemacs/neomacs.el` the sidebar's rows. Those of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the
+window parameters to keep.

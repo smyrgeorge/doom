@@ -279,3 +279,5 @@ pane, that pane within the others. Without one: nothing to resize, said.")
 (load! "tiling/bsp")
 (load! "tiling/commands")
 (load! "tiling/apps")
+(when +my/neomacs-p
+  (load! "tiling/neomacs"))

@@ -149,3 +149,5 @@ a pane closed).")
 (load! "merge/session")
 (load! "merge/commands")
 (load! "merge/theme")
+(when +my/neomacs-p
+  (load! "merge/neomacs"))
