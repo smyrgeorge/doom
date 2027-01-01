@@ -1,12 +1,13 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
 ;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
-;; its glide and good-scroll (glide.el); the tabs' and the mode line's bars
-;; without an image; the tabs' hover; the ligatures; the hex view's program, the
-;; usual Emacs's. Loaded from config/editor.el, in neomacs only
-;; (docs/neomacs.md).
+;; its glide and good-scroll (glide.el); the bars without an image; Dirvish's two
+;; lines; the tabs' hover; the ligatures; the hex view's program, the usual
+;; Emacs's. Loaded from config/editor.el, in neomacs only (docs/neomacs.md).
 
 (defvar dirvish-mode-line-bar-image-width)
 (declare-function dirvish--mode-line-height "dirvish")
+(declare-function dirvish--special-buffer "dirvish")
+(declare-function dv-curr-layout "dirvish")
 
 ;; ITS OWN SCROLLING
 ;; Neomacs scrolls Emacs's built-in way (`pixel-scroll-precision') fast;
@@ -94,6 +95,38 @@ colour is none. The line's text is centred in it, as beside an image with
     (+my/neomacs-bar nil dirvish-mode-line-bar-image-width
                      (dirvish--mode-line-height fullframe-p header)
                      (if header 'header-line 'mode-line))))
+
+;; DIRVISH'S TWO LINES
+;; In a full frame, Dirvish's path and status lines are the header line and the
+;; mode line of two windows of their own, fitted to that line's height. Neomacs
+;; draws neither line in a window with no room for text under it: both were
+;; empty. Those windows get a few pixels for text here.
+(defvar +my/neomacs-dirvish-room 5
+  "The pixels left for text in the windows of Dirvish's two lines.")
+
+(defun +my/neomacs-dirvish-fit (window height)
+  "Make WINDOW, one of Dirvish's two lines HEIGHT pixels tall, tall enough for
+neomacs to draw it, as far as its frame has room. One taller already (Dirvish
+fits none whose line is no taller than the text) is left so."
+  (let ((window-resize-pixelwise t)     ; else rounded to whole lines of text
+        (window-min-height 0)
+        (window-safe-min-height 0)
+        (missing (- (+ height +my/neomacs-dirvish-room) (window-pixel-height window))))
+    (when (> missing 0)
+      (with-current-buffer (window-buffer window)
+        ;; Dirvish fixes their height, against other windows' changes.
+        (let* ((window-size-fixed nil)
+               (delta (window-resizable window missing nil 'ignore t)))
+          (when (> delta 0)
+            (window-resize window delta nil 'ignore t)))))))
+
+(defadvice! +my/neomacs-dirvish-lines-a (dv)
+  "Dirvish's path and status lines drawn (see DIRVISH'S TWO LINES)."
+  :after #'dirvish--build-layout
+  (when (and (display-graphic-p) (dv-curr-layout dv))
+    (dolist (line '(header footer))
+      (when-let* ((window (get-buffer-window (dirvish--special-buffer line dv))))
+        (+my/neomacs-dirvish-fit window (dirvish--mode-line-height t (eq line 'header)))))))
 
 ;; THE TABS' HOVER
 ;; With `tab-line-highlight' as their `mouse-face', neomacs lost a tab's
