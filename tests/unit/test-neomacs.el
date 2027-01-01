@@ -3,9 +3,9 @@
 ;; parts each program loads; then, loaded here as in neomacs, its own
 ;; scrolling, its bars, its tabs' hover and its hex view's program
 ;; (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el), bars and
-;; stripe without an image, the window parameters a pane brought back keeps (the
-;; other neomacs.el parts), its closed windows and a pane fitted once drawn
-;; (config/emacs/neomacs.el, config/database/neomacs.el).
+;; stripe without an image, a cut line's arrow, the window parameters a pane
+;; brought back keeps (the other neomacs.el parts), its closed windows and a
+;; pane fitted once drawn (config/emacs/neomacs.el, config/database/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
 ;; test-webkit.el.
 
@@ -375,6 +375,30 @@ row isn't), in its image in Emacs."
       (+my/stripe--paint-image entry "tt" 7 '((?t . "#111111"))))
     (should (eq (plist-get (cdr (nth 3 entry)) :type) 'xpm))
     (should (equal +my/stripe--to-redraw (list (selected-frame))))))
+
+;; Emacs can't read a bitmap back: what the part defines is caught as it loads.
+(ert-deftest neomacs/a-cut-line-s-arrow-in-the-left-half ()
+  "The arrow of a cut line: as wide as the fringe and the strip's margin, drawn
+in the fringe's half only, with Emacs's own pixels."
+  (let (bitmaps)
+    (cl-letf (((symbol-function 'define-fringe-bitmap)
+               (lambda (name &rest args) (push (cons name args) bitmaps))))
+      (+test-load "config/stripe/neomacs"))
+    (pcase-let ((`(,bits ,height ,width . ,_) (alist-get 'right-arrow bitmaps)))
+      (should (= width 16))
+      (should (= (or height (length bits)) 8))
+      (should (equal (mapcar (lambda (row) (logand row #xff)) bits) (make-list 8 0)))
+      (should (equal (mapcar (lambda (row) (ash row -8)) bits)
+                     '(#x18 #x0c #x06 #x3f #x3f #x06 #x0c #x18))))))
+
+(ert-deftest neomacs/the-arrow-stays-emacs-s ()
+  "The stripe's other parts leave Emacs's arrow alone."
+  (let ((+my/neomacs-p nil)
+        bitmaps)
+    (cl-letf (((symbol-function 'define-fringe-bitmap)
+               (lambda (name &rest _) (push name bitmaps))))
+      (+test-load "config/stripe"))
+    (should-not (memq 'right-arrow bitmaps))))
 
 ;; ====== A PANE BROUGHT BACK ======
 

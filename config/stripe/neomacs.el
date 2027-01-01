@@ -1,6 +1,6 @@
 ;;; $DOOMDIR/config/stripe/neomacs.el -*- lexical-binding: t; -*-
-;; The stripe in neomacs: painted without an image. Loaded from
-;; config/stripe.el, in neomacs only (docs/neomacs.md).
+;; The stripe in neomacs: painted without an image, the arrow of a cut line
+;; beside it. Loaded from config/stripe.el, in neomacs only (docs/neomacs.md).
 
 ;; NO IMAGE
 ;; Neomacs decodes an image in the background and draws nothing in its place
@@ -42,3 +42,14 @@ character in PIXELS, in its colour (`+my/stripe--image' has the same arguments).
     (set-window-point window 1)))
 
 (setq +my/stripe--paint-function #'+my/stripe--paint-rows)
+
+;; THE ARROW OF A CUT LINE
+;; Emacs centres it in the right fringe. Neomacs centres it over the fringe and
+;; the right margin together, and the strip lies over the margin: all of the
+;; arrow but a dot was under it. So here its bitmap is twice as wide (the fringe
+;; and the margin, 8 px each), Emacs's own arrow in its left half, the right one
+;; empty. In a window without a margin, neomacs cuts the bitmap to the fringe
+;; from its left edge: the arrow is where it was.
+(when (fboundp 'define-fringe-bitmap)
+  (define-fringe-bitmap 'right-arrow
+    [#x1800 #x0c00 #x0600 #x3f00 #x3f00 #x0600 #x0c00 #x1800] nil 16))
