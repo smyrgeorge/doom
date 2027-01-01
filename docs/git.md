@@ -9,6 +9,9 @@ panel to stage files from, and a three-way merge for conflicts.
   brings back what the window showed. It isn't one of tiling's applications, so it never gets a pane of its own. Its
   process log, and the diff shown while you write a commit message, open below as in Doom.
 - Diffs are rendered by `git-delta`.
+- A merge commit shows the diff of each file it lists, against its first parent: what the merge brought into the
+  branch. It doesn't point out how a conflict was resolved. For that, see the combined diff: `D`, then `-X` and `c`
+  (combined) or `d` (dense combined), then `g`. The default stays the first parent.
 - The status buffer lists the repository's TODO comments.
 - The status buffer lists the 40 most recent commits, or those not pushed yet, and those not pulled yet. Each has its
   author and date at the right end of its line. A subject too long for the room left is cut with `…`. In a pane too

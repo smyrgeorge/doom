@@ -58,6 +58,17 @@
 (after! magit-diff
   (setq magit-diff-extra-stat-arguments #'magit-diff-use-window-width-as-stat-width))
 
+;; A MERGE COMMIT
+;; A merge's files are listed against its first parent (the branch merged
+;; into), but git's diff of it has only those that differ from both parents: a
+;; clean merge listed its files and had no diff. Each file's diff is against
+;; the first parent too. A commit that isn't a merge has the same diff as
+;; without it. How conflicts were resolved is in the combined diff: D, then -X,
+;; in the commit's buffer.
+(after! magit-diff
+  (put 'magit-revision-mode 'magit-diff-default-arguments
+       '("--stat" "--no-ext-diff" "--diff-merges=first-parent")))
+
 ;; GIT OUTSIDE EMACS
 ;; A commit, git add, a reset or a checkout made outside Emacs (your agent, a
 ;; terminal) changes a file's diff, not the file: nothing was reverted, and
