@@ -219,6 +219,9 @@ return the drawing's buffer, if it's still there."
       (set-window-buffer window drawing)
       (select-window window))
     (when (buffer-live-p site)
+      ;; Its view first, as a page's: Emacs kills a buffer's views with it,
+      ;; neomacs doesn't (never after it: that crashed Emacs).
+      (+my/webkit--kill-now xwidget)
       (let ((kill-buffer-query-functions nil))
         (kill-buffer site)))
     (and (buffer-live-p drawing) drawing)))

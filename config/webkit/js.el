@@ -17,6 +17,11 @@
 (defvar +my/webkit-answering nil
   "The view (an xwidget) whose answer a `+my/webkit-ask' function runs for.")
 
+(defvar +my/webkit-answer-function (lambda (_xwidget callback) callback)
+  "Function of a view and a `+my/webkit-ask' function, returning what WebKit is
+given to call with the answer: that function, a symbol (see above). Neomacs's:
+config/webkit/neomacs.el.")
+
 (defun +my/webkit--asked-p (xwidget)
   "Non-nil if an answer from XWIDGET's page is on its way (see above)."
   (> (or (xwidget-get xwidget 'asked) 0) 0))
@@ -71,7 +76,8 @@ CALLBACK, a symbol (see above), with its value: SCRIPT always has one (not
 null, no error). Nil if there's no view."
   (when-let* ((xwidget (or xwidget (+my/webkit-xwidget))))
     (xwidget-put xwidget 'asked (1+ (or (xwidget-get xwidget 'asked) 0)))
-    (xwidget-webkit-execute-script xwidget script callback)
+    (xwidget-webkit-execute-script xwidget script
+                                   (funcall +my/webkit-answer-function xwidget callback))
     t))
 
 ;; WATCHING

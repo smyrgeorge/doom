@@ -83,3 +83,5 @@ DOWNLOADS in webkit/files.el).")
 (load! "webkit/js")
 (load! "webkit/input")
 (load! "webkit/mode")
+(when +my/neomacs-p
+  (load! "webkit/neomacs"))
