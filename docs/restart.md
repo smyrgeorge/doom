@@ -33,7 +33,8 @@ open by then, a crew's agents included ([Sessions](agent-shell.md#sessions)).
 
 - **A buffer it would lose** (a file not saved, a new buffer with text in it): it stops and says which. Save or close
   them, then run it again.
-- **No Emacs running:** it says so and starts one.
+- **No Emacs running:** it says so and starts the one you used last, Emacs or [neomacs](neomacs.md).
+- **Emacs quits but doesn't start again:** it starts the same one, Emacs or neomacs.
 - **Run from Emacs's own terminal:** the script ends with Emacs. Emacs still comes back, with what was open.
 
 Emacs quits as it does when you quit it (Telegram says Emacs closed), and starts again the way it was started (macOS's
@@ -42,6 +43,6 @@ app as it was opened).
 | Setting | Default | What |
 |---|---|---|
 | `EMACS_SOCKET_NAME` | Your Emacs's server | Another Emacs server to restart |
-| `EMACS_START` | `open -a Emacs` on macOS, else `emacs` | How to start Emacs when none runs |
+| `EMACS_START` | The one that was running, or used last. If it's not known or no longer there: `open -a Emacs` on macOS, else `emacs` | The command that starts Emacs, when it doesn't start again by itself |
 | `QUIT_TIMEOUT` | `60` | Seconds for Emacs to quit |
 | `START_TIMEOUT` | `180` | Seconds for Emacs to be back |
