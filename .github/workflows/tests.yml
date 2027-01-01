@@ -106,6 +106,16 @@ jobs:
           tests/github/retry.sh docker run --rm -i -v "$GITHUB_WORKSPACE:/root/.config/doom" -v "$DOOM_EMACS:/root/.config/emacs" \
             -e EMACS_VERSION "$IMAGE" scripts/emacs.sh
 
+      # The packages no one pins (what the others depend on): `doom sync'
+      # leaves a restored clone of theirs at the commit it was cached with,
+      # however old. Updated whenever the cache isn't this packages.el's own,
+      # so as often as scripts/upgrade.sh moves a pin (it updates yours then).
+      - name: Doom's unpinned packages (their latest commits)
+        if: steps.doom-cache.outputs.cache-hit != 'true'
+        run: |
+          tests/github/retry.sh docker run --rm -i -v "$GITHUB_WORKSPACE:/root/.config/doom" -v "$DOOM_EMACS:/root/.config/emacs" \
+            "$IMAGE" /root/.config/emacs/bin/doom sync -u
+
       - name: Tools (scripts/tools.sh --check)
         run: docker run --rm -v "$GITHUB_WORKSPACE:/root/.config/doom:ro" "$IMAGE" scripts/tools.sh --check
 
@@ -215,6 +225,11 @@ jobs:
       # run again after a pause (tests/github/retry.sh).
       - name: Emacs and Doom (scripts/emacs.sh)
         run: tests/github/retry.sh scripts/emacs.sh
+
+      # The packages no one pins, as on Linux.
+      - name: Doom's unpinned packages (their latest commits)
+        if: steps.doom-cache.outputs.cache-hit != 'true'
+        run: tests/github/retry.sh ~/.config/emacs/bin/doom sync -u
 
       # Doom's tools, the modules' servers, formatters and linters, the fonts.
       - name: Tools (scripts/tools.sh)

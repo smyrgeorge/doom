@@ -212,6 +212,8 @@ README sets up yours, so every push tests the installers too. There are three jo
 - `emacs.sh` syncs Doom. Its packages are cached until `init.el`, `packages.el` or `DOOM_REF` change. On macOS,
   Homebrew's downloads are cached too, a week at a time. Each macOS version has its own caches, so nothing is restored
   from another one when GitHub moves `macos-latest`.
+- `packages.el` pins its packages, so GitHub tests with the commits you use. The packages those depend on aren't pinned:
+  when `init.el` or `packages.el` change, `doom sync -u` updates them, as a cache from before holds older ones.
 - Agent UI, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and agent-panel aren't
   pinned: each run clones their latest commits, as a fresh install does, never the cached ones. agent-workspace-remote
   isn't installed there yet: its GitHub is empty.

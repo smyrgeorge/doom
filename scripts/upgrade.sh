@@ -9,7 +9,7 @@
 #   scripts/upgrade.sh --keep   a test failing: the new pins kept, uncommitted,
 #                               to fix the config against them
 #
-# packages.el pins the packages whose internals the config changes: a new
+# packages.el pins every package it adds but the agent libraries: a new
 # commit of theirs is taken once the tests pass with it. packages.el must
 # have no uncommitted changes (the commit is its new pins alone). Restart
 # Emacs after. Exit status: 0 done (the pins committed, or already the

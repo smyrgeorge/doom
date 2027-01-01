@@ -6,6 +6,7 @@
 ;; uncommitted). Run on a copy of the scripts in a throwaway repository, with a
 ;; fake doom, doomscript and tests/run.sh that note what they're asked: no
 ;; package is touched. And scripts/upgrade.el's own part, Doom's bump stubbed.
+;; First, packages.el's own pins: none missing but the agent libraries'.
 
 (require 'cl-lib)
 
@@ -104,6 +105,32 @@ BUMP: doomscript's. Each fake notes its arguments in calls.log."
   (let ((text (+test-upgrade-script--read (expand-file-name "packages.el" dir))))
     (list (and (string-match "(package! a :pin \"\\([0-9a-f]+\\)\"" text) (match-string 1 text))
           (and (string-match ":repo \"x/b\")\n  :pin \"\\([0-9a-f]+\\)\"" text) (match-string 1 text)))))
+
+;; ====== PACKAGES.EL ======
+
+(defun +test-upgrade-script--declared (form)
+  "The `package!' forms in FORM, in its branches (`if', `when') too."
+  (cond ((not (proper-list-p form)) nil)
+        ((eq (car form) 'package!) (list form))
+        (t (mapcan #'+test-upgrade-script--declared (copy-sequence form)))))
+
+(ert-deftest upgrade-script/every-package-pinned-but-the-agent-libraries ()
+  "packages.el's own packages each have a commit: an unpinned one stays, in
+GitHub's cache, at the commit it was first cloned at (doom-x75i)."
+  (let (unpinned (pinned 0))
+    (with-temp-buffer
+      (insert-file-contents (expand-file-name "packages.el" +test-root))
+      (condition-case nil
+          (while t
+            (dolist (form (+test-upgrade-script--declared (read (current-buffer))))
+              (if (string-match-p "\\`[0-9a-f]\\{40\\}\\'" (or (plist-get (cddr form) :pin) ""))
+                  (cl-incf pinned)
+                (cl-pushnew (cadr form) unpinned))))
+        (end-of-file)))
+    (should (> pinned 0))
+    (should (equal (sort unpinned #'string<)
+                   '(agent-panel agent-ui agent-workflow agent-workspace agent-workspace-remote
+                     agent-workspace-telegram)))))
 
 ;; ====== SCRIPTS/UPGRADE.SH ======
 
