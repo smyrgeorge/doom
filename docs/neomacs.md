@@ -16,6 +16,7 @@ own.
 | The bars at the left of each tab, of the mode line and of Dirvish's lines | Images | Coloured spaces that look the same: neomacs painted the images black |
 | A [tab](editor.md#tabs-per-window) under the mouse | In the current tab's colours | A little lighter than the current tab (darker in a light theme), the current one too: with the theme's own face, neomacs lost the highlight and the help between letters |
 | Answers from web pages ([drawings](drawings.md), PDF, HTML) | An event, handled when Emacs reads its input | Neomacs calls the function that waits for the answer itself |
+| [Results grid](database.md) | As tall as its rows at once | Made as tall as its rows a moment after it shows: neomacs knows the height of its header and mode line only once they're drawn |
 | Hex view (`M-x hexl-mode`) | Its own `hexl` program | The usual Emacs's, as neomacs ships none: it needs the usual Emacs installed |
 
 `+my/smooth-scroll-idle` (0.5) is how many seconds after its last step a scroll in neomacs counts as over. Until then, the mode
@@ -64,4 +65,5 @@ the part itself checks nothing:
 Today `config/editor/neomacs.el` has the scrolling, the bars, the tabs' hover and the hex view, `config/stripe/neomacs.el`
 the stripe, `config/treemacs/neomacs.el` the sidebar's rows, and `config/webkit/neomacs.el` the web pages' answers. Those
 of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep. That of `emacs` also finds the
-closed windows, whose highlights are then removed from the buffers they showed: neomacs doesn't list them itself.
+closed windows, whose highlights are then removed from the buffers they showed: neomacs doesn't list them itself. It
+fits the results grid's pane again once it's drawn too, with `config/database/neomacs.el`.

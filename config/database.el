@@ -521,3 +521,5 @@ count): PostgreSQL's statement_timeout, MySQL's max_execution_time.")
 (load! "database/schema")
 (load! "database/export")
 (load! "database/diagram")
+(when +my/neomacs-p
+  (load! "database/neomacs"))
