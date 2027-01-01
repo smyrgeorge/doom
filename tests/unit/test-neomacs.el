@@ -444,6 +444,78 @@ first; no image made or flushed, the frame not drawn anew."
             (should-not +my/stripe--to-redraw))
         (kill-buffer buffer)))))
 
+(defun +test-neomacs--interval (neomacs &optional own)
+  "The stripe's wait once config/stripe.el has loaded, in neomacs (NEOMACS
+non-nil) or Emacs, with OWN set before, or nothing."
+  (let ((+my/neomacs-p neomacs)
+        (was +my/stripe-scroll-interval))
+    (unwind-protect
+        (progn
+          (makunbound '+my/stripe-scroll-interval)
+          (when own (set '+my/stripe-scroll-interval own))
+          ;; The entry file and neomacs's part alone.
+          (cl-letf* ((load (symbol-function 'doom-load))
+                     ((symbol-function 'doom-load)
+                      (lambda (path &rest args)
+                        (when (string-match-p "stripe/neomacs" path)
+                          (apply load path args)))))
+            (+test-load "config/stripe"))
+          (default-value '+my/stripe-scroll-interval))
+      (set '+my/stripe-scroll-interval was))))
+
+(ert-deftest neomacs/the-strip-at-each-step-of-a-scroll ()
+  "No wait between a strip's paints in neomacs; Emacs's stays; a value set
+before (.local/init.el) holds in both."
+  (should (equal (+test-neomacs--interval t) 0))
+  (should (equal (+test-neomacs--interval nil) 0.05))
+  (should (equal (+test-neomacs--interval t 0.05) 0.05))
+  (should (equal (+test-neomacs--interval t 0.2) 0.2))
+  (should (equal (+test-neomacs--interval nil 0.2) 0.2)))
+
+(defmacro +test-neomacs--window-lines (&rest body)
+  "BODY in a window 1121 pixels tall at `top', its tab bar, header line and
+mode line as tall as `tab', `header' and `mode' (setq them), text lines 17."
+  (declare (indent 0))
+  `(let ((top 0) (tab 22) (header 34) (mode 21))
+     (cl-letf (((symbol-function 'frame-char-height) (lambda (&rest _) 17))
+               ((symbol-function 'window-tab-line-height) (lambda (&rest _) tab))
+               ((symbol-function 'window-header-line-height) (lambda (&rest _) header))
+               ((symbol-function 'window-mode-line-height) (lambda (&rest _) mode))
+               ((symbol-function 'window-pixel-edges) (lambda (&rest _) (list 0 top 800 (+ top 1121))))
+               ((symbol-function 'window-inside-pixel-edges)
+                (lambda (&rest _) (list 0 (+ top tab header) 800 (- (+ top 1121) mode))))
+               ((symbol-function 'window-body-height)
+                (lambda (_ &optional pixels)
+                  (let ((height (- 1121 tab header mode)))
+                    (if pixels height (/ height 17))))))
+       (set-window-parameter nil '+my/stripe-text-area nil)
+       (unwind-protect (progn ,@body)
+         (set-window-parameter nil '+my/stripe-text-area nil)))))
+
+(ert-deftest neomacs/the-text-s-height-kept-in-a-scroll ()
+  "Each of the window's lines counted as a line of text, as neomacs does once
+it's scrolled: the text area last measured. Measured again, or the window
+moved, or its header line gone: as it is."
+  (+test-neomacs--window-lines
+    (cl-flet ((area () (+my/stripe--text-area (selected-window)))
+              (forgotten () (setq tab 17 header 17 mode 17)))
+      ;; Never measured: what neomacs says.
+      (forgotten)
+      (should (equal (area) '(34 1070 62)))
+      (setq tab 22 header 34 mode 21)
+      (should (equal (area) '(56 1044 61)))
+      (forgotten)
+      (should (equal (area) '(56 1044 61)))
+      ;; The header line a row shorter, drawn.
+      (setq tab 22 header 17 mode 21)
+      (should (equal (area) '(39 1061 62)))
+      (forgotten)
+      (should (equal (area) '(39 1061 62)))
+      (setq header 0)
+      (should (equal (area) '(17 1087 63)))
+      (setq header 17 top 100)
+      (should (equal (area) '(134 1070 62))))))
+
 (ert-deftest neomacs/a-press-on-a-row ()
   "How far down the strip a press is: in its frame on a row (its place in the
 row isn't), in its image in Emacs."
