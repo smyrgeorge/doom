@@ -639,6 +639,12 @@ name; a file's tab never asks them."
         (should (equal (nth (+ 2 (length own)) key) '(nil nil)))
         ;; The width the tabs are laid out for.
         (should (equal (car (last key)) (window-body-width nil t)))
+        ;; The bars' colours: another theme's drawn at once.
+        (dolist (face '(highlight tab-line-tab-current tab-line-tab tab-line-tab-inactive))
+          (cl-letf* ((background (symbol-function 'face-background))
+                     ((symbol-function 'face-background)
+                      (lambda (f &rest args) (if (eq f face) "#123456" (apply background f args)))))
+            (should-not (equal (+my/tabs-cache-key (list notes a)) key))))
         (with-current-buffer a (insert "change"))
         (should (equal (nth (length own) (+my/tabs-cache-key (list notes a))) '(nil t)))
         ;; A label given: in the key, so the tab line is drawn again when

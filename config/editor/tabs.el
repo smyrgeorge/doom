@@ -434,7 +434,8 @@ tab-line finds nowhere to scroll to."
 reads them by place), which of them have unsaved changes, the labels given
 them (`+my/tabs-label-functions': a canvas's title), the texts they start
 with (`+my/tabs-prefix-functions': one that comes and goes is drawn at once),
-and the width the window's tabs are laid out for."
+the colours of their bars (another theme's), and the width the window's tabs
+are laid out for."
   (append (tab-line-cache-key-default tabs)
           (list (mapcar (lambda (tab) (and (bufferp tab) (buffer-file-name tab) (buffer-modified-p tab)))
                         tabs)
@@ -442,6 +443,8 @@ and the width the window's tabs are laid out for."
                 (mapcar (lambda (tab) (and (bufferp tab)
                                            (run-hook-with-args-until-success '+my/tabs-prefix-functions tab)))
                         tabs)
+                (mapcar (lambda (face) (face-background face nil t))
+                        '(highlight tab-line-tab-current tab-line-tab tab-line-tab-inactive))
                 (window-body-width nil t))))
 
 (defun +my/tabs-resized-a (&rest _)
