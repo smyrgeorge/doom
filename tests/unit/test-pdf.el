@@ -13,7 +13,9 @@
 
 (require 'xwidget)                      ; before faking its functions
 (require 'json)
-(+test-load "config/editor" "config/webkit" "config/pdf")
+;; As in Emacs, whichever runs the tests.
+(let ((+my/neomacs-p nil))
+  (+test-load "config/editor" "config/webkit" "config/pdf"))
 
 (defvar +my/sticky-separator)           ; config/editor.el's
 

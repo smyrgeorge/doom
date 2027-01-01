@@ -5,7 +5,7 @@
 ;; its stripe (config/stripe/neomacs.el), bars and stripe without an image, the
 ;; window parameters a pane brought back keeps (the other neomacs.el parts), and
 ;; its closed windows (config/emacs/neomacs.el). Its sidebar's rows:
-;; test-treemacs.el.
+;; test-treemacs.el; its web pages' answers: test-webkit.el.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -23,7 +23,8 @@ or in Emacs: their names, none loaded."
     (mapcar #'file-name-sans-extension (nreverse loaded))))
 
 (defvar +test-neomacs--features
-  '("config/emacs" "config/tiling" "config/treemacs" "config/commit" "config/merge" "config/stripe" "config/editor")
+  '("config/emacs" "config/tiling" "config/treemacs" "config/commit" "config/merge" "config/stripe" "config/editor"
+    "config/webkit")
   "The features with a part for neomacs.")
 
 (defvar +test-neomacs--in-emacs (apply #'+test-neomacs--loads nil +test-neomacs--features)
@@ -78,7 +79,7 @@ in both."
                  '("editor/glide")))
   (should (equal (seq-difference +test-neomacs--in-neomacs +test-neomacs--in-emacs)
                  '("emacs/neomacs" "tiling/neomacs" "treemacs/neomacs" "commit/neomacs" "merge/neomacs"
-                   "stripe/neomacs" "editor/neomacs")))
+                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs")))
   (should (member "editor/smooth" +test-neomacs--in-neomacs)))
 
 (ert-deftest neomacs/a-part-per-neomacs-el ()
