@@ -40,6 +40,13 @@ or in Emacs: their names, none loaded."
 (defvar +test-neomacs--in-neomacs (apply #'+test-neomacs--loads t +test-neomacs--features)
   "Their parts, in neomacs.")
 
+;; Emacs's pixel scrolling from its bytecode, before the config loads it. In an
+;; Emacs with native compilation (macOS's), `load' takes its .eln instead,
+;; unless the name ends in .elc; native code calls Emacs's primitives directly,
+;; and a test's `cl-letf' of one (`posn-at-x-y', `set-window-start') isn't seen
+;; there (tests/helper.el turns off the trampolines that would show it).
+(load "pixel-scroll.elc" nil t)
+
 ;; As in neomacs: Doom's module, then this config.
 (setq +my/neomacs-p t)
 (+test-load-module :ui 'smooth-scroll)
