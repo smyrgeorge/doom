@@ -441,6 +441,7 @@ use, such as mail, Telegram or the calendar, can be turned off there too
 - [Restarting Emacs](docs/restart.md): `scripts/restart.sh`, what was open brought back
 - [Reloading the config](docs/config-reload.md): `scripts/config-reload.sh`, a change (a merge) loaded without a restart
 - [Terminal](docs/terminal.md): what differs in `emacs -nw`
+- [Neomacs](docs/neomacs.md): what differs in it, settings for it only
 - [Examples](docs/examples.md): each feature on files of its own, with screenshots
 - [Shell commands](docs/cmd.md): `cmd/diff`, `cmd/agent-ui`, `cmd/agent-workspace`, `cmd/agent-workspace-remote`, `cmd/agent-workflow`, `cmd/database`,
   `cmd/calendar`, `cmd/skills`, `cmd/telegram`

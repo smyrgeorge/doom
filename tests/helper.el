@@ -414,6 +414,9 @@ pass stopped, unless `+test-compile'."
       (cancel-timer +my/compile--timer))
     (remove-hook 'after-load-functions '+my/compile-pending-h)))
 
+;; As config.el: whether this is neomacs, which the features' entry files ask.
+(defvar +my/neomacs-p (boundp 'neomacs-compositor-scrolling))
+
 ;; What config.el loads first, which the other files use (config/emacs/
 ;; libraries.el, os.el, config/emacs.el's first part; features.el, whether a
 ;; feature is on: every feature on, as no .local/init.el turned one off); the

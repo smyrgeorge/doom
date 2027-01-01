@@ -154,6 +154,17 @@
 ;; list or a thread; none once it's closed. nil: only when you sync (SPC m u).
 (setq +my/email-sync-every 5)
 
+;; ====== NEOMACS ======
+
+;; Neomacs (github.com/eval-exec/neomacs), an editor compatible with Emacs, its
+;; text drawn on the GPU, loads this config too; `emacs-version' is the same in
+;; both. What a feature does otherwise in it is in a part of its own,
+;; config/NAME/neomacs.el, loaded by config/NAME.el in neomacs only
+;; (docs/neomacs.md).
+(defconst +my/neomacs-p (boundp 'neomacs-compositor-scrolling)
+  "Non-nil in neomacs, nil in Emacs: whether a variable of neomacs's own, set
+before any config loads, is there.")
+
 ;; ====== YOUR OWN ======
 
 ;; Your own settings, kept out of git, in .local/ (docs/local.md): its init.el

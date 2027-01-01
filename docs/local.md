@@ -61,6 +61,16 @@ aren't transcribed.
 as its notifications, comes when Emacs restarts (`scripts/restart.sh`). A feature you turned off stays loaded until
 then, and the script says so.
 
+## In neomacs only
+
+`+my/neomacs-p` is non-nil in [neomacs](neomacs.md#telling-them-apart), which loads the same `.local/`:
+
+```elisp
+;; .local/init.el
+(when +my/neomacs-p
+  (setq +my/features-off '(telegram email)))
+```
+
 ## What they can't change
 
 The modules (`init.el`) and the packages (`packages.el`): `doom sync` reads those files, not `.local/`.

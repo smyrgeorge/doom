@@ -1,0 +1,45 @@
+# Neomacs
+
+[Neomacs](https://github.com/eval-exec/neomacs) is an editor compatible with Emacs that draws its text on the GPU. It
+loads this same config, from the same Doom build. A few things are set differently in it; your usual Emacs keeps its
+own.
+
+## What differs
+
+| | Emacs | Neomacs |
+|---|---|---|
+| Trackpad and mouse wheel | `ultra-scroll`; a wheel's notches glide | The built-in `pixel-scroll-precision-mode`, which neomacs runs faster |
+| `C-d`, `C-u`, `C-v`... | Animated (`good-scroll`) | At once |
+| [Error stripe](editor.md#error-stripe) | An image | Rows of coloured text: neomacs shows a new image empty for a moment, so the stripe flashed |
+
+`+my/smooth-scroll-idle` (0.5) is how many seconds after its last step a scroll in neomacs counts as over. Until then, the stripe
+and the mode line are drawn a few times a second only.
+
+## Telling them apart
+
+`+my/neomacs-p` is non-nil in neomacs, and nil in Emacs. `config.el` sets it before it loads `.local/init.el`, so
+[your own settings](local.md) can use it too. `emacs-version` is the same in both.
+
+```elisp
+;; .local/init.el
+(when +my/neomacs-p
+  (setq +my/features-off '(telegram email calendar)))   ; off in neomacs only
+```
+
+## A feature's own part
+
+What a feature sets only for neomacs goes in `config/NAME/neomacs.el`. `config/NAME.el` loads it in neomacs only, so
+the part itself checks nothing:
+
+```elisp
+;; config/NAME.el
+(when +my/neomacs-p
+  (load! "NAME/neomacs"))
+```
+
+- Add one when a feature needs something else in neomacs. A feature that works as it is has none.
+- Code that only Emacs should run goes in a part of its own, loaded otherwise, as `config/editor/glide.el` is.
+- Leave `init.el` and `packages.el` the same for both: they share one Doom build, so a `doom sync` for one would change
+  the other.
+
+Today `config/editor/neomacs.el` has the scrolling, and `config/stripe/neomacs.el` the stripe.

@@ -262,8 +262,42 @@ once that's passed."
     (set-window-parameter window '+my/stripe-later nil)
     (+my/stripe--render window)))
 
+;; PAINTED
+;; As one image, the frame drawn anew with it. Neomacs paints it otherwise
+;; (config/stripe/neomacs.el).
+(defvar +my/stripe--paint-function #'+my/stripe--paint-image
+  "Paints a strip into its frame, called with its entry (`+my/stripe--frames'),
+its PIXELS, WIDTH and PALETTE (as `+my/stripe--image').")
+
+(defun +my/stripe--fill (frame text)
+  "FRAME's (a strip's) buffer with TEXT alone, the strip's keys on it."
+  (with-current-buffer (window-buffer (frame-root-window frame))
+    (let ((inhibit-read-only t))
+      (erase-buffer)
+      (insert (propertize text
+                          'keymap +my/stripe--strip-map
+                          'pointer 'hand
+                          'help-echo "mouse-1: jump there; drag the band to scroll")))))
+
+(defun +my/stripe--paint-image (entry pixels width palette)
+  "ENTRY's strip painted as an image (see PAINTED)."
+  (let ((frame (nth 1 entry))
+        (old (nth 3 entry))
+        (image (+my/stripe--image pixels width palette)))
+    (setf (nth 3 entry) image)
+    (+my/stripe--fill frame (propertize " " 'display image))
+    ;; Emacs keeps each image drawn: scrolling made a new one at each step of
+    ;; the band.
+    (when old (image-flush old t))
+    ;; Drawn anew, all of it: on macOS the strip's frame once kept showing its
+    ;; old image on screen though Emacs had drawn the new one (its glyphs had
+    ;; it), so the band stopped moving (seen after Doom reloaded its config,
+    ;; SPC h r r). A frame 8 pixels wide, one image: cheap. Once this
+    ;; redisplay is over (see REDRAWN).
+    (+my/stripe--redraw-soon frame)))
+
 (defun +my/stripe--draw-image (window start lines marks)
-  "Draw WINDOW's strip into its frame's image, if the strip changed (a frame
+  "Draw WINDOW's strip into its frame, if the strip changed (a frame
 made first, after this redisplay, if it has none); while a scroll goes on, at
 most every `+my/stripe-scroll-interval' seconds (`+my/stripe--later-p')."
   (let ((entry (assq window +my/stripe--frames)))
@@ -281,27 +315,9 @@ most every `+my/stripe-scroll-interval' seconds (`+my/stripe--later-p')."
                     ;; first (below), drawn then.
                     (not (+my/stripe--holds-p frame width (length pixels)))
                     (+my/stripe--later-p window))
-          (let ((old (nth 3 entry))
-                (image (+my/stripe--image pixels width palette)))
-            (setf (nth 2 entry) content
-                  (nth 3 entry) image)
-            (set-window-parameter window '+my/stripe-drawn (float-time))
-            (with-current-buffer (window-buffer (frame-root-window frame))
-              (let ((inhibit-read-only t))
-                (erase-buffer)
-                (insert (propertize " " 'display image
-                                    'keymap +my/stripe--strip-map
-                                    'pointer 'hand
-                                    'help-echo "mouse-1: jump there; drag the band to scroll"))))
-            ;; Emacs keeps each image drawn: scrolling made a new one at each
-            ;; step of the band.
-            (when old (image-flush old t))
-            ;; Drawn anew, all of it: on macOS the strip's frame once kept
-            ;; showing its old image on screen though Emacs had drawn the new
-            ;; one (its glyphs had it), so the band stopped moving (seen after
-            ;; Doom reloaded its config, SPC h r r). A frame 8 pixels wide,
-            ;; one image: cheap. Once this redisplay is over (see REDRAWN).
-            (+my/stripe--redraw-soon frame)))
+          (setf (nth 2 entry) content)
+          (set-window-parameter window '+my/stripe-drawn (float-time))
+          (funcall +my/stripe--paint-function entry pixels width palette))
         ;; Moved or resized (a notice above, a split): placed anew.
         (unless (equal (+my/stripe--geometry window) (frame-parameter frame '+my/stripe-geometry))
           (+my/stripe--sync-soon))))))

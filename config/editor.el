@@ -60,6 +60,12 @@ come, not glided.")
   "Once a file shown was edited, screens of it coloured ahead past the end of
 each window showing it, and as many before its start: not the whole file.")
 
+;; In neomacs its own scrolling instead (config/editor/neomacs.el): a scroll is
+;; over once no step of it came for this long, as ultra-scroll's is.
+(defvar +my/smooth-scroll-idle 0.5
+  "Seconds without a step after which a scroll of the built-in pixel
+scrolling is over (`ultra-scroll-idle-time' is ultra-scroll's).")
+
 (defvar +my/modeline-scroll-interval 0.1
   "While a wheel or trackpad scroll goes on, seconds at least between a
 window's mode lines built (0: at each frame).")
@@ -444,6 +450,9 @@ An entry overrides a mode's own (set in config.el).")
 (load! "editor/wrapped")
 (load! "editor/fontify")
 (load! "editor/smooth")
+(if +my/neomacs-p
+    (load! "editor/neomacs")
+  (load! "editor/glide"))
 (load! "editor/modeline")
 (load! "editor/tabs")
 (load! "editor/buffer-list")

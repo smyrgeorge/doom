@@ -42,19 +42,29 @@ names, in order."
   "The parts file NAME (\"config/merge\") loads (\"config/merge/git\"...), in
 order, theirs included: the `load!'s among its top-level forms, and in a
 top-level `when' (another feature's part, loaded while that one is on:
-config/notify.el's)."
+config/notify.el's). Of those `+my/neomacs-p' decides, this program's (bound
+by the test: the other's)."
   (with-temp-buffer
     (insert-file-contents (+test-config--file name))
     (let (parts)
       (condition-case nil
           (while t
             (let ((form (read (current-buffer))))
-              (dolist (load (if (eq (car-safe form) 'when) (cddr form) (list form)))
+              (dolist (load (pcase form
+                              (`(if +my/neomacs-p ,neomacs . ,emacs) (if +my/neomacs-p (list neomacs) emacs))
+                              (`(when +my/neomacs-p . ,neomacs) (and +my/neomacs-p neomacs))
+                              (`(when ,_ . ,loads) loads)
+                              (_ (list form))))
                 (when (eq (car-safe load) 'load!)
                   (push (concat (file-name-directory name) (cadr load)) parts)))))
         (end-of-file))
       (cl-loop for part in (nreverse parts)
                append (append (+test-config--parts part) (list part))))))
+
+(defun +test-config--all-parts (name)
+  "The parts file NAME loads in Emacs, then those it loads in neomacs only."
+  (delete-dups (append (let ((+my/neomacs-p nil)) (+test-config--parts name))
+                       (let ((+my/neomacs-p t)) (+test-config--parts name)))))
 
 (defun +test-config--deferred-parts (name)
   "The parts file NAME (\"config/commit\") loads once a package has
@@ -207,7 +217,7 @@ config/NAME.el loads: none forgotten."
           (should (member entry loads))
           (dolist (file (+test-config--el-files (expand-file-name folder dir)))
             (should (member (concat entry "/" (file-name-sans-extension file))
-                            (append (+test-config--parts entry)
+                            (append (+test-config--all-parts entry)
                                     (+test-config--deferred-parts entry))))))))))
 
 (ert-deftest config/deferred-parts-wait-for-their-package ()
@@ -226,7 +236,7 @@ are autoloads from it."
   "Every config file uses lexical binding (compile.el relies on it) and its
 header says what loads it: config.el, or for a part its file (config/merge.el)."
   (dolist (name (+test-config--loads))
-    (dolist (file (cons name (append (+test-config--parts name) (+test-config--deferred-parts name))))
+    (dolist (file (cons name (append (+test-config--all-parts name) (+test-config--deferred-parts name))))
       (with-temp-buffer
         (insert-file-contents (+test-config--file file))
         (goto-char (point-min))
