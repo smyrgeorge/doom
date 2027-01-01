@@ -1,10 +1,11 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling and its bars (config/editor/neomacs.el), its stripe
-;; (config/stripe/neomacs.el), both without an image, and the window parameters
-;; a pane brought back keeps (the other neomacs.el parts), its closed windows
-;; (config/emacs/neomacs.el). Its sidebar's rows: test-treemacs.el.
+;; scrolling, its bars and its hex view's program (config/editor/neomacs.el),
+;; its stripe (config/stripe/neomacs.el), bars and stripe without an image, the
+;; window parameters a pane brought back keeps (the other neomacs.el parts), and
+;; its closed windows (config/emacs/neomacs.el). Its sidebar's rows:
+;; test-treemacs.el.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -228,6 +229,55 @@ line's own foreground; none on a text terminal."
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img nil t)) '(3 25 17 (:inverse-video t))))
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img t t)) '(3 35 22 (:inverse-video t)))))
     (should-not (dirvish--mode-line-bar-img nil nil))))
+
+;; ====== ITS HEX VIEW ======
+
+(defvar hexl-program)
+
+(defun +test-neomacs--program (name)
+  "An executable file NAME in the temp folder; its path."
+  (make-directory (file-name-directory (+test-tmp-file name)) t)
+  (let ((file (+test-file name "#!/bin/sh\n")))
+    (set-file-modes file #o755)
+    file))
+
+(defun +test-neomacs--hexl-program (own path &optional apps)
+  "`hexl-program' once hexl loads, in a neomacs whose own programs are in the
+folder OWN, with the folder PATH as the path and the Emacs.app's APPS."
+  (require 'hexl)
+  (let ((hexl-program "hexl")
+        (exec-directory (file-name-as-directory own))
+        (exec-path (list path))
+        (+my/neomacs-emacs-apps apps)
+        (after-load-alist nil))
+    ;; hexl is loaded: its `after!' runs at once.
+    (+test-load "config/editor/neomacs")
+    hexl-program))
+
+(ert-deftest neomacs/hexl-the-usual-emacs-s ()
+  "Found from the `emacs' on the path, a link to it followed: in its app, or
+where Linux has it; else in an Emacs.app."
+  (let* ((none (+test-tmp-file "hexl/none/"))
+         (app (+test-neomacs--program "hexl/Emacs.app/Contents/MacOS/libexec/hexl"))
+         (linux (+test-neomacs--program "hexl/usr/libexec/emacs/31.1/x86_64-linux-gnu/hexl"))
+         (link (+test-tmp-file "hexl/bin/emacs")))
+    (make-directory none t)
+    (make-directory (file-name-directory link) t)
+    (make-symbolic-link (+test-neomacs--program "hexl/Emacs.app/Contents/MacOS/bin/emacs") link t)
+    (should (equal (+test-neomacs--hexl-program none (file-name-directory link)) app))
+    (should (equal (+test-neomacs--hexl-program
+                    none (file-name-directory (+test-neomacs--program "hexl/usr/bin/emacs")))
+                   linux))
+    (should (equal (+test-neomacs--hexl-program none none (list (+test-tmp-file "hexl/Emacs.app"))) app))
+    ;; None anywhere: as it was.
+    (should (equal (+test-neomacs--hexl-program none none) "hexl"))))
+
+(ert-deftest neomacs/hexl-its-own-once-it-ships-one ()
+  (let ((own (+test-neomacs--program "hexl/own/hexl")))
+    (+test-neomacs--program "hexl/Emacs.app/Contents/MacOS/libexec/hexl")
+    (should (equal (+test-neomacs--hexl-program (file-name-directory own) "/nowhere/"
+                                                (list (+test-tmp-file "hexl/Emacs.app")))
+                   "hexl"))))
 
 ;; ====== ITS STRIPE ======
 
