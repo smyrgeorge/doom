@@ -17,8 +17,9 @@
 ;; attached pane's (set again from `+my/attached': attached.el).
 (dolist (parameter '(;; The tabs' order: tab-line lists it too, once loaded.
                      tab-line-buffers
-                     ;; How `q' leaves the window; its size preserved.
-                     quit-restore window-preserved-size
+                     ;; What `q' does in the window (`-prev': reused for another
+                     ;; buffer since); its size preserved.
+                     quit-restore quit-restore-prev window-preserved-size
                      ;; A panel passed over by C-x o, left by C-x 1.
                      no-other-window no-delete-other-windows))
   (add-to-list 'window-persistent-parameters (cons parameter t)))

@@ -223,9 +223,9 @@ row isn't), in its image in Emacs."
 ;; ====== A PANE BROUGHT BACK ======
 
 (defconst +test-neomacs--kept
-  '(tab-line-buffers quit-restore window-preserved-size no-other-window no-delete-other-windows
-    +my/tiling-main +my/tiling-share +my/treemacs-width +my/sidebar +my/commit-project-buffer
-    window-atom delete-other-windows +my/merge-view)
+  '(tab-line-buffers quit-restore quit-restore-prev window-preserved-size no-other-window
+    no-delete-other-windows +my/tiling-main +my/tiling-share +my/treemacs-width +my/sidebar
+    +my/commit-project-buffer window-atom delete-other-windows +my/merge-view)
   "The window parameters a pane brought back needs.")
 
 (defun +test-neomacs--close (window)
