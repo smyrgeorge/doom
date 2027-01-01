@@ -33,6 +33,11 @@
 ;; isn't tried again at the next start. A session left by a restart that
 ;; didn't come back is read by the next start of Emacs.
 
+;; WHICH PROGRAM
+;; Emacs and neomacs (docs/neomacs.md) share this config, and run one at a
+;; time. Each notes its program in `+my/restart-program-file' as it starts:
+;; with none running, scripts/restart.sh starts the one used last.
+
 (require 'cl-lib)
 
 ;; persp-mode's (Doom's workspaces), bound or read here.
@@ -45,6 +50,11 @@
   (expand-file-name "restart-session.eld"
                     (if (boundp 'doom-data-dir) doom-data-dir user-emacs-directory))
   "Where the session is kept while Emacs restarts (see THE SESSION).")
+
+(defvar +my/restart-program-file
+  (expand-file-name "restart-program" (file-name-directory +my/restart-file))
+  "Where the program used last is noted (see WHICH PROGRAM): scripts/restart.sh
+reads it there (its EMACS_PROGRAM_FILE).")
 
 (defvar +my/restart--state nil
   "This Emacs's restart: (TOKEN . STATE), STATE `leaving' (its session
@@ -635,3 +645,18 @@ back, once it's up (Doom's workspaces on, its first frame laid out)."
     (run-at-time 0 nil #'+my/restart-restore)))
 
 (add-hook 'window-setup-hook #'+my/restart-resume-h 90)
+
+;; ====== WHICH PROGRAM ======
+
+(defun +my/restart-note-program-h ()
+  "As Emacs starts: its program noted in `+my/restart-program-file', links
+followed (neomacs's command is one, into its app)."
+  (when (and (not noninteractive) invocation-directory)
+    (with-demoted-errors "Restart: this Emacs's program not noted: %S"
+      (make-directory (file-name-directory +my/restart-program-file) t)
+      (let ((coding-system-for-write 'utf-8-unix))
+        (write-region (file-truename (expand-file-name invocation-name invocation-directory))
+                      nil +my/restart-program-file nil 'silent)))))
+
+;; Not `window-setup-hook': a daemon doesn't run it.
+(add-hook 'emacs-startup-hook #'+my/restart-note-program-h)

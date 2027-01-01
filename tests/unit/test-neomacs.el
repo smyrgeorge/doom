@@ -1,8 +1,9 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling and its bars (config/editor/neomacs.el) and its stripe
-;; (config/stripe/neomacs.el), both without an image. Its sidebar's rows:
+;; scrolling and its bars (config/editor/neomacs.el), its stripe
+;; (config/stripe/neomacs.el), both without an image, and the window parameters
+;; a pane brought back keeps (the other neomacs.el parts). Its sidebar's rows:
 ;; test-treemacs.el; its web pages' answers: test-webkit.el.
 
 (defvar doom-first-input-hook nil)
@@ -20,11 +21,16 @@ or in Emacs: their names, none loaded."
       (apply #'+test-load files))
     (mapcar #'file-name-sans-extension (nreverse loaded))))
 
-(defvar +test-neomacs--in-emacs (+test-neomacs--loads nil "config/stripe" "config/editor" "config/treemacs" "config/webkit")
-  "The stripe's, the editor's, the sidebar's and the web pages' parts, in Emacs.")
+(defvar +test-neomacs--features
+  '("config/emacs" "config/tiling" "config/treemacs" "config/commit" "config/merge" "config/stripe" "config/editor"
+    "config/webkit")
+  "The features with a part for neomacs.")
 
-(defvar +test-neomacs--in-neomacs (+test-neomacs--loads t "config/stripe" "config/editor" "config/treemacs" "config/webkit")
-  "The stripe's, the editor's, the sidebar's and the web pages' parts, in neomacs.")
+(defvar +test-neomacs--in-emacs (apply #'+test-neomacs--loads nil +test-neomacs--features)
+  "Their parts, in Emacs.")
+
+(defvar +test-neomacs--in-neomacs (apply #'+test-neomacs--loads t +test-neomacs--features)
+  "Their parts, in neomacs.")
 
 ;; As in neomacs: Doom's module, then this config.
 (setq +my/neomacs-p t)
@@ -32,6 +38,8 @@ or in Emacs: their names, none loaded."
 (defvar +test-neomacs--module-hooks (list doom-first-input-hook doom-first-file-hook)
   "What Doom's smooth-scroll module waits for, before the config loads.")
 (+test-load "config/emacs" "config/emacs/childframe" "config/stripe" "config/editor")
+(dolist (feature '("tiling" "treemacs" "commit" "merge"))
+  (+test-load (format "config/%s/neomacs" feature)))
 
 ;; ====== WHICH PROGRAM ======
 
@@ -69,7 +77,8 @@ in both."
   (should (equal (seq-difference +test-neomacs--in-emacs +test-neomacs--in-neomacs)
                  '("editor/glide")))
   (should (equal (seq-difference +test-neomacs--in-neomacs +test-neomacs--in-emacs)
-                 '("stripe/neomacs" "editor/neomacs" "treemacs/neomacs" "webkit/neomacs")))
+                 '("emacs/neomacs" "tiling/neomacs" "treemacs/neomacs" "commit/neomacs" "merge/neomacs"
+                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs")))
   (should (member "editor/smooth" +test-neomacs--in-neomacs)))
 
 (ert-deftest neomacs/a-part-per-neomacs-el ()
@@ -284,3 +293,92 @@ row isn't), in its image in Emacs."
       (+my/stripe--paint-image entry "tt" 7 '((?t . "#111111"))))
     (should (eq (plist-get (cdr (nth 3 entry)) :type) 'xpm))
     (should (equal +my/stripe--to-redraw (list (selected-frame))))))
+
+;; ====== A PANE BROUGHT BACK ======
+
+(defconst +test-neomacs--kept
+  '(tab-line-buffers quit-restore quit-restore-prev window-preserved-size no-other-window
+    no-delete-other-windows +my/tiling-main +my/tiling-share +my/treemacs-width +my/sidebar
+    +my/commit-project-buffer window-atom delete-other-windows +my/merge-view)
+  "The window parameters a pane brought back needs.")
+
+(defun +test-neomacs--close (window)
+  "WINDOW deleted, without the parameters neomacs doesn't bring back with its
+layout: all but those in `window-persistent-parameters' (Emacs brings back
+all: those not listed are cleared here)."
+  (let ((parameters (mapcar #'car (window-parameters window)))
+        (ignore-window-parameters t))
+    (delete-window window)
+    (dolist (parameter parameters)
+      (set-window-parameter window parameter nil))))
+
+(ert-deftest neomacs/a-pane-back-with-its-parameters ()
+  "A pane closed and its layout put back: the parameters this config needs
+there as they were; its overlays not."
+  (+test-with-reset
+    (let ((window (split-window))
+          (overlay (make-overlay 1 1)))
+      (dolist (parameter +test-neomacs--kept)
+        (set-window-parameter window parameter (list parameter)))
+      (dolist (parameter +my/deleted--window-parameters)
+        (set-window-parameter window parameter overlay))
+      (let ((layout (current-window-configuration)))
+        (+test-neomacs--close window)
+        (set-window-configuration layout))
+      (should (window-live-p window))
+      (dolist (parameter +test-neomacs--kept)
+        (should (equal (window-parameter window parameter) (list parameter))))
+      (dolist (parameter +my/deleted--window-parameters)
+        (should-not (window-parameter window parameter)))
+      ;; None left that keeps a window of the next test from being deleted.
+      (dolist (parameter +test-neomacs--kept)
+        (set-window-parameter window parameter nil)))))
+
+(ert-deftest neomacs/winner-undo-keeps-the-tabs-order ()
+  "Three files in a pane, the first shown again, the pane closed, winner's
+undo: the tabs in the same order."
+  (require 'winner)
+  (require 'tab-line)
+  (+test-with-reset
+    (let ((files (mapcar (lambda (name) (find-file-noselect (+test-file name "text\n")))
+                         '("a.txt" "b.txt" "c.txt")))
+          (window (split-window))
+          (winner-was winner-mode)
+          (last-command 'test))
+      ;; What winner does as COMMAND ends, windows changed (no redisplay here
+      ;; to run its hooks).
+      (cl-flet ((ends (command)
+                  (let ((this-command command))
+                    (winner-change-fun)
+                    (winner-save-old-configurations))))
+        (unwind-protect
+            (progn
+              (winner-mode 1)
+              (with-selected-window window
+                (switch-to-buffer (car files))
+                (set-window-prev-buffers nil nil)
+                (+my/tabs-window-buffers)
+                (dolist (file (list (nth 1 files) (nth 2 files) (car files)))
+                  (switch-to-buffer file)
+                  (+my/tabs-window-buffers))
+                (should (equal (+my/tabs-window-buffers) files)))
+              (ends 'show)
+              (+test-neomacs--close window)
+              (ends 'close)
+              (let ((this-command 'winner-undo))
+                (winner-undo))
+              (should (window-live-p window))
+              (with-selected-window window
+                (should (equal (+my/tabs-window-buffers) files))))
+          (unless winner-was (winner-mode -1)))))))
+
+(ert-deftest neomacs/a-layout-as-text-without-them ()
+  "A layout kept as text (a workspace's, its file) has none of them, buffers
+or windows: it can be read back."
+  (+test-with-reset
+    (let ((window (split-window)))
+      (dolist (parameter '(tab-line-buffers quit-restore +my/commit-project-buffer))
+        (set-window-parameter window parameter (list (current-buffer) window)))
+      (let ((state (prin1-to-string (window-state-get (frame-root-window) t))))
+        (should-not (string-search "#<" state))
+        (should (read state))))))

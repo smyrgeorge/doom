@@ -18,14 +18,19 @@
 # 3. Started again, it brings it back; this says what came back.
 #
 # No Emacs running: said, and one started (a session an earlier restart
-# left is brought back). Run from inside Emacs (its terminal), this ends
-# with it; Emacs still comes back, with what was open.
+# left is brought back): the one used last, neomacs (docs/neomacs.md) or
+# Emacs, as each notes its program as it starts. One that quits without
+# starting again: that same one started. Run from inside Emacs (its
+# terminal), this ends with it; Emacs still comes back, with what was open.
 #
 # EMACSCLIENT (default emacsclient) reaches your Emacs (EMACS_SOCKET_NAME:
-# another server of it); EMACS_START (default: macOS's open -a Emacs, else
-# emacs) starts one. QUIT_TIMEOUT (default 60) seconds for it to quit,
-# START_TIMEOUT (default 180) to be back. Exit status: 0 back (--check:
-# nothing would be lost), 1 not (said why), 2 a wrong use.
+# another server of it); EMACS_START starts one (default: the one that was
+# running, else the one used last, else macOS's open -a Emacs, or emacs).
+# EMACS_PROGRAM_FILE (default: restart-program, in Doom's etc folder:
+# EMACSDIR's, DOOMLOCALDIR's) is where each notes its program. QUIT_TIMEOUT
+# (default 60) seconds for it to quit, START_TIMEOUT (default 180) to be
+# back. Exit status: 0 back (--check: nothing would be lost), 1 not (said
+# why), 2 a wrong use.
 
 set -euo pipefail
 
@@ -47,6 +52,12 @@ EMACSCLIENT=${EMACSCLIENT:-emacsclient}
 QUIT_TIMEOUT=${QUIT_TIMEOUT:-60}
 START_TIMEOUT=${START_TIMEOUT:-180}
 LISP=$ROOT/config/emacs/restart.el
+# Written by each Emacs as it starts (restart.el's `+my/restart-program-file').
+EMACSDIR=${EMACSDIR:-$HOME/.config/emacs}
+DOOMLOCALDIR=${DOOMLOCALDIR:-$EMACSDIR/.local}
+EMACS_PROGRAM_FILE=${EMACS_PROGRAM_FILE:-${DOOMLOCALDIR%/}/etc/restart-program}
+# The program running as this starts: empty if none is.
+running=''
 report=$(mktemp "${TMPDIR:-/tmp}/restart-report.XXXXXX")
 errors=$(mktemp "${TMPDIR:-/tmp}/restart-errors.XXXXXX")
 trap 'rm -f "$report" "$errors"' EXIT
@@ -74,17 +85,36 @@ show() {
   done <"$report"
 }
 
+# The program to start: the one that was running, else the one used last
+# (its note); on macOS, its app. Nothing if it isn't there any more, or isn't
+# an app's there (one without a window, a terminal's).
+program() {
+  local noted='' candidate
+  if [ -r "$EMACS_PROGRAM_FILE" ]; then noted=$(cat "$EMACS_PROGRAM_FILE"); fi
+  for candidate in "$running" "$noted"; do
+    [[ $candidate == /* && -f $candidate && -x $candidate ]] || continue
+    if [ "$(uname -s)" = Darwin ]; then
+      [[ $candidate == *.app/Contents/MacOS/* ]] || continue
+      candidate=${candidate%/Contents/MacOS/*}
+    fi
+    printf '%s' "$candidate"
+    return 0
+  done
+}
+
 # Your Emacs started, out of this shell (it outlives it).
 start_emacs() {
+  local program
+  program=$(program)
   if [ -n "${EMACS_START:-}" ]; then
     ui_cmd "$EMACS_START"
     (nohup sh -c "$EMACS_START" </dev/null >/dev/null 2>&1 &)
   elif [ "$(uname -s)" = Darwin ]; then
-    ui_cmd "open -a Emacs"
-    open -a Emacs
+    ui_cmd "open -a ${program:-Emacs}"
+    open -a "${program:-Emacs}"
   else
-    ui_cmd "emacs"
-    (nohup emacs </dev/null >/dev/null 2>&1 &)
+    ui_cmd "${program:-emacs}"
+    (nohup "${program:-emacs}" </dev/null >/dev/null 2>&1 &)
   fi
 }
 
@@ -156,6 +186,7 @@ if ! pid=$(ask '(emacs-pid)'); then
   exit 0
 fi
 ui_ok "pid $pid"
+running=$(ask '(file-truename (expand-file-name invocation-name invocation-directory))') || running=''
 # Its side of the restart: this config's, loaded if your Emacs was started
 # before it came.
 if [ "$(ask "(fboundp '+my/restart)")" != t ]; then
