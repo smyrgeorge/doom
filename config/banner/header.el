@@ -24,30 +24,18 @@ divider, no scroll bar), in its frame's font."
               9))
       0))
 
-(defvar +my/banner--spacers (make-hash-table :test #'equal))
-
 (defun +my/banner--spacer (rows alone)
-  "An invisible image, a pixel wide and tall enough for ROWS notice rows above
-the header line's text (none if ALONE), sitting on its baseline: it makes the
-header line that much taller, its text in the bottom row."
+  "An invisible space, a pixel wide and tall enough for ROWS notice rows above
+the header line's text (none if ALONE): it makes the header line that much
+taller, its text in the bottom row."
+  ;; A space and not an image: an image's rows sit on the baseline, and Emacs
+  ;; added the font's descent under them where neomacs didn't, the notices over
+  ;; the first line there (doom-zdzx). A space has its own, the same in both.
   (let* ((row (+my/banner--row-height))
-         (height (if alone
-                     (max 1 (- (* rows row) (+my/banner--descent)))
-                   (+ (* rows row) (- row (+my/banner--descent))))))
-    (or (gethash height +my/banner--spacers)
-        (puthash height
-                 (propertize
-                  " " 'display
-                  (create-image
-                   (concat "/* XPM */ static char *s[] = {\"1 " (number-to-string height)
-                           " 1 1\", \". c None\","
-                           (mapconcat (lambda (_) "\".\"") (number-sequence 1 height) ",")
-                           "};")
-                   ;; Its pixels as they are: no scaling up on a HiDPI X11
-                   ;; screen (`image-scaling-factor'), where the header line
-                   ;; grew twice as tall.
-                   'xpm t :ascent 100 :scale 1))
-                 +my/banner--spacers))))
+         (height (* (if alone rows (1+ rows)) row)))
+    (propertize " " 'display
+                `(space :width (1) :height (,height)
+                        :ascent (,(max 1 (- height (+my/banner--descent))))))))
 
 (defun +my/banner--header-line ()
   "Before the header line's own content: room for the notices, as many rows as
