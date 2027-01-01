@@ -58,8 +58,9 @@
 # Exit status: 0 published, or nothing to; 1 the change's fault, for its
 # builder (a check fails, its commits conflict with what's there, it doesn't
 # compile or load in your Emacs); anything else is for you: 3 published but
-# no Emacs to load it into, 2 the rest (something uncommitted in ~/dev/NAME,
-# no network, no Docker, the tests' remote machine failing, commits of another
+# no Emacs to load it into, 4 published but Emacs is to restart (a struct's
+# slots changed while it holds records of it), 2 the rest (something
+# uncommitted in ~/dev/NAME, no network, no Docker, the tests' remote machine failing, commits of another
 # branch in it). Its last lines say why, and what was published before that.
 
 set -euo pipefail
@@ -501,6 +502,7 @@ publish() {
     case $status in
       0) break ;;
       3) stop 3 "$name: published at $(w "$name" log -1 --format='%h %s'), but there's no Emacs to load it into: run this step again once it's there" ;;
+      4) stop 4 "$name: published at $(w "$name" log -1 --format='%h %s'), not loaded: the slots of a struct your Emacs holds changed, above. Nothing to fix: restart Emacs (scripts/restart.sh), then run this step again" ;;
       10)
         [ "$checked" != "$(w "$name" rev-parse HEAD)" ] ||
           stop 2 "$name: lib-check.sh passed, but recorded no pass for lib-push.sh"

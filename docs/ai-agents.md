@@ -278,7 +278,8 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   were checked against must be on its GitHub first. If GitHub's `main` moved, it rebases on it and stops: check the
   new commit, then push. Otherwise it pushes that commit, lists the commits, moves the working copy's `main` to it,
   then runs `lib-reload.sh` (`--sync` passed on). Refusing, it says why and pushes nothing. Its exit status: 0 pushed
-  and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to load it into.
+  and loaded, 1 refused or failed, 2 a wrong use, 3 pushed but no Emacs to load it into, 4 pushed but Emacs is to
+  restart.
 - With the working copy on another branch, `lib-push.sh` moves that branch to the commit instead, and doesn't ask GitHub
   anything. Nothing uncommitted and every check passed still hold. If that branch moved, it rebases on it and stops, as
   for GitHub's `main`. On a detached HEAD, it refuses.
@@ -300,6 +301,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - A face whose spec changed in the library (a new colour) gets its new look, as a restart would give it.
   `lib-reload.sh` names each. One you customized, a theme's, or this config's (`custom-set-faces!`) stays as it is.
 - What's running (a workflow's runs, a crew, a canvas) goes on. Only the code changes.
+- A change to the slots of a struct (`cl-defstruct`) that your Emacs holds records of, such as a running crew's agents,
+  needs a restart. `lib-reload.sh` then loads nothing, names the struct and its slots, and exits with 4. Run
+  `scripts/restart.sh`: your Emacs starts with the new code. If a flow's step asked, run the step again after.
 
 | Setting | Default | What |
 |---|---|---|

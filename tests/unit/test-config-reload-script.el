@@ -13,7 +13,8 @@
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
 ;; uses: 2. Another load going: waited for. scripts/flow-load.sh, a flow's step the coordinator runs: the
 ;; branch's merge loaded, each exit status, run twice; of two merged
-;; together, each its own.
+;; together, each its own; a struct's slots changed that Emacs holds: nothing
+;; loaded, a restart asked for.
 
 (require 'server)
 
@@ -79,7 +80,7 @@ Emacs side, config.el loading config/a.el, which loads config/a/one.el;
 packages.el, init.el. Its folder."
   (let ((dir (file-name-as-directory (make-temp-file (+test-tmp-file "config-reload/config-") t))))
     (dolist (file '("scripts/config-reload.sh" "scripts/flow-load.sh" "scripts/ui.sh" "scripts/lock.sh"
-                    "config/emacs/reload.el"))
+                    "config/emacs/reload.el" "config/emacs/structs.el"))
       (make-directory (file-name-directory (expand-file-name file dir)) t)
       (copy-file (expand-file-name file +test-root) (expand-file-name file dir)))
     (+test-crs--git dir "init" "-q")
@@ -414,6 +415,26 @@ file failing: 1."
       (+test-crs--git dir "checkout" "-q" "main")
       (+test-crs--git dir "merge" "-q" "--no-ff" "--no-edit" "refs/heads/feature")
       (should (eql (car (+test-crs--load dir (plist-get setup :socket))) 1)))))
+
+(ert-deftest config-reload-script/a-flow-s-load-of-a-changed-struct ()
+  "A struct's slot added, Emacs holding a record of it: 4, nothing of the merge
+loaded, the struct, its slot and the restart said. No record: 0, loaded."
+  (let* ((dir (+test-crs--config))
+         (one (lambda (slots value)
+                (format "(cl-defstruct +test-crs-rec %s)\n(defun +test-crs-one () '%s)" slots value))))
+    (+test-crs--commit dir "A struct" `(("config/a/one.el" . ,(funcall one "name state" "old"))))
+    (+test-crs (setup dir)
+      (+test-crs--eval setup '(progn (setq +my/test-crs-held (list (make-+test-crs-rec :name 1 :state 2))) t))
+      (+test-crs--merge dir `(("config/a/one.el" . ,(funcall one "name effort state" "merged"))))
+      (let ((run (+test-crs--load dir (plist-get setup :socket))))
+        (should (eql (car run) 4))
+        (should (string-search "✖ +test-crs-rec: added effort\n" (cdr run)))
+        (should (string-search "$ scripts/restart.sh" (cdr run)))
+        (should (string-search "flow-load.sh: feature not loaded: nothing to fix, restart Emacs" (cdr run))))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'old))
+      (+test-crs--eval setup '(progn (setq +my/test-crs-held nil) t))
+      (should (eql (car (+test-crs--load dir (plist-get setup :socket))) 0))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'merged)))))
 
 (ert-deftest config-reload-script/a-flow-s-load-of-two-merged-together ()
   "Two branches merged one after the other, main moved to the last merge: each

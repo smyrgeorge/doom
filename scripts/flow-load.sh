@@ -16,7 +16,9 @@
 #
 # Exit status: 0 loaded, or nothing to; 1 the change's fault, for its builder
 # (a file fails to load); anything else is for you: 3 no Emacs to load it
-# into, 2 the rest (the branch isn't merged, your Emacs loads another config).
+# into, 4 nothing loaded, Emacs is to restart (a struct's slots changed while
+# it holds records of it), 2 the rest (the branch isn't merged, your Emacs
+# loads another config).
 
 set -euo pipefail
 
@@ -57,5 +59,7 @@ status=0
 "$ROOT/scripts/config-reload.sh" "$merge" </dev/null || status=$?
 case $status in
   0|1|3) exit "$status" ;;
+  4) ui_error "flow-load.sh: $BRANCH not loaded: nothing to fix, restart Emacs (scripts/restart.sh), then run this step again"
+     exit 4 ;;
   *) exit 2 ;;
 esac

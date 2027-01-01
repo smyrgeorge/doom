@@ -19,6 +19,9 @@
 #    one (one you set since kept, said), a face its new spec, a hook or an
 #    advice the file no longer adds is taken off, a timer isn't started twice,
 #    evil's state maps aren't bound into themselves (doom-0buf).
+#    Before, its structs compared with your Emacs's (config/emacs/structs.el):
+#    one whose slots changed while your Emacs holds records of it, and nothing
+#    is loaded: it names the struct and its slots, and ends with 4.
 # 2. What only a restart brings, said, not loaded: packages.el, init.el
 #    (scripts/sync.sh, then scripts/restart.sh), a file gone (what it defined
 #    stays), a default kept, a key bound to a command not defined until a
@@ -33,7 +36,8 @@
 # Its files are read from this checkout, the one your Emacs loads its config
 # from. EMACSCLIENT (default emacsclient) reaches your Emacs. Exit status: 0
 # loaded (or nothing to), 1 a file failed (said which), 2 a wrong use (your
-# Emacs loading another config too), 3 no Emacs to reach (or gone meanwhile).
+# Emacs loading another config too), 3 no Emacs to reach (or gone meanwhile), 4
+# nothing loaded, a struct's slots changed: restart Emacs.
 
 set -euo pipefail
 
@@ -164,6 +168,27 @@ if [ ${#load[@]} -gt 0 ]; then
   if [ "$(cd "$dir" 2>/dev/null && pwd -P)" != "$(cd "$ROOT" && pwd -P)" ]; then
     ui_error "config-reload.sh: your Emacs loads its config from $dir, not $ROOT: $dir/scripts/config-reload.sh"
     exit 2
+  fi
+  list=$(printf ' "%s"' "${load[@]/#/$ROOT/}")
+  structs=$("$EMACSCLIENT" --eval "(progn (load \"$ROOT/config/emacs/structs.el\" nil t t) (+my/structs-changed '(${list# })))" 2>"$errors") || {
+    ui_fail "$(tr '\n' ' ' <"$errors")"
+    "$EMACSCLIENT" --timeout=10 --eval t >/dev/null 2>&1 || {
+      ui_error "config-reload.sh: your Emacs went away: nothing loaded"
+      exit 3
+    }
+    ui_error "config-reload.sh: your Emacs couldn't compare its structs (config/emacs/structs.el): nothing loaded"
+    exit 1
+  }
+  structs=${structs#\"}
+  structs=${structs%\"}
+  if [ -n "$structs" ]; then
+    while IFS= read -r line; do
+      ui_fail "$line"
+    done < <(printf '%s\n' "$structs" | tr '|' '\n')
+    [ ${#sync[@]} -eq 0 ] || ui_cmd "scripts/sync.sh"
+    ui_cmd "scripts/restart.sh"
+    ui_error "config-reload.sh: nothing loaded: the slots above changed, and your Emacs holds records made before. Restart Emacs (it ends every agent's session: the user's to run)"
+    exit 4
   fi
   # Each file as it was, for what a second load doesn't redo (a default
   # changed): a new one has none.

@@ -236,6 +236,9 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 ;; file's error said; loaded twice, a file leaves Emacs as loading it once
 ;; (docs/config-reload.md). What only a restart brings it says. Its part
 ;; stands alone: the script loads it again first, as it is now.
+;; config/emacs/structs.el, before: a struct whose slots changed while Emacs
+;; holds records of it can't be loaded, only restarted into; scripts/
+;; lib-reload.sh asks it too, for the agent libraries.
 
 ;; FEATURES TURNED OFF (config/emacs/features.el)
 ;; A feature named in `+my/features-off' (.local/init.el) isn't loaded:
@@ -294,4 +297,5 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/deleted")
 (load! "emacs/restart")
 (load! "emacs/reload")
+(load! "emacs/structs")
 (load! "emacs/features")

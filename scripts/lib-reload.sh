@@ -14,7 +14,15 @@
 #    be built from the working copy (packages.el's :local-repo).
 # 2. Compiled there by your Emacs's own program (its byte-code), in a process
 #    of its own: straight's rebuild compiles from inside Emacs, which waits.
-# 3. Loaded into your Emacs: the package's files it has loaded, in the order
+# 3. Its structs (cl-defstruct) compared with your Emacs's, by
+#    config/emacs/structs.el. One whose slots changed while your Emacs holds
+#    records of it (agent-workspace's agents, a crew running): its new code
+#    would read them in the wrong places, so nothing is loaded. It names the
+#    struct and its slots, and ends with 4: restart Emacs (scripts/restart.sh,
+#    yours to run: it ends every agent's session). The libraries built on it,
+#    which have its slots' places compiled in, are compiled too, so that the
+#    restart runs them all anew.
+# 4. Loaded into your Emacs: the package's files it has loaded, in the order
 #    its -parts.el requires them, then those it loaded on first use
 #    (agent-ui's types), by name (a new file comes with the one requiring
 #    it); those it hasn't loaded stay so, new once first used. Its caches
@@ -45,7 +53,8 @@
 # EMACSCLIENT (default emacsclient) reaches your Emacs; AGENT_LIBS (default
 # ~/dev) has the working copies; PACKAGES (default: this config's packages.el)
 # has their recipes; DOOM (default ~/.config/emacs/bin/doom) syncs. Exit
-# status: 0 loaded, 1 not (said why), 2 a wrong use, 3 no Emacs to reach; for
+# status: 0 loaded, 1 not (said why), 2 a wrong use, 3 no Emacs to reach, 4
+# not loaded, its structs changed: restart Emacs; for
 # scripts/flow-publish.sh (LIB_ISSUE_BRANCH set), 12, not 1, when it's the
 # library's own code that doesn't compile or load.
 
@@ -271,7 +280,8 @@ cat >"$compile" <<'EOF'
       (message "lib-reload: %s didn't compile" file)
       (kill-emacs 1))))
 EOF
-if LIB_BUILD="$BUILD" "$emacs" -Q --batch -l "$compile" >"$log" 2>&1 </dev/null; then
+compile_build() { LIB_BUILD="$1" "$emacs" -Q --batch -l "$compile" >"$log" 2>&1 </dev/null; }
+if compile_build "$BUILD"; then
   ui_ok "$(find "$BUILD" -maxdepth 1 -name '*.elc' | wc -l | tr -d ' ') files"
   rm -f "$log"
 else
@@ -281,6 +291,40 @@ else
   ui_error "lib-reload.sh: $name not loaded: your Emacs runs it as it was"
   exit "$broken"
 fi
+
+# ====== ITS STRUCTS ======
+
+ui_step "Its structs, and your Emacs's"
+files=''
+for file in "$BUILD"/*.el; do
+  case $file in *-autoloads.el) ;; *) files="$files \"$file\"" ;; esac
+done
+structs=$(ask "(progn (load \"$ROOT/config/emacs/structs.el\" nil t t) (+my/structs-changed '(${files# })))") || {
+  ask t >/dev/null || { ui_error "lib-reload.sh: $name not loaded: your Emacs went away"; exit 3; }
+  ui_error "lib-reload.sh: $name not loaded: your Emacs couldn't compare its structs (config/emacs/structs.el)"
+  exit 1
+}
+if [ -n "$structs" ]; then
+  rm -f "$vlog"
+  while IFS= read -r line; do
+    ui_fail "$line"
+  done < <(printf '%s\n' "$structs" | tr '|' '\n')
+  for other in $LIBS; do
+    dir=$(dirname "$BUILD")/$other
+    [ "$other" != "$name" ] && [ -d "$dir" ] && grep -qsF "(require '$name" "$dir"/*.el || continue
+    if compile_build "$dir"; then
+      rm -f "$log"
+      ui_info "$other, built on it, compiled again for the restart"
+    else
+      ui_warn "$other, built on it, didn't compile: $log"
+    fi
+  done
+  [ "$sync" = 0 ] || ui_cmd "scripts/sync.sh"
+  ui_cmd "scripts/restart.sh"
+  ui_error "lib-reload.sh: $name not loaded: the slots above changed, and your Emacs holds records made before. Restart Emacs, which then runs its new code (it ends every agent's session: the user's to run)"
+  exit 4
+fi
+ui_ok "none changed that it holds"
 
 # ====== LOADED ======
 

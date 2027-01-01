@@ -25,7 +25,8 @@
 ;; requiring it), leaves the rest, empties its caches, sets a
 ;; variable whose default changed again (not one customized, set since, a
 ;; buffer's own), a face whose spec changed (not one customized, a theme's,
-;; set since), says which, and when it couldn't tell; not built from the
+;; set since), says which, and when it couldn't tell; a struct's slots changed
+;; while your Emacs holds records of it: nothing loaded, a restart asked for; not built from the
 ;; working copy, a file that doesn't compile, a load failing, no Emacs:
 ;; said, nothing loaded. What lib-check passed on: each check on a commit,
 ;; nothing uncommitted, the commit once all did (not uncommitted changes,
@@ -225,7 +226,7 @@ user's."
                 "LIB_CHECK_POLL" "LIB_CHECK_ON" "TESTS_ON" "TESTS_IMAGE" "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE"
                 ;; An agent's shell's: its worktrees of the libraries not
                 ;; looked for unless a test gives them.
-                "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES"
+                "AGENT_WORKSPACE_AGENT" "AGENT_REPOSITORIES" "STRUCTS"
                 ;; Nor a flow's step's.
                 "AGENT_WORKSPACE_BRANCH" "AGENT_WORKSPACE_ISSUE" "AGENT_WORKSPACE_BATCH" "LIB_ISSUE_BRANCH" "LIB_ISSUE_WORKTREES"
                 "LIB_CHECK_FAILED" "LIB_PUBLISH_DIR" "LOCK_POLL" "MELPAZOID_DOCKER"
@@ -1456,12 +1457,14 @@ from its working copy: its files linked; and a link to a file gone, its
 
 (defun +test-lib--client (libs build &optional reply emacs)
   "A stand-in emacsclient in LIBS: each form it's sent noted in forms.log;
+its structs compared, not noted (STRUCTS those changed, default none);
 where your Emacs has the library, BUILD's agent-workflow.elc and EMACS
 \(default: this Emacs's program); a load's reply, REPLY (default: loaded).
 No server with NO_SERVER set. Its file."
   (+test-lib--write (expand-file-name "emacsclient" libs)
                     (format "#!/bin/sh
 [ -n \"$NO_SERVER\" ] && exit 1
+case \"$2\" in *structs-changed*) printf '\"%%s\"\\n' \"$STRUCTS\"; exit ;; esac
 printf '%%s\\n\\f\\n' \"$2\" >> %s
 case \"$2\" in
   *locate-library*) printf '\"%%s|%%s\"\\n' %s %s ;;
@@ -1855,6 +1858,83 @@ failing: 1, said, nothing loaded (or said half loaded). No Emacs: 3."
       (should (eql (car run) 3))
       (should (string-match-p "no Emacs to reach" (cdr run))))))
 
+(defun +test-lib--holding (libs build holds)
+  "A stand-in emacsclient as `+test-lib--client', its structs compared by an
+Emacs that loaded agent-workflow.el as it is now in BUILD, and, HOLDS, has a
+record of its struct agent-workflow-run."
+  (let ((holder (expand-file-name "holder.el" libs))
+        (main (expand-file-name "agent-workflow.el" build))
+        (client (+test-lib--client libs build)))
+    (rename-file client (concat client "-else") t)
+    (+test-lib--write client
+                      (format "#!/bin/sh
+case \"$2\" in
+  *structs-changed*) exec %s -Q --batch -l %s --eval \"(prin1 $2)\" 2>/dev/null ;;
+  *) exec %s \"$@\" ;;
+esac
+"
+                              (shell-quote-argument +test-lib--emacs)
+                              (shell-quote-argument (concat holder "c"))
+                              (shell-quote-argument (concat client "-else")))
+                      #o755)
+    ;; Compiled: the file it loads changes after.
+    (+test-lib--write holder
+                      (with-temp-buffer
+                        (insert-file-contents main)
+                        (goto-char (point-max))
+                        (insert (format "\n%S\n" `(defvar agent-workflow--runs
+                                                   ,(and holds '(list (agent-workflow-run--make :name "a" :state 'on))))))
+                        (buffer-string)))
+    (let ((byte-compile-warnings nil)) (should (byte-compile-file holder)))
+    client))
+
+(defun +test-lib--struct (slots)
+  "The stand-in agent-workflow.el, its struct's slots SLOTS."
+  (format ";;; agent-workflow.el --- x  -*- lexical-binding: t; -*-
+\(require 'cl-lib)
+\(cl-defstruct (agent-workflow-run (:constructor agent-workflow-run--make))
+  \"A run.\"
+  %s)
+\(defun agent-workflow--other () 1)
+\(provide 'agent-workflow)
+" slots))
+
+(ert-deftest lib-scripts/reload-a-changed-struct ()
+  "A struct's slot added, your Emacs holding a record of it: nothing loaded,
+the struct and its slot named, a restart asked for, 4; compiled all the same,
+for that restart, and a library built on it too. No record of it, or no struct
+changed: loaded."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (main (expand-file-name "agent-workflow/agent-workflow.el" libs))
+         (on-it (expand-file-name "straight/build-31.1/agent-workspace/agent-workspace.el" libs))
+         (reload (lambda (client)
+                   (let ((log (expand-file-name "forms.log" libs)))
+                     (when (file-exists-p log) (delete-file log)))
+                   (+test-lib--reload libs build (concat "EMACSCLIENT=" client)))))
+    (+test-lib--write main (+test-lib--struct "name state"))
+    (+test-lib--write on-it ";;; -*- lexical-binding: t; -*-\n(require 'agent-workflow)\n(provide 'agent-workspace)\n")
+    (let ((holding (+test-lib--holding libs build t)))
+      (should (eql (car (funcall reload holding)) 0))
+      (should (= (length (+test-lib--forms libs)) 2))
+      (should-not (file-exists-p (concat on-it "c")))
+      (delete-file (expand-file-name "agent-workflow.elc" build))
+      (+test-lib--write main (+test-lib--struct "name (effort 'high) state"))
+      (let ((run (funcall reload holding)))
+        (should (eql (car run) 4))
+        (should (string-search "✖ agent-workflow-run: added effort\n" (cdr run)))
+        (should (string-search "$ scripts/restart.sh" (cdr run)))
+        (should (string-search "agent-workflow not loaded: the slots above changed" (cdr run)))
+        (should (string-search "agent-workspace, built on it, compiled again" (cdr run))))
+      (should (= (length (+test-lib--forms libs)) 1))
+      (should (file-exists-p (expand-file-name "agent-workflow.elc" build)))
+      (should (file-exists-p (concat on-it "c"))))
+    (+test-lib--write main (+test-lib--struct "name state"))
+    (let ((holding (+test-lib--holding libs build nil)))
+      (+test-lib--write main (+test-lib--struct "name effort state"))
+      (should (eql (car (funcall reload holding)) 0))
+      (should (= (length (+test-lib--forms libs)) 2)))))
+
 (ert-deftest lib-scripts/reload-wrong-uses ()
   "No library, one not of the six, an unknown option: 2, said."
   (dolist (case '((nil "a library: agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote, agent-panel")
@@ -2009,7 +2089,7 @@ a commit touches its folder: it goes 30 days after that one."
   "Its HEAD on main, nothing uncommitted, every check passed on it,
 agent-ui's commits all on its GitHub: that commit pushed, its commits said,
 then reloaded. Again: nothing to push, reloaded. No Emacs: 3, pushed all
-the same."
+the same. A struct your Emacs holds changed: 4, the same."
   (let* ((libs (+test-lib--libs))
          (build (+test-lib--build libs)))
     (+test-lib--github libs "agent-ui")
@@ -2044,7 +2124,15 @@ the same."
         (let ((run (+test-lib--push libs build "NO_SERVER=1")))
           (should (eql (car run) 3))
           (should (equal (+test-lib--on-github libs "agent-workflow") next))
-          (should (string-search "agent-workflow pushed, not loaded: no Emacs to reach" (cdr run))))))))
+          (should (string-search "agent-workflow pushed, not loaded: no Emacs to reach" (cdr run))))
+        ;; A struct of it changed that Emacs holds.
+        (delete-file (expand-file-name "forms.log" libs))
+        (let ((run (+test-lib--push libs build "STRUCTS=agent-workflow-run: added effort")))
+          (should (eql (car run) 4))
+          (should (string-search "✖ agent-workflow-run: added effort\n" (cdr run)))
+          (should (string-search "agent-workflow on its GitHub, not loaded: the slots of a struct your Emacs holds changed, above. Nothing to fix: restart Emacs"
+                                 (cdr run)))
+          (should (= (length (+test-lib--forms libs)) 1)))))))
 
 (ert-deftest lib-scripts/a-push-refused ()
   "Refused, saying why, nothing pushed nor reloaded: on a detached HEAD,
@@ -2967,7 +3055,7 @@ one error or warning (as melpazoid marks them, in colour)."
 (defun +test-lib--publish-client (libs)
   "A stand-in emacsclient in LIBS for every library there: each has a
 build folder (builds/NAME), its main file linked. Each load noted in
-loads.log, its library named; failing with LOAD_FAILS set, no server with
+loads.log, its library named; failing with LOAD_FAILS set, a struct changed with STRUCTS, no server with
 NO_SERVER. Its file."
   (dolist (file (file-expand-wildcards (concat libs "agent-*/agent-*.el")))
     (let ((name (file-name-base file)))
@@ -2984,6 +3072,7 @@ NO_SERVER. Its file."
 [ -n \"$NO_SERVER\" ] && exit 1
 libs=%s
 case \"$2\" in
+  *structs-changed*) printf '\"%%s\"\\n' \"$STRUCTS\" ;;
   *locate-library*)
     name=$(printf '%%s' \"$2\" | sed 's/.*locate-library \"\\([^\"]*\\)\".*/\\1/')
     printf '\"%%s|%%s\"\\n' \"${libs}builds/$name/$name.elc\" %s ;;
@@ -3182,7 +3271,8 @@ as it was."
   "Neither 0 nor 1, nothing pushed: something uncommitted in the working
 copy, its dependencies or GitHub not reached, melpazoid without Docker, the
 issue's branch in the working copy itself, another branch's commits in
-it. No Emacs: 3, pushed; run again with one, loaded."
+it. No Emacs: 3, pushed; Emacs to restart, a struct changed: 4; run again,
+loaded."
   (let* ((libs (+test-lib--libs))
          (dir (+test-lib--issue libs))
          (copy (concat libs "agent-workflow/"))
@@ -3213,6 +3303,10 @@ it. No Emacs: 3, pushed; run again with one, loaded."
     (let ((run (+test-lib--publish libs "NO_SERVER=1")))
       (should (eql (car run) 3))
       (should (string-search "no Emacs to load it into" (cdr run))))
+    (let ((run (+test-lib--publish libs "STRUCTS=agent-workflow-run: added effort")))
+      (should (eql (car run) 4))
+      (should (string-match-p "agent-workflow: published at .*, not loaded: .*restart Emacs (scripts/restart.sh), then run this step again" (cdr run)))
+      (should-not (+test-lib--loads libs)))
     (should (equal (+test-lib--on-github libs "agent-workflow") (+test-lib--git dir "rev-parse" "HEAD")))
     (should (eql (car (+test-lib--publish libs)) 0))
     (should (equal (+test-lib--loads libs) '("agent-workflow")))))
