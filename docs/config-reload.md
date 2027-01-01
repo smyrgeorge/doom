@@ -8,6 +8,7 @@ crew's flow runs it after each merge, so the merge is in your Emacs as it lands.
 | `scripts/config-reload.sh` | The last commit's changes (a merge's: what it brought into `main`) |
 | `scripts/config-reload.sh BRANCH` | The changes of the merge that brought `BRANCH` in |
 | `scripts/config-reload.sh COMMIT` | That commit's changes |
+| `scripts/config-reload.sh OLD..NEW` | The changes of every commit from `OLD` to `NEW`, such as a pull's |
 | `scripts/config-reload.sh FILE...` | Those files, as they are now. [Your own](local.md) `.local/init.el` or `.local/config.el`: `config.el`, which loads them |
 
 It says each file it loaded, and what waits for a restart.
@@ -54,3 +55,30 @@ loaded, as a struct's slots changed: restart Emacs.
 `scripts/flow-load.sh` runs it on the merge of an issue's branch (`AGENT_WORKSPACE_BRANCH`), as the last step of
 the crew's flow, with no agent in it ([Once it's approved](agent-workspace.md#once-its-approved)). An issue with no
 change to this config passes.
+
+## After a pull
+
+`scripts/sync.sh` pulls this config and the `~/dev` working copies of the agent libraries, runs `doom sync`, then loads
+what it pulled into your running Emacs: each library that got new commits (`scripts/lib-reload.sh`), then the config's
+new commits. Its last line says if a restart is needed, and why.
+
+| Command | What |
+|---|---|
+| `scripts/sync.sh` | Pull, `doom sync`, load what was pulled |
+| `scripts/sync.sh --no-reload` | The same, loading nothing |
+
+Other options go to `doom sync` (`-u`, `--rebuild`).
+
+It asks for a restart when:
+
+- `init.el` or `packages.el` changed;
+- a struct's slots changed, so a library or the config wasn't loaded. The pulled libraries built on that library aren't
+  loaded either: each is named;
+- a reload failed. It's named, and the others still run;
+- you ran it with `-u` or `--rebuild`, or `--no-reload` kept what it pulled from loading.
+
+With nothing pulled, it loads nothing: restart Emacs if you changed `init.el` or `packages.el` yourself. With no Emacs
+running, it skips the load and says so.
+
+Exit status: 0 synced, even if a restart is needed, 1 no Doom, 5 synced but a reload failed. If `doom sync` fails, it
+loads nothing and exits with `doom sync`'s status.

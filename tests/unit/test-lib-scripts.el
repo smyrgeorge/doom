@@ -25,7 +25,8 @@
 ;; requiring it), leaves the rest, empties its caches, sets a
 ;; variable whose default changed again (not one customized, set since, a
 ;; buffer's own), a face whose spec changed (not one customized, a theme's,
-;; set since), says which, and when it couldn't tell; a struct's slots changed
+;; set since), says which, and when it couldn't tell (told by what was noted
+;; before a doom sync compiled it: --note, --noted); a struct's slots changed
 ;; while your Emacs holds records of it: nothing loaded, a restart asked for; not built from the
 ;; working copy, a file that doesn't compile, a load failing, no Emacs:
 ;; said, nothing loaded. What lib-check passed on: each check on a commit,
@@ -1703,6 +1704,37 @@ named kept."
           (should (eq agent-workflow-test-same 'same)))
       (kill-buffer buffer)
       (+test-lib--forget))))
+
+(ert-deftest lib-scripts/changed-defaults-noted-before ()
+  "--note FILE: what its compiled files give written there, nothing linked,
+compiled nor loaded. Its files compiled since (doom sync), --noted FILE
+tells by it which default changed; without it, or with FILE empty, it isn't
+told (the last: said)."
+  (let* ((libs (+test-lib--libs))
+         (build (+test-lib--build libs))
+         (noted (expand-file-name "noted" libs))
+         (main (lambda (table) (+test-lib--main table 'old 'old 'old nil 'old)))
+         (sent (lambda (&rest args)
+                 (delete-file (expand-file-name "forms.log" libs))
+                 (let ((run (apply #'+test-lib--reload libs build args)))
+                   (should (eql (car run) 0))
+                   (cons (cdr run) (cadr (+test-lib--forms libs)))))))
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow.el" libs) (funcall main '(a)))
+    (funcall sent)
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow.el" libs) (funcall main '(a b)))
+    (+test-lib--write (expand-file-name "agent-workflow/agent-workflow-new.el" libs) "(provide 'agent-workflow-new)\n")
+    (should-not (cdr (funcall sent "--note" noted)))
+    (should-not (file-symlink-p (expand-file-name "agent-workflow-new.el" build)))
+    ;; What doom sync does.
+    (should (eql 0 (call-process +test-lib--emacs nil nil nil "-Q" "--batch" "-L" build "-f" "batch-byte-compile"
+                                 (expand-file-name "agent-workflow.el" build))))
+    (let ((changed "(agent-workflow-test-table agent-workflow (a) (a b))"))
+      (should (string-search changed (cdr (funcall sent "--noted" noted))))
+      (should-not (string-search changed (cdr (funcall sent)))))
+    (+test-lib--write noted "")
+    (should (string-search "not compared, none set again" (car (funcall sent "--noted" noted))))
+    (let ((run (+test-lib--reload libs build "--note")))
+      (should (eql (car run) 2)))))
 
 (ert-deftest lib-scripts/changed-defaults-as-each-file-loads ()
   "A variable whose default changed is emptied as its own file loads: a

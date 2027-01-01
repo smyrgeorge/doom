@@ -302,6 +302,10 @@ scripts/lib-reload.sh agent-workflow         # the working copy's code in the ru
 scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 ```
 
+`scripts/sync.sh` runs it too, after `doom sync`, for each library it pulled. `doom sync` compiles the library, so
+`sync.sh` runs `lib-reload.sh NAME --note FILE` before it and `--noted FILE` after: the defaults that changed are told by
+what was compiled before.
+
 - **What it does:**
   - Makes straight's build folder match the working copy: a new file linked (its recipe's `bin/`, `skills/`...
     too), a link to a file gone removed.

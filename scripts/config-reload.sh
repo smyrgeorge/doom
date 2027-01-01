@@ -6,6 +6,8 @@
 #                                       brought, against its first parent)
 #   scripts/config-reload.sh COMMIT     that commit's
 #   scripts/config-reload.sh BRANCH     the merge that brought BRANCH in
+#   scripts/config-reload.sh OLD..NEW   every commit's from OLD to NEW (a
+#                                       pull's), against OLD
 #   scripts/config-reload.sh FILE...    those files, against their last commit
 #                                       (.local/init.el, .local/config.el:
 #                                       config.el, which loads them)
@@ -34,10 +36,13 @@
 # LOAD_LOCK the lock).
 #
 # Its files are read from this checkout, the one your Emacs loads its config
-# from. EMACSCLIENT (default emacsclient) reaches your Emacs. Exit status: 0
-# loaded (or nothing to), 1 a file failed (said which), 2 a wrong use (your
-# Emacs loading another config too), 3 no Emacs to reach (or gone meanwhile), 4
-# nothing loaded, a struct's slots changed: restart Emacs.
+# from. EMACSCLIENT (default emacsclient) reaches your Emacs.
+# CONFIG_RELOAD_WAITS, a file (scripts/sync.sh's): what waits for a restart
+# written there too, a line each.
+#
+# Exit status: 0 loaded (or nothing to), 1 a file failed (said which), 2 a
+# wrong use (your Emacs loading another config too), 3 no Emacs to reach (or
+# gone meanwhile), 4 nothing loaded, a struct's slots changed: restart Emacs.
 
 set -euo pipefail
 
@@ -47,7 +52,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/lock.sh
 . "$ROOT/scripts/lock.sh"
 
-commit='' files=()
+commit='' range='' files=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
@@ -90,6 +95,12 @@ if [ ${#files[@]} -eq 1 ] && [ ! -e "${files[0]}" ] && [ ! -e "$ROOT/${files[0]}
      git rev-parse -q --verify "${files[0]}^{commit}" >/dev/null; then
   commit=${files[0]}
   files=()
+elif [ ${#files[@]} -eq 1 ] && [ ! -e "${files[0]}" ] && [ ! -e "$ROOT/${files[0]}" ] &&
+       [[ ${files[0]} == ?*..?* ]] &&
+       from=$(git rev-parse -q --verify "${files[0]%%..*}^{commit}") &&
+       to=$(git rev-parse -q --verify "${files[0]#*..}^{commit}"); then
+  range=${files[0]}
+  files=()
 elif [ ${#files[@]} -eq 0 ]; then
   commit=HEAD
 fi
@@ -108,6 +119,11 @@ if [ -n "$commit" ]; then
   before="$commit^1"
   label=$(git log -1 --format='%h %s' "$commit" | cut -c1-72)
   git diff --name-status --no-renames "$before" "$commit" >"$changes"
+elif [ -n "$range" ]; then
+  before=$from
+  count=$(git rev-list --count "$from..$to")
+  label="$(git rev-parse --short "$from")..$(git rev-parse --short "$to"), $count commit$([ "$count" -eq 1 ] || echo s)"
+  git diff --name-status --no-renames "$from" "$to" >"$changes"
 else
   before=HEAD
   label="${#files[@]} file$([ ${#files[@]} -eq 1 ] || echo s)"
@@ -118,7 +134,7 @@ else
     elif git cat-file -e "HEAD:$file" 2>/dev/null; then
       printf 'D\t%s\n' "$file"
     else
-      ui_error "config-reload.sh: no file $file in this config"; exit 2
+      ui_error "config-reload.sh: no file $file in this config, nor a commit or a range of them"; exit 2
     fi
   done >"$changes"
 fi
@@ -232,6 +248,7 @@ for file in "${sync[@]+"${sync[@]}"}"; do
   restart+=("$file: Doom reads it as it starts, after doom sync")
 done
 if [ ${#restart[@]} -gt 0 ]; then
+  [ -z "${CONFIG_RELOAD_WAITS:-}" ] || printf '%s\n' "${restart[@]}" >"$CONFIG_RELOAD_WAITS"
   ui_step "Waits for a restart (not run here: it ends every agent's session)"
   for text in "${restart[@]}"; do
     ui_info "$text"
