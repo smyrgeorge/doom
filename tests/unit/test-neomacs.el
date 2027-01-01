@@ -1,11 +1,11 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling, its bars and its hex view's program (config/editor/neomacs.el),
-;; its stripe (config/stripe/neomacs.el), bars and stripe without an image, and
-;; the window parameters a pane brought back keeps (the other neomacs.el parts).
-;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
-;; test-webkit.el.
+;; scrolling, its bars, its tabs' hover and its hex view's program
+;; (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el), bars and
+;; stripe without an image, and the window parameters a pane brought back keeps
+;; (the other neomacs.el parts). Its sidebar's rows: test-treemacs.el; its web
+;; pages' answers: test-webkit.el.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -202,7 +202,35 @@ the others; a click on it and the hover the tab's."
               (should (equal (nth 3 (+test-neomacs--bar (substring text 0 1))) (list :background colour)))
               (should (eq (get-text-property 0 'tab text) tab))
               (should (eq (get-text-property 0 'keymap text) tab-line-tab-map))
-              (should (eq (get-text-property 0 'mouse-face text) 'tab-line-highlight)))))))))
+              (should (get-text-property 0 'mouse-face text)))))))))
+
+(ert-deftest neomacs/a-tab-s-hover-in-colours-of-its-own ()
+  "All over a tab, the current one or not, its window selected or not: a
+hover face in explicit colours, each tab its own, its background unlike the
+current tab's, in a dark theme and in a light one."
+  (require 'tab-line)
+  (require 'doom-themes)                ; `doom-blend'
+  (+test-with-reset
+    (let ((a (generate-new-buffer "a")) (b (generate-new-buffer "b")))
+      (switch-to-buffer a)
+      (pcase-dolist (`(,bg ,fg) '(("#282c34" "#bbc2cf") ("#fafafa" "#383a42") ("#000000" "#ffffff")))
+        (dolist (selected '(t nil))
+          (cl-letf (((symbol-function '+my/tabs--fit) (lambda (label make _) (funcall make label)))
+                    ((symbol-function 'face-background) (lambda (&rest _) bg))
+                    ((symbol-function 'face-foreground) (lambda (&rest _) fg))
+                    ((symbol-function 'color-defined-p) #'stringp)
+                    ((symbol-function 'mode-line-window-selected-p) (lambda () selected)))
+            (let (hovers)
+              (dolist (buffer (list a b))
+                (let* ((tab (+my/tabs-format buffer (list a b)))
+                       (hover (get-text-property 0 'mouse-face tab)))
+                  (should (consp hover))
+                  (should (string-prefix-p "#" (plist-get (car hover) :background)))
+                  (should-not (equal (plist-get (car hover) :background) bg))
+                  (should (eq (cadr hover) 'tab-line-highlight))
+                  (should-not (text-property-not-all 0 (length tab) 'mouse-face hover tab))
+                  (push hover hovers)))
+              (should-not (eq (car hovers) (cadr hovers))))))))))
 
 (ert-deftest neomacs/the-mode-line-s-bar-without-an-image ()
   "In its face's background; with none (other windows'), in the line's own
