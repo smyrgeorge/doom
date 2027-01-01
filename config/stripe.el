@@ -2,6 +2,11 @@
 ;; An error stripe at the right edge of file windows. Loaded from config.el;
 ;; its code is in config/stripe/.
 
+;; Neomacs's part first: its own defaults win over those below, and yours
+;; (.local/init.el, set already) over both.
+(when +my/neomacs-p
+  (load! "stripe/neomacs"))
+
 ;; ====== VARIABLES ======
 
 ;; ERROR STRIPE
@@ -64,7 +69,8 @@ none (the last line stops at the bottom), or t for no limit.")
 ;; Each frame of a wheel or trackpad scroll moved the band: a new image each
 ;; time, ~80 KB of garbage a frame (a pause to collect it every few seconds
 ;; of a fast scroll). Meanwhile a strip is drawn anew this often at most, and
-;; once more as the scroll ends (config/stripe/gui.el).
+;; once more as the scroll ends (config/stripe/gui.el). In neomacs at each
+;; frame (config/stripe/neomacs.el).
 (defvar +my/stripe-scroll-interval 0.05
   "While a scroll goes on, seconds at least between a strip's images (0: at
 each frame).")
@@ -149,5 +155,3 @@ text wins over mode keymaps, e.g. outline-minor-mode's margin buttons.")
 (load! "stripe/overscroll")
 (load! "stripe/mouse")
 (load! "stripe/mode")
-(when +my/neomacs-p
-  (load! "stripe/neomacs"))
