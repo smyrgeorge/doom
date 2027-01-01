@@ -717,7 +717,7 @@ mode. In Emacs the ➤ stays (doom-3q01)."
           ;; A header in text has no image.
           (cl-letf ((agent-shell-header-style 'text)
                     ((symbol-function 'agent-shell--shell-buffer) #'current-buffer)
-              ((symbol-function 'agent-shell--state) #'ignore))
+                    ((symbol-function 'agent-shell--state) #'ignore))
             (should (string-search "A ➤ Opus"
                                    (substring-no-properties
                                     (agent-shell--render-header-model-uncached
