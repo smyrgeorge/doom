@@ -1,10 +1,11 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling, its bars, its tabs' hover and its hex view's program
-;; (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el), bars and
-;; stripe without an image, the window parameters a pane brought back keeps (the
-;; other neomacs.el parts), and its closed windows (config/emacs/neomacs.el).
+;; scrolling, its bars, Dirvish's two lines, its tabs' hover and its hex view's
+;; program (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el),
+;; bars and stripe without an image, the window parameters a pane brought back
+;; keeps (the other neomacs.el parts), and its closed windows
+;; (config/emacs/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
 ;; test-webkit.el.
 
@@ -259,6 +260,61 @@ line's own foreground; none on a text terminal."
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img nil t)) '(3 25 17 (:inverse-video t))))
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img t t)) '(3 35 22 (:inverse-video t)))))
     (should-not (dirvish--mode-line-bar-img nil nil))))
+
+(ert-deftest neomacs/dirvish-s-two-lines-have-room ()
+  "In a full frame, the windows of Dirvish's path and status lines are their
+line's height and a little more, though their height is fixed, and stay so once
+built again; one taller already stays so. Left alone with no such layout, or on
+a text terminal."
+  (require 'dirvish)
+  (should (advice-member-p #'+my/neomacs-dirvish-lines-a 'dirvish--build-layout))
+  (let ((dirvish-mode-line-height 3)
+        (dirvish-header-line-height '(2 . 4))
+        (+my/neomacs-dirvish-room 1)    ; a text frame's pixels are lines
+        (layout '(1 0.11 0.55))
+        (buffers (mapcar (lambda (type) (cons type (generate-new-buffer (format " *test-%s*" type))))
+                         '(header footer))))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (let* ((window-min-height 1)
+                 (header (split-window nil -2 'above))
+                 (footer (split-window nil -2 'below))
+                 (heights (lambda () (list (window-pixel-height header) (window-pixel-height footer)))))
+            (set-window-buffer header (alist-get 'header buffers))
+            (set-window-buffer footer (alist-get 'footer buffers))
+            (dolist (buffer buffers)
+              (with-current-buffer (cdr buffer) (setq window-size-fixed 'height)))
+            (cl-letf (((symbol-function 'dirvish--special-buffer) (lambda (type &rest _) (alist-get type buffers)))
+                      ((symbol-function 'dv-curr-layout) (lambda (_) layout)))
+              (+my/neomacs-dirvish-lines-a 'dv)
+              (should (equal (funcall heights) '(2 2)))
+              (+test-neomacs--graphic
+                (setq layout nil)
+                (+my/neomacs-dirvish-lines-a 'dv)
+                (should (equal (funcall heights) '(2 2)))
+                (setq layout '(1 0.11 0.55))
+                (let* (pixelwise
+                       (note (lambda (&rest _) (push window-resize-pixelwise pixelwise))))
+                  (advice-add 'window-resize :before note)
+                  (unwind-protect
+                      (dotimes (_ 2)
+                        (+my/neomacs-dirvish-lines-a 'dv)
+                        (should (equal (funcall heights) '(5 4))))
+                    (advice-remove 'window-resize note))
+                  ;; By pixels (else a GUI frame rounds to lines), and once.
+                  (should (equal pixelwise '(t t))))
+                (setq dirvish-mode-line-height 1)
+                (+my/neomacs-dirvish-lines-a 'dv)
+                (should (equal (funcall heights) '(5 4)))
+                ;; More than the frame has: no error, and no window lost.
+                (setq dirvish-mode-line-height 1000)
+                (+my/neomacs-dirvish-lines-a 'dv)
+                (should (window-live-p header))
+                (should (< 4 (window-pixel-height footer) 1000))))
+            (dolist (buffer buffers)
+              (should (eq (buffer-local-value 'window-size-fixed (cdr buffer)) 'height)))))
+      (mapc (lambda (buffer) (kill-buffer (cdr buffer))) buffers))))
 
 ;; ====== ITS HEX VIEW ======
 
