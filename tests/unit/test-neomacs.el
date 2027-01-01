@@ -1,14 +1,15 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling, its bars, Dirvish's two lines, its tabs' hover, its ligatures and
-;; its hex view's program (config/editor/neomacs.el), its stripe
-;; (config/stripe/neomacs.el), bars and stripe without an image, a cut line's
-;; arrow, the window parameters a pane brought back keeps (the other neomacs.el
-;; parts), its closed windows and a pane fitted once drawn
+;; scrolling, its bars, Dirvish's two lines, its tabs' hover and close button,
+;; its ligatures and its hex view's program (config/editor/neomacs.el), its
+;; stripe (config/stripe/neomacs.el), bars and stripe without an image, a cut
+;; line's arrow, the window parameters a pane brought back keeps (the other
+;; neomacs.el parts), its closed windows and a pane fitted once drawn
 ;; (config/emacs/neomacs.el, config/database/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
-;; test-webkit.el; its agent sessions' header: test-agent-shell.el.
+;; test-webkit.el; its agent sessions' header: test-agent-shell.el;
+;; its avatars' letters: test-telegram-neomacs.el.
 
 ;; Doom's `use-package!' reads it (Doom's package manager defines it).
 (defvar doom-disabled-packages nil)
@@ -30,7 +31,7 @@ or in Emacs: their names, none loaded."
 
 (defvar +test-neomacs--features
   '("config/emacs" "config/tiling" "config/treemacs" "config/commit" "config/merge" "config/stripe" "config/editor"
-    "config/webkit" "config/agent-shell" "config/database")
+    "config/webkit" "config/agent-shell" "config/database" "config/telegram")
   "The features with a part for neomacs.")
 
 (defvar +test-neomacs--in-emacs (apply #'+test-neomacs--loads nil +test-neomacs--features)
@@ -85,7 +86,8 @@ in both."
                  '("editor/glide")))
   (should (equal (seq-difference +test-neomacs--in-neomacs +test-neomacs--in-emacs)
                  '("emacs/neomacs" "tiling/neomacs" "treemacs/neomacs" "commit/neomacs" "merge/neomacs"
-                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "agent-shell/neomacs" "database/neomacs")))
+                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "agent-shell/neomacs" "database/neomacs"
+                   "telegram/neomacs")))
   (should (member "editor/smooth" +test-neomacs--in-neomacs)))
 
 (ert-deftest neomacs/a-part-per-neomacs-el ()
@@ -274,6 +276,46 @@ current tab's, in a dark theme and in a light one."
                   (should-not (text-property-not-all 0 (length tab) 'mouse-face hover tab))
                   (push hover hovers)))
               (should-not (eq (car hovers) (cadr hovers))))))))))
+
+(defun +test-neomacs--close-button (button)
+  "The tabs' close button in neomacs, where Emacs's is BUTTON."
+  (require 'tab-line)
+  (let ((tab-line-close-button button)
+        (after-load-alist nil))
+    ;; tab-line is loaded: its `after!' runs at once.
+    (+test-load "config/editor/neomacs")
+    tab-line-close-button))
+
+(ert-deftest neomacs/a-tab-s-close-button-without-an-image ()
+  "A text ×, no image, in the tab's own background all over, the current tab or
+not; its click, help and highlight as Emacs's."
+  (require 'tab-line)
+  (+test-with-reset
+    (let* ((a (generate-new-buffer "a")) (b (generate-new-buffer "b"))
+           (tab-line-close-button
+            (+test-neomacs--close-button
+             (propertize " " 'display '(image :type svg :margin (2 . 0)) 'face 'shadow 'rear-nonsticky nil
+                         'keymap tab-line-tab-close-map 'mouse-face 'tab-line-close-highlight
+                         'help-echo "Click to close tab")))
+           (size (length tab-line-close-button)))
+      (should (equal (string-trim (substring-no-properties tab-line-close-button)) "×"))
+      (dotimes (i size)
+        (should-not (eq (car-safe (get-text-property i 'display tab-line-close-button)) 'image))
+        (should (eq (get-text-property i 'mouse-face tab-line-close-button) 'tab-line-close-highlight)))
+      (switch-to-buffer a)
+      (pcase-dolist (`(,tab ,face) `((,a tab-line-tab-current) (,b tab-line-tab-inactive)))
+        (let* ((text (+my/tabs-format tab (list a b)))
+               (end (1- (length text))))
+          (cl-loop for i from (- end size) below end
+                   do (should (equal (get-text-property i 'face text) (list 'shadow face)))
+                   (should (equal (get-text-property i 'help-echo text) "Click to close tab"))
+                   (should (eq (keymap-lookup (get-text-property i 'keymap text) "<tab-line> <mouse-1>")
+                               #'tab-line-close-tab))))))))
+
+(ert-deftest neomacs/a-tab-s-close-button-in-text-stays ()
+  "On a text terminal Emacs's has no image: left as it is."
+  (let ((button (propertize " x" 'face 'shadow)))
+    (should (equal-including-properties (+test-neomacs--close-button (copy-sequence button)) button))))
 
 (ert-deftest neomacs/the-mode-line-s-bar-without-an-image ()
   "In its face's background; with none (other windows'), in the line's own
