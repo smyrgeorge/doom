@@ -54,6 +54,9 @@ keys, so Vim's and Doom's keys stay as they are there. The rules are in `config/
 | `Cmd+C` (HTML page) | `Ctrl+Shift+C` | Copy the selection |
 | `SPC o c` | the same | Your agent (Claude Code) in the window you're in |
 | `SPC o C` | the same | [Another agent you use](agent-shell.md#other-agents-beside-yours) in the window you're in |
+| `SPC o n n` / `SPC o n s` | the same | [Comment on lines](agent-shell.md#comments-for-the-agent) / send the comments to your agent |
+| `SPC o n ]` / `SPC o n [` | the same | The next / previous comment |
+| `SPC o n d` / `SPC o n D` | the same | Delete the comment on the line / all of them |
 | `RET` (a session, normal state) | the same | Send the prompt |
 | `n` / `p`, `y`, `RET` (the agent's diffs) | the same | The next / previous hunk, accept, open the file |
 | `C-c C-d`, `SPC m d` (a session) | the same | Draw for the agent |

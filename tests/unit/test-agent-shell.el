@@ -744,7 +744,7 @@ no error (dired took the line for a file's), no files."
 prompt (agent-shell's default sources took the line you were on); a
 selection still is. With config.el's sources (test-config.el checks them)."
   (let ((context (symbol-function 'agent-shell--context))
-        (agent-shell-context-sources '(files region))
+        (agent-shell-context-sources '(annotations files region))
         (transient-mark-mode t))
     (+test-agent-shell--mocked
       (cl-letf (((symbol-function 'agent-shell--context) context))
@@ -773,7 +773,7 @@ file (agent-shell-send-file): the file at point, as agent-shell has it."
     (with-temp-file x (insert "x\n"))
     (with-temp-file y (insert "y\n"))
     (let ((buffer (dired-noselect dir))
-          (agent-shell-context-sources '(files region))) ; config.el's
+          (agent-shell-context-sources '(annotations files region))) ; config.el's
       (unwind-protect
           (with-current-buffer buffer
             (let ((line (lambda (name)
@@ -819,7 +819,7 @@ file (agent-shell-send-file): the file at point, as agent-shell has it."
   "An SVG's source (not image-mode): its selection, not the file; with none,
 nothing."
   (let ((file (expand-file-name "chart.svg" (make-temp-file (+test-tmp-file "ctx-") t)))
-        (agent-shell-context-sources '(files region)) ; config.el's
+        (agent-shell-context-sources '(annotations files region)) ; config.el's
         (transient-mark-mode t))
     (with-temp-buffer
       (setq buffer-file-name file)

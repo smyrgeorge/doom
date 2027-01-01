@@ -231,6 +231,20 @@ their adapters. Set in config.el, or in .local/init.el.")
       :desc "Agent (agent-shell)" "o c" #'+my/agent-shell-here
       :desc "Another agent (agent-shell)" "o C" #'+my/agent-shell-more-here)
 
+;; COMMENTS FOR THE AGENT: agent-shell's annotations, comments on lines of a
+;; file, a diff (Magit's too) or any other buffer, shown under them. SPC o c
+;; offers to put them in the new session's prompt (`annotations' in
+;; `agent-shell-context-sources', config.el), SPC o n s submits them to the
+;; project's session; sent, they're gone from the buffer.
+(map! :leader
+      (:prefix ("o n" . "comments for the agent")
+       :desc "Comment / edit the comment" "n" #'agent-shell-annotate
+       :desc "Send them all"              "s" #'agent-shell-annotation-submit-all
+       :desc "Delete the one here"        "d" #'agent-shell-annotation-delete
+       :desc "Delete them all"            "D" #'agent-shell-annotation-clear-all
+       :desc "Next comment"               "]" #'agent-shell-annotation-next
+       :desc "Previous comment"           "[" #'agent-shell-annotation-previous))
+
 ;; DRAWINGS FOR THE AGENT (see above): C-c C-d next to agent-shell's own C-c keys.
 (map! :after agent-shell
       :map agent-shell-mode-map
@@ -311,6 +325,17 @@ their adapters. Set in config.el, or in .local/init.el.")
         ;; that take no system prompt), not agent-shell's built-in prompt
         ;; too, which would say it twice.
         agent-shell-builtin-system-prompt nil))
+
+;; COMMENTS FOR THE AGENT (see above): agent-shell autoloads only the command
+;; that adds one; the others' keys work before it too (there's no comment
+;; yet, they say).
+(use-package! agent-shell-annotation
+  :commands (agent-shell-annotate
+             agent-shell-annotation-submit-all
+             agent-shell-annotation-delete
+             agent-shell-annotation-clear-all
+             agent-shell-annotation-next
+             agent-shell-annotation-previous))
 
 ;; In config/agent-shell/, in this order: each part can use what the ones
 ;; before it define.

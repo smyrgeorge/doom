@@ -387,10 +387,10 @@ which (config/agent-shell.el chooses none)."
   (should (eq agent-shell-preferred-agent-config 'claude-code)))
 
 (ert-deftest config/claude-carries-over-what-you-chose ()
-  "A new session's prompt gets the selection, dired's marked
-files, an image; not the line you're on, nor the error there (agent-shell's
+  "A new session's prompt gets the buffer's comments, the selection, dired's
+marked files, an image; not the line you're on, nor the error there (agent-shell's
 default: every new prompt started with the line)."
-  (should (equal agent-shell-context-sources '(files region))))
+  (should (equal agent-shell-context-sources '(annotations files region))))
 
 (ert-deftest config/pdf-dark-pages ()
   "PDFs open with dark pages (config/pdf.el's own default: light)."
