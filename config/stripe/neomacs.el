@@ -22,12 +22,14 @@ character in PIXELS, in its colour (`+my/stripe--image' has the same arguments).
              (colour (alist-get char palette)))
         (push (propertize " "
                           'display `(space :width (,width) :height (,(- next y)) :ascent 100)
-                          ;; The smallest font: a row no taller than its run.
-                          'face `(:height 1 ,@(unless (equal colour "None")
-                                                (list :background colour))))
+                          'face (unless (equal colour "None") (list :background colour)))
               rows)
         (when (< next end)
-          (push (propertize "\n" 'face '(:height 1) 'line-height t) rows))
+          ;; `line-height' t: a row no taller than its run, in the frame's own
+          ;; font. No smaller one: neomacs makes every window's line numbers
+          ;; wide enough for the lines it could hold in the smallest font
+          ;; opened so far, so one a pixel tall widened them by a digit.
+          (push (propertize "\n" 'line-height t) rows))
         (setq y next)))
     (apply #'concat (nreverse rows))))
 
