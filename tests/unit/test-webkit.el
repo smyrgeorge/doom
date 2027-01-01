@@ -8,7 +8,9 @@
 ;; the window hooks it would run are called by the tests (`+test-webkit--show').
 
 (require 'xwidget)                      ; before faking its functions
-(+test-load "config/webkit")
+;; As in Emacs, whichever runs the tests.
+(let ((+my/neomacs-p nil))
+  (+test-load "config/webkit"))
 
 ;; ====== FAKE WEBKIT ======
 
@@ -1513,6 +1515,41 @@ view that answered; one fewer awaited (never below none)."
       ;; Not `xwidget-webkit-callback''s (it calls the function as is).
       (should-not (+test-webkit--calls 'xwidget-webkit-callback))
       (should-not +my/webkit-answering))))
+
+;; Neomacs's part, loaded as in neomacs; its answers only where a test asks.
+(defvar +test-webkit--emacs-answer-function +my/webkit-answer-function)
+(+test-load "config/webkit/neomacs")
+(defvar +test-webkit--neomacs-answer-function +my/webkit-answer-function)
+(setq +my/webkit-answer-function +test-webkit--emacs-answer-function)
+
+(ert-deftest webkit/answer-called-directly-in-neomacs ()
+  "Neomacs calls the function WebKit was given with the value alone, no event,
+in any buffer: the asking function runs as after Emacs's event; one fewer
+awaited; the view closed meanwhile, killed once the answer has come."
+  (+test-webkit
+    (let* ((+my/webkit-answer-function +test-webkit--neomacs-answer-function)
+           (page (+test-webkit--page))
+           (xw (+test-webkit--xw page (+test-webkit--show page)))
+           (+test-webkit--answers nil)
+           (last-input-event ?x))
+      (cl-flet ((answer (value)
+                  (with-temp-buffer
+                    (funcall (nth 2 (car (last +test-webkit--scripts))) value))))
+        (with-current-buffer page
+          (+my/webkit-ask "a()" '+test-webkit--answer-function))
+        (should (= (xwidget-get xw 'asked) 1))
+        (answer "first")
+        (should (equal +test-webkit--answers (list (list "first" page xw))))
+        (should (= (xwidget-get xw 'asked) 0))
+        (should-not +my/webkit-answering)
+        (with-current-buffer page
+          (+my/webkit-ask "b()" '+test-webkit--answer-function))
+        (kill-buffer page)
+        (should-not (+test-webkit--xw-killed xw))
+        (answer "late")
+        (should (= (length +test-webkit--answers) 1))
+        (+test-webkit--fire #'+my/webkit--kill-now)
+        (should (+test-webkit--xw-killed xw))))))
 
 (ert-deftest webkit/answer-to-a-killed-buffer ()
   (+test-webkit

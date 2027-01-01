@@ -14,6 +14,7 @@ own.
 | [Project sidebar](sidebar.md) | The row under the mouse is highlighted | It isn't: neomacs drops that highlight at each redraw, so a clicked row flashed. The current row still is |
 | The bars at the left of each tab, of the mode line and of Dirvish's lines | Images | Coloured spaces that look the same: neomacs painted the images black |
 | A [tab](editor.md#tabs-per-window) under the mouse | In the current tab's colours | A little lighter than the current tab (darker in a light theme), the current one too: with the theme's own face, neomacs lost the highlight and the help between letters |
+| Answers from web pages ([drawings](drawings.md), PDF, HTML) | An event, handled when Emacs reads its input | Neomacs calls the function that waits for the answer itself |
 | Hex view (`M-x hexl-mode`) | Its own `hexl` program | The usual Emacs's, as neomacs ships none: it needs the usual Emacs installed |
 
 `+my/smooth-scroll-idle` (0.5) is how many seconds after its last step a scroll in neomacs counts as over. Until then, the stripe
@@ -57,5 +58,5 @@ the part itself checks nothing:
   the other.
 
 Today `config/editor/neomacs.el` has the scrolling, the bars, the tabs' hover and the hex view, `config/stripe/neomacs.el`
-the stripe, and `config/treemacs/neomacs.el` the sidebar's rows. Those of `emacs`, `tiling`, `treemacs`, `commit` and
-`merge` have the window parameters to keep.
+the stripe, `config/treemacs/neomacs.el` the sidebar's rows, and `config/webkit/neomacs.el` the web pages' answers. Those
+of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep.
