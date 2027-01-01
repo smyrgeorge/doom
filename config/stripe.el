@@ -23,8 +23,9 @@
 ;; conf modes (and so-long-mode).
 ;;
 ;; In graphical frames the strip is one image (in neomacs, rows of text:
-;; config/stripe/neomacs.el), drawn to the pixel, in a small frame of its own (a child frame, as the notices' are) laid over the window's
-;; right margin. It was a column of images in the margin, a slice per screen
+;; config/stripe/neomacs.el), drawn to the pixel, in a small frame of its own
+;; (a child frame, as the notices' are) laid over the window's right margin.
+;; It was a column of images in the margin, a slice per screen
 ;; row: every scroll changed every row's slice, so Emacs redrew every row
 ;; instead of moving the text (5.8 ms a step instead of 3.3), and rows had to be
 ;; measured (emoji, wrapped lines, smooth scrolling's part rows, the space
