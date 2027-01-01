@@ -528,7 +528,9 @@ name; a file's tab never asks them."
         (dotimes (i (length current))
           (should (eq (get-text-property i 'tab current) b))
           (should (eq (get-text-property i 'selected current) t))
-          (should (eq (get-text-property i 'mouse-face current) 'tab-line-highlight)))
+          (let ((hover (get-text-property i 'mouse-face current)))
+            ;; In neomacs, a face of its own over it: test-neomacs.el.
+            (should (eq (if +my/neomacs-p (car (last hover)) hover) 'tab-line-highlight))))
         (should (eq (get-text-property 1 'tab other) a))
         (should-not (get-text-property 1 'selected other))
         ;; The name: clicks select the tab (or open its menu).
