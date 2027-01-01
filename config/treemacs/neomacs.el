@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/config/treemacs/neomacs.el -*- lexical-binding: t; -*-
 ;; The sidebar in neomacs: nothing highlighted under the mouse, and its window
-;; parameters kept when a layout is put back (config/emacs/neomacs.el). Loaded
-;; from config/treemacs.el, in neomacs only (docs/neomacs.md).
+;; parameters kept when a layout is put back (config/emacs/neomacs.el).
+;; Loaded from config/treemacs.el, in neomacs only (docs/neomacs.md).
 
 ;; NO HOVER
 ;; Neomacs clears the highlight under the mouse each time the frame is drawn
