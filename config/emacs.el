@@ -299,3 +299,5 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/reload")
 (load! "emacs/structs")
 (load! "emacs/features")
+(when +my/neomacs-p
+  (load! "emacs/neomacs"))
