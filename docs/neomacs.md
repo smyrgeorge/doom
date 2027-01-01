@@ -11,14 +11,18 @@ own.
 | Trackpad and mouse wheel | `ultra-scroll`; a wheel's notches glide | The built-in `pixel-scroll-precision-mode`, which neomacs runs faster |
 | `C-d`, `C-u`, `C-v`... | Animated (`good-scroll`) | At once |
 | [Error stripe](editor.md#error-stripe) | An image | Rows of coloured text: neomacs shows a new image empty for a moment, so the stripe flashed |
+| The stripe while you scroll | Drawn at most every 0.05 s | Drawn at each step, in step with the text |
 | [Project sidebar](sidebar.md) | The row under the mouse is highlighted | It isn't: neomacs drops that highlight at each redraw, so a clicked row flashed. The current row still is |
 | The bars at the left of each tab, of the mode line and of Dirvish's lines | Images | Coloured spaces that look the same: neomacs painted the images black |
 | A [tab](editor.md#tabs-per-window) under the mouse | In the current tab's colours | A little lighter than the current tab (darker in a light theme), the current one too: with the theme's own face, neomacs lost the highlight and the help between letters |
 | Answers from web pages ([drawings](drawings.md), PDF, HTML) | An event, handled when Emacs reads its input | Neomacs calls the function that waits for the answer itself |
 | Hex view (`M-x hexl-mode`) | Its own `hexl` program | The usual Emacs's, as neomacs ships none: it needs the usual Emacs installed |
 
-`+my/smooth-scroll-idle` (0.5) is how many seconds after its last step a scroll in neomacs counts as over. Until then, the stripe
-and the mode line are drawn a few times a second only.
+`+my/smooth-scroll-idle` (0.5) is how many seconds after its last step a scroll in neomacs counts as over. Until then, the mode
+line is drawn a few times a second only.
+
+`+my/stripe-scroll-interval` is how many seconds at least pass between two drawings of the stripe during a scroll: 0 in
+neomacs, 0.05 in Emacs. A value you set in [`.local/init.el`](local.md) counts in both.
 
 A pane closed and brought back (`winner-undo`) is as it was in both: its tabs' order, its place as the main pane, its
 size, what `q` does there. Neomacs by itself keeps only the window parameters in `window-persistent-parameters`, so the
