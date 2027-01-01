@@ -32,7 +32,7 @@ Set these in `config.el`:
 | `+my/more-agents` | `nil` | The [other agents you use](#other-agents-beside-yours), a list |
 | `+my/agent-shell-insert-ret-newline` | `nil` | `t` makes `RET` in insert state a newline. The prompt is then sent with `RET` from normal state |
 | `agent-shell-context-sources` | `'(files region)` | What a new session's prompt starts with. Add `error` and `line` for the error at point, or else the line you're on |
-| `agent-shell-elicitation--experimental-feature-enabled` | `t` | A quick question as a form in the conversation. `nil` turns the forms off |
+| `agent-shell-remember-sessions` | `t` | Offer to [restore the sessions that were open](#sessions) when Emacs closed. `nil` turns this off |
 | `+my/agent-shell-nyan-bar-length` | `16` | The width of Nyan Cat in a session's mode line, in 8-pixel units. nyan's own is 32 |
 | `+my/agent-shell-busy-frames-per-second` | `5` | How many frames a second a working session's spinners move. agent-shell's own is 10 |
 
@@ -59,6 +59,9 @@ List them in [`.local/init.el`](local.md), by agent-shell's names (`codex`, `gem
   and `Claude<2>` stays `Claude<2>` once `Claude` is closed.
 - A session starts in insert state. Its prompt is empty but for what you chose: the selection, dired's marked files (or
   those in the selection there), or the image you're on.
+- After Emacs restarts, the first session you start asks whether to restore those that were open ("Restore 3
+  agent-shell sessions?"). Answer no, and it doesn't offer them again. It asks only while no session is open, a crew's
+  agents included. `agent-shell-remember-sessions` set to `nil` [turns this off](#setting-it-up).
 - A session's mode line shows an animated Nyan Cat for where you are in the conversation. Other buffers' mode lines
   don't.
 - While its agent works, a session shows agent-shell's own spinners, in its header line and before its prompt. They
@@ -85,8 +88,7 @@ charts, diagrams, plans, changes. Its reply keeps the words ([Agent UI](agent-ui
   form. Your answer becomes its next prompt.
 - Only a quick question, with 2 to 4 short options, comes as a form in the conversation. The agent waits for your
   answer.
-- The form is Claude Code's `AskUserQuestion`, or another agent's own tool if it has one. These forms are still
-  experimental in agent-shell, and a [setting](#setting-it-up) turns them off.
+- The form is Claude Code's `AskUserQuestion`, or another agent's own tool if it has one.
 
 ## Diagrams in replies
 

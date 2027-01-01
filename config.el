@@ -128,12 +128,6 @@
 ;; Yours: in .local/init.el.
 (setq +my/more-agents nil)
 
-;; An agent's questions (Claude Code's AskUserQuestion tool) as forms in the
-;; conversation: 2 to 4 options, the agent waiting mid-turn for your answer
-;; (agent-shell's elicitation). Still experimental in agent-shell: nil turns it
-;; off (the agent then asks in its replies, or on its canvas: Agent UI's choice).
-(setq agent-shell-elicitation--experimental-feature-enabled t)
-
 ;; What SPC o c carries into a new session's prompt (agent-shell's context):
 ;; only what you chose, the selection, dired's marked files, the image you're
 ;; on. Add `error' and `line' for the error at point, or else the line you're on

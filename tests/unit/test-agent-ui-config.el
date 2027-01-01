@@ -11,7 +11,6 @@
 (require 'agent-shell)
 
 ;; Bound by the tests: dynamically.
-(defvar agent-shell-elicitation--experimental-feature-enabled)
 (defvar +my/agent-shell-context-config)
 
 ;; ====== ON, AND WHERE ======
@@ -73,12 +72,11 @@ package's own system prompt too (said twice)."
     (should (string-search (abbreviate-file-name agent-ui-command) (+my/agent-ui-context)))
     ;; Claude Code asks quick questions with AskUserQuestion; another agent
     ;; with its own tool (the session's config says which).
-    (let ((agent-shell-elicitation--experimental-feature-enabled t))
-      (let ((+my/agent-shell-context-config '((:identifier . claude-code))))
-        (should (string-search "AskUserQuestion" (+my/agent-ui-context))))
-      (let ((+my/agent-shell-context-config '((:identifier . codex))))
-        (should-not (string-search "AskUserQuestion" (+my/agent-ui-context)))
-        (should (string-search "with your own tool for asking the user" (+my/agent-ui-context)))))))
+    (let ((+my/agent-shell-context-config '((:identifier . claude-code))))
+      (should (string-search "AskUserQuestion" (+my/agent-ui-context))))
+    (let ((+my/agent-shell-context-config '((:identifier . codex))))
+      (should-not (string-search "AskUserQuestion" (+my/agent-ui-context)))
+      (should (string-search "with your own tool for asking the user" (+my/agent-ui-context))))))
 
 (ert-deftest agent-ui-config/its-mcp-tools ()
   (should agent-ui-mcp)

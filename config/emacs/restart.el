@@ -18,7 +18,9 @@
 ;; Nothing else comes back, said beforehand: what lives only in Emacs (an
 ;; agent's session, a terminal and its shell, mail, Telegram, a database's
 ;; session...). A window that showed one shows the tab before it that comes
-;; back, else it goes.
+;; back, else it goes. An agent's session isn't brought back here, but
+;; agent-shell offers to when you next start one while none is open
+;; (`agent-shell-remember-sessions').
 ;; Never while a buffer would be lost (`+my/restart-unsaved'): a file not
 ;; saved, a new buffer (SPC b N) with text in it.
 
