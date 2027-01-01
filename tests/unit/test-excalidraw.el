@@ -12,7 +12,9 @@
 
 (require 'xwidget)                      ; before faking its functions
 (require 'json)
-(+test-load "config/emacs/childframe" "config/banner" "config/editor" "config/webkit" "config/excalidraw")
+;; As in Emacs, whichever runs the tests.
+(let ((+my/neomacs-p nil))
+  (+test-load "config/emacs/childframe" "config/banner" "config/editor" "config/webkit" "config/excalidraw"))
 (require 'markdown-mode)
 (require 'org)
 
@@ -1424,11 +1426,16 @@ once, the watch stopped; the site closed: the watch stopped."
       (should-not (memq timer timer-list)))))
 
 (ert-deftest exd/libraries-site-back-to-the-drawing ()
+  "Its view killed too, before its buffer: neomacs leaves it alive, and a view
+killed after its buffer crashed Emacs."
   (+test-exd
     (let* ((buffer (+test-exd--open (+test-exd--file "back.excalidraw.svg" +test-exd--svg)))
            (window (selected-window))
            (site-buffer (get-buffer-create "*site*"))
-           (site (+test-exd--xw-new :buffer site-buffer)))
+           (site (+test-exd--xw-new :buffer site-buffer))
+           (killed-first nil))
+      (with-current-buffer site-buffer
+        (add-hook 'kill-buffer-hook (lambda () (setq killed-first (+test-exd--xw-killed site))) nil t))
       (xwidget-put site '+my/excalidraw-drawing buffer)
       (xwidget-put site '+my/excalidraw-window window)
       (set-window-buffer window site-buffer)
@@ -1440,6 +1447,7 @@ once, the watch stopped; the site closed: the watch stopped."
       (should-not (memq (xwidget-get site '+my/excalidraw-watch) timer-list))
       (should (eq (window-buffer window) buffer))
       (should-not (buffer-live-p site-buffer))
+      (should killed-first)
       (should-not (+test-exd--timers #'+my/excalidraw--library-chosen)))))
 
 (ert-deftest exd/libraries-site-add-to-excalidraw ()

@@ -3,7 +3,7 @@
 ;; parts each program loads; then, loaded here as in neomacs, its own
 ;; scrolling and its bars (config/editor/neomacs.el) and its stripe
 ;; (config/stripe/neomacs.el), both without an image. Its sidebar's rows:
-;; test-treemacs.el.
+;; test-treemacs.el; its web pages' answers: test-webkit.el.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -20,11 +20,11 @@ or in Emacs: their names, none loaded."
       (apply #'+test-load files))
     (mapcar #'file-name-sans-extension (nreverse loaded))))
 
-(defvar +test-neomacs--in-emacs (+test-neomacs--loads nil "config/stripe" "config/editor" "config/treemacs")
-  "The stripe's, the editor's and the sidebar's parts, in Emacs.")
+(defvar +test-neomacs--in-emacs (+test-neomacs--loads nil "config/stripe" "config/editor" "config/treemacs" "config/webkit")
+  "The stripe's, the editor's, the sidebar's and the web pages' parts, in Emacs.")
 
-(defvar +test-neomacs--in-neomacs (+test-neomacs--loads t "config/stripe" "config/editor" "config/treemacs")
-  "The stripe's, the editor's and the sidebar's parts, in neomacs.")
+(defvar +test-neomacs--in-neomacs (+test-neomacs--loads t "config/stripe" "config/editor" "config/treemacs" "config/webkit")
+  "The stripe's, the editor's, the sidebar's and the web pages' parts, in neomacs.")
 
 ;; As in neomacs: Doom's module, then this config.
 (setq +my/neomacs-p t)
@@ -69,7 +69,7 @@ in both."
   (should (equal (seq-difference +test-neomacs--in-emacs +test-neomacs--in-neomacs)
                  '("editor/glide")))
   (should (equal (seq-difference +test-neomacs--in-neomacs +test-neomacs--in-emacs)
-                 '("stripe/neomacs" "editor/neomacs" "treemacs/neomacs")))
+                 '("stripe/neomacs" "editor/neomacs" "treemacs/neomacs" "webkit/neomacs")))
   (should (member "editor/smooth" +test-neomacs--in-neomacs)))
 
 (ert-deftest neomacs/a-part-per-neomacs-el ()
