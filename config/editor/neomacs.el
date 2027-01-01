@@ -1,7 +1,11 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
-;; Scrolling in neomacs: its own, by pixels, instead of ultra-scroll, its glide
-;; and good-scroll (glide.el). Loaded from config/editor.el, in neomacs only
+;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
+;; its glide and good-scroll (glide.el); the tabs' and the mode line's bars
+;; without an image. Loaded from config/editor.el, in neomacs only
 ;; (docs/neomacs.md).
+
+(defvar dirvish-mode-line-bar-image-width)
+(declare-function dirvish--mode-line-height "dirvish")
 
 ;; ITS OWN SCROLLING
 ;; Neomacs scrolls Emacs's built-in way (`pixel-scroll-precision') fast;
@@ -25,3 +29,42 @@ the minibuffer, handled there (see THE MINIBUFFER in smooth.el)."
   (unless (+my/smooth--minibuffer-wheel event)
     (setq +my/smooth--pixel-last (float-time))
     (funcall fn event)))
+
+;; THE BARS
+;; The bar at the left of each tab (tabs.el), of the mode line (doom-modeline)
+;; and of Dirvish's two lines is a PBM image coloured with `:foreground'.
+;; Neomacs ignores that colour in a PBM: every bar was black. Here a bar is a
+;; space as wide and as tall as the image, the colour its background: nothing
+;; to decode.
+(defun +my/neomacs-bar (color width height face)
+  "A bar WIDTH and HEIGHT pixels in size, in COLOR, for a line in FACE.
+COLOR nil: in the line's own foreground, as Emacs paints an image whose
+colour is none. The line's text is centred in it, as beside an image with
+`:ascent' `center'."
+  (let* ((font (and (display-graphic-p) (ignore-errors (font-info (face-font face)))))
+         ;; Emacs's `image_ascent': the font's ascent less its descent.
+         (above (if font (- (aref font 8) (aref font 9)) 0)))
+    (propertize " "
+                'display `(space :width (,width) :height (,height)
+                                 :ascent (,(/ (+ height above 1) 2)))
+                'face (if color (list :background color) '(:inverse-video t)))))
+
+(defadvice! +my/neomacs-tabs-bar-a (color)
+  "A tab's bar, as `+my/tabs-bar', without an image (see THE BARS)."
+  :override #'+my/tabs-bar
+  (+my/neomacs-bar color +my/tabs-bar-width +my/tabs-height 'tab-line))
+
+(defadvice! +my/neomacs-modeline-bar-a (face width height)
+  "The mode line's bar without an image (see THE BARS)."
+  :override #'doom-modeline--create-bar-image
+  (when (and (numberp width) (> width 0) (numberp height) (> height 0))
+    (+my/neomacs-bar (face-background face nil t) width height 'mode-line)))
+
+(defadvice! +my/neomacs-dirvish-bar-a (fullframe-p header)
+  "The bar of Dirvish's mode line, or of its HEADER line, without an image
+\(see THE BARS). It has no colour of its own."
+  :override #'dirvish--mode-line-bar-img
+  (when (and (display-graphic-p) (numberp dirvish-mode-line-bar-image-width))
+    (+my/neomacs-bar nil dirvish-mode-line-bar-image-width
+                     (dirvish--mode-line-height fullframe-p header)
+                     (if header 'header-line 'mode-line))))
