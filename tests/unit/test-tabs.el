@@ -706,29 +706,33 @@ its own. What asks for a window's tabs finds them afresh."
   "Found again, and drawn as they are now, after: another buffer shown, a tab
 renamed, killed, a buffer's mode changed (not a temporary buffer's), a
 command, tab-line told to draw them again, the window's tab order or history
-changed. Kept after a buffer made or killed elsewhere (a process's output)."
+changed. Kept after a buffer made or killed elsewhere (a process's output);
+in neomacs, found again after one killed: see THE TABS KEPT in tabs.el."
   (+test-tabs
     (let ((a (+test-tabs--file "a.txt"))
           (b (+test-tabs--file "b.txt"))
           (c (+test-tabs--file "c.txt")))
       (+test-tabs--show a b)
       (+test-tabs--counting
-        (cl-flet ((again (expected)
-                    ;; Found once more, then kept.
-                    (let ((before found))
-                      (should (equal (+test-tabs--drawn-tabs) expected))
-                      (should (equal (+test-tabs--drawn-tabs) expected))
-                      (should (= found (1+ before)))))
-                  (kept (expected)
-                    (let ((before found))
-                      (should (equal (+test-tabs--drawn-tabs) expected))
-                      (should (= found before)))))
+        (cl-flet* ((again (expected)
+                     ;; Found once more, then kept.
+                     (let ((before found))
+                       (should (equal (+test-tabs--drawn-tabs) expected))
+                       (should (equal (+test-tabs--drawn-tabs) expected))
+                       (should (= found (1+ before)))))
+                   (kept (expected)
+                     (let ((before found))
+                       (should (equal (+test-tabs--drawn-tabs) expected))
+                       (should (= found before))))
+                   (killed-elsewhere (expected)
+                     (if +my/neomacs-p (again expected) (kept expected))))
           (again '("a.txt" "b.txt"))
           (+test-tabs--show c)
           (again '("a.txt" "b.txt" "c.txt"))
-          (kill-buffer (get-buffer-create " *output*"))
           (get-buffer-create "*made*")
           (kept '("a.txt" "b.txt" "c.txt"))
+          (kill-buffer (get-buffer-create " *output*"))
+          (killed-elsewhere '("a.txt" "b.txt" "c.txt"))
           (with-current-buffer b (rename-buffer "b2.txt"))
           (again '("a.txt" "b2.txt" "c.txt"))
           (kill-buffer b)
@@ -736,8 +740,10 @@ changed. Kept after a buffer made or killed elsewhere (a process's output)."
           (with-current-buffer a (fundamental-mode))
           (again '("a.txt" "c.txt"))
           ;; A temporary buffer's mode (text fontified in one).
-          (with-temp-buffer (text-mode))
-          (kept '("a.txt" "c.txt"))
+          (with-temp-buffer
+            (text-mode)
+            (kept '("a.txt" "c.txt")))
+          (killed-elsewhere '("a.txt" "c.txt"))
           ;; A command run.
           (should (memq #'+my/tabs--changed-h (default-value 'post-command-hook)))
           (+my/tabs--changed-h)
@@ -1058,6 +1064,8 @@ once they don't all fit (arrows to show); as it was when they do."
       (should (eq (tab-line--get-tab-property 'tab (+my/tabs-format a (+test-tabs--tabs))) a)))))
 
 (ert-deftest tabs/bar-image ()
+  "Emacs's. Neomacs's has no image: test-neomacs.el."
+  (skip-when +my/neomacs-p)
   (let ((+my/tabs--bars (make-hash-table :test #'equal))
         (+my/tabs-bar-width 2)
         (+my/tabs-height 22))

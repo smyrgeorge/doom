@@ -1,8 +1,8 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
 ;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
 ;; its glide and good-scroll (glide.el); the tabs' and the mode line's bars
-;; without an image; the tabs' hover. Loaded from config/editor.el, in neomacs
-;; only (docs/neomacs.md).
+;; without an image; the tabs' hover; the hex view's program, the usual Emacs's.
+;; Loaded from config/editor.el, in neomacs only (docs/neomacs.md).
 
 (defvar dirvish-mode-line-bar-image-width)
 (declare-function dirvish--mode-line-height "dirvish")
@@ -92,3 +92,32 @@ colours."
   "TAB with a hover face of its own (see THE TABS' HOVER)."
   :filter-return #'+my/tabs-format
   (propertize tab 'mouse-face (+my/neomacs-tab-hover)))
+
+;; THE HEX VIEW
+;; `hexl-mode' runs the program hexl, which Emacs ships beside itself; neomacs
+;; 0.0.24 ships none, and the view failed. The usual Emacs's is run instead;
+;; neomacs's own once it has one. With neither, hexl-mode's error says what's
+;; missing.
+(defvar hexl-program)
+
+(defvar +my/neomacs-emacs-apps '("/Applications/Emacs.app" "~/Applications/Emacs.app")
+  "Where the usual Emacs is on macOS, when no `emacs' on the path is it.")
+
+(defun +my/neomacs-hexl ()
+  "The usual Emacs's hexl, or nil: beside the `emacs' on the path (in its
+app's libexec on macOS, in libexec/emacs/VERSION/SYSTEM on Linux), or in
+`+my/neomacs-emacs-apps'."
+  (let ((emacs (executable-find "emacs")))
+    (seq-find #'file-executable-p
+              (append
+               (when emacs
+                 (let ((libexec (expand-file-name "../libexec/" (file-name-directory (file-truename emacs)))))
+                   (cons (expand-file-name "hexl" libexec)
+                         (file-expand-wildcards (expand-file-name "emacs/*/*/hexl" libexec)))))
+               (mapcar (lambda (app) (expand-file-name "Contents/MacOS/libexec/hexl" app))
+                       +my/neomacs-emacs-apps)))))
+
+(after! hexl
+  (unless (file-executable-p (expand-file-name hexl-program exec-directory))
+    (when-let* ((hexl (+my/neomacs-hexl)))
+      (setq hexl-program hexl))))
