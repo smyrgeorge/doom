@@ -8,7 +8,7 @@ own.
 
 | | Emacs | Neomacs |
 |---|---|---|
-| Trackpad and mouse wheel | `ultra-scroll`; a wheel's notches glide | The built-in `pixel-scroll-precision-mode`, which neomacs runs faster |
+| Trackpad and mouse wheel | `ultra-scroll`; a wheel's notches glide | The built-in `pixel-scroll-precision-mode`, which neomacs runs faster. When steps come faster than neomacs redraws, it redraws before one whose place in the text it can't find; one still not found is skipped |
 | `C-d`, `C-u`, `C-v`... | Animated (`good-scroll`) | At once |
 | [Error stripe](editor.md#error-stripe) | An image | Rows of coloured text: neomacs shows a new image empty for a moment, so the stripe flashed |
 | [Project sidebar](sidebar.md) | The row under the mouse is highlighted | It isn't: neomacs drops that highlight at each redraw, so a clicked row flashed. The current row still is |

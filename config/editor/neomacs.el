@@ -31,6 +31,31 @@ the minibuffer, handled there (see THE MINIBUFFER in smooth.el)."
     (setq +my/smooth--pixel-last (float-time))
     (funcall fn event)))
 
+;; A trackpad can send several steps before neomacs redraws. It then finds no
+;; position where a step looks for one, and the built-in functions went on with
+;; nil: a step down set the window's start to it, on which the stripe and the
+;; scroll limit failed, over and over; a step up moved the cursor to it, an
+;; error (doom-8coj). Redrawn first, neomacs finds one.
+(defun +my/neomacs-position-p (y)
+  "Non-nil if neomacs finds the position Y pixels down the window's text,
+after a redraw if need be."
+  (cl-flet ((found ()
+              ;; The lines' heights asked each time: the redraw can change them.
+              (posn-point (posn-at-x-y 0 (+ y (window-tab-line-height) (window-header-line-height))))))
+    (or (found)
+        (progn (redisplay t)
+               (found)))))
+
+(defadvice! +my/neomacs-scroll-down-a (delta)
+  "No step down whose position isn't found (see above)."
+  :before-while #'pixel-scroll-precision-scroll-down-page
+  (+my/neomacs-position-p delta))
+
+(defadvice! +my/neomacs-scroll-up-a (delta)
+  "No step up whose position isn't found (see above)."
+  :before-while #'pixel-scroll-precision-scroll-up-page
+  (+my/neomacs-position-p (- (window-body-height nil t) delta)))
+
 ;; THE BARS
 ;; The bar at the left of each tab (tabs.el), of the mode line (doom-modeline)
 ;; and of Dirvish's two lines is a PBM image coloured with `:foreground'.
