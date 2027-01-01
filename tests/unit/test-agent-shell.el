@@ -662,6 +662,69 @@ next turn. Each tick whose frames changed redraws the session where it shows."
             (should (= (delay) 0.25)))
         (agent-shell-heartbeat-stop :heartbeat heartbeat)))))
 
+;; ====== ITS HEADER IN NEOMACS ======
+
+(defun +test-agent-shell--header (model mode)
+  "The SVG source of a session's header on MODEL, in MODE, its context shown,
+as agent-shell draws it in a graphical frame."
+  (let ((agent-shell-header-style 'graphical))
+    (cl-letf (((symbol-function 'display-images-p) #'always)
+              ((symbol-function 'image-type-available-p) #'always)
+              ((symbol-function 'agent-shell--make-agent-fallback-icon) #'ignore)
+              ;; Its menus read the session's state: no session here.
+              ((symbol-function 'agent-shell--shell-buffer) #'current-buffer)
+              ((symbol-function 'agent-shell--state) #'ignore))
+      (let ((header (agent-shell--render-header-model
+                     `((:buffer-name . "A ➤ B") (:model-name . ,model) (:mode-name . ,mode)
+                       (:project-name . "doom") (:session-id . "1234")
+                       (:context-indicator . "29k/200k (14%%)") (:cost-indicator . "$0.42")
+                       (:width . 2000) (:font-height . 16) (:font-size . 13)
+                       (:font-family . "JetBrains Mono")))))
+        ;; An Emacs writes the characters as references (&#10148;) or as they are.
+        (replace-regexp-in-string
+         "&#\\([0-9]+\\);" (lambda (ref) (string (string-to-number (substring ref 2 -1))))
+         (plist-get (cdr (get-text-property (text-property-not-all 0 (length header) 'display nil header)
+                                            'display header))
+                    :data)
+         t t)))))
+
+(ert-deftest agent-shell/neomacs-header-separators ()
+  "In neomacs, each ➤ between the parts of a session's header is a ›, which the
+font has, the rest as in Emacs, a ➤ in a name too; again for another model or
+mode. In Emacs the ➤ stays (doom-3q01)."
+  (let* ((advice '+my/agent-shell-header-separators-a)
+         (drawn (lambda ()
+                  (with-temp-buffer
+                    (list (+test-agent-shell--header "Opus" "Plan")
+                          (+test-agent-shell--header "Sonnet" "Plan")
+                          (+test-agent-shell--header "Sonnet" "Auto")))))
+         ;; Loaded with the config where neomacs runs the tests, only there.
+         (loaded (advice-member-p advice 'agent-shell--render-header-model-uncached))
+         (emacs (progn (advice-remove 'agent-shell--render-header-model-uncached advice)
+                       (funcall drawn))))
+    (should (eq (and loaded t) +my/neomacs-p))
+    (unwind-protect
+        (let (neomacs)
+          (+test-load "config/agent-shell/neomacs")
+          (setq neomacs (funcall drawn))
+          (should (= (length (delete-dups (copy-sequence neomacs))) 3))
+          (cl-mapc (lambda (before after)
+                     ;; Model, mode, context, cost; then the session's id.
+                     (should (= (cl-count ?› after) 5))
+                     (should (string-match-p ">A ➤ B</tspan>" after))
+                     (should (equal (replace-regexp-in-string ">›<" ">➤<" after) before)))
+                   emacs neomacs)
+          ;; A header in text has no image.
+          (cl-letf ((agent-shell-header-style 'text)
+                    ((symbol-function 'agent-shell--shell-buffer) #'current-buffer)
+                    ((symbol-function 'agent-shell--state) #'ignore))
+            (should (string-search "A ➤ Opus"
+                                   (substring-no-properties
+                                    (agent-shell--render-header-model-uncached
+                                     '((:buffer-name . "A") (:model-name . "Opus") (:project-name . "doom"))))))))
+      (unless loaded
+        (advice-remove 'agent-shell--render-header-model-uncached advice)))))
+
 ;; ====== CONTEXT FROM THE CURRENT BUFFER ======
 
 (ert-deftest agent-shell/context-from-a-buffer-with-dated-lines ()
