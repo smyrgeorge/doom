@@ -3,8 +3,8 @@
 ;; parts each program loads; then, loaded here as in neomacs, its own
 ;; scrolling and its bars (config/editor/neomacs.el), its stripe
 ;; (config/stripe/neomacs.el), both without an image, and the window parameters
-;; a pane brought back keeps (the other neomacs.el parts). Its sidebar's rows:
-;; test-treemacs.el.
+;; a pane brought back keeps (the other neomacs.el parts), its closed windows
+;; (config/emacs/neomacs.el). Its sidebar's rows: test-treemacs.el.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -381,3 +381,21 @@ or windows: it can be read back."
       (let ((state (prin1-to-string (window-state-get (frame-root-window) t))))
         (should-not (string-search "#<" state))
         (should (read state))))))
+
+;; ====== CLOSED WINDOWS ======
+
+(ert-deftest neomacs/its-closed-windows ()
+  "Those seen open and closed since, each given once; one brought back, then
+closed again, given again. The clean-up (deleted.el) asks for them there."
+  (should (eq +my/deleted--windows-function #'+my/neomacs-dead-windows))
+  (+test-with-reset
+    (let* ((+my/neomacs--windows (make-hash-table :test 'eq :weakness 'key))
+           (window (split-window))
+           (layout (current-window-configuration)))
+      (should-not (+my/neomacs-dead-windows))
+      (dotimes (_ 2)
+        (delete-window window)
+        (should (equal (+my/neomacs-dead-windows) (list window)))
+        (should-not (+my/neomacs-dead-windows))
+        (set-window-configuration layout)
+        (should-not (+my/neomacs-dead-windows))))))
