@@ -1,7 +1,7 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling, its bars, its tabs' hover and its hex view's program
+;; scrolling, its bars, its tabs' hover, its ligatures and its hex view's program
 ;; (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el), bars and
 ;; stripe without an image, the window parameters a pane brought back keeps (the
 ;; other neomacs.el parts), and its closed windows (config/emacs/neomacs.el).
@@ -259,6 +259,53 @@ line's own foreground; none on a text terminal."
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img nil t)) '(3 25 17 (:inverse-video t))))
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img t t)) '(3 35 22 (:inverse-video t)))))
     (should-not (dirvish--mode-line-bar-img nil nil))))
+
+;; ====== ITS LIGATURES ======
+
+(defvar +ligatures-alist)
+(defvar doom-init-ui-hook)
+(defvar ligature-composition-table)
+(defvar global-ligature-mode)
+
+(defun +test-neomacs--ligatures (alist hook)
+  "`doom-init-ui-hook', HOOK before, and the ligatures set, once the part loads
+with ALIST as the module's."
+  (let ((+ligatures-alist alist)
+        (doom-init-ui-hook hook)
+        (ligature-composition-table nil)
+        (after-load-alist nil))
+    (+test-load "config/editor/neomacs")
+    (list doom-init-ui-hook ligature-composition-table)))
+
+(ert-deftest neomacs/ligatures-as-doom-s-module-sets-them ()
+  "The module's own for each mode, the mode on as the UI starts, after the
+others there: in code they're composed, in text they aren't."
+  (require 'ligature)
+  (pcase-let ((`(,hook ,table) (+test-neomacs--ligatures '((prog-mode "->" "!=" "==") (t)) '(ignore))))
+    (should (equal hook '(ignore global-ligature-mode)))
+    (let ((ligature-composition-table table))
+      (pcase-dolist (`(,mode ,composed) '((emacs-lisp-mode t) (text-mode nil)))
+        (with-temp-buffer
+          (funcall mode)
+          (ligature-mode 1)
+          (dolist (text '("->" "!=" "=="))
+            (let ((rule (seq-find (lambda (rule) (and (vectorp rule) (eq (aref rule 2) 'font-shape-gstring)
+                                                      (equal (string-match (aref rule 0) text) 0)
+                                                      (= (match-end 0) 2)))
+                                  (aref composition-function-table (aref text 0)))))
+              (should (eq (and rule t) composed)))))))))
+
+(ert-deftest neomacs/ligatures-left-alone ()
+  "Nothing set when the module did it, or the mode is on; without the module;
+without the package: no error."
+  (require 'ligature)
+  (let ((alist '((prog-mode "->"))))
+    (should (equal (+test-neomacs--ligatures alist '(global-ligature-mode)) '((global-ligature-mode) nil)))
+    (let ((global-ligature-mode t))
+      (should (equal (+test-neomacs--ligatures alist nil) '(nil nil))))
+    (should (equal (+test-neomacs--ligatures nil nil) '(nil nil)))
+    (cl-letf (((symbol-function 'global-ligature-mode) nil))
+      (should (equal (+test-neomacs--ligatures alist nil) '(nil nil))))))
 
 ;; ====== ITS HEX VIEW ======
 
