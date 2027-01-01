@@ -1,11 +1,12 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling, its bars, Dirvish's two lines, its tabs' hover and its hex view's
-;; program (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el),
-;; bars and stripe without an image, the window parameters a pane brought back
-;; keeps (the other neomacs.el parts), its closed windows and a pane fitted once
-;; drawn (config/emacs/neomacs.el, config/database/neomacs.el).
+;; scrolling, its bars, Dirvish's two lines, its tabs' hover, its ligatures and
+;; its hex view's program (config/editor/neomacs.el), its stripe
+;; (config/stripe/neomacs.el), bars and stripe without an image, the window
+;; parameters a pane brought back keeps (the other neomacs.el parts), its closed
+;; windows and a pane fitted once drawn (config/emacs/neomacs.el,
+;; config/database/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
 ;; test-webkit.el.
 
@@ -161,6 +162,43 @@ several times within it)."
   "As in Emacs: asked of redisplay once pixel scrolling is on."
   (should (eq (default-value 'make-cursor-line-fully-visible) #'+my/smooth-cursor-line-whole-p)))
 
+(defun +test-neomacs--steps (scroll answers)
+  "SCROLL called with a step of 1 pixel in a window 100 pixels tall, under
+lines of 23 (3 until a redraw, when the first look finds none), each look for
+a position given the next of ANSWERS: (Ys looked at, looks before each redraw,
+starts set, the error or nil)."
+  (+test-with-reset
+    (switch-to-buffer (+test-buffer "*steps*" "one\ntwo\nthree\n" #'text-mode))
+    (let ((tab-line (if (car answers) 20 0))
+          asked redraws starts failed)
+      (cl-letf (((symbol-function 'posn-at-x-y)
+                 (lambda (_x y &rest _)
+                   (push y asked)
+                   (when-let* ((position (pop answers))) (list (selected-window) position '(0 . 0) 0))))
+                ((symbol-function 'window-tab-line-height) (lambda (&rest _) tab-line))
+                ((symbol-function 'window-header-line-height) (lambda (&rest _) 3))
+                ((symbol-function 'window-body-height) (lambda (&rest _) 100))
+                ((symbol-function 'window-edges) (lambda (&rest _) '(0 0 100 100)))
+                ((symbol-function 'window-text-height) (lambda (&rest _) 100))
+                ((symbol-function 'window-text-pixel-size) (lambda (&rest _) '(10 1 2)))
+                ((symbol-function 'redisplay) (lambda (&rest _) (setq tab-line 20) (push (length asked) redraws)))
+                ((symbol-function 'set-window-start) (lambda (_window start &rest _) (push start starts)))
+                ((symbol-function 'set-window-vscroll) #'ignore)
+                ;; The cursor out of the window: a step moves it.
+                ((symbol-function 'pos-visible-in-window-p) #'ignore))
+        (condition-case err (funcall scroll 1) (error (setq failed err))))
+      (list (nreverse asked) redraws starts failed))))
+
+(ert-deftest neomacs/a-step-only-where-a-position-is-found ()
+  "No position found for a step, down or up: a redraw, then the step; still
+none after it: no step, no error. One found: the step at once. The window's
+start never nil."
+  (pcase-dolist (`(,scroll ,y ,start) '((pixel-scroll-precision-scroll-down 24 5)
+                                        (pixel-scroll-precision-scroll-up 122 2)))
+    (should (equal (+test-neomacs--steps scroll '(nil nil)) `((,(- y 20) ,y) (1) nil nil)))
+    (should (equal (+test-neomacs--steps scroll '(nil 5 5)) `((,(- y 20) ,y ,y) (1) (,start) nil)))
+    (should (equal (+test-neomacs--steps scroll '(5 5)) `((,y ,y) nil (,start) nil)))))
+
 ;; ====== ITS BARS ======
 
 (defun +test-neomacs--bar (bar)
@@ -315,6 +353,53 @@ a text terminal."
             (dolist (buffer buffers)
               (should (eq (buffer-local-value 'window-size-fixed (cdr buffer)) 'height)))))
       (mapc (lambda (buffer) (kill-buffer (cdr buffer))) buffers))))
+
+;; ====== ITS LIGATURES ======
+
+(defvar +ligatures-alist)
+(defvar doom-init-ui-hook)
+(defvar ligature-composition-table)
+(defvar global-ligature-mode)
+
+(defun +test-neomacs--ligatures (alist hook)
+  "`doom-init-ui-hook', HOOK before, and the ligatures set, once the part loads
+with ALIST as the module's."
+  (let ((+ligatures-alist alist)
+        (doom-init-ui-hook hook)
+        (ligature-composition-table nil)
+        (after-load-alist nil))
+    (+test-load "config/editor/neomacs")
+    (list doom-init-ui-hook ligature-composition-table)))
+
+(ert-deftest neomacs/ligatures-as-doom-s-module-sets-them ()
+  "The module's own for each mode, the mode on as the UI starts, after the
+others there: in code they're composed, in text they aren't."
+  (require 'ligature)
+  (pcase-let ((`(,hook ,table) (+test-neomacs--ligatures '((prog-mode "->" "!=" "==") (t)) '(ignore))))
+    (should (equal hook '(ignore global-ligature-mode)))
+    (let ((ligature-composition-table table))
+      (pcase-dolist (`(,mode ,composed) '((emacs-lisp-mode t) (text-mode nil)))
+        (with-temp-buffer
+          (funcall mode)
+          (ligature-mode 1)
+          (dolist (text '("->" "!=" "=="))
+            (let ((rule (seq-find (lambda (rule) (and (vectorp rule) (eq (aref rule 2) 'font-shape-gstring)
+                                                      (equal (string-match (aref rule 0) text) 0)
+                                                      (= (match-end 0) 2)))
+                                  (aref composition-function-table (aref text 0)))))
+              (should (eq (and rule t) composed)))))))))
+
+(ert-deftest neomacs/ligatures-left-alone ()
+  "Nothing set when the module did it, or the mode is on; without the module;
+without the package: no error."
+  (require 'ligature)
+  (let ((alist '((prog-mode "->"))))
+    (should (equal (+test-neomacs--ligatures alist '(global-ligature-mode)) '((global-ligature-mode) nil)))
+    (let ((global-ligature-mode t))
+      (should (equal (+test-neomacs--ligatures alist nil) '(nil nil))))
+    (should (equal (+test-neomacs--ligatures nil nil) '(nil nil)))
+    (cl-letf (((symbol-function 'global-ligature-mode) nil))
+      (should (equal (+test-neomacs--ligatures alist nil) '(nil nil))))))
 
 ;; ====== ITS HEX VIEW ======
 

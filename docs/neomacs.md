@@ -8,7 +8,7 @@ own.
 
 | | Emacs | Neomacs |
 |---|---|---|
-| Trackpad and mouse wheel | `ultra-scroll`; a wheel's notches glide | The built-in `pixel-scroll-precision-mode`, which neomacs runs faster |
+| Trackpad and mouse wheel | `ultra-scroll`; a wheel's notches glide | The built-in `pixel-scroll-precision-mode`, which neomacs runs faster. When steps come faster than neomacs redraws, it redraws before one whose place in the text it can't find; one still not found is skipped |
 | `C-d`, `C-u`, `C-v`... | Animated (`good-scroll`) | At once |
 | [Error stripe](editor.md#error-stripe) | An image | Rows of coloured text: neomacs shows a new image empty for a moment, so the stripe flashed |
 | [Project sidebar](sidebar.md) | The row under the mouse is highlighted | It isn't: neomacs drops that highlight at each redraw, so a clicked row flashed. The current row still is |
@@ -59,8 +59,9 @@ the part itself checks nothing:
 - Leave `init.el` and `packages.el` the same for both: they share one Doom build, so a `doom sync` for one would change
   the other.
 
-Today `config/editor/neomacs.el` has the scrolling, the bars, Dirvish's two lines, the tabs' hover and the hex view,
-`config/stripe/neomacs.el` the stripe, `config/treemacs/neomacs.el` the sidebar's rows, and `config/webkit/neomacs.el`
-the web pages' answers. Those of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep.
-That of `emacs` also finds the closed windows, whose highlights are then removed from the buffers they showed: neomacs
-doesn't list them itself. It fits the results grid's pane again once it's drawn too, with `config/database/neomacs.el`.
+Today `config/editor/neomacs.el` has the scrolling, the bars, Dirvish's two lines, the tabs' hover, the ligatures and the
+hex view, `config/stripe/neomacs.el` the stripe, `config/treemacs/neomacs.el` the sidebar's rows, and
+`config/webkit/neomacs.el` the web pages' answers. Those of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the
+window parameters to keep. That of `emacs` also finds the closed windows, whose highlights are then removed from the
+buffers they showed: neomacs doesn't list them itself. It fits the results grid's pane again once it's drawn too, with
+`config/database/neomacs.el`.

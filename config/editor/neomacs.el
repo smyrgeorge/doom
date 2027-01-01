@@ -1,8 +1,8 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
 ;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
 ;; its glide and good-scroll (glide.el); the bars without an image; Dirvish's two
-;; lines; the tabs' hover; the hex view's program, the usual Emacs's.
-;; Loaded from config/editor.el, in neomacs only (docs/neomacs.md).
+;; lines; the tabs' hover; the ligatures; the hex view's program, the usual
+;; Emacs's. Loaded from config/editor.el, in neomacs only (docs/neomacs.md).
 
 (defvar dirvish-mode-line-bar-image-width)
 (declare-function dirvish--mode-line-height "dirvish")
@@ -31,6 +31,31 @@ the minibuffer, handled there (see THE MINIBUFFER in smooth.el)."
   (unless (+my/smooth--minibuffer-wheel event)
     (setq +my/smooth--pixel-last (float-time))
     (funcall fn event)))
+
+;; A trackpad can send several steps before neomacs redraws. It then finds no
+;; position where a step looks for one, and the built-in functions went on with
+;; nil: a step down set the window's start to it, on which the stripe and the
+;; scroll limit failed, over and over; a step up moved the cursor to it, an
+;; error (doom-8coj). Redrawn first, neomacs finds one.
+(defun +my/neomacs-position-p (y)
+  "Non-nil if neomacs finds the position Y pixels down the window's text,
+after a redraw if need be."
+  (cl-flet ((found ()
+              ;; The lines' heights asked each time: the redraw can change them.
+              (posn-point (posn-at-x-y 0 (+ y (window-tab-line-height) (window-header-line-height))))))
+    (or (found)
+        (progn (redisplay t)
+               (found)))))
+
+(defadvice! +my/neomacs-scroll-down-a (delta)
+  "No step down whose position isn't found (see above)."
+  :before-while #'pixel-scroll-precision-scroll-down-page
+  (+my/neomacs-position-p delta))
+
+(defadvice! +my/neomacs-scroll-up-a (delta)
+  "No step up whose position isn't found (see above)."
+  :before-while #'pixel-scroll-precision-scroll-up-page
+  (+my/neomacs-position-p (- (window-body-height nil t) delta)))
 
 ;; THE BARS
 ;; The bar at the left of each tab (tabs.el), of the mode line (doom-modeline)
@@ -126,6 +151,23 @@ colours."
   "TAB with a hover face of its own (see THE TABS' HOVER)."
   :filter-return #'+my/tabs-format
   (propertize tab 'mouse-face (+my/neomacs-tab-hover)))
+
+;; THE LIGATURES
+;; Doom's ligatures module turns them on only in a build that names NS or
+;; HarfBuzz. Neomacs names neither, yet draws them: done here as the module
+;; does, unless the module did it (a neomacs that passes its check), or there's
+;; no module or no ligature package.
+(defvar +ligatures-alist)
+(declare-function ligature-set-ligatures "ligature")
+
+(when (and (bound-and-true-p +ligatures-alist)
+           (fboundp 'global-ligature-mode)
+           (not (bound-and-true-p global-ligature-mode))
+           (not (memq 'global-ligature-mode (bound-and-true-p doom-init-ui-hook))))
+  (after! ligature
+    (pcase-dolist (`(,modes . ,ligatures) +ligatures-alist)
+      (ligature-set-ligatures modes ligatures)))
+  (add-hook 'doom-init-ui-hook #'global-ligature-mode 'append))
 
 ;; THE HEX VIEW
 ;; `hexl-mode' runs the program hexl, which Emacs ships beside itself; neomacs
