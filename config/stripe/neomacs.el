@@ -1,6 +1,15 @@
 ;;; $DOOMDIR/config/stripe/neomacs.el -*- lexical-binding: t; -*-
-;; The stripe in neomacs: painted without an image, the arrow of a cut line
-;; beside it. Loaded from config/stripe.el, in neomacs only (docs/neomacs.md).
+;; The stripe in neomacs: painted without an image, at each step of a scroll,
+;; the arrow of a cut line beside it. Loaded from config/stripe.el, in neomacs
+;; only (docs/neomacs.md), before its settings and its other parts.
+
+;; AT EACH STEP
+;; The wait between a strip's images while a scroll goes on (config/stripe.el)
+;; saves making one at each step. Here there's no image, and painting the rows
+;; at each step takes no longer, while with the wait the band lagged behind
+;; the text: a step in three painted. Defined before config/stripe.el's own
+;; default, so this one holds, and a value you set over both.
+(defvar +my/stripe-scroll-interval 0)
 
 ;; NO IMAGE
 ;; Neomacs decodes an image in the background and draws nothing in its place
@@ -41,7 +50,41 @@ character in PIXELS, in its colour (`+my/stripe--image' has the same arguments).
     (set-window-start window 1)
     (set-window-point window 1)))
 
-(setq +my/stripe--paint-function #'+my/stripe--paint-rows)
+;; config/stripe/gui.el, loaded after this, keeps it.
+(defvar +my/stripe--paint-function #'+my/stripe--paint-rows)
+
+;; THE TEXT'S HEIGHT
+;; `set-window-vscroll', in each step of a scroll, makes neomacs forget how tall
+;; the window's tab bar, header line and mode line are: each counts as a line
+;; of text until the next redisplay has drawn them. The strip, painted right
+;; before that, came out some pixels too tall, and was painted again right
+;; after. So while they count so, the text's place last measured is used, if
+;; the window hasn't moved, changed size, gained or lost one of these lines.
+(defun +my/stripe--lines-measured-p (window)
+  "Non-nil if neomacs knows how tall WINDOW's tab bar, header line and mode
+line are (see THE TEXT'S HEIGHT)."
+  (let ((line (frame-char-height (window-frame window))))
+    (seq-some (lambda (height) (not (memql height (list 0 line))))
+              (list (window-tab-line-height window)
+                    (window-header-line-height window)
+                    (window-mode-line-height window)))))
+
+(defadvice! +my/stripe-text-area-a (fn window)
+  "WINDOW's text area as last measured, while neomacs has forgotten it (see
+THE TEXT'S HEIGHT)."
+  :around #'+my/stripe--text-area
+  (let ((key (list (window-pixel-edges window)
+                   (zerop (window-tab-line-height window))
+                   (zerop (window-header-line-height window))
+                   (zerop (window-mode-line-height window))))
+        (kept (window-parameter window '+my/stripe-text-area)))
+    (if (and (equal (car kept) key)
+             (not (+my/stripe--lines-measured-p window)))
+        (cdr kept)
+      (let ((area (funcall fn window)))
+        (when (+my/stripe--lines-measured-p window)
+          (set-window-parameter window '+my/stripe-text-area (cons key area)))
+        area))))
 
 ;; THE ARROW OF A CUT LINE
 ;; Emacs centres it in the right fringe. Neomacs centres it over the fringe and

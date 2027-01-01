@@ -44,15 +44,24 @@ each step of a scroll, that was most of its cost)."
             (cons (line-number-at-pos (point) t) 0)
           (cons (1+ lines) (max 0 (- rows moved 1))))))))
 
+(defun +my/stripe--text-area (window)
+  "(TOP HEIGHT ROWS) of WINDOW's text: its top in its frame and its height in
+pixels, and how many rows it has. Neomacs remembers it
+\(config/stripe/neomacs.el)."
+  (list (nth 1 (window-inside-pixel-edges window))
+        (window-body-height window t)
+        (window-body-height window)))
+
 (defun +my/stripe--pixels (window start lines marks)
   "(PIXELS SCALE THUMB SPANS) of WINDOW's strip from START: PIXELS a palette
 character per pixel row of its text area, top to bottom; SCALE pixels per
 line; THUMB the band, (TOP . BOTTOM) in pixels, nil when the file fits; SPANS
 the marks as drawn, (TOP BOTTOM PRIORITY FIRST-LINE LAST-LINE) each (for
 clicks: `+my/stripe--mark-at')."
-  (let* ((height (max 1 (window-body-height window t)))
+  (let* ((area (+my/stripe--text-area window))
+         (height (max 1 (nth 1 area)))
          (font-height (window-font-height window))
-         (rows (max 1 (window-body-height window)))
+         (rows (max 1 (nth 2 area)))
          ;; The strip maps the file plus the empty space the window may
          ;; scroll past its end: the marks don't move as the end comes into
          ;; view, and the band reaches the bottom when it can't scroll further.
@@ -116,11 +125,9 @@ frame's pixels (as a child frame is placed)."
                    (window-right-divider-width window)
                    (window-scroll-bar-width window)))
          (width (* (or (cdr (window-margins window)) 0)
-                   (frame-char-width (window-frame window)))))
-    (list (- right width)
-          (nth 1 (window-inside-pixel-edges window))
-          width
-          (window-body-height window t))))
+                   (frame-char-width (window-frame window))))
+         (area (+my/stripe--text-area window)))
+    (list (- right width) (nth 0 area) width (nth 1 area))))
 
 (defun +my/stripe--make-frame (parent)
   "A child frame of PARENT for a strip (config/emacs/childframe.el)."
