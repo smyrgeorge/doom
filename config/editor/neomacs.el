@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
 ;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
 ;; its glide and good-scroll (glide.el); the tabs' and the mode line's bars
-;; without an image; the tabs' hover; the hex view's program, the usual Emacs's.
+;; without an image; the tabs' hover and ✕; the hex view's program.
 ;; Loaded from config/editor.el, in neomacs only (docs/neomacs.md).
 
 (defvar dirvish-mode-line-bar-image-width)
@@ -92,6 +92,20 @@ colours."
   "TAB with a hover face of its own (see THE TABS' HOVER)."
   :filter-return #'+my/tabs-format
   (propertize tab 'mouse-face (+my/neomacs-tab-hover)))
+
+;; THE TABS' CLOSE BUTTON
+;; Emacs's ✕ is an image with a margin. Neomacs leaves the tab's background
+;; out of that margin, and the tab bar's own showed there: a box around the ✕
+;; of a tab in another colour. Here it's a text ×, about as wide as the image
+;; with its margin, its click, help and highlight Emacs's. On a text terminal
+;; Emacs's is text already, and stays.
+(after! tab-line
+  (when (eq (car-safe (get-text-property 0 'display tab-line-close-button)) 'image)
+    (let ((cross (apply #'propertize "×" (text-properties-at 0 tab-line-close-button)))
+          (room (apply #'propertize " " (text-properties-at 0 tab-line-close-button))))
+      (remove-text-properties 0 1 '(display nil) cross)
+      (put-text-property 0 1 'display '(space :width 0.6) room)
+      (setq tab-line-close-button (concat room cross room)))))
 
 ;; THE HEX VIEW
 ;; `hexl-mode' runs the program hexl, which Emacs ships beside itself; neomacs
