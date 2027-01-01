@@ -160,6 +160,43 @@ several times within it)."
   "As in Emacs: asked of redisplay once pixel scrolling is on."
   (should (eq (default-value 'make-cursor-line-fully-visible) #'+my/smooth-cursor-line-whole-p)))
 
+(defun +test-neomacs--steps (scroll answers)
+  "SCROLL called with a step of 1 pixel in a window 100 pixels tall, under
+lines of 23 (3 until a redraw, when the first look finds none), each look for
+a position given the next of ANSWERS: (Ys looked at, looks before each redraw,
+starts set, the error or nil)."
+  (+test-with-reset
+    (switch-to-buffer (+test-buffer "*steps*" "one\ntwo\nthree\n" #'text-mode))
+    (let ((tab-line (if (car answers) 20 0))
+          asked redraws starts failed)
+      (cl-letf (((symbol-function 'posn-at-x-y)
+                 (lambda (_x y &rest _)
+                   (push y asked)
+                   (when-let* ((position (pop answers))) (list (selected-window) position '(0 . 0) 0))))
+                ((symbol-function 'window-tab-line-height) (lambda (&rest _) tab-line))
+                ((symbol-function 'window-header-line-height) (lambda (&rest _) 3))
+                ((symbol-function 'window-body-height) (lambda (&rest _) 100))
+                ((symbol-function 'window-edges) (lambda (&rest _) '(0 0 100 100)))
+                ((symbol-function 'window-text-height) (lambda (&rest _) 100))
+                ((symbol-function 'window-text-pixel-size) (lambda (&rest _) '(10 1 2)))
+                ((symbol-function 'redisplay) (lambda (&rest _) (setq tab-line 20) (push (length asked) redraws)))
+                ((symbol-function 'set-window-start) (lambda (_window start &rest _) (push start starts)))
+                ((symbol-function 'set-window-vscroll) #'ignore)
+                ;; The cursor out of the window: a step moves it.
+                ((symbol-function 'pos-visible-in-window-p) #'ignore))
+        (condition-case err (funcall scroll 1) (error (setq failed err))))
+      (list (nreverse asked) redraws starts failed))))
+
+(ert-deftest neomacs/a-step-only-where-a-position-is-found ()
+  "No position found for a step, down or up: a redraw, then the step; still
+none after it: no step, no error. One found: the step at once. The window's
+start never nil."
+  (pcase-dolist (`(,scroll ,y ,start) '((pixel-scroll-precision-scroll-down 24 5)
+                                        (pixel-scroll-precision-scroll-up 122 2)))
+    (should (equal (+test-neomacs--steps scroll '(nil nil)) `((,(- y 20) ,y) (1) nil nil)))
+    (should (equal (+test-neomacs--steps scroll '(nil 5 5)) `((,(- y 20) ,y ,y) (1) (,start) nil)))
+    (should (equal (+test-neomacs--steps scroll '(5 5)) `((,y ,y) nil (,start) nil)))))
+
 ;; ====== ITS BARS ======
 
 (defun +test-neomacs--bar (bar)
