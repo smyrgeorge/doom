@@ -821,40 +821,22 @@ text below (or none)."
           (should (equal got '(1 t))))))))
 
 (ert-deftest banner/spacer-height ()
+  "A space, no image, as tall as the rows and the header line's own text (if
+any), the font's descent its own: neomacs adds none under an image."
   (+test-banner
-    (let ((+my/banner--spacers (make-hash-table :test #'equal))
-          (height (lambda (spacer)
-                    (let ((data (image-property (get-text-property 0 'display spacer) :data)))
-                      (string-match "\"1 \\([0-9]+\\) 1 1\"" data)
-                      (string-to-number (match-string 1 data))))))
-      (cl-letf (((symbol-function '+my/banner--row-height) (lambda (&rest _) 20))
-                ((symbol-function '+my/banner--descent) (lambda (&rest _) 5)))
-        ;; With the header line's text below: the rows, and its line down to
-        ;; the baseline.
-        (should (= (funcall height (+my/banner--spacer 1 nil)) 35))
-        (should (= (funcall height (+my/banner--spacer 2 nil)) 55))
-        ;; Alone: the rows, the image on the baseline.
-        (should (= (funcall height (+my/banner--spacer 1 t)) 15))
-        (should (= (funcall height (+my/banner--spacer 3 t)) 55))
-        ;; Not scaled (a HiDPI X11 screen scaled it up).
-        (should (eql (image-property (get-text-property 0 'display (+my/banner--spacer 1 nil)) :scale) 1))
-        (let* ((spacer (+my/banner--spacer 2 t))
-               (image (get-text-property 0 'display spacer)))
+    (cl-letf (((symbol-function '+my/banner--row-height) (lambda (&rest _) 20))
+              ((symbol-function '+my/banner--descent) (lambda (&rest _) 5)))
+      (pcase-dolist (`(,rows ,alone ,height ,ascent)
+                     '((1 nil 40 35) (2 nil 60 55) (1 t 20 15) (3 t 60 55)))
+        (let ((spacer (+my/banner--spacer rows alone)))
           (should (equal (substring-no-properties spacer) " "))
-          (should (eq (image-property image :type) 'xpm))
-          (should (eq (image-property image :ascent) 100))
-          ;; 1 pixel wide, transparent, a row per pixel.
-          (should (string-search "\". c None\"" (image-property image :data)))
-          (should (= (cl-count ?. (image-property image :data)) (1+ 35)))
-          ;; Made once per height.
-          (should (eq (+my/banner--spacer 2 t) spacer))
-          (should (eq (+my/banner--spacer 1 nil) (+my/banner--spacer 2 t))))))
-    ;; Never less than a pixel.
-    (let ((+my/banner--spacers (make-hash-table :test #'equal)))
-      (cl-letf (((symbol-function '+my/banner--row-height) (lambda (&rest _) 2))
-                ((symbol-function '+my/banner--descent) (lambda (&rest _) 5)))
-        (should (string-search "\"1 1 1 1\"" (image-property (get-text-property 0 'display (+my/banner--spacer 1 t))
-                                                            :data)))))))
+          (should (equal (get-text-property 0 'display spacer)
+                         `(space :width (1) :height (,height) :ascent (,ascent)))))))
+    ;; At least a pixel above the baseline.
+    (cl-letf (((symbol-function '+my/banner--row-height) (lambda (&rest _) 2))
+              ((symbol-function '+my/banner--descent) (lambda (&rest _) 5)))
+      (should (equal (get-text-property 0 'display (+my/banner--spacer 1 t))
+                     '(space :width (1) :height (2) :ascent (1)))))))
 
 (ert-deftest banner/row-height-and-descent ()
   (cl-letf (((symbol-function 'window-font-height) (lambda (&rest _) 23)))
