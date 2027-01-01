@@ -114,6 +114,11 @@ placed in it). Nil if the mouse is over another frame."
          (cond ((eq frame parent) y)
                ((eq (frame-parent frame) parent) (+ y (cdr (frame-position frame))))))))))
 
+(defun +my/stripe--press-y (posn)
+  "How far down the strip POSN, a press's, is, in pixels: in its image, or in
+its frame where it isn't one (config/stripe/neomacs.el)."
+  (or (cdr (if (posn-image posn) (posn-object-x-y posn) (posn-x-y posn))) 0))
+
 (defun +my/stripe-press (event)
   "A press on the strip: on a mark, jump to its line; on the band, hold it
 \(dragging scrolls); elsewhere, jump there (the line in the middle of the
@@ -126,7 +131,7 @@ window, `C-o' going back)."
     (pcase (window-parameter window '+my/stripe-geometry)
       (`(pixels ,scale ,lines ,thumb . ,rest)
        (let* ((posn (event-start event))
-              (y (or (cdr (posn-object-x-y posn)) 0))
+              (y (+my/stripe--press-y posn))
               (line (max 1 (min lines (1+ (floor (/ y scale))))))
               (mark (+my/stripe--mark-at y line (car rest)))
               (grab (and (not mark) thumb (<= (car thumb) y) (< y (cdr thumb)) (- y (car thumb)))))

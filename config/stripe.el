@@ -22,8 +22,8 @@
 ;; the wheel over it scrolls the file. On in every file buffer in prog, text and
 ;; conf modes (and so-long-mode).
 ;;
-;; In graphical frames the strip is one image, drawn to the pixel, in a small
-;; frame of its own (a child frame, as the notices' are) laid over the window's
+;; In graphical frames the strip is one image (in neomacs, rows of text:
+;; config/stripe/neomacs.el), drawn to the pixel, in a small frame of its own (a child frame, as the notices' are) laid over the window's
 ;; right margin. It was a column of images in the margin, a slice per screen
 ;; row: every scroll changed every row's slice, so Emacs redrew every row
 ;; instead of moving the text (5.8 ms a step instead of 3.3), and rows had to be
@@ -148,3 +148,5 @@ text wins over mode keymaps, e.g. outline-minor-mode's margin buttons.")
 (load! "stripe/overscroll")
 (load! "stripe/mouse")
 (load! "stripe/mode")
+(when +my/neomacs-p
+  (load! "stripe/neomacs"))
