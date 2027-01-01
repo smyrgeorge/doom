@@ -5,7 +5,7 @@
 
 (defun +my/stripe--text-rows-wanted (window)
   "How many of WINDOW's rows must show text: all but the allowed overscroll."
-  (let ((rows (window-body-height window)))
+  (let ((rows (nth 2 (+my/stripe--text-area window))))
     (max 1 (- rows (if (floatp +my/stripe-overscroll)
                        (floor (* rows +my/stripe-overscroll))
                      +my/stripe-overscroll)))))
