@@ -46,9 +46,11 @@
 ;; agent-shell puts text in the prompt, not sent, two lines below what's
 ;; there: an issue picked (SPC m i, C-c C-a on one), a Telegram message, a
 ;; query's results, a drawing, what an agent workspace hands an agent. Its
-;; newlines went first even in an empty prompt: a blank line, then the text.
-;; Put in a prompt holding nothing but blanks, the text now takes their
-;; place; after what you typed, it still goes two lines below.
+;; newlines go first even in an empty prompt. With the focus, they're the line
+;; for your question about the text: agent-shell puts point there, above it,
+;; so they stay. Without it (:no-focus), point isn't moved there and they'd
+;; only be a blank line: in a prompt holding nothing but blanks, the text
+;; takes their place.
 
 (declare-function agent-shell--prompt-input-start "agent-shell-prompt")
 (declare-function agent-shell--shell-buffer "agent-shell")
@@ -64,11 +66,13 @@
 
 (defun +my/agent-shell-insert-in-empty-prompt-a (fn &rest args)
   "`agent-shell--insert-to-shell-buffer' (FN) with ARGS; text not to be sent
-put in a prompt holding nothing but blanks: in their place, without the
-newlines before it (see above). What it returns, its places moved too."
+put, without the focus, in a prompt holding nothing but blanks: in their
+place, without the newlines before it (see above). What it returns, its
+places moved too."
   (let* ((shell (or (plist-get args :shell-buffer)
                     (ignore-errors (agent-shell--shell-buffer :no-create t))))
-         (blank (and (not (plist-get args :submit))
+         (blank (and (plist-get args :no-focus)
+                     (not (plist-get args :submit))
                      (+my/agent-shell-blank-prompt-start shell)))
          (result (apply fn args))
          (inserted (alist-get :start result)))
