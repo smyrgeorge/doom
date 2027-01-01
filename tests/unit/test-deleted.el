@@ -3,7 +3,9 @@
 ;; window's own overlays (hl-line's, the region's, the selection's prefixes)
 ;; deleted; deleted frames forgotten by winner, each workspace's copy of its
 ;; history, doom-modeline's cache. (Batch Emacs makes no second frame: a
-;; frame stands for a deleted one by `frame-live-p' saying so.)
+;; frame stands for a deleted one by `frame-live-p' saying so. Nor does it run
+;; `window-state-change-hook': the tests call its function, once a window is
+;; open too, as neomacs needs to have seen it.)
 
 (+test-load "config/emacs")
 
@@ -32,6 +34,7 @@ and its frame), its parameters cleared; a live window's left."
       (set-window-parameter gone '+my/region-prefixes prefixes)
       (set-window-parameter gone '+my/region-prefixes-key '(1 8 region))
       (set-window-parameter live 'hl-line-overlay kept)
+      (+my/deleted-windows-h)           ; seen open
       (delete-window gone)
       (should (gethash (window-parameter gone 'hl-line-overlay)   ; still there
                        (let ((h (make-hash-table :test 'eq)))
@@ -112,6 +115,7 @@ buffer; others pointing at it left; a window done once is marked."
       (overlay-put prefix '+my/region-prefix t)
       (overlay-put unrelated 'face 'bold)
       (set-window-parameter gone 'hl-line-overlay current)
+      (+my/deleted-windows-h)           ; seen open
       (delete-window gone)
       (+my/deleted-windows-h)
       (should-not (overlay-buffer current))
@@ -121,6 +125,60 @@ buffer; others pointing at it left; a window done once is marked."
       (should (overlay-buffer unrelated))
       (should (window-parameter gone '+my/deleted))
       (delete-overlay unrelated))))
+
+;; With hl-line's overlay, as Doom's `hl-line-mode' makes one for each window.
+(defun +test-deleted--line (window)
+  "An overlay of hl-line's for WINDOW, in its buffer."
+  (with-current-buffer (window-buffer window)
+    (let ((overlay (make-overlay 1 4)))
+      (overlay-put overlay 'face 'hl-line)
+      (overlay-put overlay 'window window)
+      (set-window-parameter window 'hl-line-overlay overlay)
+      overlay)))
+
+(defun +test-deleted--left ()
+  "The current buffer's overlays whose window is closed."
+  (seq-filter (lambda (overlay)
+                (let ((window (overlay-get overlay 'window)))
+                  (and window (not (window-live-p window)))))
+              (overlays-in (point-min) (point-max))))
+
+(ert-deftest deleted/many-splits-closed ()
+  "20 splits, one after the other: no overlay of a closed window left."
+  (+test-with-reset
+    (switch-to-buffer (+test-buffer "deleted" "one\ntwo\nthree\n"))
+    (dotimes (_ 20)
+      (let ((window (split-window)))
+        (+test-deleted--line window)
+        (+my/deleted-windows-h)
+        (delete-window window)
+        (should (+test-deleted--left))
+        (+my/deleted-windows-h)
+        (should-not (+test-deleted--left))))))
+
+(ert-deftest deleted/a-window-brought-back-then-closed-again ()
+  "By winner's undo: not taken as closed while it's back, its overlays kept;
+closed again, cleaned again."
+  (require 'winner)
+  (+test-with-reset
+    (switch-to-buffer (+test-buffer "deleted" "one\ntwo\nthree\n"))
+    (let ((window (split-window))
+          (noninteractive nil))
+      (+test-deleted--line window)
+      (+my/deleted-windows-h)
+      (let ((layout (winner-conf)))
+        (dotimes (_ 2)
+          (delete-window window)
+          (+my/deleted-windows-h)
+          (should-not (+test-deleted--left))
+          (should (window-parameter window '+my/deleted))
+          (winner-set layout)
+          (should (window-live-p window))
+          (+my/deleted-windows-h)
+          (should-not (window-parameter window '+my/deleted))
+          (let ((overlay (+test-deleted--line window)))
+            (+my/deleted-windows-h)
+            (should (overlay-buffer overlay))))))))
 
 (ert-deftest deleted/the-selection-s-prefixes-marked ()
   "config/editor/wrapped.el marks its overlays as a window's own."

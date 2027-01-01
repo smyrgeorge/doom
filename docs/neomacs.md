@@ -59,4 +59,5 @@ the part itself checks nothing:
 
 Today `config/editor/neomacs.el` has the scrolling, the bars, the tabs' hover and the hex view, `config/stripe/neomacs.el`
 the stripe, `config/treemacs/neomacs.el` the sidebar's rows, and `config/webkit/neomacs.el` the web pages' answers. Those
-of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep.
+of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep. That of `emacs` also finds the
+closed windows, whose highlights are then removed from the buffers they showed: neomacs doesn't list them itself.
