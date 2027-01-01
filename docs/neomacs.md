@@ -11,6 +11,7 @@ own.
 | Trackpad and mouse wheel | `ultra-scroll`; a wheel's notches glide | The built-in `pixel-scroll-precision-mode`, which neomacs runs faster |
 | `C-d`, `C-u`, `C-v`... | Animated (`good-scroll`) | At once |
 | [Error stripe](editor.md#error-stripe) | An image | Rows of coloured text: neomacs shows a new image empty for a moment, so the stripe flashed |
+| [Project sidebar](sidebar.md) | The row under the mouse is highlighted | It isn't: neomacs drops that highlight at each redraw, so a clicked row flashed. The current row still is |
 | The bars at the left of each tab, of the mode line and of Dirvish's lines | Images | Coloured spaces that look the same: neomacs painted the images black |
 
 `+my/smooth-scroll-idle` (0.5) is how many seconds after its last step a scroll in neomacs counts as over. Until then, the stripe
@@ -43,4 +44,5 @@ the part itself checks nothing:
 - Leave `init.el` and `packages.el` the same for both: they share one Doom build, so a `doom sync` for one would change
   the other.
 
-Today `config/editor/neomacs.el` has the scrolling and the bars, and `config/stripe/neomacs.el` the stripe.
+Today `config/editor/neomacs.el` has the scrolling and the bars, `config/stripe/neomacs.el` the stripe, and
+`config/treemacs/neomacs.el` the sidebar's rows.
