@@ -3,7 +3,8 @@
 ;; parts each program loads; then, loaded here as in neomacs, its own
 ;; scrolling and its bars (config/editor/neomacs.el), its stripe
 ;; (config/stripe/neomacs.el), both without an image, and the window parameters
-;; a pane brought back keeps (the other neomacs.el parts).
+;; a pane brought back keeps (the other neomacs.el parts). Its sidebar's rows:
+;; test-treemacs.el.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)

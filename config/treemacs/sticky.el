@@ -66,6 +66,9 @@ project."
     map)
   "Keys on the sticky title: a click goes to the project's line.")
 
+(defvar +my/treemacs--sticky-hover 'highlight
+  "The title's face under the mouse (nil: none, as in neomacs: neomacs.el).")
+
 (defvar-local +my/treemacs--sticky-last nil
   "(TITLE . WHOLE): the title last shown and, if it was cut, the whole of it;
 kept while the tree has none to show (drawn anew), not once it has no
@@ -133,7 +136,7 @@ as the tree shows it (see above)."
       (let* ((line (buffer-substring bol (save-excursion (goto-char bol) (line-end-position))))
              (title (+my/treemacs--sticky-fitted line window)))
         (setq +my/treemacs--sticky-last
-              (cons (propertize (string-replace "%" "%%" title) 'mouse-face 'highlight)
+              (cons (propertize (string-replace "%" "%%" title) 'mouse-face +my/treemacs--sticky-hover)
                     (unless (string= title line) (string-trim (substring-no-properties line)))))))
      ;; No projects (the last one removed): no title.
      ((null (+my/treemacs--own-projects))
