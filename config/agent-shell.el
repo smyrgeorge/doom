@@ -330,3 +330,5 @@ their adapters. Set in config.el, or in .local/init.el.")
 (load! "agent-shell/permissions")
 (load! "agent-shell/skills")
 (load! "agent-shell/skills-sync")
+(when +my/neomacs-p
+  (load! "agent-shell/neomacs"))

@@ -8,7 +8,11 @@
 ;; windows and a pane fitted once drawn (config/emacs/neomacs.el,
 ;; config/database/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
-;; test-webkit.el; its avatars' letters: test-telegram-neomacs.el.
+;; test-webkit.el; its agent sessions' header: test-agent-shell.el;
+;; its avatars' letters: test-telegram-neomacs.el.
+
+;; Doom's `use-package!' reads it (Doom's package manager defines it).
+(defvar doom-disabled-packages nil)
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -27,7 +31,7 @@ or in Emacs: their names, none loaded."
 
 (defvar +test-neomacs--features
   '("config/emacs" "config/tiling" "config/treemacs" "config/commit" "config/merge" "config/stripe" "config/editor"
-    "config/webkit" "config/database" "config/telegram")
+    "config/webkit" "config/agent-shell" "config/database" "config/telegram")
   "The features with a part for neomacs.")
 
 (defvar +test-neomacs--in-emacs (apply #'+test-neomacs--loads nil +test-neomacs--features)
@@ -82,7 +86,7 @@ in both."
                  '("editor/glide")))
   (should (equal (seq-difference +test-neomacs--in-neomacs +test-neomacs--in-emacs)
                  '("emacs/neomacs" "tiling/neomacs" "treemacs/neomacs" "commit/neomacs" "merge/neomacs"
-                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "database/neomacs"
+                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "agent-shell/neomacs" "database/neomacs"
                    "telegram/neomacs")))
   (should (member "editor/smooth" +test-neomacs--in-neomacs)))
 
