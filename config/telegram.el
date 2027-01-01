@@ -3,7 +3,7 @@
 ;; and Agent workspace Telegram, your agents' line to you there (its own
 ;; package). Loaded from config.el. telega doesn't load as Emacs starts:
 ;; its commands are autoloaded, it loads when one is first used; the
-;; agents' package does, its bot started once Emacs is idle
+;; agents' package does, its bot started as a crew opens
 ;; (docs/telegram.md).
 
 ;; ====== VARIABLES ======
@@ -119,10 +119,11 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 ;; a Telegram group of its own, a topic per agent: Agent workspace
 ;; Telegram, its own package (packages.el, from ~/dev/agent-workspace-
 ;; telegram; its docs: github.com/smyrgeorge/agent-workspace-telegram).
-;; Its mode on: the bot runs while Emacs does, polling Telegram once Emacs
-;; is idle after starting. Once: M-x agent-workspace-telegram-bot-setup
-;; (your bot, paired with you); once a crew: M-x agent-workspace-telegram-
-;; crew-link (its group). Its own defaults, but these:
+;; Its mode on: the bot runs while a crew is open in this Emacs, and in one
+;; Emacs at a time (its lock, telegram-bot.lock, beside its file). Once:
+;; M-x agent-workspace-telegram-bot-setup (your bot, paired with you); once a
+;; crew: M-x agent-workspace-telegram-crew-link (its group). Its own defaults,
+;; but these:
 
 ;; Its files in Doom's data folder: who the bot talks to, the crews'
 ;; groups (no secret in either).

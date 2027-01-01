@@ -133,7 +133,8 @@ Set it up once, then once per crew:
 2. For a crew: in Telegram, make a group and turn its **Topics** on. In Emacs, in the crew's project,
    `M-x agent-workspace-telegram-crew-link`, scan its QR code, pick the group and confirm the bot as its admin.
 
-This config turns its mode on (the bot starts polling once Emacs is idle), and sets:
+This config turns its mode on, and the bot runs while a crew is open, in one Emacs at a time ([when it
+runs](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/the-bot.md#when-it-runs)). It sets:
 
 | What | Here |
 |---|---|
@@ -143,7 +144,7 @@ This config turns its mode on (the bot starts polling once Emacs is idle), and s
 | Images and PDFs you send an agent | As by default: PNG, JPEG, WebP and PDF, at most 20 MB, kept 7 days in the project's `.agent-shell/telegram/` (`agent-workspace-telegram-files-types`, `-max-size`, `-keep-days`) |
 | What your agents run to reach you | [`cmd/telegram`](cmd.md#cmdtelegram), a file of their project, of the temp folder or of `/tmp` |
 | How they answer you there | The writing style's section Replies read in Telegram: short, for a phone |
-| Its files | Doom's data folder: `telegram-bot.eld` (who the bot talks to) and `telegram-groups.eld` (the crews' groups) |
+| Its files | Doom's data folder: `telegram-bot.eld` (who the bot talks to), `telegram-bot.lock` (the Emacs that runs it) and `telegram-groups.eld` (the crews' groups) |
 
 Its other options keep its defaults: set them in `config.el` ([its options](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/customization.md)), as
 `(setq agent-workspace-telegram-crew-threads 'on-demand)`.
