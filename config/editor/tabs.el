@@ -140,7 +140,9 @@ tabs are the other workspace's."
 ;; them killed or renamed, or the window's buffer, history or tab order
 ;; changed. Not for a buffer made or killed elsewhere (a process's output, as
 ;; agents' tools make and kill several a second): a new buffer is in no
-;; window's history, and one killed was no tab. What its tabs show (their •,
+;; window's history, and one killed was no tab. (In neomacs they're found again
+;; after any buffer killed: it makes each window's history a new list then. Left
+;; so: 10 tabs found again take about 0.1 ms.) What its tabs show (their •,
 ;; labels, the texts they start with: THE CACHE below) is still read each
 ;; time. Only the tab line uses them: what asks for a window's tabs (a
 ;; command, `tab-line-tabs-function') finds them afresh.
