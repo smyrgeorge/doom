@@ -6,6 +6,8 @@
 #
 #   scripts/lib-reload.sh agent-workflow         your Emacs runs its new code
 #   scripts/lib-reload.sh agent-workflow --sync  then doom sync too
+#   scripts/lib-reload.sh agent-workflow --note FILE   its defaults noted
+#   scripts/lib-reload.sh agent-workflow --noted FILE  loaded, told by them
 #
 # 1. straight's build folder of it, the one your Emacs loads it from, made to
 #    match the working copy: a file it lacks linked (a new file of the
@@ -46,6 +48,12 @@
 # all the same; an autoload cookie (;;;###autoload) added or changed is the
 # one thing that waits for doom sync.
 #
+# --note, --noted: for a doom sync that runs before the load (scripts/sync.sh).
+# It compiles the library itself, and which default or face changed (4.) is
+# told by the files as they were compiled before. So --note FILE, before it,
+# writes what they give in FILE, and loads nothing; --noted FILE, after it,
+# loads, comparing with that (FILE empty or not there: none set again, said).
+#
 # One load into your Emacs at a time, this script's and config-reload.sh's,
 # whoever starts them: another waits, saying for which (scripts/lock.sh,
 # LOAD_LOCK the lock).
@@ -68,12 +76,16 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 
 LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 
-name='' sync=0
+name='' sync=0 note='' noted=''
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
     --sync) sync=1 ;;
-    -*) ui_error "lib-reload.sh: no option $1 (--sync)"; exit 2 ;;
+    --note|--noted)
+      [ -n "${2:-}" ] || { ui_error "lib-reload.sh: $1 FILE"; exit 2; }
+      if [ "$1" = --note ]; then note=$2; else noted=$2; fi
+      shift ;;
+    -*) ui_error "lib-reload.sh: no option $1 (--sync, --note, --noted)"; exit 2 ;;
     *)
       [ -z "$name" ] || { ui_error "lib-reload.sh: one library at a time"; exit 2; }
       name=$1 ;;
@@ -131,58 +143,10 @@ if [ -z "$target" ] || [ "$(cd "$(dirname "$target")" 2>/dev/null && pwd -P)" !=
 fi
 ui_ok "loaded from $BUILD, built from $DIR"
 
-# ====== ITS BUILD FOLDER ======
+# ====== ITS DEFAULTS ======
 
-ui_step "Its build folder"
-# The folders and files its recipe adds to the package's .el: :files
-# (:defaults "bin" "skills"...) in packages.el.
-extras=$(grep -E ":local-repo \"[^\"]*/$name\"" "$PACKAGES" | head -1 |
-           sed -n 's/.*:files (:defaults\([^)]*\)).*/\1/p' | tr -d '"')
-changes=0
-link() {
-  [ -e "$BUILD/$1" ] || [ -L "$BUILD/$1" ] && return 0
-  mkdir -p "$(dirname "$BUILD/$1")"
-  ln -s "$DIR/$1" "$BUILD/$1"
-  changes=$((changes + 1))
-  ui_info "linked $1"
-}
-# The package's own: its .el at the top, as straight's :defaults (not its
-# tests, its -pkg.el nor its autoloads).
-for file in "$DIR"/*.el; do
-  base=${file##*/}
-  case $base in
-    *-autoloads.el|*-pkg.el|.dir-locals.el|test.el|tests.el|*-test.el|*-tests.el) ;;
-    *) link "$base" ;;
-  esac
-done
-for extra in $extras; do
-  if [ -d "$DIR/$extra" ]; then
-    while IFS= read -r file; do
-      link "$extra/${file#"$DIR/$extra/"}"
-    done < <(find "$DIR/$extra" -type f ! -name '.*')
-  elif [ -f "$DIR/$extra" ]; then
-    link "$extra"
-  fi
-done
-# A link to a file gone (renamed, removed): gone too, a .el's .elc with it.
-while IFS= read -r stale; do
-  rm -f "$stale"
-  case $stale in *.el) rm -f "${stale}c" ;; esac
-  changes=$((changes + 1))
-  ui_info "removed ${stale#"$BUILD/"}"
-done < <(find "$BUILD" -type l ! -exec test -e {} \; -print)
-[ "$changes" -gt 0 ] || ui_ok "nothing to link or remove"
-
-# ====== COMPILED ======
-
-ui_step "Compiled, with $emacs"
-log=$(mktemp "${TMPDIR:-/tmp}/lib-reload-$name.XXXXXX")
-compile=$(mktemp "${TMPDIR:-/tmp}/lib-reload-compile.XXXXXX")
 defaults=$(mktemp "${TMPDIR:-/tmp}/lib-reload-defaults.XXXXXX")
-before=$(mktemp "${TMPDIR:-/tmp}/lib-reload-before.XXXXXX")
-vlog=$(mktemp "${TMPDIR:-/tmp}/lib-reload-$name-defaults.XXXXXX")
-form_file=$(mktemp "${TMPDIR:-/tmp}/lib-reload-form.XXXXXX")
-trap 'rm -f "$compile" "$defaults" "$before" "$form_file"; lock_free' EXIT
+trap 'rm -f "$defaults"; lock_free' EXIT
 cat >"$defaults" <<'EOF'
 ;; -*- lexical-binding: t; -*-
 ;; Its variables and faces as a fresh Emacs has them, each file of
@@ -256,10 +220,77 @@ cat >"$defaults" <<'EOF'
           (insert (string-replace "@CHANGED@" (prin1-to-string changed)
                                   (string-replace "@FACES@" (prin1-to-string changed-faces) template))))))))
 EOF
+if [ -n "$note" ]; then
+  if LIB_BUILD="$BUILD" LIB_OUT="$note" "$emacs" -Q --batch -l "$defaults" >/dev/null 2>&1 </dev/null; then
+    ui_ok "its defaults noted, as it's compiled now"
+    exit 0
+  fi
+  rm -f "$note"
+  ui_error "lib-reload.sh: $name's defaults not noted: a fresh Emacs couldn't tell them"
+  exit 1
+fi
+
+# ====== ITS BUILD FOLDER ======
+
+ui_step "Its build folder"
+# The folders and files its recipe adds to the package's .el: :files
+# (:defaults "bin" "skills"...) in packages.el.
+extras=$(grep -E ":local-repo \"[^\"]*/$name\"" "$PACKAGES" | head -1 |
+           sed -n 's/.*:files (:defaults\([^)]*\)).*/\1/p' | tr -d '"')
+changes=0
+link() {
+  [ -e "$BUILD/$1" ] || [ -L "$BUILD/$1" ] && return 0
+  mkdir -p "$(dirname "$BUILD/$1")"
+  ln -s "$DIR/$1" "$BUILD/$1"
+  changes=$((changes + 1))
+  ui_info "linked $1"
+}
+# The package's own: its .el at the top, as straight's :defaults (not its
+# tests, its -pkg.el nor its autoloads).
+for file in "$DIR"/*.el; do
+  base=${file##*/}
+  case $base in
+    *-autoloads.el|*-pkg.el|.dir-locals.el|test.el|tests.el|*-test.el|*-tests.el) ;;
+    *) link "$base" ;;
+  esac
+done
+for extra in $extras; do
+  if [ -d "$DIR/$extra" ]; then
+    while IFS= read -r file; do
+      link "$extra/${file#"$DIR/$extra/"}"
+    done < <(find "$DIR/$extra" -type f ! -name '.*')
+  elif [ -f "$DIR/$extra" ]; then
+    link "$extra"
+  fi
+done
+# A link to a file gone (renamed, removed): gone too, a .el's .elc with it.
+while IFS= read -r stale; do
+  rm -f "$stale"
+  case $stale in *.el) rm -f "${stale}c" ;; esac
+  changes=$((changes + 1))
+  ui_info "removed ${stale#"$BUILD/"}"
+done < <(find "$BUILD" -type l ! -exec test -e {} \; -print)
+[ "$changes" -gt 0 ] || ui_ok "nothing to link or remove"
+
+# ====== COMPILED ======
+
+ui_step "Compiled, with $emacs"
+log=$(mktemp "${TMPDIR:-/tmp}/lib-reload-$name.XXXXXX")
+compile=$(mktemp "${TMPDIR:-/tmp}/lib-reload-compile.XXXXXX")
+before=$(mktemp "${TMPDIR:-/tmp}/lib-reload-before.XXXXXX")
+vlog=$(mktemp "${TMPDIR:-/tmp}/lib-reload-$name-defaults.XXXXXX")
+form_file=$(mktemp "${TMPDIR:-/tmp}/lib-reload-form.XXXXXX")
+trap 'rm -f "$compile" "$defaults" "$before" "$form_file"; lock_free' EXIT
 # Its variables as its files compiled now give them (what your Emacs
 # loaded), to tell after which default changed. Not told (a fresh Emacs
-# failing): none set again.
-if LIB_BUILD="$BUILD" LIB_OUT="$before" "$emacs" -Q --batch -l "$defaults" >"$vlog" 2>&1 </dev/null; then
+# failing): none set again. Noted before (--noted): those.
+if [ -n "$noted" ]; then
+  compared=0
+  if [ -s "$noted" ]; then
+    cat "$noted" >"$before"
+    compared=1
+  fi
+elif LIB_BUILD="$BUILD" LIB_OUT="$before" "$emacs" -Q --batch -l "$defaults" >"$vlog" 2>&1 </dev/null; then
   compared=1
 else
   compared=0
