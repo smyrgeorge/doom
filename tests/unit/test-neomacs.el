@@ -322,13 +322,15 @@ where Linux has it; else in an Emacs.app."
 
 (ert-deftest neomacs/the-strip-as-rows ()
   "A row for each run of a colour, as tall as the run, no image: the same
-pixels as the image's, down to a single one."
+pixels as the image's, down to a single one. In the frame's own font: a
+smaller one widens the line numbers of every window."
   (let ((palette '((?\s . "None") (?t . "#111111") (?6 . "#ff0000"))))
     (dolist (pixels '("   ttt66 6  " "t" "6t6" "      " ""))
       (let ((text (+my/stripe--rows pixels 7 palette)))
         (should (equal (+test-neomacs--rows-pixels text palette) pixels))
         (should-not (string-suffix-p "\n" text))
         (dotimes (i (length text))
+          (should-not (plist-member (get-text-property i 'face text) :height))
           (pcase (get-text-property i 'display text)
             ('nil (should (eq (aref text i) ?\n))
                   (should (eq (get-text-property i 'line-height text) t)))
