@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/config/stripe/neomacs.el -*- lexical-binding: t; -*-
-;; The stripe in neomacs: painted without an image, at each step of a scroll.
-;; Loaded from config/stripe.el, in neomacs only (docs/neomacs.md), before its
-;; settings and its other parts.
+;; The stripe in neomacs: painted without an image, at each step of a scroll,
+;; the arrow of a cut line beside it. Loaded from config/stripe.el, in neomacs
+;; only (docs/neomacs.md), before its settings and its other parts.
 
 ;; AT EACH STEP
 ;; The wait between a strip's images while a scroll goes on (config/stripe.el)
@@ -85,3 +85,14 @@ THE TEXT'S HEIGHT)."
         (when (+my/stripe--lines-measured-p window)
           (set-window-parameter window '+my/stripe-text-area (cons key area)))
         area))))
+
+;; THE ARROW OF A CUT LINE
+;; Emacs centres it in the right fringe. Neomacs centres it over the fringe and
+;; the right margin together, and the strip lies over the margin: all of the
+;; arrow but a dot was under it. So here its bitmap is twice as wide (the fringe
+;; and the margin, 8 px each), Emacs's own arrow in its left half, the right one
+;; empty. In a window without a margin, neomacs cuts the bitmap to the fringe
+;; from its left edge: the arrow is where it was.
+(when (fboundp 'define-fringe-bitmap)
+  (define-fringe-bitmap 'right-arrow
+    [#x1800 #x0c00 #x0600 #x3f00 #x3f00 #x0600 #x0c00 #x1800] nil 16))

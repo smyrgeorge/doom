@@ -67,9 +67,9 @@ the part itself checks nothing:
   the other.
 
 Today `config/editor/neomacs.el` has the scrolling, the bars, Dirvish's two lines, the tabs' hover and close button, the
-ligatures and the hex view, `config/stripe/neomacs.el` the stripe, `config/treemacs/neomacs.el` the sidebar's rows,
-`config/webkit/neomacs.el` the web pages' answers, and `config/agent-shell/neomacs.el` the agent sessions' header. Those
-of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep. That of `emacs` also finds
-the closed windows, whose highlights are then removed from the buffers they showed: neomacs doesn't list them itself. It
-fits the results grid's pane again once it's drawn too, with `config/database/neomacs.el`.
-`config/telegram/neomacs.el` has the avatars' initials.
+ligatures and the hex view, `config/stripe/neomacs.el` the stripe and the arrow of a cut line (moved clear of the
+stripe, so it looks as in Emacs), `config/treemacs/neomacs.el` the sidebar's rows, `config/webkit/neomacs.el` the web
+pages' answers, and `config/agent-shell/neomacs.el` the agent sessions' header. Those of `emacs`, `tiling`, `treemacs`,
+`commit` and `merge` have the window parameters to keep. That of `emacs` also finds the closed windows, whose highlights
+are then removed from the buffers they showed: neomacs doesn't list them itself. It fits the results grid's pane again
+once it's drawn too, with `config/database/neomacs.el`. `config/telegram/neomacs.el` has the avatars' initials.
