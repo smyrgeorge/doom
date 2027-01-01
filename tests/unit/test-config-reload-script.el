@@ -9,7 +9,8 @@
 ;; (a new part, a default changed), what waits for a restart said
 ;; (packages.el, init.el, a file gone), sync.sh and restart.sh named, not
 ;; run. A file failing: said, the others loaded, 1. FILE...: those, as they
-;; are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in; nothing of Emacs's changed: said, no Emacs
+;; are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in;
+;; OLD..NEW: every commit's between (a default changed in the first); nothing of Emacs's changed: said, no Emacs
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
 ;; uses: 2. Another load going: waited for. scripts/flow-load.sh, a flow's step the coordinator runs: the
 ;; branch's merge loaded, each exit status, run twice; of two merged
@@ -261,6 +262,41 @@ reached."
         (should (+test-crs--said run "==> Loaded into your Emacs: [0-9a-f]+ One"))
         (should (+test-crs--said run "  ✔ config/a/one\\.el (")))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'committed)))))
+
+(ert-deftest config-reload-script/a-range ()
+  "OLD..NEW: the files of each of its commits, against OLD (a default
+changed in the first set again, though the last has it too); a file gone
+written in CONFIG_RELOAD_WAITS. Ends that are no commits: 2. Nothing in it:
+said."
+  (let* ((dir (+test-crs--config))
+         (old (+test-crs--git dir "rev-parse" "HEAD"))
+         (waits (concat dir ".git/waits")))
+    (+test-crs (setup dir)
+      (+test-crs--commit dir "One" '(("config/a/one.el" . "(defvar +test-crs-one 'new)\n(defun +test-crs-one () 'one-new)")
+                                     ("config/a/two.el" . "(error \"Gone by NEW\")")))
+      (+test-crs--commit dir "Two" '(("config/a.el" . "(defvar +test-crs-a 2)\n(load! \"a/one\")")
+                                     ("config/a/two.el")))
+      (+test-crs--commit dir "Three" '(("docs/b.md" . "b")))
+      (let ((run (+test-crs--run dir (plist-get setup :socket) (concat old "..HEAD"))))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "==> Loaded into your Emacs: [0-9a-f]+\\.\\.[0-9a-f]+, 3 commits$"))
+        (should (+test-crs--said run "  • config/a\\.el: set to its new default: \\+test-crs-a$"))
+        (should (+test-crs--said run "  • config/a/one\\.el: set to its new default: \\+test-crs-one$"))
+        (should-not (string-match-p "two\\.el" (cdr run))))
+      (should (eq (+test-crs--eval setup '+test-crs-one) 'new))
+      (should (eql (+test-crs--eval setup '+test-crs-a) 2))
+      (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-new))
+      (+test-crs--commit dir "Four" '(("config/a.el" . "(defvar +test-crs-a 2)") ("config/a/one.el")))
+      (let* ((process-environment (cons (concat "CONFIG_RELOAD_WAITS=" waits) process-environment))
+             (run (+test-crs--run dir (plist-get setup :socket) "HEAD~1..HEAD")))
+        (should (eql (car run) 0))
+        (should (+test-crs--said run "==> Loaded into your Emacs: .*, 1 commit$"))
+        (should (string-search "config/a/one.el: gone" (with-temp-buffer (insert-file-contents waits) (buffer-string))))))
+    (let ((run (+test-crs--run dir "/nonexistent/socket" "HEAD..HEAD")))
+      (should (eql (car run) 0))
+      (should (+test-crs--said run "  ✔ nothing of your Emacs's changed")))
+    (dolist (range '("nosuch..HEAD" "HEAD..nosuch" "HEAD~1...HEAD"))
+      (should (eql (car (+test-crs--run dir "/nonexistent/socket" range)) 2)))))
 
 (ert-deftest config-reload-script/your-own-files ()
   "FILE... your own .local/init.el (docs/local.md, kept out of git):
