@@ -52,8 +52,13 @@
 ;; ...Or *all* packages (NOT RECOMMENDED; will likely break things)
 ;; (unpin! t)
 
+;; Each package here is pinned, but the agent libraries: scripts/upgrade.sh moves
+;; the pins to the latest commits, once the tests pass with them. Unpinned, one
+;; stays at the commit it was first cloned at until `doom sync -u', so the tests
+;; on GitHub (a cache of Doom's packages) ran with an older one than yours.
+
 ;; Use git-delta (syntax highlighting, word diffs) for diffs in magit.
-(package! magit-delta)
+(package! magit-delta :pin "5fc7dbddcfacfe46d3fd876172ad02a9ab6ac616")
 
 ;; agent-shell: your coding agent (Claude Code, Codex, Gemini... over ACP) in a
 ;; native Emacs buffer. Needs its adapter: scripts/tools.sh installs your
@@ -67,20 +72,20 @@
 
 ;; Nyan Cat in a session's mode line, where you are in the conversation
 ;; (config/agent-shell/nyan.el); not in other buffers.
-(package! nyan-mode)
+(package! nyan-mode :pin "09904af23adb839c6a9c1175349a1fb67f5b4370")
 
 ;; YAML read as Lisp data: the agent workflows' files (the agent-workflow
 ;; package's). Pinned: the commit they were checked with.
 (package! yaml :pin "5546f36bde24a9a8c1934e0f6ce205cd41d72537")
 
 ;; Git: TODOs in magit status.
-(package! magit-todos)
+(package! magit-todos :pin "7294a95580bddf7232f2d205efae312dc24c5f61")
 
 ;; Cycle snake_case / camelCase / PascalCase / UPPER_CASE / kebab-case.
-(package! string-inflection)
+(package! string-inflection :pin "4a2f87d7b47f5efe702a78f8a40a98df36eeba13")
 
 ;; Rainbow brackets: color (), [] and {} by nesting depth.
-(package! rainbow-delimiters)
+(package! rainbow-delimiters :pin "f40ece58df8b2f0fb6c8576b527755a552a5e763")
 
 ;; Agent UI: what a coding agent in agent-shell shows you under its session
 ;; (config/agent-ui.el), its own package (github.com/smyrgeorge/agent-ui);
@@ -162,7 +167,7 @@
 
 ;; Mermaid diagrams: mermaid-mode for .mmd / .mermaid files (config/mermaid.el),
 ;; its compile commands through mmdc (scripts/tools.sh).
-(package! mermaid-mode)
+(package! mermaid-mode :pin "7ed552ccabd222b6e4a9251bac542da9f8ebcf3a")
 
 ;; Telegram: telega.el, a full client in Emacs (config/telegram.el). Pinned:
 ;; it needs one TDLib (at least its telega-tdlib-min-version, 1.8.66 at this

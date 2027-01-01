@@ -377,7 +377,7 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
 | Changing `config.el` or `config/*.el` | `scripts/config-reload.sh` loads the change into your running Emacs ([more](docs/config-reload.md)); what it can't, it names, for `scripts/restart.sh`, which brings back what was open ([more](docs/restart.md)) |
 | Changing `.local/init.el` or `.local/config.el` | `scripts/config-reload.sh .local/init.el` (or `.local/config.el`) loads it into your running Emacs ([more](docs/local.md)) |
 
-`packages.el` pins the packages whose internals this config changes (agent-shell, acp, shell-maker, beads.el, vui).
+`packages.el` pins every package it adds but the agent libraries, so the tests on GitHub run with the commits you use.
 `upgrade.sh` moves each pin to its package's latest commit, runs the tests, and commits `packages.el` if they pass. If a
 test fails it puts the old pins back; `--keep` keeps the new ones, to fix the config for them.
 
