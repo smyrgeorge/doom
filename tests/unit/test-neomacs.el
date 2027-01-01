@@ -1,11 +1,12 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling, its bars, its tabs' hover, its ligatures and its hex view's program
-;; (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el), bars and
-;; stripe without an image, the window parameters a pane brought back keeps (the
-;; other neomacs.el parts), its closed windows and a pane fitted once drawn
-;; (config/emacs/neomacs.el, config/database/neomacs.el).
+;; scrolling, its bars, Dirvish's two lines, its tabs' hover, its ligatures and
+;; its hex view's program (config/editor/neomacs.el), its stripe
+;; (config/stripe/neomacs.el), bars and stripe without an image, the window
+;; parameters a pane brought back keeps (the other neomacs.el parts), its closed
+;; windows and a pane fitted once drawn (config/emacs/neomacs.el,
+;; config/database/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
 ;; test-webkit.el; its agent sessions' header: test-agent-shell.el.
 
@@ -164,6 +165,43 @@ several times within it)."
   "As in Emacs: asked of redisplay once pixel scrolling is on."
   (should (eq (default-value 'make-cursor-line-fully-visible) #'+my/smooth-cursor-line-whole-p)))
 
+(defun +test-neomacs--steps (scroll answers)
+  "SCROLL called with a step of 1 pixel in a window 100 pixels tall, under
+lines of 23 (3 until a redraw, when the first look finds none), each look for
+a position given the next of ANSWERS: (Ys looked at, looks before each redraw,
+starts set, the error or nil)."
+  (+test-with-reset
+    (switch-to-buffer (+test-buffer "*steps*" "one\ntwo\nthree\n" #'text-mode))
+    (let ((tab-line (if (car answers) 20 0))
+          asked redraws starts failed)
+      (cl-letf (((symbol-function 'posn-at-x-y)
+                 (lambda (_x y &rest _)
+                   (push y asked)
+                   (when-let* ((position (pop answers))) (list (selected-window) position '(0 . 0) 0))))
+                ((symbol-function 'window-tab-line-height) (lambda (&rest _) tab-line))
+                ((symbol-function 'window-header-line-height) (lambda (&rest _) 3))
+                ((symbol-function 'window-body-height) (lambda (&rest _) 100))
+                ((symbol-function 'window-edges) (lambda (&rest _) '(0 0 100 100)))
+                ((symbol-function 'window-text-height) (lambda (&rest _) 100))
+                ((symbol-function 'window-text-pixel-size) (lambda (&rest _) '(10 1 2)))
+                ((symbol-function 'redisplay) (lambda (&rest _) (setq tab-line 20) (push (length asked) redraws)))
+                ((symbol-function 'set-window-start) (lambda (_window start &rest _) (push start starts)))
+                ((symbol-function 'set-window-vscroll) #'ignore)
+                ;; The cursor out of the window: a step moves it.
+                ((symbol-function 'pos-visible-in-window-p) #'ignore))
+        (condition-case err (funcall scroll 1) (error (setq failed err))))
+      (list (nreverse asked) redraws starts failed))))
+
+(ert-deftest neomacs/a-step-only-where-a-position-is-found ()
+  "No position found for a step, down or up: a redraw, then the step; still
+none after it: no step, no error. One found: the step at once. The window's
+start never nil."
+  (pcase-dolist (`(,scroll ,y ,start) '((pixel-scroll-precision-scroll-down 24 5)
+                                        (pixel-scroll-precision-scroll-up 122 2)))
+    (should (equal (+test-neomacs--steps scroll '(nil nil)) `((,(- y 20) ,y) (1) nil nil)))
+    (should (equal (+test-neomacs--steps scroll '(nil 5 5)) `((,(- y 20) ,y ,y) (1) (,start) nil)))
+    (should (equal (+test-neomacs--steps scroll '(5 5)) `((,y ,y) nil (,start) nil)))))
+
 ;; ====== ITS BARS ======
 
 (defun +test-neomacs--bar (bar)
@@ -263,6 +301,61 @@ line's own foreground; none on a text terminal."
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img nil t)) '(3 25 17 (:inverse-video t))))
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img t t)) '(3 35 22 (:inverse-video t)))))
     (should-not (dirvish--mode-line-bar-img nil nil))))
+
+(ert-deftest neomacs/dirvish-s-two-lines-have-room ()
+  "In a full frame, the windows of Dirvish's path and status lines are their
+line's height and a little more, though their height is fixed, and stay so once
+built again; one taller already stays so. Left alone with no such layout, or on
+a text terminal."
+  (require 'dirvish)
+  (should (advice-member-p #'+my/neomacs-dirvish-lines-a 'dirvish--build-layout))
+  (let ((dirvish-mode-line-height 3)
+        (dirvish-header-line-height '(2 . 4))
+        (+my/neomacs-dirvish-room 1)    ; a text frame's pixels are lines
+        (layout '(1 0.11 0.55))
+        (buffers (mapcar (lambda (type) (cons type (generate-new-buffer (format " *test-%s*" type))))
+                         '(header footer))))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (let* ((window-min-height 1)
+                 (header (split-window nil -2 'above))
+                 (footer (split-window nil -2 'below))
+                 (heights (lambda () (list (window-pixel-height header) (window-pixel-height footer)))))
+            (set-window-buffer header (alist-get 'header buffers))
+            (set-window-buffer footer (alist-get 'footer buffers))
+            (dolist (buffer buffers)
+              (with-current-buffer (cdr buffer) (setq window-size-fixed 'height)))
+            (cl-letf (((symbol-function 'dirvish--special-buffer) (lambda (type &rest _) (alist-get type buffers)))
+                      ((symbol-function 'dv-curr-layout) (lambda (_) layout)))
+              (+my/neomacs-dirvish-lines-a 'dv)
+              (should (equal (funcall heights) '(2 2)))
+              (+test-neomacs--graphic
+                (setq layout nil)
+                (+my/neomacs-dirvish-lines-a 'dv)
+                (should (equal (funcall heights) '(2 2)))
+                (setq layout '(1 0.11 0.55))
+                (let* (pixelwise
+                       (note (lambda (&rest _) (push window-resize-pixelwise pixelwise))))
+                  (advice-add 'window-resize :before note)
+                  (unwind-protect
+                      (dotimes (_ 2)
+                        (+my/neomacs-dirvish-lines-a 'dv)
+                        (should (equal (funcall heights) '(5 4))))
+                    (advice-remove 'window-resize note))
+                  ;; By pixels (else a GUI frame rounds to lines), and once.
+                  (should (equal pixelwise '(t t))))
+                (setq dirvish-mode-line-height 1)
+                (+my/neomacs-dirvish-lines-a 'dv)
+                (should (equal (funcall heights) '(5 4)))
+                ;; More than the frame has: no error, and no window lost.
+                (setq dirvish-mode-line-height 1000)
+                (+my/neomacs-dirvish-lines-a 'dv)
+                (should (window-live-p header))
+                (should (< 4 (window-pixel-height footer) 1000))))
+            (dolist (buffer buffers)
+              (should (eq (buffer-local-value 'window-size-fixed (cdr buffer)) 'height)))))
+      (mapc (lambda (buffer) (kill-buffer (cdr buffer))) buffers))))
 
 ;; ====== ITS LIGATURES ======
 
@@ -409,6 +502,78 @@ first; no image made or flushed, the frame not drawn anew."
               (should-not (text-property-not-all (point-min) (point-max) 'keymap +my/stripe--strip-map)))
             (should-not +my/stripe--to-redraw))
         (kill-buffer buffer)))))
+
+(defun +test-neomacs--interval (neomacs &optional own)
+  "The stripe's wait once config/stripe.el has loaded, in neomacs (NEOMACS
+non-nil) or Emacs, with OWN set before, or nothing."
+  (let ((+my/neomacs-p neomacs)
+        (was +my/stripe-scroll-interval))
+    (unwind-protect
+        (progn
+          (makunbound '+my/stripe-scroll-interval)
+          (when own (set '+my/stripe-scroll-interval own))
+          ;; The entry file and neomacs's part alone.
+          (cl-letf* ((load (symbol-function 'doom-load))
+                     ((symbol-function 'doom-load)
+                      (lambda (path &rest args)
+                        (when (string-match-p "stripe/neomacs" path)
+                          (apply load path args)))))
+            (+test-load "config/stripe"))
+          (default-value '+my/stripe-scroll-interval))
+      (set '+my/stripe-scroll-interval was))))
+
+(ert-deftest neomacs/the-strip-at-each-step-of-a-scroll ()
+  "No wait between a strip's paints in neomacs; Emacs's stays; a value set
+before (.local/init.el) holds in both."
+  (should (equal (+test-neomacs--interval t) 0))
+  (should (equal (+test-neomacs--interval nil) 0.05))
+  (should (equal (+test-neomacs--interval t 0.05) 0.05))
+  (should (equal (+test-neomacs--interval t 0.2) 0.2))
+  (should (equal (+test-neomacs--interval nil 0.2) 0.2)))
+
+(defmacro +test-neomacs--window-lines (&rest body)
+  "BODY in a window 1121 pixels tall at `top', its tab bar, header line and
+mode line as tall as `tab', `header' and `mode' (setq them), text lines 17."
+  (declare (indent 0))
+  `(let ((top 0) (tab 22) (header 34) (mode 21))
+     (cl-letf (((symbol-function 'frame-char-height) (lambda (&rest _) 17))
+               ((symbol-function 'window-tab-line-height) (lambda (&rest _) tab))
+               ((symbol-function 'window-header-line-height) (lambda (&rest _) header))
+               ((symbol-function 'window-mode-line-height) (lambda (&rest _) mode))
+               ((symbol-function 'window-pixel-edges) (lambda (&rest _) (list 0 top 800 (+ top 1121))))
+               ((symbol-function 'window-inside-pixel-edges)
+                (lambda (&rest _) (list 0 (+ top tab header) 800 (- (+ top 1121) mode))))
+               ((symbol-function 'window-body-height)
+                (lambda (_ &optional pixels)
+                  (let ((height (- 1121 tab header mode)))
+                    (if pixels height (/ height 17))))))
+       (set-window-parameter nil '+my/stripe-text-area nil)
+       (unwind-protect (progn ,@body)
+         (set-window-parameter nil '+my/stripe-text-area nil)))))
+
+(ert-deftest neomacs/the-text-s-height-kept-in-a-scroll ()
+  "Each of the window's lines counted as a line of text, as neomacs does once
+it's scrolled: the text area last measured. Measured again, or the window
+moved, or its header line gone: as it is."
+  (+test-neomacs--window-lines
+    (cl-flet ((area () (+my/stripe--text-area (selected-window)))
+              (forgotten () (setq tab 17 header 17 mode 17)))
+      ;; Never measured: what neomacs says.
+      (forgotten)
+      (should (equal (area) '(34 1070 62)))
+      (setq tab 22 header 34 mode 21)
+      (should (equal (area) '(56 1044 61)))
+      (forgotten)
+      (should (equal (area) '(56 1044 61)))
+      ;; The header line a row shorter, drawn.
+      (setq tab 22 header 17 mode 21)
+      (should (equal (area) '(39 1061 62)))
+      (forgotten)
+      (should (equal (area) '(39 1061 62)))
+      (setq header 0)
+      (should (equal (area) '(17 1087 63)))
+      (setq header 17 top 100)
+      (should (equal (area) '(134 1070 62))))))
 
 (ert-deftest neomacs/a-press-on-a-row ()
   "How far down the strip a press is: in its frame on a row (its place in the
