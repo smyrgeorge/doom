@@ -3,7 +3,8 @@
 ;; colour, the date and author in the margin; in the status buffer, on the
 ;; commits' lines), git-delta diffs without the
 ;; delta settings of ~/.gitconfig (--no-gitconfig: its line numbers broke
-;; staging / discarding hunks, "corrupt patch"), TODOs in the status buffer.
+;; staging / discarding hunks, "corrupt patch"), TODOs in the status buffer, a
+;; merge commit's diff against its first parent.
 ;; Real git (and delta, rg when installed) in temp repos, with a temp HOME and
 ;; global gitconfig: the user's are never read.
 
@@ -660,6 +661,123 @@ TERM allows colours (terminal Emacs: rg runs on a pty)."
       (should (+test-magit--wait (lambda () (string-match-p "^TODOs (2)" (buffer-string))) 30))
       (should (string-match-p "a\\.kt.*TODO.*handle errors" (buffer-string)))
       (should (string-match-p "b\\.py.*FIXME.*wrong value" (buffer-string))))))
+
+;; ====== A COMMIT'S DIFF ======
+
+(defun +test-magit--commit-all (message)
+  (+test-magit--git "add" ".")
+  (+test-magit--git "commit" "-qm" message))
+
+(defun +test-magit--conflict-repo ()
+  "A merge of side into main: f.txt's conflict resolved (neither side's text),
+g.txt changed on side only."
+  (+test-magit--write "f.txt" "base\n")
+  (+test-magit--write "g.txt" "base\n")
+  (+test-magit--commit-all "first")
+  (+test-magit--git "checkout" "-qb" "side")
+  (+test-magit--write "f.txt" "side\n")
+  (+test-magit--write "g.txt" "side\n")
+  (+test-magit--commit-all "on side")
+  (+test-magit--git "checkout" "-q" "main")
+  (+test-magit--write "f.txt" "main\n")
+  (+test-magit--commit-all "on main")
+  (should-error (+test-magit--git "merge" "-q" "--no-edit" "side"))
+  (+test-magit--write "f.txt" "both\n")
+  (+test-magit--commit-all "merge side"))
+
+(defun +test-magit--show-commit (rev)
+  "Magit's buffer of the commit REV, its arguments the defaults."
+  (magit-show-commit rev (car (magit-diff-arguments 'magit-revision-mode)))
+  (magit-get-mode-buffer 'magit-revision-mode))
+
+(defun +test-magit--sections (type &optional parent)
+  "The sections of TYPE under PARENT (default: the buffer's root), in order."
+  (mapcan (lambda (section)
+            (if (eq (oref section type) type)
+                (list section)
+              (+test-magit--sections type section)))
+          (copy-sequence (oref (or parent magit-root-section) children))))
+
+(defun +test-magit--listed-files ()
+  "The files the commit's list (its diffstat) has."
+  (mapcar (lambda (section) (oref section value))
+          (+test-magit--sections 'file (car (+test-magit--sections 'diffstat)))))
+
+(defun +test-magit--file-diffs ()
+  "The file sections with hunks: ((FILE . SECTION)...)."
+  (cl-loop for section in (+test-magit--sections 'file)
+           when (+test-magit--sections 'hunk section)
+           collect (cons (oref section value) section)))
+
+(defun +test-magit--section-text (section)
+  (buffer-substring-no-properties (oref section start) (oref section end)))
+
+(defun +test-magit--should-fold (section)
+  "SECTION's hunks hide, and show again."
+  (let ((line (oref section content)))
+    (magit-section-show section)
+    (should-not (invisible-p line))
+    (magit-section-hide section)
+    (should (invisible-p line))
+    (magit-section-show section)
+    (should-not (invisible-p line))))
+
+(ert-deftest magit/clean-merge-shows-each-file-s-diff ()
+  "A clean merge: the files it lists have their diff against the first parent
+(git's own diff of it is empty), which folds and unfolds."
+  (+test-magit-with-repo nil
+    (+test-magit--graph-repo)
+    (should (equal (+test-magit--git "show" "--format=" "HEAD") ""))
+    (with-current-buffer (+test-magit--show-commit "HEAD")
+      (should (equal (+test-magit--listed-files) '("g.txt")))
+      (let ((diffs (+test-magit--file-diffs)))
+        (should (equal (mapcar #'car diffs) '("g.txt")))
+        (should (string-match-p "^\\+g$" (+test-magit--section-text (cdar diffs))))
+        (+test-magit--should-fold (cdar diffs))))))
+
+(ert-deftest magit/resolved-merge-shows-each-file-s-diff ()
+  "A merge whose conflict was resolved: every file it lists has its diff
+against the first parent, the one git merged by itself too."
+  (+test-magit-with-repo nil
+    (+test-magit--conflict-repo)
+    (with-current-buffer (+test-magit--show-commit "HEAD")
+      (should (equal (+test-magit--listed-files) '("f.txt" "g.txt")))
+      (let ((diffs (+test-magit--file-diffs)))
+        (should (equal (mapcar #'car diffs) '("f.txt" "g.txt")))
+        (should (string-match-p "^-main\n\\+both$" (+test-magit--section-text (cdar diffs))))
+        (should (string-match-p "^-base\n\\+side$" (+test-magit--section-text (cdadr diffs))))
+        (mapc (lambda (diff) (+test-magit--should-fold (cdr diff))) diffs)))))
+
+(ert-deftest magit/merge-combined-diff-from-the-menu ()
+  "In a merge's buffer, the diff menu (D) still changes to the combined and
+the dense combined diff (-X)."
+  (+test-magit-with-repo nil
+    (+test-magit--conflict-repo)
+    (save-window-excursion
+      (switch-to-buffer (+test-magit--show-commit "HEAD"))
+      (dolist (choice '(("c" . "combined") ("d" . "dense-combined")))
+        (execute-kbd-macro (kbd (format "M-x magit-diff-refresh RET - X %s g" (car choice))))
+        (should (member (concat "--diff-merges=" (cdr choice)) magit-buffer-diff-args))
+        (should-not (member "--diff-merges=first-parent" magit-buffer-diff-args))
+        (should (string-match-p "^- main\n -side\n\\+\\+both$" (buffer-string)))))))
+
+(ert-deftest magit/ordinary-commit-shows-the-same-diff ()
+  "A commit that isn't a merge: its list and its diffs are those Magit's own
+arguments give."
+  (+test-magit-with-repo nil
+    (+test-magit--conflict-repo)
+    (let ((diff (lambda ()
+                  (mapcar #'+test-magit--section-text
+                          (append (+test-magit--sections 'diffstat)
+                                  (+test-magit--sections 'file)))))
+          ours)
+      (with-current-buffer (+test-magit--show-commit "side")
+        (should (equal (mapcar #'car (+test-magit--file-diffs)) '("f.txt" "g.txt")))
+        (setq ours (funcall diff)))
+      (magit-show-commit "side" '("--stat" "--no-ext-diff"))
+      (with-current-buffer (magit-get-mode-buffer 'magit-revision-mode)
+        (should (equal magit-buffer-diff-args '("--stat" "--no-ext-diff")))
+        (should (equal (funcall diff) ours))))))
 
 ;; ====== IN THE WINDOW YOU'RE IN ======
 
