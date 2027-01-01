@@ -72,7 +72,8 @@ Other options go to `doom sync` (`-u`, `--rebuild`).
 It asks for a restart when:
 
 - `init.el` or `packages.el` changed;
-- a struct's slots changed, so a library or the config wasn't loaded;
+- a struct's slots changed, so a library or the config wasn't loaded. The pulled libraries built on that library aren't
+  loaded either: each is named;
 - a reload failed. It's named, and the others still run;
 - you ran it with `-u` or `--rebuild`, or `--no-reload` kept what it pulled from loading.
 

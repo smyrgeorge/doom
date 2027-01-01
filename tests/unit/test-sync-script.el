@@ -11,8 +11,9 @@
 ;; lib-reload.sh and config-reload.sh (and of emacsclient: yours never
 ;; reached), each noting what it's asked: the libraries pulled, then the
 ;; config's whole range; nothing with nothing pulled, --no-reload, doom sync
-;; failing, no Emacs; a restart asked for, and why; a reload failing named,
-;; the others run, 5.
+;; failing, no Emacs; a restart asked for, and why; the libraries built on one
+;; whose struct's slots changed not loaded; a reload failing named, the others
+;; run, 5.
 
 (require 'cl-lib)
 
@@ -239,29 +240,35 @@ doom sync run all the same. Not a repository: said too."
 
 ;; ====== WHAT IT PULLED, LOADED ======
 
-(defun +test-sync-script--library (home name)
-  "NAME's working copy in HOME's dev/, a commit behind its remote."
+(defun +test-sync-script--library (home name &optional requires)
+  "NAME's working copy in HOME's dev/, a commit behind its remote, its .el
+requiring REQUIRES, a library."
   (let* ((remote (make-temp-file (+test-tmp-file "sync-script/remote-") t))
          (library (expand-file-name (concat "dev/" name) home)))
     (make-directory library t)
     (+test-sync-script--git remote "init" "-q" "--bare")
     (+test-sync-script--git library "init" "-q")
     (+test-sync-script--git library "remote" "add" "origin" remote)
-    (+test-sync-script--git library "commit" "-q" "--allow-empty" "-m" "Begun")
+    (with-temp-file (expand-file-name (concat name ".el") library)
+      (when requires (insert (format "(require '%s)\n" requires)))
+      (insert (format "(provide '%s)\n" name)))
+    (+test-sync-script--git library "add" ".")
+    (+test-sync-script--git library "commit" "-q" "-m" "Begun")
     (+test-sync-script--git library "commit" "-q" "--allow-empty" "-m" "More")
     (+test-sync-script--git library "push" "-qu" "origin" "main")
     (+test-sync-script--git library "reset" "-q" "--hard" "HEAD~1")))
 
 (defun +test-sync-script--pulled (files libraries &optional status)
   "A config whose remote has a commit more for each of FILES, and a HOME
-with LIBRARIES a commit behind theirs; doom sync ends with STATUS:
+with LIBRARIES (each a name, or (NAME REQUIRED)) a commit behind theirs; doom
+sync ends with STATUS:
 \(DIR HOME-VARIABLE RANGE), RANGE what the config's reload is given."
   (let* ((dir (+test-sync-script--dir status))
          (other (+test-sync-script--repo dir))
          (home (make-temp-file (+test-tmp-file "sync-script/home-") t))
          (old (+test-sync-script--git dir "rev-parse" "HEAD")))
     (dolist (file files) (+test-sync-script--commit other file))
-    (dolist (library libraries) (+test-sync-script--library home library))
+    (dolist (library libraries) (apply #'+test-sync-script--library home (ensure-list library)))
     (list dir (concat "HOME=" home)
           (concat old ".." (+test-sync-script--git other "rev-parse" "HEAD")))))
 
@@ -352,6 +359,42 @@ saying why."
       (let ((run (+test-sync-script--run dir nil option)))
         (should (= (car run) 0))
         (should (string-suffix-p (concat ": " why) (+test-sync-script--last run)))))))
+
+(ert-deftest sync-script/built-on-one-whose-slots-changed ()
+  "A library refused as a struct's slots changed (4): those pulled that
+require it aren't loaded, named, and why; the others and the config are. 0."
+  (pcase-let* ((`(,dir ,home ,range) (+test-sync-script--pulled
+                                      '("a.el") '("agent-workspace" ("agent-workspace-telegram" "agent-workspace")
+                                                  "agent-panel"))))
+    (+test-sync-script--status dir "agent-workspace" 4)
+    (let ((run (+test-sync-script--run dir (list home))))
+      (should (= (car run) 0))
+      (should (equal (cdr (member "doom sync" (+test-sync-script--steps dir)))
+                     (list "lib-reload.sh agent-workspace --noted (noted)"
+                           "lib-reload.sh agent-panel --noted (noted)"
+                           (concat "config-reload.sh " range))))
+      (should (string-search "agent-workspace-telegram: not loaded: it's built on agent-workspace" (cdr run)))
+      (should (string-suffix-p (concat ": agent-workspace: a struct's slots changed, not loaded; "
+                                       "agent-workspace-telegram: built on agent-workspace, not loaded")
+                               (+test-sync-script--last run))))))
+
+(ert-deftest sync-script/built-on-it-through-another ()
+  "Through a library between them, pulled or not (then not named): the same."
+  (dolist (between '(t nil))
+    (ert-info ((format "the one between pulled: %s" between))
+      (pcase-let* ((`(,dir ,home ,_) (+test-sync-script--pulled
+                                      nil '("agent-ui" ("agent-workflow" "agent-ui")
+                                            ("agent-workspace" "agent-workflow")))))
+        (unless between
+          (+test-sync-script--git (expand-file-name "dev/agent-workflow" (substring home 5)) "pull" "-q"))
+        (+test-sync-script--status dir "agent-ui" 4)
+        (let ((run (+test-sync-script--run dir (list home))))
+          (should (= (car run) 0))
+          (should (equal (cdr (member "doom sync" (+test-sync-script--steps dir)))
+                         '("lib-reload.sh agent-ui --noted (noted)")))
+          (should (string-suffix-p "agent-workspace: built on agent-ui, not loaded" (+test-sync-script--last run)))
+          (should (eq between (and (string-search "agent-workflow: built on agent-ui" (+test-sync-script--last run))
+                                   t))))))))
 
 (ert-deftest sync-script/what-else-waits-for-a-restart ()
   "config-reload.sh naming something that waits for a restart (a file gone):

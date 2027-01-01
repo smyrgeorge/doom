@@ -15,13 +15,15 @@
 # 3. What got new commits is loaded into your Emacs, nothing else: each
 #    library (scripts/lib-reload.sh), then the config, all the commits pulled
 #    (scripts/config-reload.sh OLD..NEW). One failing is named, the others
-#    still loaded. No Emacs to reach: skipped, said.
+#    still loaded. One refused as a struct's slots changed: the libraries
+#    built on it, which have its slots' places compiled in, are skipped, said.
+#    No Emacs to reach: all skipped, said.
 # 4. Its last line says if Emacs is to restart, and why: init.el or
 #    packages.el changed, a struct's slots changed (nothing loaded of what
-#    has it), a reload failed, -u or --rebuild, --no-reload. Nothing pulled:
-#    restart it if you changed init.el or packages.el. It never restarts Emacs
-#    itself: a restart ends every agent's session (scripts/restart.sh, yours
-#    to run).
+#    has it, nor of the libraries built on it), a reload failed, -u or
+#    --rebuild, --no-reload. Nothing pulled: restart it if you changed init.el
+#    or packages.el. It never restarts Emacs itself: a restart ends every
+#    agent's session (scripts/restart.sh, yours to run).
 #
 #   scripts/sync.sh              doom sync, what was pulled loaded
 #   scripts/sync.sh --no-reload  nothing loaded into your Emacs
@@ -173,6 +175,24 @@ reloaded() {
   esac
 }
 
+# The libraries not to load on: each refused (4), and each built on one,
+# HELD_BY the refused one it comes from.
+held=() held_by=()
+# NAME, built on one of them (it requires it, or a part of it): held too, by
+# HOLDER. doom sync compiled it with the new slots' places, and your Emacs
+# holds records made before.
+holds() {
+  local i
+  for ((i = 0; i < ${#held[@]}; i++)); do
+    if grep -qsF "(require '${held[i]}" "$DEV_DIR/$1"/*.el; then
+      HOLDER=${held_by[i]}
+      held+=("$1") held_by+=("$HOLDER")
+      return 0
+    fi
+  done
+  return 1
+}
+
 if [ "$config" = 1 ] && [ -n "$config_old" ]; then
   # config-reload.sh says these wait for a restart, and ends with 0.
   while IFS= read -r file; do
@@ -193,10 +213,21 @@ elif ! emacs_there; then
   skipped=1
   ui_warn "no Emacs to reach ($EMACSCLIENT): the reload skipped"
 else
-  for name in ${libs[@]+"${libs[@]}"}; do
-    code=0
-    lib_reload "$name" --noted "$tmp/$name" || code=$?
-    reloaded "$name" "$code"
+  # Each after those it's built on (DEV_REPOS's order); one not pulled too, as
+  # another can be built on it.
+  for name in $present; do
+    pulled=0
+    case " ${libs[*]-} " in *" $name "*) pulled=1 ;; esac
+    if holds "$name"; then
+      [ "$pulled" = 1 ] || continue
+      ui_warn "$name: not loaded: it's built on $HOLDER, whose struct's slots changed"
+      reasons+=("$name: built on $HOLDER, not loaded")
+    elif [ "$pulled" = 1 ]; then
+      code=0
+      lib_reload "$name" --noted "$tmp/$name" || code=$?
+      reloaded "$name" "$code"
+      [ "$code" != 4 ] || { held+=("$name"); held_by+=("$name"); }
+    fi
   done
   if [ "$config" = 1 ] && [ -z "$config_old" ]; then
     # Pulled by a sync.sh from before it told.
