@@ -994,28 +994,52 @@ prompt the last one), TYPED in it."
       (insert typed))
     buffer))
 
+(defun +test-agent-shell--put (typed no-focus)
+  "Put an issue in a session's prompt holding TYPED, point at its end, with
+NO-FOCUS or not, then type \"|\" at point there. The prompt before typing,
+what agent-shell says it inserted, and the prompt after."
+  (let ((shell (+test-agent-shell--prompted typed))
+        (agent-shell-prefer-viewport-interaction nil)
+        (agent-shell-display-action '(display-buffer-same-window)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'shell-maker-busy) #'ignore))
+          (save-window-excursion
+            (with-temp-buffer
+              (let ((result (agent-shell-insert :text "Beads issue t-1: Fix it" :no-focus no-focus
+                                                :shell-buffer shell)))
+                (should (eq (eq (window-buffer) shell) (not no-focus)))
+                (with-current-buffer shell
+                  (let ((prompt (lambda ()
+                                  (buffer-substring-no-properties
+                                   (marker-position (cdr comint-last-prompt)) (point-max)))))
+                    (list (funcall prompt)
+                          (buffer-substring-no-properties (alist-get :start result)
+                                                          (alist-get :end result))
+                          (progn (insert "|") (funcall prompt)))))))))
+      (kill-buffer shell))))
+
 (ert-deftest agent-shell/text-put-in-an-empty-prompt ()
-  "Text put in the prompt, not sent (agent-shell's own insertion): in an
-empty prompt, or one holding only blanks, in their place, no blank line
-before it; after what was typed, two lines below as agent-shell puts it;
-sent: as agent-shell does."
-  (cl-letf (((symbol-function 'shell-maker-busy) #'ignore))
-    (let ((agent-shell-prefer-viewport-interaction nil)
-          (put (lambda (typed)
-                 (let ((shell (+test-agent-shell--prompted typed)))
-                   (unwind-protect
-                       (with-temp-buffer
-                         (let ((result (agent-shell-insert :text "Beads issue t-1: Fix it" :no-focus t
-                                                           :shell-buffer shell)))
-                           (with-current-buffer shell
-                             (list (buffer-substring-no-properties (marker-position (cdr comint-last-prompt))
-                                                                   (point-max))
-                                   (buffer-substring-no-properties (alist-get :start result)
-                                                                   (alist-get :end result))))))
-                     (kill-buffer shell))))))
-      (should (equal (funcall put "") '("Beads issue t-1: Fix it" "Beads issue t-1: Fix it")))
-      (should (equal (car (funcall put "  \n ")) "Beads issue t-1: Fix it"))
-      (should (equal (funcall put "Look at")
-                     '("Look at\n\nBeads issue t-1: Fix it" "\n\nBeads issue t-1: Fix it"))))))
+  "Text put in the prompt without the focus, not sent (agent-shell's own
+insertion): in an empty prompt, or one holding only blanks, in their place,
+no blank line before it; after what was typed, two lines below as
+agent-shell puts it."
+  (should (equal (+test-agent-shell--put "" t)
+                 '("Beads issue t-1: Fix it" "Beads issue t-1: Fix it"
+                   "|Beads issue t-1: Fix it")))
+  (should (equal (car (+test-agent-shell--put "  \n " t)) "Beads issue t-1: Fix it"))
+  (should (equal (+test-agent-shell--put "Look at" t)
+                 '("Look at\n\nBeads issue t-1: Fix it" "\n\nBeads issue t-1: Fix it"
+                   "Look at|\n\nBeads issue t-1: Fix it"))))
+
+(ert-deftest agent-shell/text-put-in-a-prompt-with-the-focus ()
+  "Text put in the prompt with the focus: agent-shell's line for a question
+about it stays above it, point on it; after what was typed too."
+  (dolist (typed '("" "  \n "))
+    (should (equal (+test-agent-shell--put typed nil)
+                   '("\n\nBeads issue t-1: Fix it" "\n\nBeads issue t-1: Fix it"
+                     "|\n\nBeads issue t-1: Fix it"))))
+  (let ((put (+test-agent-shell--put "Look at" nil)))
+    (should (equal (car put) "Look at\n\n\n\nBeads issue t-1: Fix it"))
+    (should (equal (nth 2 put) "Look at\n\n|\n\nBeads issue t-1: Fix it"))))
 
 ;;; test-agent-shell.el ends here
