@@ -1,8 +1,8 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
 ;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
 ;; its glide and good-scroll (glide.el); the tabs' and the mode line's bars
-;; without an image; the hex view's program, the usual Emacs's. Loaded from
-;; config/editor.el, in neomacs only (docs/neomacs.md).
+;; without an image; the tabs' hover; the hex view's program, the usual Emacs's.
+;; Loaded from config/editor.el, in neomacs only (docs/neomacs.md).
 
 (defvar dirvish-mode-line-bar-image-width)
 (declare-function dirvish--mode-line-height "dirvish")
@@ -68,6 +68,30 @@ colour is none. The line's text is centred in it, as beside an image with
     (+my/neomacs-bar nil dirvish-mode-line-bar-image-width
                      (dirvish--mode-line-height fullframe-p header)
                      (if header 'header-line 'mode-line))))
+
+;; THE TABS' HOVER
+;; With `tab-line-highlight' as their `mouse-face', neomacs lost a tab's
+;; highlight and its help from letter to letter (doom-dwft); over the current
+;; tab, whose own colours themes give that face, only the icon and the ✕ had
+;; one: it makes no hover area of text whose `mouse-face' looks as its face.
+;; With a face in explicit colours, each tab its own, both stay. Found by
+;; trying: why the named face doesn't hold isn't known. Neither no help nor
+;; help in a tooltip changed it.
+;; The background is a little of the current tab's text over its own: lighter
+;; in a dark theme, darker in a light one.
+(defun +my/neomacs-tab-hover ()
+  "A new face for a tab under the mouse, unlike the tabs' own, in the theme's
+colours."
+  (let ((bg (face-background 'tab-line-tab-current nil t))
+        (fg (face-foreground 'tab-line-tab-current nil t)))
+    (if (and (fboundp 'doom-blend) bg fg (color-defined-p bg) (color-defined-p fg))
+        (list (list :background (doom-blend fg bg 0.1)) 'tab-line-highlight)
+      (list 'tab-line-highlight))))
+
+(defadvice! +my/neomacs-tabs-hover-a (tab)
+  "TAB with a hover face of its own (see THE TABS' HOVER)."
+  :filter-return #'+my/tabs-format
+  (propertize tab 'mouse-face (+my/neomacs-tab-hover)))
 
 ;; THE HEX VIEW
 ;; `hexl-mode' runs the program hexl, which Emacs ships beside itself; neomacs

@@ -13,6 +13,7 @@ own.
 | [Error stripe](editor.md#error-stripe) | An image | Rows of coloured text: neomacs shows a new image empty for a moment, so the stripe flashed |
 | [Project sidebar](sidebar.md) | The row under the mouse is highlighted | It isn't: neomacs drops that highlight at each redraw, so a clicked row flashed. The current row still is |
 | The bars at the left of each tab, of the mode line and of Dirvish's lines | Images | Coloured spaces that look the same: neomacs painted the images black |
+| A [tab](editor.md#tabs-per-window) under the mouse | In the current tab's colours | A little lighter than the current tab (darker in a light theme), the current one too: with the theme's own face, neomacs lost the highlight and the help between letters |
 | Answers from web pages ([drawings](drawings.md), PDF, HTML) | An event, handled when Emacs reads its input | Neomacs calls the function that waits for the answer itself |
 | Hex view (`M-x hexl-mode`) | Its own `hexl` program | The usual Emacs's, as neomacs ships none: it needs the usual Emacs installed |
 
@@ -56,7 +57,7 @@ the part itself checks nothing:
 - Leave `init.el` and `packages.el` the same for both: they share one Doom build, so a `doom sync` for one would change
   the other.
 
-Today `config/editor/neomacs.el` has the scrolling, the bars and the hex view, `config/stripe/neomacs.el` the stripe,
-`config/treemacs/neomacs.el` the sidebar's rows, and `config/webkit/neomacs.el` the web pages' answers. Those of
-`emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep. That of `emacs` also finds the
+Today `config/editor/neomacs.el` has the scrolling, the bars, the tabs' hover and the hex view, `config/stripe/neomacs.el`
+the stripe, `config/treemacs/neomacs.el` the sidebar's rows, and `config/webkit/neomacs.el` the web pages' answers. Those
+of `emacs`, `tiling`, `treemacs`, `commit` and `merge` have the window parameters to keep. That of `emacs` also finds the
 closed windows, whose highlights are then removed from the buffers they showed: neomacs doesn't list them itself.
