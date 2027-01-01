@@ -53,4 +53,4 @@ What each file and folder of this config is for.
 | `.whisper/` | whisper.cpp and its models, for [voice input](voice.md), put there by `scripts/whisper.sh`; kept out of git |
 
 A large feature is a file and a folder. `config/NAME.el` holds its settings and keys, and loads its code from
-`config/NAME/`.
+`config/NAME/`. What it does differently in neomacs is in `config/NAME/neomacs.el` ([Neomacs](neomacs.md)).
