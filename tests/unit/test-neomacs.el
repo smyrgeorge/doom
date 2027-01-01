@@ -1,8 +1,8 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling (config/editor/neomacs.el) and its stripe, without an image
-;; (config/stripe/neomacs.el).
+;; scrolling and its bars (config/editor/neomacs.el) and its stripe
+;; (config/stripe/neomacs.el), both without an image.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -147,6 +147,78 @@ several times within it)."
 (ert-deftest neomacs/the-cursor-s-line-whole ()
   "As in Emacs: asked of redisplay once pixel scrolling is on."
   (should (eq (default-value 'make-cursor-line-fully-visible) #'+my/smooth-cursor-line-whole-p)))
+
+;; ====== ITS BARS ======
+
+(defun +test-neomacs--bar (bar)
+  "BAR's width, height, ascent and face; an error if it isn't a space."
+  (should (equal (substring-no-properties bar) " "))
+  (pcase (get-text-property 0 'display bar)
+    (`(space :width (,width) :height (,height) :ascent (,ascent))
+     (list width height ascent (get-text-property 0 'face bar)))
+    (other (ert-fail (list "not a space" other)))))
+
+(defmacro +test-neomacs--graphic (&rest body)
+  "BODY as in a graphical frame, its font 13 pixels above the line, 4 below."
+  (declare (indent 0))
+  `(cl-letf (((symbol-function 'display-graphic-p) (lambda (&rest _) t))
+             ((symbol-function 'face-font) (lambda (&rest _) "font"))
+             ((symbol-function 'font-info) (lambda (&rest _) (vector "" "" 13 17 0 0 0 8 13 4))))
+     ,@body))
+
+(ert-deftest neomacs/the-tabs-bar-without-an-image ()
+  "As wide and tall as the image, in its colour, the text centred in it."
+  (+test-neomacs--graphic
+    (let ((+my/tabs-bar-width 2) (+my/tabs-height 22))
+      (should (equal (+test-neomacs--bar (+my/tabs-bar "#51afef"))
+                     '(2 22 16 (:background "#51afef")))))
+    (let ((+my/tabs-bar-width 3) (+my/tabs-height 30))
+      (should (equal (+test-neomacs--bar (+my/tabs-bar "#ff0000"))
+                     '(3 30 20 (:background "#ff0000")))))))
+
+(ert-deftest neomacs/a-tab-s-bar-is-the-tab-s ()
+  "In the tab's text: the accent colour on the current tab, the tab's own on
+the others; a click on it and the hover the tab's."
+  (require 'tab-line)
+  (+test-with-reset
+    (let ((a (generate-new-buffer "a")) (b (generate-new-buffer "b")))
+      (switch-to-buffer a)
+      (cl-letf (((symbol-function '+my/tabs--fit) (lambda (label make _) (funcall make label)))
+                ((symbol-function 'face-background) (lambda (face &rest _) (symbol-name face))))
+        (+test-neomacs--graphic
+          (pcase-dolist (`(,tab ,colour) `((,a "highlight") (,b "tab-line-tab-inactive")))
+            (let ((text (+my/tabs-format tab (list a b))))
+              (should (equal (nth 3 (+test-neomacs--bar (substring text 0 1))) (list :background colour)))
+              (should (eq (get-text-property 0 'tab text) tab))
+              (should (eq (get-text-property 0 'keymap text) tab-line-tab-map))
+              (should (eq (get-text-property 0 'mouse-face text) 'tab-line-highlight)))))))))
+
+(ert-deftest neomacs/the-mode-line-s-bar-without-an-image ()
+  "In its face's background; with none (other windows'), in the line's own
+foreground, as Emacs paints it. None without a size, as the package's."
+  (require 'doom-modeline)
+  (cl-letf (((symbol-function 'face-background)
+             (lambda (face &rest _) (and (eq face 'doom-modeline-bar) "#51afef"))))
+    (+test-neomacs--graphic
+      (should (equal (+test-neomacs--bar (doom-modeline--create-bar-image 'doom-modeline-bar 3 21))
+                     '(3 21 15 (:background "#51afef"))))
+      (should (equal (+test-neomacs--bar (doom-modeline--create-bar-image 'doom-modeline-bar-inactive 3 21))
+                     '(3 21 15 (:inverse-video t))))
+      (should-not (doom-modeline--create-bar-image 'doom-modeline-bar 0 21))
+      (should-not (doom-modeline--create-bar-image 'doom-modeline-bar 3 nil)))))
+
+(ert-deftest neomacs/dirvish-s-bars-without-an-image ()
+  "Its mode line's and its header line's, each as tall as its line, in the
+line's own foreground; none on a text terminal."
+  (require 'dirvish)
+  (let ((dirvish-mode-line-bar-image-width 3)
+        (dirvish-mode-line-height 21)
+        (dirvish-header-line-height '(25 . 35)))
+    (+test-neomacs--graphic
+      (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img nil nil)) '(3 21 15 (:inverse-video t))))
+      (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img nil t)) '(3 25 17 (:inverse-video t))))
+      (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img t t)) '(3 35 22 (:inverse-video t)))))
+    (should-not (dirvish--mode-line-bar-img nil nil))))
 
 ;; ====== ITS STRIPE ======
 
