@@ -1,7 +1,7 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling and its bars (config/editor/neomacs.el), its stripe
+;; scrolling, its bars and its current tab's hover (config/editor/neomacs.el), its stripe
 ;; (config/stripe/neomacs.el), both without an image, and the window parameters
 ;; a pane brought back keeps (the other neomacs.el parts). Its sidebar's rows:
 ;; test-treemacs.el.
@@ -200,7 +200,33 @@ the others; a click on it and the hover the tab's."
               (should (equal (nth 3 (+test-neomacs--bar (substring text 0 1))) (list :background colour)))
               (should (eq (get-text-property 0 'tab text) tab))
               (should (eq (get-text-property 0 'keymap text) tab-line-tab-map))
-              (should (eq (get-text-property 0 'mouse-face text) 'tab-line-highlight)))))))))
+              (should (get-text-property 0 'mouse-face text)))))))))
+
+(ert-deftest neomacs/the-current-tab-s-hover-not-its-own-face ()
+  "All over the current tab, whether its window is selected, a hover
+background unlike the tab's own, in a dark theme and in a light one; the
+other tabs' the theme's."
+  (require 'tab-line)
+  (require 'doom-themes)                ; `doom-blend'
+  (+test-with-reset
+    (let ((a (generate-new-buffer "a")) (b (generate-new-buffer "b")))
+      (switch-to-buffer a)
+      (pcase-dolist (`(,bg ,fg) '(("#282c34" "#bbc2cf") ("#fafafa" "#383a42") ("#000000" "#ffffff")))
+        (dolist (selected '(t nil))
+          (cl-letf (((symbol-function '+my/tabs--fit) (lambda (label make _) (funcall make label)))
+                    ((symbol-function 'face-background) (lambda (&rest _) bg))
+                    ((symbol-function 'face-foreground) (lambda (&rest _) fg))
+                    ((symbol-function 'color-defined-p) #'stringp)
+                    ((symbol-function 'mode-line-window-selected-p) (lambda () selected)))
+            (let* ((current (+my/tabs-format a (list a b)))
+                   (other (+my/tabs-format b (list a b)))
+                   (hover (get-text-property 0 'mouse-face current))
+                   (colour (plist-get (car hover) :background)))
+              (should (string-prefix-p "#" colour))
+              (should-not (equal colour bg))
+              (should (eq (cadr hover) 'tab-line-highlight))
+              (should-not (text-property-not-all 0 (length current) 'mouse-face hover current))
+              (should-not (text-property-not-all 0 (length other) 'mouse-face 'tab-line-highlight other)))))))))
 
 (ert-deftest neomacs/the-mode-line-s-bar-without-an-image ()
   "In its face's background; with none (other windows'), in the line's own

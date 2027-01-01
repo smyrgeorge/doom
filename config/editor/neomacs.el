@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
 ;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
 ;; its glide and good-scroll (glide.el); the tabs' and the mode line's bars
-;; without an image. Loaded from config/editor.el, in neomacs only
+;; without an image; the current tab's hover. Loaded from config/editor.el, in neomacs only
 ;; (docs/neomacs.md).
 
 (defvar dirvish-mode-line-bar-image-width)
@@ -68,3 +68,25 @@ colour is none. The line's text is centred in it, as beside an image with
     (+my/neomacs-bar nil dirvish-mode-line-bar-image-width
                      (dirvish--mode-line-height fullframe-p header)
                      (if header 'header-line 'mode-line))))
+
+;; THE CURRENT TAB'S HOVER
+;; Themes give `tab-line-highlight' the current tab's own colours, and neomacs
+;; makes no hover area of text whose `mouse-face' looks as its face: over the
+;; current tab only its icon and its ✕ were one (doom-dwft). Its background
+;; there is a little of its text's colour over its own: lighter in a dark
+;; theme, darker in a light one.
+(defun +my/neomacs-tab-hover ()
+  "The current tab's face under the mouse, unlike its own, in the theme's
+colours."
+  (let ((bg (face-background 'tab-line-tab-current nil t))
+        (fg (face-foreground 'tab-line-tab-current nil t)))
+    (if (and (fboundp 'doom-blend) bg fg (color-defined-p bg) (color-defined-p fg))
+        `((:background ,(doom-blend fg bg 0.1)) tab-line-highlight)
+      'tab-line-highlight)))
+
+(defadvice! +my/neomacs-tabs-hover-a (tab)
+  "The current tab with a hover face of its own (see THE CURRENT TAB'S HOVER)."
+  :filter-return #'+my/tabs-format
+  (if (get-text-property 0 'selected tab)
+      (propertize tab 'mouse-face (+my/neomacs-tab-hover))
+    tab))
