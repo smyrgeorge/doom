@@ -1,8 +1,9 @@
 ;;; $DOOMDIR/config/editor/neomacs.el -*- lexical-binding: t; -*-
 ;; The editor in neomacs: its own scrolling, by pixels, instead of ultra-scroll,
 ;; its glide and good-scroll (glide.el); the tabs' and the mode line's bars
-;; without an image; the tabs' hover; the hex view's program, the usual Emacs's.
-;; Loaded from config/editor.el, in neomacs only (docs/neomacs.md).
+;; without an image; the tabs' hover; the ligatures; the hex view's program, the
+;; usual Emacs's. Loaded from config/editor.el, in neomacs only
+;; (docs/neomacs.md).
 
 (defvar dirvish-mode-line-bar-image-width)
 (declare-function dirvish--mode-line-height "dirvish")
@@ -92,6 +93,23 @@ colours."
   "TAB with a hover face of its own (see THE TABS' HOVER)."
   :filter-return #'+my/tabs-format
   (propertize tab 'mouse-face (+my/neomacs-tab-hover)))
+
+;; THE LIGATURES
+;; Doom's ligatures module turns them on only in a build that names NS or
+;; HarfBuzz. Neomacs names neither, yet draws them: done here as the module
+;; does, unless the module did it (a neomacs that passes its check), or there's
+;; no module or no ligature package.
+(defvar +ligatures-alist)
+(declare-function ligature-set-ligatures "ligature")
+
+(when (and (bound-and-true-p +ligatures-alist)
+           (fboundp 'global-ligature-mode)
+           (not (bound-and-true-p global-ligature-mode))
+           (not (memq 'global-ligature-mode (bound-and-true-p doom-init-ui-hook))))
+  (after! ligature
+    (pcase-dolist (`(,modes . ,ligatures) +ligatures-alist)
+      (ligature-set-ligatures modes ligatures)))
+  (add-hook 'doom-init-ui-hook #'global-ligature-mode 'append))
 
 ;; THE HEX VIEW
 ;; `hexl-mode' runs the program hexl, which Emacs ships beside itself; neomacs

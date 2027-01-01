@@ -1,7 +1,7 @@
 ;;; $DOOMDIR/config/emacs/neomacs.el -*- lexical-binding: t; -*-
 ;; Windows in neomacs: their parameters kept when a layout is put back, the
-;; closed ones known. Loaded from config/emacs.el, in neomacs only
-;; (docs/neomacs.md).
+;; closed ones known, an attached pane fitted once drawn. Loaded from
+;; config/emacs.el, in neomacs only (docs/neomacs.md).
 
 ;; A PANE BACK AS IT WAS
 ;; A layout put back (`set-window-configuration': winner's undo,
@@ -50,3 +50,41 @@
     closed))
 
 (setq +my/deleted--windows-function #'+my/neomacs-dead-windows)
+
+;; A PANE FITTED ONCE DRAWN
+;; An attached pane fitted to its text (attached.el: the results grid) is
+;; fitted before it's first drawn. Until then neomacs counts its tab, header
+;; and mode lines as a line of text each; taller once drawn (a bar, an icon in
+;; them), they cut its last row. So it's fitted again, once, when it's drawn;
+;; not later: a height you give it stays.
+(defvar +my/neomacs-attached-drawn-hook nil
+  "Run in an attached buffer once its window is drawn, before it's fitted
+again: a feature that gave `+my/attached-fit' a height counted from its
+lines' counts it again.")
+
+(defvar +my/neomacs--refits nil
+  "The attached windows to fit again once drawn.")
+
+(defun +my/neomacs--refit (cell)
+  "CELL, an attached window fitted before it was drawn: drawn, then fitted
+again, if it's still there, showing the same buffer."
+  (let ((buffer (and (window-live-p cell) (window-buffer cell))))
+    (unwind-protect
+        (when buffer
+          (redisplay t)
+          (when (and (window-live-p cell)
+                     (+my/attached-window-p cell)
+                     (eq (window-buffer cell) buffer))
+            (with-current-buffer buffer
+              (run-hooks '+my/neomacs-attached-drawn-hook))
+            ;; CELL still in the list: this fit asks for no other.
+            (+my/attached--fit-cell cell)))
+      (setq +my/neomacs--refits (delq cell +my/neomacs--refits)))))
+
+(defadvice! +my/neomacs-attached-fit-a (cell)
+  "CELL, if it was fitted, to be fitted again once it's drawn."
+  :filter-return #'+my/attached--fit-cell
+  (when (and cell (not (memq cell +my/neomacs--refits)))
+    (push cell +my/neomacs--refits)
+    (run-at-time 0 nil #'+my/neomacs--refit cell))
+  cell)

@@ -1,10 +1,11 @@
 ;;; tests/unit/test-neomacs.el -*- lexical-binding: t; -*-
 ;; Neomacs (docs/neomacs.md): how config.el tells it from Emacs, and when; the
 ;; parts each program loads; then, loaded here as in neomacs, its own
-;; scrolling, its bars, its tabs' hover and its hex view's program
+;; scrolling, its bars, its tabs' hover, its ligatures and its hex view's program
 ;; (config/editor/neomacs.el), its stripe (config/stripe/neomacs.el), bars and
 ;; stripe without an image, the window parameters a pane brought back keeps (the
-;; other neomacs.el parts), and its closed windows (config/emacs/neomacs.el).
+;; other neomacs.el parts), its closed windows and a pane fitted once drawn
+;; (config/emacs/neomacs.el, config/database/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
 ;; test-webkit.el; its agent sessions' header: test-agent-shell.el.
 
@@ -28,7 +29,7 @@ or in Emacs: their names, none loaded."
 
 (defvar +test-neomacs--features
   '("config/emacs" "config/tiling" "config/treemacs" "config/commit" "config/merge" "config/stripe" "config/editor"
-    "config/webkit" "config/agent-shell")
+    "config/webkit" "config/agent-shell" "config/database")
   "The features with a part for neomacs.")
 
 (defvar +test-neomacs--in-emacs (apply #'+test-neomacs--loads nil +test-neomacs--features)
@@ -42,7 +43,7 @@ or in Emacs: their names, none loaded."
 (+test-load-module :ui 'smooth-scroll)
 (defvar +test-neomacs--module-hooks (list doom-first-input-hook doom-first-file-hook)
   "What Doom's smooth-scroll module waits for, before the config loads.")
-(+test-load "config/emacs" "config/emacs/childframe" "config/stripe" "config/editor")
+(+test-load "config/emacs" "config/emacs/childframe" "config/stripe" "config/editor" "config/database")
 (dolist (feature '("tiling" "treemacs" "commit" "merge"))
   (+test-load (format "config/%s/neomacs" feature)))
 
@@ -83,7 +84,7 @@ in both."
                  '("editor/glide")))
   (should (equal (seq-difference +test-neomacs--in-neomacs +test-neomacs--in-emacs)
                  '("emacs/neomacs" "tiling/neomacs" "treemacs/neomacs" "commit/neomacs" "merge/neomacs"
-                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "agent-shell/neomacs")))
+                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "agent-shell/neomacs" "database/neomacs")))
   (should (member "editor/smooth" +test-neomacs--in-neomacs)))
 
 (ert-deftest neomacs/a-part-per-neomacs-el ()
@@ -263,6 +264,53 @@ line's own foreground; none on a text terminal."
       (should (equal (+test-neomacs--bar (dirvish--mode-line-bar-img t t)) '(3 35 22 (:inverse-video t)))))
     (should-not (dirvish--mode-line-bar-img nil nil))))
 
+;; ====== ITS LIGATURES ======
+
+(defvar +ligatures-alist)
+(defvar doom-init-ui-hook)
+(defvar ligature-composition-table)
+(defvar global-ligature-mode)
+
+(defun +test-neomacs--ligatures (alist hook)
+  "`doom-init-ui-hook', HOOK before, and the ligatures set, once the part loads
+with ALIST as the module's."
+  (let ((+ligatures-alist alist)
+        (doom-init-ui-hook hook)
+        (ligature-composition-table nil)
+        (after-load-alist nil))
+    (+test-load "config/editor/neomacs")
+    (list doom-init-ui-hook ligature-composition-table)))
+
+(ert-deftest neomacs/ligatures-as-doom-s-module-sets-them ()
+  "The module's own for each mode, the mode on as the UI starts, after the
+others there: in code they're composed, in text they aren't."
+  (require 'ligature)
+  (pcase-let ((`(,hook ,table) (+test-neomacs--ligatures '((prog-mode "->" "!=" "==") (t)) '(ignore))))
+    (should (equal hook '(ignore global-ligature-mode)))
+    (let ((ligature-composition-table table))
+      (pcase-dolist (`(,mode ,composed) '((emacs-lisp-mode t) (text-mode nil)))
+        (with-temp-buffer
+          (funcall mode)
+          (ligature-mode 1)
+          (dolist (text '("->" "!=" "=="))
+            (let ((rule (seq-find (lambda (rule) (and (vectorp rule) (eq (aref rule 2) 'font-shape-gstring)
+                                                      (equal (string-match (aref rule 0) text) 0)
+                                                      (= (match-end 0) 2)))
+                                  (aref composition-function-table (aref text 0)))))
+              (should (eq (and rule t) composed)))))))))
+
+(ert-deftest neomacs/ligatures-left-alone ()
+  "Nothing set when the module did it, or the mode is on; without the module;
+without the package: no error."
+  (require 'ligature)
+  (let ((alist '((prog-mode "->"))))
+    (should (equal (+test-neomacs--ligatures alist '(global-ligature-mode)) '((global-ligature-mode) nil)))
+    (let ((global-ligature-mode t))
+      (should (equal (+test-neomacs--ligatures alist nil) '(nil nil))))
+    (should (equal (+test-neomacs--ligatures nil nil) '(nil nil)))
+    (cl-letf (((symbol-function 'global-ligature-mode) nil))
+      (should (equal (+test-neomacs--ligatures alist nil) '(nil nil))))))
+
 ;; ====== ITS HEX VIEW ======
 
 (defvar hexl-program)
@@ -325,13 +373,15 @@ where Linux has it; else in an Emacs.app."
 
 (ert-deftest neomacs/the-strip-as-rows ()
   "A row for each run of a colour, as tall as the run, no image: the same
-pixels as the image's, down to a single one."
+pixels as the image's, down to a single one. In the frame's own font: a
+smaller one widens the line numbers of every window."
   (let ((palette '((?\s . "None") (?t . "#111111") (?6 . "#ff0000"))))
     (dolist (pixels '("   ttt66 6  " "t" "6t6" "      " ""))
       (let ((text (+my/stripe--rows pixels 7 palette)))
         (should (equal (+test-neomacs--rows-pixels text palette) pixels))
         (should-not (string-suffix-p "\n" text))
         (dotimes (i (length text))
+          (should-not (plist-member (get-text-property i 'face text) :height))
           (pcase (get-text-property i 'display text)
             ('nil (should (eq (aref text i) ?\n))
                   (should (eq (get-text-property i 'line-height text) t)))
@@ -482,3 +532,78 @@ closed again, given again. The clean-up (deleted.el) asks for them there."
         (should-not (+my/neomacs-dead-windows))
         (set-window-configuration layout)
         (should-not (+my/neomacs-dead-windows))))))
+
+;; ====== A PANE FITTED ONCE DRAWN ======
+
+(defmacro +test-neomacs--fitting (&rest body)
+  "BODY with a buffer `view' of 3 lines attached below its source, in the
+window `cell', its mode line a line until drawn (`drawn'), then 2; each fit's
+lines in `fits', the last first."
+  (declare (indent 0))
+  `(+test-with-reset
+     (let* ((+my/attached--buffers nil)
+            (+my/neomacs--refits nil)
+            (source (+test-buffer "source.txt" "source"))
+            (view (+test-buffer "view" "one\ntwo\nthree"))
+            (drawn nil) (fits nil) cell)
+       (cl-letf (((symbol-function 'redisplay) (lambda (&rest _) (setq drawn t)))
+                 ((symbol-function 'fit-window-to-buffer)
+                  (lambda (window _max least &rest _)
+                    (let ((lines (max least (+ 3 (if drawn 2 1)))))
+                      (push lines fits)
+                      (window-resize window (- lines (window-total-height window)) nil t)))))
+         (unwind-protect
+             (progn
+               (switch-to-buffer source)
+               (setq cell (+my/attached-show view source 'below))
+               ,@body)
+           (+my/attached-close view))))))
+
+(ert-deftest neomacs/an-attached-pane-fitted-again-once-drawn ()
+  "Fitted before it's drawn, several times: once more after, its last row
+whole; then never by itself: a height you give it stays."
+  (+test-neomacs--fitting
+    (+my/attached-fit view 1)
+    (+my/attached-fit view 1)
+    (should (equal fits '(4 4)))
+    (should (= (window-total-height cell) 4))
+    (+test-timers-run)
+    (should (equal fits '(5 4 4)))
+    (should (= (window-total-height cell) 5))
+    (should-not +my/neomacs--refits)
+    (window-resize cell 2 nil t)
+    (+test-timers-run)
+    (should (= (window-total-height cell) 7))
+    (should (= (length fits) 3))))
+
+(ert-deftest neomacs/an-attached-pane-gone-not-fitted-again ()
+  "Closed, or showing another buffer, before it's drawn: left alone."
+  (+test-neomacs--fitting
+    (+my/attached-fit view 1)
+    (+my/attached-close view)
+    (should-not (window-live-p cell))
+    (+test-timers-run)
+    (should (= (length fits) 1))
+    (should-not +my/neomacs--refits))
+  (+test-neomacs--fitting
+    (+my/attached-fit view 1)
+    (set-window-dedicated-p cell nil)
+    (cl-letf (((symbol-function 'redisplay)
+               (lambda (&rest _) (set-window-buffer cell (+test-buffer "other" "x")))))
+      (+test-timers-run))
+    (should (= (length fits) 1))
+    (should-not +my/neomacs--refits)))
+
+(ert-deftest neomacs/a-grid-s-fewest-lines-counted-once-drawn ()
+  "The results grid's fewest lines (with pins, from its lines' heights):
+counted again once it's drawn; another attached buffer's left."
+  (+test-neomacs--fitting
+    (+my/attached-fit view 6)
+    (cl-letf (((symbol-function '+my/database-results--min-lines) (lambda () (if drawn 8 7))))
+      (+test-timers-run)
+      (should (equal fits '(6 6)))
+      (with-current-buffer view (setq major-mode '+my/database-results-mode))
+      (setq drawn nil)
+      (+my/attached-fit view 7)
+      (+test-timers-run)
+      (should (equal fits '(8 7 6 6))))))
