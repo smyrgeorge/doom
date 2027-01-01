@@ -235,11 +235,12 @@ their adapters. Set in config.el, or in .local/init.el.")
 ;; file, a diff (Magit's too) or any other buffer, shown under them. SPC o c
 ;; offers to put them in the new session's prompt (`annotations' in
 ;; `agent-shell-context-sources', config.el), SPC o n s submits them to the
-;; project's session; sent, they're gone from the buffer.
+;; project's session, or, with agents of its crew live, to who you pick
+;; (config/agent-shell/comments.el); sent, they're gone from the buffer.
 (map! :leader
       (:prefix ("o n" . "comments for the agent")
        :desc "Comment / edit the comment" "n" #'agent-shell-annotate
-       :desc "Send them all"              "s" #'agent-shell-annotation-submit-all
+       :desc "Send them all"              "s" #'+my/agent-shell-comments-send
        :desc "Delete the one here"        "d" #'agent-shell-annotation-delete
        :desc "Delete them all"            "D" #'agent-shell-annotation-clear-all
        :desc "Next comment"               "]" #'agent-shell-annotation-next
@@ -352,6 +353,7 @@ their adapters. Set in config.el, or in .local/init.el.")
 (load! "agent-shell/nyan")
 (load! "agent-shell/busy")
 (load! "agent-shell/here")
+(load! "agent-shell/comments")
 (load! "agent-shell/permissions")
 (load! "agent-shell/skills")
 (load! "agent-shell/skills-sync")

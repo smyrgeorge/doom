@@ -132,7 +132,7 @@ Most other buffers work as well, but not a session's.
 | Key | Action |
 |---|---|
 | `SPC o n n` | Comment on the line, or the selected lines. On a line with a comment, edit it |
-| `SPC o n s` | Send the buffer's comments to the project's session |
+| `SPC o n s` | Send the buffer's comments to the project's session, or [ask who gets them](#who-gets-the-comments) |
 | `SPC o n ]` / `SPC o n [` | The next / previous comment |
 | `SPC o n d` | Delete the comment on the line |
 | `SPC o n D` | Delete all the buffer's comments |
@@ -146,6 +146,21 @@ Most other buffers work as well, but not a session's.
 - `SPC o n s` only adds them to the prompt if you had typed something there. While the agent works, they wait for its
   turn to end.
 - Comments aren't saved. Closing their buffer, or Emacs, asks first.
+
+### Who gets the comments
+
+When agents of the project's [crew](agent-workspace.md) are running, `SPC o n s` asks who gets the comments, in this
+order:
+
+1. **New session**
+2. **The crew's running agents**, each with its name in its colour, `crew`, its role and what it's doing
+3. **The project's other running sessions**
+4. **Resume an earlier session**, which then asks which one. Conversations already open in a running session aren't
+   listed.
+
+- Quit the question, and the comments stay in the buffer.
+- An agent still waking up can't take them yet. The comments stay, to send again in a moment.
+- In a file of an agent's own worktree, `SPC o n s` asks nothing: they go to that agent.
 
 ## Drawing for the agent
 
