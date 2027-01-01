@@ -61,8 +61,9 @@
 # lib-check.sh passed on; lib-reload.sh's own (EMACSCLIENT...) go on to it.
 # Exit status: 0 pushed or landed (or nothing to) and loaded, 1 refused or
 # failed (said why), 2 a wrong use, 3 no Emacs to load it into (pushed or
-# landed all the same). For scripts/flow-publish.sh (LIB_ISSUE_BRANCH set), told
-# apart from the other failures: 10 its commit is to check first (rebased, or
+# landed all the same), 4 pushed or landed, not loaded: a struct's slots
+# changed, and Emacs is to restart. For scripts/flow-publish.sh
+# (LIB_ISSUE_BRANCH set), told apart from the other failures: 10 its commit is to check first (rebased, or
 # no pass recorded), 11 its commits conflict, 12 pushed or landed, but it
 # doesn't compile or load in your Emacs.
 
@@ -381,6 +382,8 @@ case $status in
   0) ;;
   3) ui_error "lib-push.sh: $name $where, not loaded: no Emacs to reach; lib-reload.sh $name once it runs"
      exit 3 ;;
+  4) ui_error "lib-push.sh: $name $where, not loaded: the slots of a struct your Emacs holds changed, above. Nothing to fix: restart Emacs (scripts/restart.sh, the user's to run), which loads it"
+     exit 4 ;;
   12) ui_error "lib-push.sh: $name $where, not loaded: it doesn't compile or load in your Emacs"
      exit 12 ;;
   *) ui_error "lib-push.sh: $name $where, not loaded: lib-reload.sh $name once fixed"

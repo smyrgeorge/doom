@@ -306,6 +306,8 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
   - Makes straight's build folder match the working copy: a new file linked (its recipe's `bin/`, `skills/`...
     too), a link to a file gone removed.
   - Compiles it there with the Emacs's own program, in a process of its own.
+  - Compares the library's structs with Emacs's, and loads nothing if one can't be changed in place
+    ([A struct's slots changed](#a-structs-slots-changed)).
   - Loads into Emacs the files it had loaded, in its `-parts.el` order, then those it loaded on first use (agent-ui's
     types), and empties its caches.
   - Sets a `defvar` or `defcustom` whose default changed (a table's new entry, a new default) to its new one, as a
@@ -317,8 +319,8 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 - **One load at a time,** this script's or `config-reload.sh`'s, whoever starts it: another waits, saying which it waits
   for (`LOAD_LOCK`, `~/.cache/agent-libraries/load.lock`).
 - **What keeps running:** runs, crews and canvases. Their functions change, their state doesn't.
-  - If a struct's slots, or the shape of a file a library saves, changed: check that its saved state still reads
-    back, or tell the user to restart.
+  - If the shape of a file a library saves changed: check that its saved state still reads back, or tell the user to
+    restart.
 - **What it keeps, its default changed:** a variable the user customized or this config sets, and one the library set
   since it loaded (its state). Named `its default changed, kept as it is`. A buffer-local one gets its new default; its
   buffers keep their own values.
@@ -338,6 +340,27 @@ scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
   - `doom sync` alone: it doesn't load into the running Emacs.
   - Loading a library's `.el` from `~/dev`, or its tests, into Emacs: the tests rebind its folders.
 - **Then see it work** in the user's Emacs: `emacsclient --eval`, each eval quick, nothing that waits for input.
+
+### A struct's slots changed
+
+A struct's accessors are compiled to fixed positions. So new code reads the records made before it in the wrong places,
+and so do the running sessions' handlers the new ones. `lib-reload.sh` checks this itself, with
+`config/emacs/structs.el`, before it loads anything:
+
+- **Refused:** slots were added, removed or reordered (or the struct is gone), and Emacs holds a record of it. For
+  agent-workspace, a crew is there. It loads nothing, names each struct and its slots
+  (`agent-workspace-agent: added effort`), and exits with 4.
+- **Loaded as usual:** no struct changed, or Emacs holds no record of one that did. A default or a docstring isn't a
+  change.
+- **Where it looks for records:** the variables of the agent packages and of this config, and what buffers, timers and
+  processes have. After 3 seconds (`+my/structs-seconds`), it takes the record as held.
+- **What to do:** nothing in the code. Tell the user to restart Emacs (`scripts/restart.sh`). Never run it yourself: it
+  ends every agent's session.
+- **Already compiled for that restart:** the library, and the libraries built on it, which have its slots' places
+  compiled in. Until then, a file of theirs that Emacs loads for the first time comes new: restart soon.
+- **The other scripts:** `lib-push.sh` exits with 4 (pushed or landed), and so does `flow-publish.sh`. `config-reload.sh`
+  checks this config's own structs the same way, and `flow-load.sh` exits with 4 (nothing loaded). Run a flow's step
+  again after the restart: it passes.
 
 ## In a crew
 
@@ -430,6 +453,7 @@ an agent of the crew uses `lib-check.sh`, any other `lib-push.sh` too.
   | 0 | Done, or nothing to do | | |
   | 1 | The change's fault: back to its builder | A check fails, its commits conflict with BASE's, it doesn't compile or load in Emacs | A file fails to load |
   | 3 | No Emacs to load it into: ask the user | Published all the same | Nothing loaded |
+  | 4 | A struct's slots changed, and Emacs holds records of it: ask the user to restart it, then run the step again | Published all the same | Nothing loaded |
   | 2, any other | Ask the user | Uncommitted changes or a commit of its own in `~/dev/NAME`, no network, no Docker, the tests' remote machine failing | The branch isn't merged, Emacs loads another config |
 
 - **Run twice, they pass:** what's published or merged already is only loaded again.

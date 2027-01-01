@@ -33,6 +33,8 @@ ends every agent's session.
 - A feature you turned off in `.local/init.el` ([more](local.md#turning-a-feature-off)): it stays loaded until a
   restart.
 - A setting or a face kept as you had it.
+- A struct (`cl-defstruct`) whose slots changed while your Emacs holds records of it: the new code would read them in
+  the wrong places. The script names the struct and its slots, and loads nothing.
 - A key the change binds to a command Emacs doesn't have until a restart, such as one of a module just turned on in
   `init.el` (Doom loads modules as Emacs starts). Until then, the key says that it needs a restart of Emacs and names
   `scripts/restart.sh`, instead of failing with `commandp`. If the command comes before that, the key runs it.
@@ -46,7 +48,8 @@ loads, changed before that package loaded.
 | `LOAD_LOCK` | `~/.cache/agent-libraries/load.lock` | The lock that keeps loads into your Emacs one at a time, `scripts/lib-reload.sh`'s too. A second one says which it waits for |
 
 It loads from the checkout your Emacs loads its config from, and refuses to run from another. Exit status: 0 loaded (or
-nothing to load), 1 a file failed, 2 a wrong use (from another checkout too), 3 no Emacs running.
+nothing to load), 1 a file failed, 2 a wrong use (from another checkout too), 3 no Emacs running, 4 nothing
+loaded, as a struct's slots changed: restart Emacs.
 
 `scripts/flow-load.sh` runs it on the merge of an issue's branch (`AGENT_WORKSPACE_BRANCH`), as the last step of
 the crew's flow, with no agent in it ([Once it's approved](agent-workspace.md#once-its-approved)). An issue with no
