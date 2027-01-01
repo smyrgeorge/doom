@@ -7,7 +7,7 @@
 ;; other neomacs.el parts), its closed windows and a pane fitted once drawn
 ;; (config/emacs/neomacs.el, config/database/neomacs.el).
 ;; Its sidebar's rows: test-treemacs.el; its web pages' answers:
-;; test-webkit.el.
+;; test-webkit.el; its avatars' letters: test-telegram-neomacs.el.
 
 (defvar doom-first-input-hook nil)
 (defvar doom-first-file-hook nil)
@@ -26,7 +26,7 @@ or in Emacs: their names, none loaded."
 
 (defvar +test-neomacs--features
   '("config/emacs" "config/tiling" "config/treemacs" "config/commit" "config/merge" "config/stripe" "config/editor"
-    "config/webkit" "config/database")
+    "config/webkit" "config/database" "config/telegram")
   "The features with a part for neomacs.")
 
 (defvar +test-neomacs--in-emacs (apply #'+test-neomacs--loads nil +test-neomacs--features)
@@ -81,7 +81,8 @@ in both."
                  '("editor/glide")))
   (should (equal (seq-difference +test-neomacs--in-neomacs +test-neomacs--in-emacs)
                  '("emacs/neomacs" "tiling/neomacs" "treemacs/neomacs" "commit/neomacs" "merge/neomacs"
-                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "database/neomacs")))
+                   "stripe/neomacs" "editor/neomacs" "webkit/neomacs" "database/neomacs"
+                   "telegram/neomacs")))
   (should (member "editor/smooth" +test-neomacs--in-neomacs)))
 
 (ert-deftest neomacs/a-part-per-neomacs-el ()

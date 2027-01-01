@@ -186,6 +186,9 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 (load! "telegram/chats")
 (load! "telegram/modeline")
 (load! "telegram/crew")
+;; Neomacs: its avatars' letters (docs/neomacs.md).
+(when +my/neomacs-p
+  (load! "telegram/neomacs"))
 
 ;; Agent workspace Telegram, its mode on (see YOUR AGENTS ON TELEGRAM).
 ;; Not installed yet (packages.el changed, doom sync not run): said, the
