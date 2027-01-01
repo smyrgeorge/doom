@@ -62,8 +62,8 @@
 ;; steering: the agent-workspace package's agent-workspace-session.el), checked
 ;; with these commits; the tests on GitHub build the same.
 (package! shell-maker :pin "09db521f783329acdbcc742f25bfcd09dad42a3d")
-(package! acp :pin "d88257acea098a4777366a42c177a27f0b2ca103")
-(package! agent-shell :pin "c47b7a348793f4660f24325cee8549a1a5170796")
+(package! acp :pin "12aed56003558b0741a76c0a6636db7de55ba360")
+(package! agent-shell :pin "d68780b629f509a5d4e88adf5d4b35512aad0716")
 
 ;; Nyan Cat in a session's mode line, where you are in the conversation
 ;; (config/agent-shell/nyan.el); not in other buffers.
@@ -156,7 +156,7 @@
 ;; commit it was checked with (tests/unit/test-beads.el); vui, its UI library,
 ;; the one it was checked with too.
 (package! vui :recipe (:host github :repo "d12frosted/vui.el")
-  :pin "34e57fcbf512fa03fe8a21ec0f23e6aa7724ca40")
+  :pin "a1231884a6bb7003c862f34c1e349899eb5cddea")
 (package! beads :recipe (:host codeberg :repo "ctietze/beads.el" :files ("lisp/*.el"))
   :pin "f7ab243c3bd8c175a5bd9e68847d0d9b1b678735")
 
