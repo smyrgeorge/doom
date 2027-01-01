@@ -1045,6 +1045,14 @@ evil-snipe's, not the app's, anywhere (doom-pbk.132)."
 
 ;; ====== THIS PROJECT'S MONITORS ======
 
+(defun +test-awcfg--monitors ()
+  "This project's monitors, as `agent-workspace-monitors' gives them on a
+fresh clone: no local crew.json (the monitors you paused are in it), nor
+what was read of it before."
+  (let ((agent-workspace-crew-file "no-local-crew/crew.json")
+        (agent-workspace--monitors-paused (make-hash-table :test #'equal)))
+    (agent-workspace-monitors +test-root)))
+
 (ert-deftest agent-workspace-config/this-projects-monitors ()
   "This project's monitors (doom-q60c): its own beads-too-big, not
 run until it's trusted; the package's starters
@@ -1054,14 +1062,14 @@ local one replacing, changing or turning them off. None refused."
   (let ((agent-ui-trust-file (+test-tmp-file "awcfg-monitors/no-trust.eld")))
     (should (equal (mapcar (lambda (monitor)
                              (list (plist-get monitor :name) (plist-get monitor :status) (plist-get monitor :origin-text)))
-                           (agent-workspace-monitors +test-root))
+                           (+test-awcfg--monitors))
                    '(("beads-too-big" untrusted "project")
                      ("idle-too-long" on "starter")
                      ("stuck-on-issue" on "starter") ("stuck-on-leftover" on "starter"))))))
 
 (defun +test-awcfg--monitor-status (name)
-  "This project's monitor NAME's status, as `agent-workspace-monitors' gives it."
-  (seq-find (lambda (monitor) (equal (plist-get monitor :name) name)) (agent-workspace-monitors +test-root)))
+  "This project's monitor NAME's status, as `+test-awcfg--monitors' gives it."
+  (seq-find (lambda (monitor) (equal (plist-get monitor :name) name)) (+test-awcfg--monitors)))
 
 (ert-deftest agent-workspace-config/the-starter-stuck-on-issue-reports-to-the-lead ()
   "The starter stuck-on-issue (doom-7nkl.8, the package's since

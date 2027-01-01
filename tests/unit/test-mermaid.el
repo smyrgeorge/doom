@@ -214,7 +214,7 @@ org-babel-execute:mermaid), which draws in the theme's colours too."
       (mermaid-open-browser)
       (mermaid-open-doc)
       (should (= (length +test-browsed) 2))
-      (should (string-match-p "mermaid-live-editor" (format "%s" (car (last +test-browsed))))))))
+      (should (string-search "mermaid.live/edit#base64:" (format "%s" (car (last +test-browsed))))))))
 
 ;; ====== KEYS ======
 
@@ -1288,7 +1288,7 @@ bottom; sideways never past its widest line."
             (should-not (+my/mermaid-preview-live-p))
             (with-current-buffer mmd (+my/mermaid-preview-toggle))
             (should-not (buffer-local-value '+my/mermaid-preview-mode mmd))
-            (should (string-match-p "mermaid-live-editor" (car +test-browsed)))))))))
+            (should (string-search "mermaid.live/edit#base64:" (car +test-browsed)))))))))
 
 ;; The notice.
 
