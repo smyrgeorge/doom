@@ -10,7 +10,8 @@
 ;; stops, nothing done. --check: said, nothing done. No Emacs: one
 ;; started, a session left brought back. An Emacs started before
 ;; restart.el came: loaded into it. One that doesn't quit, one that quits
-;; without starting again, one back without restart.el: said.
+;; without starting again, one back without restart.el: said. Which program
+;; it starts, neomacs or Emacs: stand-ins for the apps, `open' and `uname'.
 
 (require 'server)
 
@@ -109,12 +110,17 @@ of MODE), gone after. SPEC: (SETUP [MODE])."
        (unwind-protect (progn ,@body)
          (+test-rs--stop ,(car spec))))))
 
+(defvar +test-rs--environment nil
+  "Variables of `+test-rs--run''s script, before its own.")
+
 (defun +test-rs--run (setup &rest args)
   "scripts/restart.sh run with ARGS on SETUP's Emacs: (STATUS . OUTPUT)."
   (with-temp-buffer
     (let ((process-environment
-           (append (list (concat "EMACS_SOCKET_NAME=" (plist-get setup :socket))
+           (append +test-rs--environment
+                   (list (concat "EMACS_SOCKET_NAME=" (plist-get setup :socket))
                          (concat "EMACS_START=" (plist-get setup :start))
+                         (concat "EMACS_PROGRAM_FILE=" (+test-rs--file setup "program"))
                          (concat "EMACSCLIENT=" +test-rs--client)
                          "NO_COLOR=1" "QUIT_TIMEOUT=10" "START_TIMEOUT=40")
                    (seq-remove (lambda (variable) (string-match-p "\\`\\(QUIT\\|START\\)_TIMEOUT=" variable))
@@ -240,6 +246,121 @@ said, what was open kept for later, status 1."
       (should (string-match-p "your Emacs is back, without config/emacs/restart.el" output)))
     (should (equal (+test-rs--text setup "starts") "ss"))
     (should (file-exists-p (+test-rs--file setup "session.eld")))))
+
+;; ====== WHICH PROGRAM ======
+
+(defun +test-rs--executable (file &rest lines)
+  "FILE, a shell script of LINES. FILE."
+  (make-directory (file-name-directory file) t)
+  (with-temp-file file (insert "#!/bin/sh\n" (string-join lines "\n") "\n"))
+  (set-file-modes file #o755)
+  file)
+
+(defun +test-rs--program (setup name)
+  "A stand-in for NAME's program in SETUP's folder, in its app, linked to
+from bin/ as Homebrew does: run, it says so in `opened' and starts SETUP's
+Emacs. Its path in the app."
+  (let ((program (+test-rs--executable
+                  (+test-rs--file setup (format "%s.app/Contents/MacOS/%s" name name))
+                  (format "echo 'run %s' >>'%s'" name (+test-rs--file setup "opened"))
+                  (format "exec '%s'" (plist-get setup :start)))))
+    (make-directory (+test-rs--file setup "bin") t)
+    (make-symbolic-link program (+test-rs--file setup (concat "bin/" name)) t)
+    (file-truename program)))
+
+(defmacro +test-rs--on (setup system &rest body)
+  "BODY, `+test-rs--run' without EMACS_START and as on SYSTEM (uname's
+name), no real app opened: `open' and `emacs' say what they're given in
+SETUP's `opened', and start its Emacs."
+  (declare (indent 2))
+  `(let ((stubs (+test-rs--file ,setup "stubs/"))
+         (opened (+test-rs--file ,setup "opened")))
+     (+test-rs--executable (concat stubs "uname") (format "echo %s" ,system))
+     (dolist (name '("open" "emacs"))
+       (+test-rs--executable (concat stubs name)
+                             (format "echo \"%s $*\" >>'%s'" name opened)
+                             (format "nohup '%s' >/dev/null 2>&1 &" (plist-get ,setup :start))))
+     (let ((+test-rs--environment (list "EMACS_START=" (format "PATH=%s:%s" stubs (getenv "PATH")))))
+       ,@body)))
+
+(defun +test-rs--as (setup name)
+  "SETUP's Emacs, running, made to be NAME's program, started by its link."
+  (+test-rs--eval setup `(progn (setq invocation-directory ,(+test-rs--file setup "bin/")
+                                      invocation-name ,name)
+                                t)))
+
+(defun +test-rs--app (program)
+  "PROGRAM's app."
+  (string-remove-suffix (concat "/Contents/MacOS/" (file-name-nondirectory program)) program))
+
+(ert-deftest restart-script/none-running-starts-the-one-used-last ()
+  "neomacs noted its program as it started, then quit: its app opened.
+Emacs after it: Emacs's. On Linux, the program itself run."
+  (dolist (name '("neomacs" "Emacs"))
+    (+test-rs (setup)
+      (let ((program (+test-rs--program setup name)))
+        (+test-rs--start setup)
+        (+test-rs--as setup name)
+        (+test-rs--eval setup `(let ((noninteractive nil)
+                                     (+my/restart-program-file ,(+test-rs--file setup "program")))
+                                 (+my/restart-note-program-h)
+                                 t))
+        (+test-rs--stop setup)
+        (+test-rs--on setup "Darwin"
+          (pcase-let ((`(,status . ,output) (+test-rs--run setup)))
+            (should (= status 0))
+            (should (string-match-p (regexp-quote (concat "open -a " (+test-rs--app program))) output))))
+        (should (equal (+test-rs--text setup "opened") (format "open -a %s\n" (+test-rs--app program))))
+        (+test-rs--stop setup)
+        (delete-file (+test-rs--file setup "opened"))
+        (+test-rs--on setup "Linux"
+          (should (= (car (+test-rs--run setup)) 0)))
+        (should (equal (+test-rs--text setup "opened") (format "run %s\n" name)))))))
+
+(ert-deftest restart-script/one-that-doesnt-start-again-is-started ()
+  "neomacs running, quitting without starting again: neomacs started, not
+the one noted (Emacs), what was open back."
+  (+test-rs (setup 'no-restart)
+    (let ((neomacs (+test-rs--program setup "neomacs"))
+          (emacs (+test-rs--program setup "Emacs")))
+      (write-region emacs nil (+test-rs--file setup "program") nil 'silent)
+      (+test-rs--start setup)
+      (+test-rs--as setup "neomacs")
+      (+test-rs--open setup)
+      (+test-rs--on setup "Darwin"
+        (pcase-let ((`(,status . ,output) (+test-rs--run setup)))
+          (should (= status 0))
+          (should (string-match-p "it quit without starting again: started here" output))
+          (should (string-match-p "==> Back\n  ✔ 1 frame back\n  ✔ 2 files open again" output))))
+      (should (equal (+test-rs--text setup "opened") (format "open -a %s\n" (+test-rs--app neomacs)))))))
+
+(ert-deftest restart-script/no-program-known-starts-emacs ()
+  "No note, its program gone, or on macOS one in no app (a terminal's):
+open -a Emacs; on Linux, emacs."
+  (pcase-dolist (`(,note ,system ,opened)
+                 '((nil "Darwin" "open -a Emacs\n")
+                   ("gone.app/Contents/MacOS/gone" "Darwin" "open -a Emacs\n")
+                   ("stubs/emacs" "Darwin" "open -a Emacs\n")
+                   ("gone" "Linux" "emacs \n")))
+    (+test-rs (setup)
+      (when note
+        (write-region (+test-rs--file setup note) nil (+test-rs--file setup "program") nil 'silent))
+      (+test-rs--on setup system
+        (should (= (car (+test-rs--run setup)) 0)))
+      (should (equal (+test-rs--text setup "opened") opened)))))
+
+(ert-deftest restart-script/emacs-start-wins ()
+  "EMACS_START set: it's run, whatever was running or noted."
+  (+test-rs (setup 'no-restart)
+    (write-region (+test-rs--program setup "Emacs") nil (+test-rs--file setup "program") nil 'silent)
+    (+test-rs--program setup "neomacs")
+    (+test-rs--on setup "Darwin"
+      (push (concat "EMACS_START=" (plist-get setup :start)) +test-rs--environment)
+      (should (= (car (+test-rs--run setup)) 0))
+      (+test-rs--as setup "neomacs")
+      (should (= (car (+test-rs--run setup)) 0)))
+    (should (equal (+test-rs--text setup "starts") "ss"))
+    (should (equal (+test-rs--text setup "opened") ""))))
 
 ;; ====== WHEN IT GOES WRONG ======
 

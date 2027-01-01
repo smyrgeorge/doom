@@ -381,3 +381,32 @@ Emacs is up; without one, nothing."
         (with-temp-file +my/restart-file (insert "()"))
         (let ((noninteractive nil)) (+my/restart-resume-h))
         (+test-wait-for (lambda () (= restored 1)) 2)))))
+
+(ert-deftest restart/its-program-noted-as-emacs-starts ()
+  "In `emacs-startup-hook': the program, its links followed, in a file
+beside the session's, its folder made; the one started last stays. Not by
+a batch Emacs. A file it can't write: no error, as Emacs starts."
+  (should (memq #'+my/restart-note-program-h emacs-startup-hook))
+  (should (equal +my/restart-program-file
+                 (expand-file-name "restart-program" (file-name-directory +my/restart-file))))
+  (let* ((dir (file-name-as-directory (file-truename (make-temp-file (+test-tmp-file "restart-program-") t))))
+         (+my/restart-program-file (expand-file-name "etc/restart-program" dir))
+         (noted (lambda ()
+                  (with-temp-buffer (insert-file-contents +my/restart-program-file) (buffer-string))))
+         (invocation-directory (expand-file-name "bin/" dir))
+         (invocation-name "neomacs")
+         (app (expand-file-name "neomacs.app/Contents/MacOS/neomacs" dir)))
+    (make-directory (file-name-directory app) t)
+    (make-directory invocation-directory)
+    (with-temp-file app)
+    (make-symbolic-link app (expand-file-name "neomacs" invocation-directory))
+    (let ((noninteractive t)) (+my/restart-note-program-h))
+    (should-not (file-exists-p +my/restart-program-file))
+    (let ((noninteractive nil)) (+my/restart-note-program-h))
+    (should (equal (funcall noted) app))
+    (let ((noninteractive nil) (invocation-name "emacs")) (+my/restart-note-program-h))
+    (should (equal (funcall noted) (expand-file-name "bin/emacs" dir)))
+    (let ((noninteractive nil)
+          (debug-on-error nil)
+          (+my/restart-program-file (expand-file-name "etc/restart-program/under-a-file" dir)))
+      (+my/restart-note-program-h))))

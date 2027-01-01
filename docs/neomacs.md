@@ -25,6 +25,8 @@ config lists there those it needs. To keep one of yours:
 (add-to-list 'window-persistent-parameters '(my-parameter . t))
 ```
 
+[`scripts/restart.sh`](restart.md) brings back the one that was running, or starts the one you used last.
+
 ## Telling them apart
 
 `+my/neomacs-p` is non-nil in neomacs, and nil in Emacs. `config.el` sets it before it loads `.local/init.el`, so
