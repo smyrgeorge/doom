@@ -184,6 +184,54 @@ advice around it kept."
        ,@body)
      (setq calls (nreverse calls))))
 
+;; ====== UNDER THE MOUSE ======
+
+(defun +test-treemacs--hovers ()
+  "The `mouse-face' of each row in treemacs' buffer, then the title's."
+  (append (with-current-buffer (treemacs-get-local-buffer)
+            (save-excursion
+              (goto-char (point-min))
+              (let (faces)
+                (while (not (eobp))
+                  (when-let* ((button (treemacs-current-button)))
+                    (push (get-char-property button 'mouse-face) faces))
+                  (forward-line 1))
+                faces)))
+          (with-selected-window (treemacs-get-local-window)
+            (let ((title (+my/treemacs--sticky-title)))
+              (list (get-text-property (1- (length title)) 'mouse-face title))))))
+
+(ert-deftest treemacs/hover-in-emacs ()
+  "The row under the mouse, and the title, highlighted."
+  (skip-unless (not +my/neomacs-p))
+  (+test-treemacs
+    (+test-treemacs--show-project (+test-treemacs--dir "hover" "README.md" "sub/a.txt"))
+    (should (equal (+test-treemacs--hovers) '(highlight highlight highlight highlight)))))
+
+(ert-deftest treemacs/no-hover-in-neomacs ()
+  "None (treemacs/neomacs.el): neither on the rows there, nor on those of a
+folder opened or a tree refreshed later; the current line highlighted still."
+  (let ((hover (get 'treemacs-button 'mouse-face))
+        (+my/treemacs--sticky-hover 'highlight))
+    (unwind-protect
+        (+test-treemacs
+          (let ((root (+test-treemacs--dir "no-hover" "README.md" "sub/a.txt")))
+            (put 'treemacs-button 'mouse-face 'highlight)
+            (+test-treemacs--show-project root)
+            (+test-load "config/treemacs/neomacs")
+            (should (equal (+test-treemacs--hovers) '(nil nil nil nil)))
+            (+test-treemacs--goto "sub")
+            (treemacs-TAB-action)
+            (should (member "a.txt" (mapcar (lambda (line) (car (last (split-string line))))
+                                            (+test-treemacs--lines))))
+            (should (equal (+test-treemacs--hovers) '(nil nil nil nil nil)))
+            (with-temp-file (expand-file-name "new.txt" root) (insert "new\n"))
+            (with-current-buffer (treemacs-get-local-buffer)
+              (let ((inhibit-message t)) (treemacs-refresh))
+              (should hl-line-mode))
+            (should (equal (+test-treemacs--hovers) '(nil nil nil nil nil nil)))))
+      (put 'treemacs-button 'mouse-face hover))))
+
 ;; ====== SETTINGS ======
 
 (ert-deftest treemacs/settings ()

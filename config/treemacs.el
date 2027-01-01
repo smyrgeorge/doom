@@ -124,3 +124,5 @@
 (load! "treemacs/menu")
 (load! "treemacs/copy")
 (load! "treemacs/processes")
+(when +my/neomacs-p
+  (load! "treemacs/neomacs"))
