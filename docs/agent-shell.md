@@ -31,7 +31,7 @@ Set these in `config.el`:
 | `agent-shell-preferred-agent-config` | `'claude-code` | Your agent. `nil` asks each time |
 | `+my/more-agents` | `nil` | The [other agents you use](#other-agents-beside-yours), a list |
 | `+my/agent-shell-insert-ret-newline` | `nil` | `t` makes `RET` in insert state a newline. The prompt is then sent with `RET` from normal state |
-| `agent-shell-context-sources` | `'(files region)` | What a new session's prompt starts with. Add `error` and `line` for the error at point, or else the line you're on |
+| `agent-shell-context-sources` | `'(annotations files region)` | What a new session's prompt starts with: the buffer's [comments](#comments-for-the-agent), or else files or the selection. Add `error` and `line` for the error at point, or else the line you're on |
 | `agent-shell-remember-sessions` | `t` | Offer to [restore the sessions that were open](#sessions) when Emacs closed. `nil` turns this off |
 | `+my/agent-shell-nyan-bar-length` | `16` | The width of Nyan Cat in a session's mode line, in 8-pixel units. nyan's own is 32 |
 | `+my/agent-shell-busy-frames-per-second` | `5` | How many frames a second a working session's spinners move. agent-shell's own is 10 |
@@ -57,8 +57,9 @@ List them in [`.local/init.el`](local.md), by agent-shell's names (`codex`, `gem
 - A session's buffer is named after its agent: `Claude`, then `Claude<2>` and `Claude<3>`, in whichever project they
   run. Other agents' are named the same way (`Codex`, `Gemini`...). A session keeps its name: no title is added to it,
   and `Claude<2>` stays `Claude<2>` once `Claude` is closed.
-- A session starts in insert state. Its prompt is empty but for what you chose: the selection, dired's marked files (or
-  those in the selection there), or the image you're on.
+- A session starts in insert state. Its prompt is empty but for what you chose: the buffer's
+  [comments](#comments-for-the-agent), the selection, dired's marked files (or those in the selection there), or the
+  image you're on.
 - After Emacs restarts, the first session you start asks whether to restore those that were open ("Restore 3
   agent-shell sessions?"). Answer no, and it doesn't offer them again. It asks only while no session is open, a crew's
   agents included. `agent-shell-remember-sessions` set to `nil` [turns this off](#setting-it-up).
@@ -122,6 +123,29 @@ Your agent always asks you before it reads the system's keyring: `security find-
 `find-generic-password` and `dump-keychain`, `secret-tool lookup`, or an `emacsclient` call naming `auth-source`,
 `secrets`, the keyring or a password. Even where a session allows every command. Claude Code's sessions get these as
 their settings' `permissions.ask` ([Databases](database.md#your-agent-and-the-keyring)).
+
+## Comments for the agent
+
+Comment on lines of a file or a diff, Magit's too, then send the comments to an agent with the lines they're about.
+Most other buffers work as well, but not a session's.
+
+| Key | Action |
+|---|---|
+| `SPC o n n` | Comment on the line, or the selected lines. On a line with a comment, edit it |
+| `SPC o n s` | Send the buffer's comments to the project's session |
+| `SPC o n ]` / `SPC o n [` | The next / previous comment |
+| `SPC o n d` | Delete the comment on the line |
+| `SPC o n D` | Delete all the buffer's comments |
+| `SPC o c` | A new session. It offers to put the buffer's comments in its prompt, not sent |
+
+- A comment shows under its lines, and follows them when the file is reverted or the diff refreshed.
+- It's marked `stale` when its lines changed, or may be others with the same text. It's still sent, with the lines as
+  they were.
+- Each comment is sent with its file and line numbers, and the commit in a commit's diff. Once in the prompt, comments
+  are gone from the buffer.
+- `SPC o n s` only adds them to the prompt if you had typed something there. While the agent works, they wait for its
+  turn to end.
+- Comments aren't saved. Closing their buffer, or Emacs, asks first.
 
 ## Drawing for the agent
 

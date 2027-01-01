@@ -129,10 +129,11 @@
 (setq +my/more-agents nil)
 
 ;; What SPC o c carries into a new session's prompt (agent-shell's context):
-;; only what you chose, the selection, dired's marked files, the image you're
-;; on. Add `error' and `line' for the error at point, or else the line you're on
-;; (agent-shell's default: every new prompt started with that line).
-(setq agent-shell-context-sources '(files region))
+;; only what you chose, the buffer's comments (SPC o n n; it asks first), or
+;; else dired's marked files, the image you're on, the selection. Add `error'
+;; and `line' for the error at point, or else the line you're on (in
+;; agent-shell's default: every new prompt started with that line).
+(setq agent-shell-context-sources '(annotations files region))
 
 ;; PDFs: dark pages (inverted to dark greys, the colours' hues kept) in the
 ;; first PDF opened; SPC m d turns them light (config/pdf.el).
