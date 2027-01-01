@@ -13,10 +13,9 @@
 ;; A TURN DONE, PERMISSION ASKED, A QUESTION (agent-shell's events)
 ;; A question in the conversation (AskUserQuestion, agent-shell's form) is
 ;; agent-shell's elicitation-request: its turn waits for the answer, no
-;; turn-complete comes. With its forms off, the adapter asks it as a
-;; permission (agent-shell-permission says it). A turn that fails (the API
-;; overloaded, the login expired, a rate limit) ends in agent-shell's error,
-;; not turn-complete: agent-shell-turn-done says it too.
+;; turn-complete comes. A turn that fails (the API overloaded, the login
+;; expired, a rate limit) ends in agent-shell's error, not turn-complete:
+;; agent-shell-turn-done says it too.
 
 (declare-function shell-maker-busy "shell-maker")
 (defvar agent-shell--state)

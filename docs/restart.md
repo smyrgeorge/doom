@@ -26,6 +26,9 @@ What lives only in Emacs: an agent's session, a terminal and its shell, mail, Te
 panes show the tab before them, or close. A crew's agents start fresh: their conversation, a turn they were in, a hand
 they raised, don't come back. The script lists all of these before restarting.
 
+The restart doesn't bring an agent's session back itself, but agent-shell offers to when you next start one, if none is
+open by then, a crew's agents included ([Sessions](agent-shell.md#sessions)).
+
 ## Before it restarts
 
 - **A buffer it would lose** (a file not saved, a new buffer with text in it): it stops and says which. Save or close
