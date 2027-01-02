@@ -21,8 +21,10 @@
 ;; - what's at the page's top kept there as its view is resized: WebKit keeps
 ;;   the scroll in pixels (see THE READING PLACE in webkit/js.el);
 ;; - what the page says in its title, read every 0.1 s, as a page can't call
-;;   Emacs (see WATCHING in webkit/js.el), e.g. the mouse pointer it wants
-;;   (see POINTER in webkit/input.el);
+;;   Emacs (see WATCHING in webkit/js.el);
+;; - a mouse pointer that fits what's under it: a hand over links and buttons,
+;;   an arrow elsewhere, or the one the page says (see POINTER in
+;;   webkit/input.el);
 ;; - clicks are WebKit's (selecting text, links): Emacs only selects the
 ;;   window (see CLICKS in webkit/input.el);
 ;; - scrolling and copying for pages with no keys of their own (see COMMANDS
@@ -48,6 +50,11 @@ for the theme's.")
 (defvar-local +my/webkit-watch-function nil
   "Function of a window showing the buffer and its view's xwidget, called
 every 0.1 s while the window is on screen (see WATCHING in webkit/js.el).")
+
+(defvar-local +my/webkit-own-pointer nil
+  "Non-nil: the page says which mouse pointer it wants, and its watch function
+sets it (`+my/webkit-pointer', which sets this too); nil: a hand over links
+and buttons, else an arrow (see POINTER in webkit/input.el).")
 
 (defvar-local +my/webkit-link-function #'browse-url
   "Function of a URL a link out of the page goes to (see LINKS OUT in

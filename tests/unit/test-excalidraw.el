@@ -227,6 +227,7 @@ redisplay would; return WINDOW."
         (should (equal font-lock-defaults '(nil t)))
         (should (eq revert-buffer-function #'+my/excalidraw--revert))
         (should (eq +my/webkit-url-function #'+my/excalidraw--url))
+        (should +my/webkit-own-pointer)
         (should (eq +my/webkit-watch-function #'+my/excalidraw--watch))
         (should (eq +my/webkit-background #'+my/excalidraw--background))
         (should (memq #'+my/excalidraw--loaded +my/webkit-load-functions))

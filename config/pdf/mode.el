@@ -38,6 +38,7 @@ WebKit is shown over them.
               revert-buffer-function #'+my/pdf--revert
               +my/webkit-url-function #'+my/pdf--url
               +my/webkit-watch-function #'+my/pdf--watch
+              +my/webkit-own-pointer t
               +my/webkit-selection-script
               "window.pdfx ? pdfx.selection() : String(window.getSelection())"
               ;; Each window's page (see WATCHING, watch.el).

@@ -34,6 +34,7 @@ the page's export of the drawing after each change, saved as any file.
               revert-buffer-function #'+my/excalidraw--revert
               +my/webkit-url-function #'+my/excalidraw--url
               +my/webkit-watch-function #'+my/excalidraw--watch
+              +my/webkit-own-pointer t
               +my/webkit-background #'+my/excalidraw--background
               ;; libraries.excalidraw.com in Emacs (see libraries.el).
               +my/webkit-link-function #'+my/excalidraw--link-out

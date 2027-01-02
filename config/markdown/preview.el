@@ -88,7 +88,8 @@ preview off."
   (setq-local +my/webkit-url-function #'+md-preview--url
               +my/webkit-background #'+md-preview--page-color
               +my/webkit-link-function #'+md-preview--follow
-              +my/webkit-watch-function #'+md-preview--watch)
+              +my/webkit-watch-function #'+md-preview--watch
+              +my/webkit-own-pointer t)
   (add-hook '+my/webkit-load-functions #'+md-preview--loaded nil t)
   (add-hook '+my/attached-hidden-hook #'+md-preview--hidden-h nil t)
   ;; Its toolbar (markdown/toolbar.el).

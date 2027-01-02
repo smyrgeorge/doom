@@ -1543,6 +1543,7 @@ place), the page written for views to come."
         (should (equal font-lock-defaults '(nil t)))
         (should (eq revert-buffer-function #'+my/pdf--revert))
         (should (eq +my/webkit-url-function #'+my/pdf--url))
+        (should +my/webkit-own-pointer)
         (should (eq +my/webkit-watch-function #'+my/pdf--watch))
         (should (equal +my/webkit-selection-script
                        "window.pdfx ? pdfx.selection() : String(window.getSelection())"))

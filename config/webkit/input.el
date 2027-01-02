@@ -3,23 +3,80 @@
 
 ;; POINTER
 ;; Emacs draws its own mouse pointer over a view, the text I-beam everywhere,
-;; so a page's CSS cursors never show (WebKit's hand over a link). A page that
-;; says which one it wants (in its title, see WATCHING in js.el) gets it from
-;; its watch function with `+my/webkit-pointer': into the `pointer' text
-;; property under the views, which Emacs's pointer follows after the redisplay
-;; that brings.
+;; so a page's CSS cursors never show (WebKit's hand over a link). The one
+;; wanted goes into the `pointer' text property under the views, which Emacs's
+;; pointer follows after the redisplay that brings. Which one:
+;; - a page that says it (in its title, see WATCHING in js.el) gets it from its
+;;   watch function with `+my/webkit-pointer'. Its mode sets
+;;   `+my/webkit-own-pointer', so that it has no other before it says one;
+;; - any other page: a hand over a link, a button or what its CSS gives a hand,
+;;   else an arrow. The page is asked what's under the mouse (its title is left
+;;   to it), as the mouse moves over it and once more after it stopped (WebKit
+;;   may not have seen the last move yet): not while it rests, as each answer
+;;   is an event to Emacs. One question at a time; one not answered in a second
+;;   (WebKit never answers some, see JAVASCRIPT in js.el) is given up.
 
 (defvar-local +my/webkit--pointer nil
   "The pointer shape the buffer's text has (see POINTER).")
 
-(defun +my/webkit-pointer (window shape)
-  "The mouse pointer SHAPE (`hand', `text', `arrow') over WINDOW's view, if
-the mouse is over it (see above)."
-  (when (and (eq window +my/webkit--under)
-             (not (eq shape +my/webkit--pointer)))
+(defun +my/webkit--set-pointer (shape)
+  "The mouse pointer SHAPE over the buffer's views."
+  (unless (eq shape +my/webkit--pointer)
     (setq +my/webkit--pointer shape)
     (with-silent-modifications
       (put-text-property (point-min) (point-max) 'pointer shape))))
+
+(defun +my/webkit-pointer (window shape)
+  "The mouse pointer SHAPE (`hand', `text', `arrow') over WINDOW's view, if
+the mouse is over it: the page's own, from now on (see above)."
+  (setq +my/webkit-own-pointer t)
+  (when (eq window +my/webkit--under)
+    (+my/webkit--set-pointer shape)))
+
+(defconst +my/webkit--pointer-js
+  "(function () {
+  var hands = ':any-link, button:enabled, summary, select:enabled, [role=button], [role=link], ' +
+    'input:is([type=button], [type=submit], [type=reset], [type=image], [type=file], ' +
+    '[type=checkbox], [type=radio]):enabled';
+  function under(parent) {
+    for (var child = parent && parent.firstElementChild; child; child = child.nextElementSibling)
+      if (child.matches(':hover')) return child;
+    return null;
+  }
+  try {
+    var element = document.documentElement, deepest = null;
+    while (element) {
+      if (element.matches(hands)) return 'hand';
+      deepest = element;
+      element = under(element) || under(element.shadowRoot);
+    }
+    return getComputedStyle(deepest).cursor === 'pointer' ? 'hand' : 'arrow';
+  } catch (error) { return 'arrow'; }
+})()"
+  "JavaScript whose value is the pointer for what's under the mouse in a page
+that says none (see above): hand or arrow.")
+
+(defun +my/webkit--pointer-answer (shape)
+  "The page answered SHAPE, its pointer (`+my/webkit--pointer-js')."
+  (xwidget-put +my/webkit-answering '+my/webkit-pointer-asked nil)
+  (unless +my/webkit-own-pointer
+    (+my/webkit--set-pointer (if (equal shape "hand") 'hand 'arrow))))
+
+(defun +my/webkit--default-pointer (window xwidget mouse)
+  "Ask XWIDGET's page, WINDOW's, which pointer fits what's under the mouse, at
+MOUSE (`mouse-pixel-position'), unless it says its own (see above)."
+  (when (and (eq window +my/webkit--under)
+             (not +my/webkit-own-pointer)
+             (xwidget-get xwidget '+my/webkit-loaded)
+             (let ((asked (xwidget-get xwidget '+my/webkit-pointer-asked)))
+               (or (not asked) (> (- (float-time) asked) 1))))
+    ;; (MOUSE . TIMES): where the mouse was, the times asked there.
+    (let* ((last (xwidget-get xwidget '+my/webkit-pointer-at))
+           (times (if (equal (car last) mouse) (cdr last) 0)))
+      (when (< times 2)
+        (xwidget-put xwidget '+my/webkit-pointer-at (cons mouse (1+ times)))
+        (xwidget-put xwidget '+my/webkit-pointer-asked (float-time))
+        (+my/webkit-ask +my/webkit--pointer-js #'+my/webkit--pointer-answer xwidget)))))
 
 ;; CLICKS
 (defun +my/webkit-mouse-select (event)
