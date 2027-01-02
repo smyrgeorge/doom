@@ -2,8 +2,8 @@
 ;; Structs (cl-defstruct) and classes (defclass) whose slots a change moved,
 ;; while the running Emacs holds records of them: what scripts/lib-reload.sh,
 ;; scripts/config-reload.sh and scripts/packages-reload.sh ask before they load
-;; anything. Loaded from
-;; config/emacs.el; the scripts load it again first, so it runs as it is now.
+;; anything. Loaded from config/emacs.el; the scripts load it again first, so
+;; it runs as it is now.
 
 ;; A struct's accessors are compiled to fixed positions. A slot added, removed
 ;; or moved, and the code loaded again reads and writes the records made
