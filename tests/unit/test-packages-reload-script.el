@@ -12,7 +12,8 @@
 ;; loaded left; nothing changed: nothing. Held back, with what is built on it:
 ;; evil, a struct's or a class's slots changed with a record held, a native
 ;; module; said again by the next run. One failing: named, the others loaded,
-;; 1. Agent sessions open counted. An agent library and the config's files:
+;; 5. Stopped before it loaded: 1, and the next run loads it. One hanging as its
+;; defaults are compared: stopped, loaded all the same. Agent sessions open counted. An agent library and the config's files:
 ;; named, not loaded; telega's TDLib too. A new package found, one removed said. Noted once until
 ;; loaded. No Emacs: 3.
 
@@ -148,7 +149,8 @@ SPEC: (SETUP LOADED [PACKAGES])."
             (append (list (concat "EMACS_SOCKET_NAME=" (plist-get setup :socket))
                           (concat "EMACSCLIENT=" +test-pr--client)
                           (concat "STRAIGHT_DIR=" root "straight")
-                          (concat "LOAD_LOCK=" root "load.lock") "LOCK_POLL=0.1" "NO_COLOR=1")
+                          (concat "LOAD_LOCK=" (or (plist-get setup :lock) (concat root "load.lock")))
+                          "LOCK_POLL=0.1" "NO_COLOR=1")
                     process-environment)))
       (cons (apply #'call-process "bash" nil t nil (expand-file-name "scripts/packages-reload.sh" +test-root) args)
             (buffer-string)))))
@@ -263,16 +265,53 @@ what is built on it. None held: loaded."
     (should (equal (+test-pr--eval setup 'base-table) '(old)))))
 
 (ert-deftest packages-reload/one-failing ()
-  "One's load failing: named, the others loaded, 1."
+  "One's load failing: named, the others loaded, 5."
   (+test-pr (setup '(top agent-shell))
     (+test-pr--note setup)
     (+test-pr--change (plist-get setup :root) "agent-shell" "(error \"Broken on purpose\")")
     (+test-pr--change (plist-get setup :root) "base" +test-pr--new-base)
     (let ((run (+test-pr--noted setup)))
-      (should (eql (car run) 1))
+      (should (eql (car run) 5))
       (should (string-match-p "✖ agent-shell: .*Broken on purpose" (cdr run))))
     (should (equal (+test-pr--out setup "reasons") '("agent-shell: its reload failed")))
     (should (equal (+test-pr--eval setup '(top-f)) '(mid new)))))
+
+(ert-deftest packages-reload/stopped-before-it-loaded ()
+  "The Emacs failing to tell what it can't load, or the lock that can't be
+made: 1, nothing loaded. The same notes again: loaded."
+  (+test-pr (setup '(base))
+    (+test-pr--note setup)
+    (+test-pr--change (plist-get setup :root) "base" +test-pr--new-base)
+    (+test-pr--eval setup '(progn (advice-add '+my/packages-held :before (lambda (&rest _) (error "No")) '((name . no))) t))
+    (let ((run (+test-pr--noted setup)))
+      (ert-info ((cdr run))
+        (should (eql (car run) 1))
+        (should (string-search "nothing loaded" (cdr run)))))
+    (+test-pr--eval setup '(progn (advice-remove '+my/packages-held 'no) t))
+    (let ((run (+test-pr--noted (append setup '(:lock "/dev/null/load.lock")))))
+      (ert-info ((cdr run))
+        (should (eql (car run) 1))
+        (should (string-search "its lock can't be made" (cdr run)))))
+    (should (equal (+test-pr--eval setup 'base-table) '(old)))
+    (+test-pr--note setup)
+    (should (eql (car (+test-pr--noted setup)) 0))
+    (should (equal (+test-pr--eval setup 'base-table) '(new)))))
+
+(ert-deftest packages-reload/one-hanging-as-it-is-compared ()
+  "One that hangs in the Emacs that compares its defaults (LIB_BUILD set
+there): stopped after PACKAGES_LIMIT, said, and loaded all the same."
+  (+test-pr (setup '(base))
+    (+test-pr--note setup)
+    ;; Not for ever: not stopped, it's compared, and the test fails.
+    (+test-pr--change (plist-get setup :root) "base"
+                      (concat "(when (getenv \"LIB_BUILD\") (dotimes (_ 300) (sleep-for 0.1)))\n" +test-pr--new-base))
+    (let ((run (let ((process-environment (cons "PACKAGES_LIMIT=3" process-environment)))
+                 (+test-pr--noted setup))))
+      (ert-info ((cdr run))
+        (should (eql (car run) 0))
+        (should (string-search "base: its defaults not compared" (cdr run)))
+        (should (string-search "✔ base: 1 file" (cdr run)))))
+    (should (equal (+test-pr--eval setup '(base-f)) '(mine new)))))
 
 (ert-deftest packages-reload/agent-sessions ()
   "agent-shell loaded again: said, with the sessions open. Nothing of it

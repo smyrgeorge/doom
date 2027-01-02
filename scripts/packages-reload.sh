@@ -45,9 +45,12 @@
 #
 # DOOM_BIN (default ~/.config/emacs/bin/doom) tells where the packages are:
 # STRAIGHT_DIR (default its .local/straight). EMACSCLIENT (default
-# emacsclient) reaches your Emacs. Exit status: 0 loaded, or nothing to, or
-# held back; 1 a package failed to load (said which); 2 a wrong use; 3 no Emacs
-# to reach.
+# emacsclient) reaches your Emacs. PACKAGES_LIMIT (default 60): the seconds a
+# package has to load as its defaults are compared. Exit status: 0 loaded, or
+# nothing to, or held back; 5 the same, but a package failed to load (said
+# which, and your Emacs knows); 1 not loaded, or not all (said why); 2 a wrong
+# use; 3 no Emacs to reach. After 0 and 5, DIR can go; after another, keep it:
+# --noted DIR again loads what this one didn't.
 
 set -euo pipefail
 
@@ -210,7 +213,6 @@ if [ "$count" -gt 0 ]; then
   ask "(+my/packages-held \"$DIR/ask\" \"$DIR/held\")" >/dev/null || {
     ask t >/dev/null || no_emacs
     ui_error "packages-reload.sh: your Emacs couldn't tell what it can't load: nothing loaded"
-    printf 'the packages that changed: not loaded, see above\n' >>"$out/reasons"
     exit 1
   }
   PHASE=hold plan
@@ -229,15 +231,30 @@ is_held() { grep -qxF -- "$1" <<<"$(cut -f1 "$DIR/held.tsv")"; }
 
 log=$(mktemp "${TMPDIR:-/tmp}/packages-reload.XXXXXX")
 failed=0 done_ok=()
-# PACKAGE failed, as said: until a restart.
+# PACKAGE failed, as said: until a restart. Your Emacs not told: 1, for DIR to
+# be kept.
 fails() {
-  failed=1
+  [ "$failed" = 1 ] || failed=5
   ui_fail "$1: $2"
   printf '(("%s" failed "its reload failed"))' "$1" >"$DIR/wait"
-  ask "(+my/packages-wait \"$DIR/wait\")" >/dev/null || true
+  ask "(+my/packages-wait \"$DIR/wait\")" >/dev/null || failed=1
 }
-# A process that can hang on what a package does as it loads: a minute.
-limited() { perl -e 'alarm 60; exec @ARGV or exit 127' "$@"; }
+# A process that can hang on what a package does as it loads, killed with those
+# it started after PACKAGES_LIMIT seconds (then 124), or as this script is
+# interrupted. From outside it: Emacs takes an alarm of its own process as its.
+limited() {
+  perl -e '
+    my $seconds = shift;
+    my $pid = fork;
+    exit 126 unless defined $pid;
+    if (!$pid) { setpgrp; exec @ARGV or exit 127 }
+    my $end = sub { my $status = shift; kill "KILL", -$pid, $pid; waitpid $pid, 0; exit $status };
+    $SIG{ALRM} = sub { $end->(124) };
+    $SIG{$_} = sub { $end->(130) } for qw(INT TERM HUP);
+    alarm $seconds;
+    waitpid $pid, 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8)' "${PACKAGES_LIMIT:-60}" "$@"
+}
 
 while IFS=$'\t' read -r kind package why files compile <&3; do
   case $kind in load|library) ;; *) continue ;; esac
