@@ -1166,6 +1166,54 @@ of its own. On Linux, here, Docker not looked for."
       (check "Docker isn't installed: the unit tests run on the Mac" nil))
     (should (= (car (+test-harness--docker-run dir '("TESTS_ON=mars") "unit")) 2))))
 
+(ert-deftest harness/run-sh-docker-asked-for ()
+  "--docker, or TESTS_ON=docker: the unit tests in a container, on Linux too,
+where those tagged mac run in it with the others; on a Mac, these on the Mac.
+The tests don't see the setting. Docker not running or not installed, an
+EMACS of one's own, TESTS_ON=local beside it: refused, said, no test run."
+  (let* ((ran (file-name-as-directory (make-temp-file (+test-tmp-file "docker-ran-") t)))
+         (dir (+test-harness--docker
+               (cons `("test-setting.el" . ,(format "(ert-deftest run/setting () (write-region (or (getenv \"TESTS_ON\") \"none\") nil %S))\n"
+                                                    (expand-file-name "setting" ran)))
+                     (+test-harness--docker-files ran))))
+         (bin (expand-file-name "bin/" dir))
+         (where (lambda (name)
+                  (let ((file (expand-file-name name ran)))
+                    (when (file-exists-p file)
+                      (prog1 (with-temp-buffer (insert-file-contents file) (buffer-string))
+                        (delete-file file)))))))
+    (cl-flet ((system (name) (write-region (concat name "\n") nil (expand-file-name "system" bin)))
+              (refused (status why env &rest args)
+                (ert-info (why)
+                  (pcase-let ((`(,got ,output ,calls) (apply #'+test-harness--docker-run dir env args)))
+                    (should (equal (list got output) (list status output)))
+                    (should (string-search why output))
+                    (should-not (+test-harness--docker-called "run" calls))
+                    (should-not (funcall where "anywhere"))
+                    (should-not (funcall where "mac-only"))))))
+      (pcase-dolist (`(,system ,env . ,args)
+                     '(("Linux" nil "--docker" "unit" "both" "setting") ("Linux" nil "unit" "both" "--docker" "setting")
+                       ("Linux" ("TESTS_ON=docker") "both" "setting") ("Darwin" ("EMACS=emacs") "--docker" "both" "setting")))
+        (ert-info ((format "%s %s %s" system env args))
+          (system system)
+          (pcase-let ((`(,status ,output ,calls) (apply #'+test-harness--docker-run dir env args)))
+            (should (equal (list status output) (list 0 output)))
+            (should (string-suffix-p " tests/run.sh unit test-both test-setting"
+                                     (car (+test-harness--docker-called "run" calls))))
+            (should (equal (funcall where "anywhere") "1"))
+            (should (equal (funcall where "mac-only") (if (equal system "Darwin") "mac" "1")))
+            (should (equal (funcall where "setting") "none")))))
+      (refused 2 "run.sh: --docker with TESTS_ON=local: one or the other" '("TESTS_ON=local") "--docker" "both")
+      (refused 2 "one or the other, the container has its own Emacs" '("EMACS=/opt/emacs") "--docker" "both")
+      (write-region "" nil (expand-file-name "stopped" bin))
+      (dolist (name '("Darwin" "Linux"))
+        (system name)
+        (refused 1 "run.sh: Docker isn't running, and the unit tests were asked for in Docker" '("TESTS_ON=docker") "both"))
+      (delete-file (expand-file-name "docker" bin))
+      (unless (seq-some (lambda (folder) (file-exists-p (expand-file-name "docker" folder)))
+                        '("/usr/bin" "/bin" "/usr/sbin" "/sbin"))
+        (refused 1 "run.sh: Docker isn't installed, and" nil "--docker" "both")))))
+
 (ert-deftest harness/run-sh-stopped-its-container-removed ()
   "A run stopped (SIGTERM) or killed (SIGKILL: no trap runs) leaves no
 container: removed by its name."

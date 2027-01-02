@@ -43,6 +43,13 @@ What this page says of the end-to-end tests is about these runs.
 
 - Without Docker (not installed, or not running), the unit tests run on the Mac, and a line says so.
 - `TESTS_ON=local tests/run.sh` runs them on the Mac when Docker is there. So does an `EMACS` of your own.
+- `tests/run.sh --docker` runs them in Docker or not at all, on Linux too. `TESTS_ON=docker` is the same, for a script
+  that calls `tests/run.sh`.
+  - Without Docker, no test runs: it says why and exits with 1.
+  - On a Mac, those only a Mac can run still run there. On Linux, they're in the container with the others, and skip what
+    only a Mac has.
+  - It's refused with an `EMACS` of your own, as the container has its own, and with `TESTS_ON=local`.
+  - The end-to-end tests stay as they are.
 - The image is built when it's missing, or when what it's made from changed (`tests/linux/Dockerfile`, the install
   scripts, `init.el`), before any test starts. The first build takes about 15 minutes.
 - A test that fails in Docker is a failure. It isn't run again on the Mac.
@@ -60,7 +67,7 @@ run:
 | Setting | Default | What |
 |---|---|---|
 | `E2E_TESTS` | Not set | `1`: the end-to-end tests are enabled |
-| `TESTS_ON` | Not set | `local`: the unit tests run on the Mac, not in Docker |
+| `TESTS_ON` | Not set | `local`: the unit tests run on the Mac, not in Docker. `docker`, or the flag `--docker`: in Docker, on Linux too, or not at all |
 | `JOBS` | The number of CPUs (in Docker, the container's) | How many unit test files run at once (`1`: one at a time) |
 | `E2E_JOBS` | 8, at most `JOBS` | How many end-to-end test files run at once (`1`: one at a time) |
 | `EMACS` | `emacs` | The Emacs for the unit tests. On a Mac, they then run there, not in Docker |

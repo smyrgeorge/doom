@@ -91,6 +91,7 @@ scripts/lib-check.sh agent-workflow              # every check
 scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-ui --no-update        # its .deps/ as they are (offline)
 scripts/lib-check.sh agent-ui --no-wait          # fail if another check runs
+scripts/lib-check.sh agent-ui --docker           # its tests in Docker, or not at all
 scripts/lib-check.sh agent-ui --link-deps        # set up your worktree's .deps/, and run no check
 scripts/lib-check.sh agent-ui --quick            # only the tests that cover the change: what a builder runs
 ```
@@ -122,7 +123,7 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
     fault: tell the user. `test` never runs here instead.
   - `LIB_CHECK_ON=local` runs it here, whatever the list says.
   - `make` gets no `AGENT_UI`, `EMACS`, `JOBS` or test times there: they're this machine's. It runs the tests directly,
-    not in Docker (`TESTS_ON=local`).
+    not in Docker (`TESTS_ON=local`), unless you ask for Docker (`--docker`, below).
 - **`compile`, `alone`, and `test` on this machine, a Mac, run in Docker** when it's running, in a full check and with
   `--quick`, for `agent-ui`, `agent-workflow`, `agent-workspace` and `agent-workspace-telegram`. So does `make test`
   alone, but not `make compile`. It's their `scripts/test-docker.sh`, the same file in the four, as is
@@ -137,6 +138,14 @@ scripts/lib-check.sh agent-ui --quick            # only the tests that cover the
   - `TESTS_ON=local`, before `make test` or `lib-check.sh`, runs them on the Mac. Do it for a change to what differs
     there (processes, files, sockets, the display): nothing else runs them on macOS.
   - `agent-workspace-remote`'s and `agent-panel`'s run on the Mac, as ever, and the check says why.
+- **`--docker`, or `TESTS_ON=docker`:** `compile`, `alone`, and `test` run in Docker or not at all, on Linux too, in a full
+  check and with `--quick`. `TESTS_ON=docker make test` does it for the tests alone. `lint` and `melpazoid` are as ever.
+  - On a remote machine, `test` runs in the Docker there, which then needs only `make` and Docker. No Docker there is
+    the machine's failure (exit status 3), not the change's.
+  - Refused before the first check (exit status 2), saying why: Docker not installed or not running here, a library
+    without `scripts/test-docker.sh` (`agent-workspace-remote`, `agent-panel`), an `EMACS` of your own, or
+    `TESTS_ON=local` beside `--docker`.
+  - On Linux the container runs as your user, so that the logs and the tests' times it writes are yours.
 - **What it checks:** your own worktree of the library, when you're a crew's agent with one; else `~/dev/NAME`. Its
   first line says which: `agent-workflow: PATH (BRANCH COMMIT, N files changed)`.
   - A new worktree has no `.deps/` (git ignores it): the `deps` check links the working copy's into it, not cloned

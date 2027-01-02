@@ -15,7 +15,7 @@
 #
 # On a Mac, tests/run.sh runs its unit tests with this: its folder for the run
 # (TESTS_RUN) mounted, the image and the container named by it (IMAGE,
-# CONTAINER).
+# CONTAINER). On Linux too, asked to (TESTS_ON=docker).
 #
 # XWIDGETS=no: an Emacs without xwidgets (most distributions'): its own
 # image. The image (tests/linux/Dockerfile: Emacs by scripts/emacs.sh, the
@@ -94,7 +94,7 @@ for name in JOBS NICE NO_COLOR; do
   [ -n "${!name:-}" ] && args+=(-e "$name=${!name}")
 done
 [ -n "${CONTAINER:-}" ] && args+=(--name "$CONTAINER")
-[ -n "${TESTS_RUN:-}" ] && args+=(-v "$TESTS_RUN:$TESTS_RUN" -e "TESTS_RUN=$TESTS_RUN")
+[ -n "${TESTS_RUN:-}" ] && args+=(-v "$TESTS_RUN:$TESTS_RUN" -e "TESTS_RUN=$TESTS_RUN" -e "TESTS_HOST=$(uname -s)")
 [ -t 1 ] && args+=(-t)
 # TEST_LOGS (tests/run.sh: the failed files' logs copied there): the host's
 # folder, mounted at its own path.

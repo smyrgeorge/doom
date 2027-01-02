@@ -216,6 +216,7 @@ You can run the three scripts yourself too:
 scripts/lib-check.sh agent-workflow              # every check, as its CI runs them
 scripts/lib-check.sh agent-workflow --from test  # from that check on
 scripts/lib-check.sh agent-workflow --no-wait    # fail if another check runs
+scripts/lib-check.sh agent-workflow --docker     # its tests in Docker, or not at all
 scripts/lib-check.sh agent-workflow --link-deps  # an agent's worktree's .deps/ set up, no check run
 scripts/lib-check.sh agent-workflow --quick      # only the tests that cover the change, not enough to push
 scripts/lib-push.sh agent-workflow               # the commit they passed on pushed, then reloaded
@@ -242,6 +243,9 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
   once it ended.
 - Nothing else runs their tests on macOS (GitHub runs them on Ubuntu): `TESTS_ON=local` does, before `make test` or
   `lib-check.sh`.
+- `lib-check.sh NAME --docker` runs `compile`, `alone` and `test` in Docker or not at all, on Linux too, and with
+  `--quick`. `TESTS_ON=docker` is the same, and works before `make test`. It stops before the first check, saying why,
+  when Docker isn't running, or for Agent workspace's remote part and Agent panel, which don't run in Docker.
 - Agent workflow and Agent workspace are checked against Agent UI's working copy.
 - Before a new library's first push, melpazoid's "Add a LICENSE file" is information, and said, when it's its only
   error or warning and the `LICENSE` is committed: GitHub, which melpazoid asks, sees no license in an empty repository.
@@ -313,7 +317,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 | `JOBS` | 4 | Test files `lib-check.sh --quick` runs at once, for the libraries that run several |
 | `LOG_DIR` | `$TMPDIR/lib-check/NAME` | Where `lib-check.sh` writes its logs. A quick check's are in its `quick-AGENT/`, or `quick/` in `~/dev` |
 | `LIB_CHECK_ON` | not set | `local`: `lib-check.sh` runs `test` on your machine (on a Mac, in Docker when it's running), even with [another one](#the-tests-on-another-machine) listed |
-| `TESTS_ON` | not set | `local`: `compile`, `alone` and `test` run on the Mac itself, not in Docker |
+| `TESTS_ON` | not set | `local`: `compile`, `alone` and `test` run on the Mac itself, not in Docker. `docker`, or the flag `--docker`: in Docker, on Linux too, or not at all |
 | `LIB_CHECK_LOCK` | `~/.cache/agent-libraries/lib-check.lock` | The lock of the tests on this machine. Beside it: the other locks (`.deps`, `.melpazoid`, `.NAME`), the turns of those that wait for each (`.queue`), and the checks' copies of their dependencies (`.copies`) |
 | `LIB_CHECK_STAMPS` | `~/.cache/agent-libraries/checked` | Where `lib-check.sh` records the commits it passed on, for `lib-push.sh` |
 | `LIB_CHECK_TIMES` | `~/.cache/agent-libraries/times` | Where the times of a library's tests are kept, a file a library, for `test` to start the slowest first in any checkout |
@@ -340,6 +344,9 @@ isn't committed:
   `cmd/agent-workspace-remote check` says what's missing, not that one is too old. `bd` and `perl` are for Agent
   workspace's tests. `ssh HOST env` must show a UTF-8 locale (`LANG=C.UTF-8`), else tests with accents in them fail.
   Agent workspace remote's also need Docker: those that do are skipped without it.
+- **In its Docker:** with `lib-check.sh --docker`, `test` runs in a container there, so the machine needs only `make` and
+  Docker besides `sh`, `rsync` and `ps`. The first run builds the tests' image, in two minutes or so. Without Docker
+  there, it ends with 3, as when the machine fails.
 - **Its keys, and trusting it:** see Agent workspace remote's
   [machines](https://github.com/smyrgeorge/agent-workspace-remote/blob/main/docs/machines.md). Emacs asks you before
   the first run there.

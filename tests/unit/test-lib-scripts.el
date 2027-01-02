@@ -1411,6 +1411,116 @@ source of a file it requires loads the function's, only to compile."
         (should (string-match-p "✖ alone " (cdr run)))
         (should (string-match-p "^    .*agent-workflow-last.*not known to be defined" (cdr run)))))))
 
+;; Docker asked for: --docker, TESTS_ON=docker.
+
+(defun +test-lib--asking (libs system &optional docker)
+  "The environment of a check of LIBS on SYSTEM that may ask for Docker: a
+plain `emacs', as the container's is, and a docker that answers by DOCKER (sh;
+default: it's running)."
+  (let ((path (+test-lib--system libs system)))
+    (+test-lib--write (concat libs "bin-" system "/docker") (concat "#!/bin/sh\n" (or docker "exit 0") "\n") #o755)
+    (+test-lib--write (concat libs "bin-" system "/emacs")
+                      (format "#!/bin/sh\nexec %s \"$@\"\n" (shell-quote-argument +test-lib--emacs)) #o755)
+    (list path "EMACS=emacs")))
+
+(ert-deftest lib-scripts/docker-asked-for ()
+  "--docker, and TESTS_ON=docker: compile, alone and test in Docker, on a Mac
+and on Linux, a full check's and a quick one's, said; lint isn't. Without
+either, Linux's are as they were: here."
+  (let* ((libs (+test-lib--libs))
+         (says "DOCKER_SAYS=in Docker (an-image:1)")
+         (log (concat libs "agent-workflow/docker.log")))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (pcase-dolist (`(,system . ,how) '(("Linux" "--docker") ("Linux" "TESTS_ON=docker") ("Linux" "--docker" "TESTS_ON=docker")
+                                       ("Linux" "--docker" "--quick" "extra") ("Darwin" "--docker")
+                                       ("Darwin" "--quick" "extra" "TESTS_ON=docker")))
+      (ert-info ((format "%s %s" system how))
+        (let ((run (apply #'+test-lib--check libs says (append how (+test-lib--asking libs system)))))
+          (should (equal (cons 0 (cdr run)) run))
+          (dolist (check '("compile" "alone" "test"))
+            (should (string-search (format "\n  • %s ran in Docker, on this machine (an-image:1)\n" check) (cdr run))))
+          (should-not (string-search "lint ran" (cdr run)))
+          (unless (member "--quick" how)
+            (should (string-search "test: on this machine, in Docker (" (cdr run))))
+          (should (length= (+test-lib--containers libs) 2))
+          (should (string-prefix-p "TESTS_ON=docker "
+                                   (with-temp-buffer (insert-file-contents log) (buffer-string))))
+          (delete-file log))))
+    (let ((run (apply #'+test-lib--check libs "--quick" "extra" (+test-lib--asking libs "Linux"))))
+      (should (eql (car run) 0))
+      (should-not (string-search "in Docker" (cdr run)))
+      (should-not (+test-lib--containers libs)))))
+
+(ert-deftest lib-scripts/docker-asked-for-refused ()
+  "Docker asked for where no test could run in it: 2, said why, before the
+first check, what passed on the commit kept. Docker not running or not
+installed, a library without scripts/test-docker.sh, an EMACS of your own,
+TESTS_ON=local beside it. Another TESTS_ON: refused too."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow/"))
+         (refused (lambda (why &rest args)
+                    (ert-info (why)
+                      (let ((run (apply #'+test-lib--check libs args)))
+                        (should (eql (car run) 2))
+                        (should (string-search why (cdr run)))
+                        (should-not (+test-lib--calls libs)))))))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (let ((commit (+test-lib--git dir "rev-parse" "HEAD")))
+      (should (eql (car (apply #'+test-lib--check libs "DOCKER_SAYS=in Docker (an-image:1)" "--docker"
+                               (+test-lib--asking libs "Linux")))
+                   0))
+      (delete-file (concat dir "calls.log"))
+      (dolist (how '(("--docker") ("TESTS_ON=docker") ("--docker" "--quick" "extra")))
+        (apply refused "Docker asked for (--docker, TESTS_ON=docker), but Docker isn't running: no check is run"
+               (append how (+test-lib--asking libs "Linux" "exit 1"))))
+      (should (+test-lib--stamp libs commit "passed")))
+    (pcase-let ((`(,_ . ,env) (+test-lib--asking libs "Darwin"))
+                (bin (concat libs "bin-Darwin/")))
+      ;; A PATH with no docker, wherever this machine has its own.
+      (delete-file (concat bin "docker"))
+      (dolist (program '("bash" "git" "make" "sed" "dirname" "basename" "mkdir" "cat" "rm" "env"))
+        (make-symbolic-link (executable-find program) (concat bin program) t))
+      (apply refused "but Docker isn't installed: no check is run" "--docker" (concat "PATH=" bin) env))
+    (let ((env (+test-lib--asking libs "Darwin")))
+      (apply refused "but EMACS=/opt/emacs, and the container has its own Emacs" "--docker" "EMACS=/opt/emacs" env)
+      (apply refused "--docker with TESTS_ON=local: one or the other" "--docker" "TESTS_ON=local" env)
+      (apply refused "TESTS_ON=mars: local, docker, or not set" "TESTS_ON=mars" env)
+      (delete-file (concat dir "scripts/test-docker.sh"))
+      (apply refused "but agent-workflow has no scripts/test-docker.sh" "--docker" env)
+      ;; Nothing is checked: its dependencies are linked all the same.
+      (should (eql (car (apply #'+test-lib--check libs "--docker" "--link-deps" env)) 0)))))
+
+(ert-deftest lib-scripts/docker-asked-for-on-a-remote-machine ()
+  "A machine labelled heavy, Docker asked for: test in Docker there, said;
+compile and alone in Docker here. A test failing there: a check that failed.
+No Docker there: the machine's failure, 3, what passed on the commit kept."
+  (let* ((libs (+test-lib--libs))
+         (dir (concat libs "agent-workflow/"))
+         (env (cons (+test-lib--remote libs +test-lib--heavy) (+test-lib--asking libs "Darwin")))
+         (in-docker "DOCKER_SAYS=in Docker (an-image:1)"))
+    (+test-lib--dockered libs)
+    (+test-lib--github libs "agent-workflow")
+    (+test-lib--link-ui libs)
+    (let ((run (apply #'+test-lib--check libs "--docker" in-docker env))
+          (commit (+test-lib--git dir "rev-parse" "HEAD")))
+      (should (equal (cons 0 (cdr run)) run))
+      (should (string-search "test: on a remote machine labelled heavy (buildbox, farm), in its Docker, not here" (cdr run)))
+      (should (string-match-p "\n  • test ran on [^ \n]+ (.*), in Docker (an-image:1)\n" (cdr run)))
+      (should (string-search "\n  • compile ran in Docker, on this machine (an-image:1)\n" (cdr run)))
+      (should (string-prefix-p "TESTS_ON=docker "
+                               (with-temp-buffer (insert-file-contents (concat dir "docker.log")) (buffer-string))))
+      (let ((run (apply #'+test-lib--check libs "--docker" "--from" "test" "FAIL_AT=test"
+                        "DOCKER_SAYS=Docker isn't running, and TESTS_ON=docker asks for it: no test is run" env)))
+        (should (eql (car run) 3))
+        (should (string-search "Docker isn't running, and TESTS_ON=docker asks for it" (cdr run)))
+        (should (+test-lib--stamp libs commit "passed")))
+      (let ((run (apply #'+test-lib--check libs "--docker" "--from" "test" "FAIL_AT=test" in-docker env)))
+        (should (eql (car run) 1))
+        (should (string-match-p "✖ test (.*\n  • test ran on .*, in Docker (an-image:1)\n" (cdr run)))
+        (should-not (+test-lib--stamp libs commit "passed"))))))
+
 (ert-deftest lib-scripts/a-container-stopped-with-the-run ()
   "The run stopped (TERM) while compile runs in its container: its
 test-docker.sh is told at once, which removes it, and the lock let go."

@@ -11,6 +11,7 @@
 #   scripts/lib-check.sh agent-ui --link-deps        a worktree's .deps/, no check
 #   scripts/lib-check.sh agent-ui --quick [TEST...]  the tests that cover the
 #                                                    change alone, not to push
+#   scripts/lib-check.sh agent-ui --docker ...       its tests in Docker, or none
 #
 # What it checks: the commit of a crew's agent's own worktree of the library,
 # when the agent running it has one (scripts/lib-where.sh: a builder's or a reviewer's,
@@ -95,7 +96,9 @@
 #     time limit passed, no make there), or your Emacs, which reads the list,
 #     not answering, isn't a check that failed: said, exit status 3, nothing
 #     that passed on the commit taken back. test never runs here instead.
-#   - Directly there, never in a container (TESTS_ON=local).
+#   - Directly there, not in a container (TESTS_ON=local), unless Docker is
+#     asked for (--docker, below): then in its Docker, and it needs make alone
+#     of what the tests use. No Docker there: the machine failing, as above.
 #   - LIB_CHECK_ON=local: here, whatever the list says.
 #   - The crew's place is kept meanwhile, as for a test here.
 #
@@ -113,6 +116,11 @@
 #     ended, as its log does from its start.
 #   - TESTS_ON=local: on the Mac itself. An EMACS of your own too: it's the
 #     Mac's, not the container's.
+#   - --docker, or TESTS_ON=docker: in Docker, on Linux too, or not at all;
+#     test on its remote machine, in the Docker there. Refused before the first
+#     check (exit status 2): no Docker running here, a library without a
+#     scripts/test-docker.sh, an EMACS of your own (the container has its own),
+#     --docker with TESTS_ON=local. lint and melpazoid run as ever.
 #   - A container has a copy of the checkout, lost with it. So the .elc that
 #     compile makes there are put in the checkout, as make compile leaves
 #     them: alone loads them (a file's source would load what it needs only
@@ -196,7 +204,8 @@
 # AGENT_LIBS (default ~/dev) has the working copies; AGENT_REPOSITORIES and
 # AGENT_WORKSPACE_AGENT tell an agent's worktree (scripts/lib-where.sh);
 # EMACS (default emacs) compiles and tests (in Docker, the image's own);
-# TESTS_ON=local compiles and tests on the Mac, not in Docker; JOBS
+# TESTS_ON=local compiles and tests on the Mac, not in Docker, TESTS_ON=docker
+# (--docker) in Docker or not at all; JOBS
 # (default: the number of CPUs) is how many Emacs at once (alone; the
 # library's make too, where it takes it), 1 one after the other; LOG_DIR (default
 # $TMPDIR/lib-check/NAME; --quick's, its quick/, or quick-AGENT/ for an
@@ -220,7 +229,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 LIBS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
 STEPS="deps compile alone lint test melpazoid"
 
-name='' update=1 from=deps wait=1 link_only=0 quick=0 only_full='' extra=()
+name='' update=1 from=deps wait=1 link_only=0 quick=0 docker=0 only_full='' extra=()
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
@@ -228,10 +237,11 @@ while [ $# -gt 0 ]; do
     --no-wait) wait=0 ;;
     --link-deps) link_only=1 only_full=$1 ;;
     --quick) quick=1 ;;
+    --docker) docker=1 ;;
     --from)
       [ $# -gt 1 ] || { ui_error "lib-check.sh: --from needs a check: $STEPS"; exit 2; }
       only_full=$1; shift; from=$1 ;;
-    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK, --link-deps, --quick)"; exit 2 ;;
+    -*) ui_error "lib-check.sh: no option $1 (--no-update, --no-wait, --from CHECK, --link-deps, --quick, --docker)"; exit 2 ;;
     *)
       if [ -z "$name" ]; then name=$1; else extra+=("$1"); fi ;;
   esac
@@ -257,6 +267,17 @@ esac
 case "${LIB_CHECK_ON:-}" in
   ''|local) ;;
   *) ui_error "lib-check.sh: LIB_CHECK_ON=$LIB_CHECK_ON: local, or not set"; exit 2 ;;
+esac
+
+if [ "$docker" = 1 ]; then
+  [ "${TESTS_ON:-docker}" = docker ] ||
+    { ui_error "lib-check.sh: --docker with TESTS_ON=$TESTS_ON: one or the other"; exit 2; }
+  export TESTS_ON=docker
+fi
+case "${TESTS_ON:-}" in
+  ''|local) ;;
+  docker) docker=1 ;;
+  *) ui_error "lib-check.sh: TESTS_ON=$TESTS_ON: local, docker, or not set"; exit 2 ;;
 esac
 
 lib_where "$name" lib-check.sh
@@ -604,10 +625,26 @@ make_var() {
   return $status
 }
 
-# compile, alone and test may run in Docker: on a Mac, in the library's own
-# scripts/test-docker.sh, which says where it runs them.
+# compile, alone and test may run in Docker: on a Mac, or asked to, in the
+# library's own scripts/test-docker.sh, which says where it runs them.
 may_use_docker() {
-  [ -f "$DIR/scripts/test-docker.sh" ] && [ "${TESTS_ON:-}" != local ] && [ "$(uname -s)" = Darwin ]
+  [ -f "$DIR/scripts/test-docker.sh" ] && [ "${TESTS_ON:-}" != local ] &&
+    { [ "$docker" = 1 ] || [ "$(uname -s)" = Darwin ]; }
+}
+
+# Docker asked for: refused, saying why, where no test could run in it. Before
+# the first check: found out by compile, it would count as the change's fault.
+docker_or_refuse() {
+  local why=''
+  if [ ! -f "$DIR/scripts/test-docker.sh" ]; then
+    why="$name has no scripts/test-docker.sh to run its tests in Docker"
+  elif [ "$EMACS" != emacs ]; then
+    why="EMACS=$EMACS, and the container has its own Emacs: one or the other"
+  else
+    why=$("$ROOT/tests/linux/image.sh" --docker) && return 0
+  fi
+  ui_error "lib-check.sh: Docker asked for (--docker, TESTS_ON=docker), but $why: no check is run"
+  return 1
 }
 
 # scripts/lib-compile.sh with ARGS (what it does, and to what), LOAD_PATH's
@@ -684,7 +721,11 @@ UNTESTED=0
 # known.
 find_machines() {
   local json status=0 log="$LOG_DIR/machines.log" listed here='on this machine'
-  ! may_use_docker || here="$here, in Docker if it's running"
+  if [ "$docker" = 1 ]; then
+    here="$here, in Docker"
+  elif may_use_docker; then
+    here="$here, in Docker if it's running"
+  fi
   if [ "${LIB_CHECK_ON:-}" = local ]; then
     ui_info "test: $here (LIB_CHECK_ON=local)"
     return 0
@@ -708,7 +749,9 @@ find_machines() {
     *$'\n'*) while IFS= read -r json; do ui_warn "$json"; done <<<"${listed#*$'\n'}" ;;
   esac
   if [ -n "$MACHINES" ]; then
-    ui_info "test: on a remote machine labelled $LABEL ($MACHINES), not here"
+    here=''
+    [ "$docker" = 0 ] || here=', in its Docker'
+    ui_info "test: on a remote machine labelled $LABEL ($MACHINES)$here, not here"
   else
     ui_info "test: $here (no machine labelled $LABEL in this project's crew.json)"
   fi
@@ -717,11 +760,13 @@ find_machines() {
 # make's own exit status, or the machine's failure (test_unchecked). It says
 # where it runs, from there: of several machines, the first free one.
 test_remotely() {
+  local on=local
+  [ "$docker" = 0 ] || on=docker
   mkdir -p .deps && ln -sfn "$OWN_DEPS" "$SENT_DEPS" || return 125
   echo "make test, on a remote machine labelled $LABEL ($MACHINES)"
   # shellcheck disable=SC2016 # expanded there
   "$REMOTE" run --on "$LABEL" --project "$ROOT" --folder "$DIR" --send "$SENT_DEPS" -- \
-    sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec env TESTS_ON=local make test DEPS_DIR="$1"' sh "$SENT_DEPS"
+    sh -c 'echo "test runs on $(uname -n) ($(uname -sm))"; exec env TESTS_ON='"$on"' make test DEPS_DIR="$1"' sh "$SENT_DEPS"
 }
 
 # Where CHECK (compile, alone or test) ran, by its LOG, said once it ended:
@@ -732,7 +777,10 @@ say_place() {
   local check=$1 log=$2 line='' why=''
   if [ "$check" = test ] && [ -n "$MACHINES" ]; then
     line=$(sed -n '/^test runs on /{p;q;}' "$log")
-    [ -z "$line" ] || ui_info "${line/runs/ran}"
+    if [ "$docker" = 1 ]; then
+      why=$(sed -n '/^test-docker\.sh: in Docker (/{s/^[^(]*(\([^;)]*\).*/\1/p;q;}' "$log")
+    fi
+    [ -z "$line" ] || ui_info "${line/runs/ran}${why:+, in Docker ($why)}"
     return 0
   fi
   ! may_use_docker || line=$(sed -n '/^test-docker\.sh: /{s///;/^in Docker (/{p;q;};/: the tests run on the Mac$/{p;q;};}' "$log")
@@ -746,6 +794,8 @@ say_place() {
       ui_warn "$check ran on the Mac itself, not in Docker: ${line%: the tests run on the Mac}"
       return 0 ;;
   esac
+  # Asked for Docker, and not in it: it didn't run.
+  [ "$docker" = 0 ] || return 0
   if [ "$check" = test ]; then
     ui_info "test ran on this machine${TESTS_ON:+ (TESTS_ON=$TESTS_ON)}"
   elif [ "$(uname -s)" = Darwin ] && ! may_use_docker; then
@@ -755,7 +805,12 @@ say_place() {
 }
 
 # STATUS, CHECK's, is its machine's failure: make ends with 0, 1 or 2 alone.
-test_unchecked() { [ "$1" = test ] && [ -n "$MACHINES" ] && [ "$2" -gt 2 ]; }
+# Docker asked for and not there too, which its LOG says.
+test_unchecked() {
+  [ "$1" = test ] && [ -n "$MACHINES" ] || return 1
+  [ "$2" -le 2 ] || return 0
+  [ "$docker" = 1 ] && grep -q "^test-docker\.sh: Docker isn't .*: no test is run\$" "$3"
+}
 
 # --quick: the test files that cover the change, the library's own helper
 # before them, when it has one (agent-panel has none).
@@ -924,7 +979,7 @@ ended() {
     record "$check"
     return 0
   fi
-  if test_unchecked "$check" "$status"; then
+  if test_unchecked "$check" "$status" "$log"; then
     UNTESTED=1
     ui_warn "$check ($seconds s): it didn't run to its end on its machine (exit $status), and says nothing of the change: $log"
     tail -n 30 "$log" | sed 's/^/    /'
@@ -1059,6 +1114,7 @@ if [ "$link_only" = 1 ]; then
   ui_ok "$name: $DIR/.deps set up (no check run)"
   exit 0
 fi
+[ "$docker" = 0 ] || docker_or_refuse || exit 2
 trap let_go EXIT
 trap 'exit 130' INT TERM
 if [ "$quick" = 1 ] && [ "$LIB_WORKTREE" = 1 ]; then
