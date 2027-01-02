@@ -311,7 +311,8 @@ scripts/lib-reload.sh agent-workflow         # the working copy's code in the ru
 scripts/lib-reload.sh agent-workflow --sync  # and doom sync, for the next start
 ```
 
-`scripts/sync.sh` runs it too, after `doom sync`, for each library it pulled. `doom sync` compiles the library, so
+`scripts/sync.sh` runs it too, after `doom sync`, for each library it pulled, and for those built on a package or a
+library that changed. `doom sync` compiles the library, so
 `sync.sh` runs `lib-reload.sh NAME --note FILE` before it and `--noted FILE` after: the defaults that changed are told by
 what was compiled before.
 

@@ -14,6 +14,12 @@
 ;; failing, no Emacs; a restart asked for, and why; the libraries built on one
 ;; whose struct's slots changed not loaded; a reload failing named, the others
 ;; run, 5.
+;; doom sync -u always, -u passed once, -U obeyed; without -u, said, when a
+;; host the packages come from can't be reached, not on another failure. The
+;; packages (a stand-in of packages-reload.sh): noted before, loaded after,
+;; before the libraries and the config; the libraries built on one loaded, or
+;; held back with it; the config's files that configure one loaded, but those
+;; pulled; Doom itself moved since your Emacs started.
 
 (require 'cl-lib)
 
@@ -45,8 +51,19 @@ echo \"%s $1${2+ $2}$said${SYNC_SH_PULLED+ SYNC_SH_PULLED}\" >> %s
 [ -z \"$CONFIG_RELOAD_WAITS\" ] || [ ! -f %swaits ] || cat %swaits > \"$CONFIG_RELOAD_WAITS\"
 [ \"$2\" = --note ] || [ ! -f %s$name.status ] || exit \"$(cat %s$name.status)\"
 " script log dir dir dir dir))))
+    ;; What it writes in --out: the files of DIR's packages/.
+    (with-temp-file (expand-file-name "scripts/packages-reload.sh" dir)
+      (insert (format "#!/bin/sh
+echo \"packages-reload.sh $1${6:+ pulled: $6}\" >> %s
+case $1 in
+  --changed) cat %spackages/changed 2>/dev/null; exit 0 ;;
+  --noted) mkdir -p \"$4\"; cp %spackages/* \"$4\" 2>/dev/null ;;
+  --note) mkdir -p \"$2\"; exit 0 ;;
+esac
+[ ! -f %spackages.status ] || exit \"$(cat %spackages.status)\"
+" log dir dir dir dir)))
     (let ((client (expand-file-name "doom/emacsclient" dir)))
-      (with-temp-file client (insert "#!/bin/sh\n[ -z \"$NO_SERVER\" ]\n"))
+      (with-temp-file client (insert "#!/bin/sh\n[ -z \"$NO_SERVER\" ] && echo \"$STARTED\"\n"))
       (set-file-modes client #o755))
     dir))
 
@@ -80,9 +97,9 @@ the rest; DOOM_BIN the fake doom unless ENV names another): (STATUS . OUTPUT)."
     (pcase-let ((`(,status . ,output) (+test-sync-script--run dir nil)))
       (should (= status 0))
       (should (string-match-p "doom sync" output))
-      (should (string-match-p "restart Emacs" output)))
+      (should (string-match-p "no restart needed" output)))
     (should (equal (+test-sync-script--calls dir)
-                   (list (concat "doom sync DOOMDIR=" (directory-file-name (file-truename dir))))))))
+                   (list (concat "doom sync -u DOOMDIR=" (directory-file-name (file-truename dir))))))))
 
 (ert-deftest sync-script/its-arguments-passed-on ()
   (let ((dir (+test-sync-script--dir)))
@@ -90,12 +107,12 @@ the rest; DOOM_BIN the fake doom unless ENV names another): (STATUS . OUTPUT)."
     (+test-sync-script--run dir nil "--rebuild" "-j" "4")
     (should (equal (mapcar (lambda (line) (car (split-string line " DOOMDIR=")))
                            (+test-sync-script--calls dir))
-                   '("doom sync -u" "doom sync --rebuild -j 4")))))
+                   '("doom sync -u" "doom sync -u --rebuild -j 4")))))
 
 (ert-deftest sync-script/doomdir-kept-when-set ()
   (let ((dir (+test-sync-script--dir)))
     (+test-sync-script--run dir '("DOOMDIR=/elsewhere/doom"))
-    (should (equal (+test-sync-script--calls dir) '("doom sync DOOMDIR=/elsewhere/doom")))))
+    (should (equal (+test-sync-script--calls dir) '("doom sync -u DOOMDIR=/elsewhere/doom")))))
 
 (ert-deftest sync-script/doom-sync-s-failure-its-status ()
   (let ((dir (+test-sync-script--dir 3)))
@@ -114,7 +131,7 @@ the rest; DOOM_BIN the fake doom unless ENV names another): (STATUS . OUTPUT)."
   (let ((dir (+test-sync-script--dir)))
     (pcase-let ((`(,status . ,output) (+test-sync-script--run dir nil "--help")))
       (should (= status 0))
-      (should (string-match-p "scripts/sync.sh -u" output)))
+      (should (string-match-p "scripts/sync.sh --rebuild" output)))
     (should-not (+test-sync-script--calls dir))))
 
 ;; ====== THE CONFIG'S REPOSITORY ======
@@ -135,7 +152,7 @@ and a second clone of it: that clone's folder (to push from)."
   (let ((remote (make-temp-file (+test-tmp-file "sync-script/remote-") t))
         (other (make-temp-file (+test-tmp-file "sync-script/other-") t)))
     (+test-sync-script--git remote "init" "-q" "--bare")
-    (with-temp-file (expand-file-name ".gitignore" dir) (insert "calls.log\n*.status\nwaits\n"))
+    (with-temp-file (expand-file-name ".gitignore" dir) (insert "calls.log\n*.status\nwaits\npackages/\n"))
     (+test-sync-script--git dir "init" "-q")
     (+test-sync-script--git dir "add" ".")
     (+test-sync-script--git dir "commit" "-qm" "config")
@@ -195,7 +212,7 @@ an env file): pulled all the same."
     (should (equal (+test-sync-script--git dir "rev-parse" "HEAD")
                    (+test-sync-script--git other "rev-parse" "HEAD")))
     (should (equal (+test-sync-script--calls dir)
-                   (list (concat "doom sync DOOMDIR=" (directory-file-name (file-truename dir))))))))
+                   (list (concat "doom sync -u DOOMDIR=" (directory-file-name (file-truename dir))))))))
 
 (ert-deftest sync-script/a-new-library-with-nothing-in-it ()
   "~/dev/agent-workspace-remote with nothing in it, its GitHub empty: no
@@ -277,6 +294,11 @@ sync ends with STATUS:
   (with-temp-file (expand-file-name (concat name ".status") dir) (insert (format "%d" status))))
 
 (defun +test-sync-script--steps (dir)
+  "What was run, in order, without doom sync's DOOMDIR, but the packages'
+\(`+test-sync-script--all-steps')."
+  (seq-remove (lambda (line) (string-prefix-p "packages-reload.sh" line)) (+test-sync-script--all-steps dir)))
+
+(defun +test-sync-script--all-steps (dir)
   "What was run, in order, without doom sync's DOOMDIR."
   (mapcar (lambda (line) (car (split-string line " DOOMDIR="))) (+test-sync-script--log dir)))
 
@@ -295,15 +317,15 @@ pulled: nothing loaded."
       (should (= (car run) 0))
       (should (equal (+test-sync-script--steps dir)
                      (list "lib-reload.sh agent-workspace --note"
-                           "doom sync"
+                           "doom sync -u"
                            "lib-reload.sh agent-workspace --noted (noted)"
                            (concat "config-reload.sh " range))))
-      (should (equal (+test-sync-script--last run) "  ✔ synced and loaded: no restart needed")))
+      (should (equal (+test-sync-script--last run) "  ✔ synced and loaded: no restart needed, unless you changed init.el")))
     (delete-file (expand-file-name "calls.log" dir))
     (let ((run (+test-sync-script--run dir (list home))))
       (should (= (car run) 0))
-      (should (equal (+test-sync-script--steps dir) '("doom sync")))
-      (should (string-match-p "nothing pulled to load: restart Emacs if you changed init\\.el or packages\\.el"
+      (should (equal (+test-sync-script--steps dir) '("doom sync -u")))
+      (should (string-match-p "no restart needed, unless you changed init\\.el"
                               (+test-sync-script--last run))))))
 
 (ert-deftest sync-script/a-library-alone-pulled ()
@@ -312,8 +334,8 @@ pulled: nothing loaded."
                (run (+test-sync-script--run dir (list home))))
     (should (= (car run) 0))
     (should (equal (+test-sync-script--steps dir)
-                   '("lib-reload.sh agent-panel --note" "doom sync" "lib-reload.sh agent-panel --noted (noted)")))
-    (should (string-match-p "no restart needed$" (+test-sync-script--last run)))))
+                   '("lib-reload.sh agent-panel --note" "doom sync -u" "lib-reload.sh agent-panel --noted (noted)")))
+    (should (string-match-p "no restart needed, unless" (+test-sync-script--last run)))))
 
 (ert-deftest sync-script/no-reload ()
   "--no-reload, wherever it is: nothing loaded, a restart asked for; not
@@ -321,7 +343,7 @@ passed to doom sync."
   (pcase-let* ((`(,dir ,home ,_) (+test-sync-script--pulled '("a.el") '("agent-ui")))
                (run (+test-sync-script--run dir (list home) "-j" "4" "--no-reload")))
     (should (= (car run) 0))
-    (should (equal (+test-sync-script--steps dir) '("doom sync -j 4")))
+    (should (equal (+test-sync-script--steps dir) '("doom sync -u -j 4")))
     (should (string-match-p "restart Emacs .*--no-reload" (+test-sync-script--last run)))))
 
 (ert-deftest sync-script/doom-sync-failing-loads-nothing ()
@@ -329,36 +351,36 @@ passed to doom sync."
   (pcase-let* ((`(,dir ,home ,_) (+test-sync-script--pulled '("a.el") '("agent-ui") 3))
                (run (+test-sync-script--run dir (list home))))
     (should (= (car run) 3))
-    (should (equal (+test-sync-script--steps dir) '("lib-reload.sh agent-ui --note" "doom sync")))))
+    (should (equal (+test-sync-script--steps dir) '("lib-reload.sh agent-ui --note" "doom sync -u")))))
 
 (ert-deftest sync-script/no-emacs-to-load-into ()
   "No Emacs: the reload skipped, said, 0."
   (pcase-let* ((`(,dir ,home ,_) (+test-sync-script--pulled '("a.el") '("agent-ui")))
                (run (+test-sync-script--run dir (list home "NO_SERVER=1"))))
     (should (= (car run) 0))
-    (should (equal (+test-sync-script--steps dir) '("doom sync")))
+    (should (equal (+test-sync-script--steps dir) '("doom sync -u")))
     (should (string-match-p "no Emacs to reach .*: the reload skipped" (cdr run)))
     (should (string-match-p "no restart needed" (+test-sync-script--last run)))))
 
 (ert-deftest sync-script/a-restart-and-why ()
-  "init.el or packages.el changed (in any commit pulled), a struct's slots
-changed (4, no failure), -u, --rebuild, -b: the last line asks for a restart,
-saying why."
-  (pcase-let* ((`(,dir ,home ,range) (+test-sync-script--pulled '("packages.el" "a.el") '("agent-workspace"))))
+  "init.el changed (in any commit pulled), a struct's slots changed (4, no
+failure), --rebuild, -b: the last line asks for a restart, saying why. Not
+packages.el, nor -u."
+  (pcase-let* ((`(,dir ,home ,range) (+test-sync-script--pulled '("packages.el" "init.el" "a.el") '("agent-workspace"))))
     (+test-sync-script--status dir "agent-workspace" 4)
     (let ((run (+test-sync-script--run dir (list home))))
       (should (= (car run) 0))
       (should (member (concat "config-reload.sh " range) (+test-sync-script--steps dir)))
       (should (string-match-p
-               "restart Emacs .*: packages\\.el changed; agent-workspace: a struct's slots changed, not loaded$"
+               "restart Emacs .*: init\\.el changed; agent-workspace: a struct's slots changed, not loaded$"
                (+test-sync-script--last run)))))
   (let ((dir (+test-sync-script--dir)))
-    (pcase-dolist (`(,option . ,why) '(("-u" . "packages updated (-u)")
-                                       ("--rebuild" . "packages built again (--rebuild)")
+    (pcase-dolist (`(,option . ,why) '(("--rebuild" . "packages built again (--rebuild)")
                                        ("-b" . "packages built again (-b)")))
       (let ((run (+test-sync-script--run dir nil option)))
         (should (= (car run) 0))
-        (should (string-suffix-p (concat ": " why) (+test-sync-script--last run)))))))
+        (should (string-suffix-p (concat ": " why) (+test-sync-script--last run)))))
+    (should (string-search "no restart needed" (+test-sync-script--last (+test-sync-script--run dir nil "-u"))))))
 
 (ert-deftest sync-script/built-on-one-whose-slots-changed ()
   "A library refused as a struct's slots changed (4): those pulled that
@@ -369,11 +391,11 @@ require it aren't loaded, named, and why; the others and the config are. 0."
     (+test-sync-script--status dir "agent-workspace" 4)
     (let ((run (+test-sync-script--run dir (list home))))
       (should (= (car run) 0))
-      (should (equal (cdr (member "doom sync" (+test-sync-script--steps dir)))
+      (should (equal (cdr (member "doom sync -u" (+test-sync-script--steps dir)))
                      (list "lib-reload.sh agent-workspace --noted (noted)"
                            "lib-reload.sh agent-panel --noted (noted)"
                            (concat "config-reload.sh " range))))
-      (should (string-search "agent-workspace-telegram: not loaded: it's built on agent-workspace" (cdr run)))
+      (should (string-search "agent-workspace-telegram: not loaded: it's built on agent-workspace, held back" (cdr run)))
       (should (string-suffix-p (concat ": agent-workspace: a struct's slots changed, not loaded; "
                                        "agent-workspace-telegram: built on agent-workspace, not loaded")
                                (+test-sync-script--last run))))))
@@ -390,7 +412,7 @@ require it aren't loaded, named, and why; the others and the config are. 0."
         (+test-sync-script--status dir "agent-ui" 4)
         (let ((run (+test-sync-script--run dir (list home))))
           (should (= (car run) 0))
-          (should (equal (cdr (member "doom sync" (+test-sync-script--steps dir)))
+          (should (equal (cdr (member "doom sync -u" (+test-sync-script--steps dir)))
                          '("lib-reload.sh agent-ui --noted (noted)")))
           (should (string-suffix-p "agent-workspace: built on agent-ui, not loaded" (+test-sync-script--last run)))
           (should (eq between (and (string-search "agent-workflow: built on agent-ui" (+test-sync-script--last run))
@@ -413,9 +435,115 @@ config's: the same."
         (+test-sync-script--status dir name status)
         (let ((run (+test-sync-script--run dir (list home))))
           (should (= (car run) 5))
-          (should (equal (seq-drop-while (lambda (step) (not (equal step "doom sync"))) (+test-sync-script--steps dir))
-                         (list "doom sync" "lib-reload.sh agent-ui --noted (noted)"
+          (should (equal (seq-drop-while (lambda (step) (not (equal step "doom sync -u"))) (+test-sync-script--steps dir))
+                         (list "doom sync -u" "lib-reload.sh agent-ui --noted (noted)"
                                "lib-reload.sh agent-workflow --noted (noted)" (concat "config-reload.sh " range))))
           (should (string-search (format "✖ %s: its reload failed (exit %d)" name status) (cdr run)))
           (should (string-match-p (format "restart Emacs .*: %s: its reload failed" name)
                                   (+test-sync-script--last run))))))))
+
+;; ====== THE PACKAGES ======
+
+(defun +test-sync-script--packages (dir &rest files)
+  "What the stand-in packages-reload.sh writes: FILES, (NAME . TEXT) each."
+  (make-directory (expand-file-name "packages" dir) t)
+  (pcase-dolist (`(,name . ,text) files)
+    (with-temp-file (expand-file-name (concat "packages/" name) dir) (insert text))))
+
+(ert-deftest sync-script/u-once-and-not-with-U ()
+  "-u given: once, with others too; -U: none."
+  (let ((dir (+test-sync-script--dir)))
+    (dolist (args '(nil ("-u") ("-bu") ("-U")))
+      (apply #'+test-sync-script--run dir nil args))
+    (should (equal (+test-sync-script--steps dir)
+                   '("doom sync -u" "doom sync -u" "doom sync -bu" "doom sync -U")))))
+
+(ert-deftest sync-script/no-network ()
+  "doom sync -u failing as a host can't be reached: without it, its
+arguments kept, said, last too. Failing with every host there: its status,
+once."
+  (pcase-dolist (`(,url . ,offline) '(("https://packages.invalid/x/y" . t) (nil)))
+    (let* ((dir (+test-sync-script--dir))
+           (doom (expand-file-name "doom/bin/doom" dir))
+           (repo (expand-file-name "doom/.local/straight/repos/x" dir)))
+      (make-directory repo t)
+      (+test-sync-script--git repo "init" "-q")
+      (when url (+test-sync-script--git repo "remote" "add" "origin" url))
+      (with-temp-file doom
+        (insert (format "#!/bin/sh\necho \"doom $*\" >> %scalls.log\ncase \" $* \" in *' -u '*) exit 7 ;; esac\n" dir)))
+      (let ((run (+test-sync-script--run dir '("https_proxy=" "HTTPS_PROXY=" "ALL_PROXY=" "all_proxy=") "-j" "4")))
+        (should (= (car run) (if offline 0 7)))
+        (should (equal (+test-sync-script--steps dir)
+                       (if offline '("doom sync -u -j 4" "doom sync -j 4") '("doom sync -u -j 4"))))
+        (when offline
+          (should (string-search "the packages weren't updated, no network (packages.invalid)"
+                                 (+test-sync-script--last run))))))))
+
+(ert-deftest sync-script/the-packages-in-their-order ()
+  "Noted before doom sync, loaded after, told the libraries pulled; then the
+libraries, one built on a package too, then the config's commits, then its
+files that configure a package, but those pulled."
+  (pcase-let* ((`(,dir ,home ,range) (+test-sync-script--pulled '("a.el") '("agent-ui" "agent-panel"))))
+    (+test-sync-script--git (expand-file-name "dev/agent-panel" (substring home 5)) "pull" "-q")
+    (+test-sync-script--packages dir '("libraries" . "agent-panel\n")
+                                 `("config" . ,(format "%sa.el\n%sb.el\n" dir dir)))
+    (let ((run (+test-sync-script--run dir (list home))))
+      (should (= (car run) 0))
+      (should (equal (+test-sync-script--all-steps dir)
+                     (list "lib-reload.sh agent-ui --note" "packages-reload.sh --note" "doom sync -u"
+                           "packages-reload.sh --noted pulled: agent-ui"
+                           "lib-reload.sh agent-ui --noted (noted)" "lib-reload.sh agent-panel"
+                           (concat "config-reload.sh " range)
+                           (format "config-reload.sh %sb.el" dir))))
+      (should (string-search "no restart needed" (+test-sync-script--last run))))))
+
+(ert-deftest sync-script/a-package-held-back ()
+  "Its reason last, with the restart; a library built on it not loaded,
+pulled or not; 0."
+  (pcase-let* ((`(,dir ,home ,_) (+test-sync-script--pulled nil '("agent-ui"))))
+    (+test-sync-script--packages dir '("held" . "agent-ui\tbuilt on acp\n")
+                                 '("reasons" . "acp: slots changed (x: added y)\nagent-ui: built on acp\n"))
+    (let ((run (+test-sync-script--run dir (list home))))
+      (should (= (car run) 0))
+      (should-not (member "lib-reload.sh agent-ui --noted (noted)" (+test-sync-script--steps dir)))
+      (should (string-suffix-p "restart.sh): acp: slots changed (x: added y); agent-ui: built on acp"
+                               (+test-sync-script--last run))))))
+
+(ert-deftest sync-script/a-package-failing ()
+  "5, its reason last; the library and the config loaded all the same. Its
+notes gone once your Emacs knows (1), kept when it was never asked (3)."
+  (dolist (status '(1 3))
+    (pcase-let* ((`(,dir ,home ,range) (+test-sync-script--pulled '("a.el") '("agent-ui"))))
+      (+test-sync-script--status dir "packages" status)
+      (+test-sync-script--packages dir '("reasons" . "acp: its reload failed\n"))
+      (let ((run (+test-sync-script--run dir (list home))))
+        (should (= (car run) 5))
+        (should (string-search "acp: its reload failed" (+test-sync-script--last run)))
+        (should (equal (last (+test-sync-script--steps dir) 2)
+                       (list "lib-reload.sh agent-ui --noted (noted)" (concat "config-reload.sh " range))))
+        (should (eq (= status 3)
+                    (file-directory-p (expand-file-name ".cache/agent-libraries/packages" (substring home 5)))))))))
+
+(ert-deftest sync-script/packages-not-loaded-with-no-reload ()
+  "--no-reload: a package that changed asks for a restart, its notes kept;
+none changed: no restart."
+  (dolist (changed '("magit\n" ""))
+    (let ((dir (+test-sync-script--dir)))
+      (+test-sync-script--packages dir (cons "changed" changed))
+      (let ((run (+test-sync-script--run dir nil "--no-reload")))
+        (should (= (car run) 0))
+        (should (string-search "nothing loaded into your Emacs (--no-reload)" (cdr run)))
+        (should (equal (+test-sync-script--all-steps dir)
+                       '("packages-reload.sh --note" "doom sync -u" "packages-reload.sh --changed")))
+        (should (eq (string-empty-p changed)
+                    (not (string-search "restart.sh" (+test-sync-script--last run)))))))))
+
+(ert-deftest sync-script/doom-itself-changed ()
+  "Doom's HEAD moved since your Emacs started: a restart. Before: none."
+  (pcase-dolist (`(,started . ,restart) '(("STARTED=1000" . t) ("STARTED=99999999999")))
+    (let ((dir (+test-sync-script--dir)))
+      (+test-sync-script--git (expand-file-name "doom" dir) "init" "-q")
+      (+test-sync-script--git (expand-file-name "doom" dir) "commit" "-q" "--allow-empty" "-m" "Doom")
+      (should (eq restart (and (string-search ": Doom itself changed"
+                                              (+test-sync-script--last (+test-sync-script--run dir (list started))))
+                               t))))))

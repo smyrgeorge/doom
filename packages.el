@@ -3,8 +3,9 @@
 ;; To install a package:
 ;;
 ;;   1. Declare them here in a `package!' statement,
-;;   2. Run 'doom sync' in the shell,
-;;   3. Restart Emacs.
+;;   2. Run scripts/sync.sh in the shell: 'doom sync -u', then what changed
+;;      loaded into the running Emacs,
+;;   3. Restart Emacs, if its last line says so.
 ;;
 ;; Use 'C-h f package\!' to look up documentation for the `package!' macro.
 
@@ -54,8 +55,9 @@
 
 ;; Each package here is pinned, but the agent libraries: scripts/upgrade.sh moves
 ;; the pins to the latest commits, once the tests pass with them. Unpinned, one
-;; stays at the commit it was first cloned at until `doom sync -u', so the tests
-;; on GitHub (a cache of Doom's packages) ran with an older one than yours.
+;; moves with each scripts/sync.sh (always `doom sync -u'), so the tests on
+;; GitHub (a cache of Doom's packages) ran with an older one than yours. A pin
+;; moved is loaded into the running Emacs by scripts/sync.sh too.
 
 ;; Use git-delta (syntax highlighting, word diffs) for diffs in magit.
 (package! magit-delta :pin "5fc7dbddcfacfe46d3fd876172ad02a9ab6ac616")
@@ -91,7 +93,7 @@
 ;; (config/agent-ui.el), its own package (github.com/smyrgeorge/agent-ui);
 ;; its bin/, skills/ and assets/ with its Lisp. From its working copy in
 ;; ~/dev/agent-ui where there's one (its changes, as they're made); else
-;; from GitHub, not pinned: its latest commit (doom sync -u to update).
+;; from GitHub, not pinned: its latest commit (scripts/sync.sh updates it).
 (if (file-directory-p "~/dev/agent-ui")
     (package! agent-ui
       :recipe (:local-repo "~/dev/agent-ui" :files (:defaults "bin" "skills" "assets")))
@@ -103,7 +105,7 @@
 ;; agent-workflow), on agent-shell and Agent UI; its bin/, skills/ and
 ;; starters/ with its Lisp. From its working copy in ~/dev/agent-workflow
 ;; where there's one (its changes, as they're made); else from GitHub, not
-;; pinned: its latest commit (doom sync -u to update).
+;; pinned: its latest commit (scripts/sync.sh updates it).
 (if (file-directory-p "~/dev/agent-workflow")
     (package! agent-workflow
       :recipe (:local-repo "~/dev/agent-workflow" :files (:defaults "bin" "skills" "starters")))
@@ -115,7 +117,7 @@
 ;; agent-workspace), on agent-shell and Agent UI; its bin/, starters/, and the
 ;; skill its agents read (skills/, docs/) with its Lisp. From its working copy
 ;; in ~/dev/agent-workspace where there's one (its changes, as they're made);
-;; else from GitHub, not pinned: its latest commit (doom sync -u to update).
+;; else from GitHub, not pinned: its latest commit (scripts/sync.sh updates it).
 (if (file-directory-p "~/dev/agent-workspace")
     (package! agent-workspace
       :recipe (:local-repo "~/dev/agent-workspace" :files (:defaults "bin" "skills" "docs" "starters")))
@@ -127,7 +129,7 @@
 ;; (github.com/smyrgeorge/agent-workspace-telegram), on Agent workspace.
 ;; From its working copy in ~/dev/agent-workspace-telegram where there's one
 ;; (its changes, as they're made); else from GitHub, not pinned: its latest
-;; commit (doom sync -u to update).
+;; commit (scripts/sync.sh updates it).
 (if (file-directory-p "~/dev/agent-workspace-telegram")
     (package! agent-workspace-telegram
       :recipe (:local-repo "~/dev/agent-workspace-telegram"))
@@ -149,7 +151,7 @@
 ;; (config/agent-panel.el), its own package (github.com/fpaschos/
 ;; agent-panel), on agent-shell. From its working copy in ~/dev/agent-panel
 ;; where there's one (its changes, as they're made); else from GitHub, not
-;; pinned: its latest commit (doom sync -u to update).
+;; pinned: its latest commit (scripts/sync.sh updates it).
 (if (file-directory-p "~/dev/agent-panel")
     (package! agent-panel
       :recipe (:local-repo "~/dev/agent-panel"))

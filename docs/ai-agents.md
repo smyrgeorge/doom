@@ -305,7 +305,7 @@ scripts/lib-reload.sh agent-workflow --sync      # and doom sync, for the next s
 - A face whose spec changed in the library (a new colour) gets its new look, as a restart would give it.
   `lib-reload.sh` names each. One you customized, a theme's, or this config's (`custom-set-faces!`) stays as it is.
 - What's running (a workflow's runs, a crew, a canvas) goes on. Only the code changes.
-- A change to the slots of a struct (`cl-defstruct`) that your Emacs holds records of, such as a running crew's agents,
+- A change to the slots of a struct (`cl-defstruct`) or a class (`defclass`) that your Emacs holds records of, such as a running crew's agents,
   needs a restart. `lib-reload.sh` then loads nothing, names the struct and its slots, and exits with 4. Run
   `scripts/restart.sh`: your Emacs starts with the new code. If a flow's step asked, run the step again after.
 
