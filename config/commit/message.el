@@ -57,6 +57,24 @@ it's done.")
         (+my/commit--placeholder-h)
         (current-buffer))))
 
+;; Magit takes any buffer in git-commit-mode for a commit in progress: the box,
+;; kept once the panel is closed, was shown in the main window by c in the
+;; status, in place of Magit's menu.
+(defadvice! +my/commit-message-not-magit-s-a (fn)
+  "The message of a commit Magit has in progress, never a message box."
+  :around #'magit-commit-message-buffer
+  (let ((buffer (funcall fn)))
+    (if (not (and buffer (buffer-local-value '+my/commit-message-mode buffer)))
+        buffer
+      (let* ((find-file-visit-truename t) ; as Magit's
+             (root (magit-toplevel)))
+        (seq-find (lambda (b)
+                    (with-current-buffer b
+                      (and git-commit-mode
+                           (not +my/commit-message-mode)
+                           (equal root (magit-toplevel)))))
+                  (append (buffer-list (selected-frame)) (buffer-list)))))))
+
 ;; ====== ITS LOOK ======
 
 (defvar-local +my/commit--placeholder nil
@@ -100,8 +118,11 @@ text high, whatever its face's size); none where images can't show."
 ;; ====== ITS WINDOW ======
 
 (defun +my/commit--message-window (&optional frame)
-  "FRAME's window showing a message box, or nil."
-  (seq-find (lambda (window) (buffer-local-value '+my/commit-message-mode (window-buffer window)))
+  "FRAME's side window showing a message box, or nil: a main window showing
+one isn't the panel's, never closed with it."
+  (seq-find (lambda (window)
+              (and (window-parameter window 'window-side)
+                   (buffer-local-value '+my/commit-message-mode (window-buffer window))))
             (window-list frame 'nomini)))
 
 (defun +my/commit--show-message (root)

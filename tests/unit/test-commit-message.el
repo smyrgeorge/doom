@@ -277,6 +277,45 @@ kept for when the panel opens again."
       (+my/commit-project-tree))
     (should-not (+my/commit--message-window))))
 
+;; The box, kept once the panel is closed, isn't a commit Magit has in progress:
+;; its c in the status switched the main window to it, and the panel's clean-up
+;; then deleted that window.
+(ert-deftest commit-message/not-magit-s-commit-in-progress ()
+  (+test-commit-message
+    (cl-letf (((symbol-function 'treemacs-select-window) #'ignore))
+      (+my/commit-quit))
+    (should-not (magit-commit-message-buffer))
+    (let (menu (shown (window-buffer)))
+      (cl-letf (((symbol-function 'transient-setup) (lambda (&rest args) (setq menu (car args)))))
+        (call-interactively #'magit-commit))
+      (should (eq menu 'magit-commit))
+      (should (eq (window-buffer) shown)))))
+
+(ert-deftest commit-message/magit-s-commit-in-progress-still-found ()
+  (+test-commit-message
+    (let ((root default-directory))
+      (with-temp-buffer
+        (setq default-directory root)
+        (setq-local git-commit-mode t)
+        (let ((message (current-buffer)))
+          ;; The box ahead of it in the buffers, then behind.
+          (dolist (last (list message (window-buffer (+test-commit-message-box))))
+            (bury-buffer-internal last)
+            (should (eq (magit-commit-message-buffer) message))))))))
+
+(ert-deftest commit-message/in-a-main-window-left-alone ()
+  (+test-commit-message
+    (let ((box (window-buffer (+test-commit-message-box))))
+      (cl-letf (((symbol-function 'treemacs-select-window) #'ignore))
+        (+my/commit-quit))
+      (let* ((main (selected-window))
+             (other (split-window main)))
+        (should-not (window-parameter main 'window-side))
+        (set-window-buffer main box)
+        (+my/commit-follow-soon-h)
+        (should (window-live-p main))
+        (delete-window other)))))
+
 ;; ====== COMMITTING ======
 
 (ert-deftest commit-message/commit ()
