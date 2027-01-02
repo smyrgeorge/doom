@@ -328,6 +328,6 @@ rm -f "$out/reasons.emacs"
 if [ "${alone:-0}" = 1 ]; then
   while IFS= read -r library; do ui_cmd "scripts/lib-reload.sh $library"; done <"$out/libraries"
   if [ -s "$out/config" ]; then ui_cmd "scripts/config-reload.sh $(tr '\n' ' ' <"$out/config")"; fi
-  while IFS= read -r reason; do ui_warn "restart Emacs (scripts/restart.sh): $reason"; done <"$out/reasons"
+  while IFS= read -r reason; do ui_warn "restart Emacs: $reason"; done <"$out/reasons"
 fi
 exit "$failed"

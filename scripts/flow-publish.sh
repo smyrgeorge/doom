@@ -502,7 +502,7 @@ publish() {
     case $status in
       0) break ;;
       3) stop 3 "$name: published at $(w "$name" log -1 --format='%h %s'), but there's no Emacs to load it into: run this step again once it's there" ;;
-      4) stop 4 "$name: published at $(w "$name" log -1 --format='%h %s'), not loaded: the slots of a struct your Emacs holds changed, above. Nothing to fix: restart Emacs (scripts/restart.sh), then run this step again" ;;
+      4) stop 4 "$name: published at $(w "$name" log -1 --format='%h %s'), not loaded: the slots of a struct your Emacs holds changed, above. Nothing to fix: restart Emacs (the user's to do), then run this step again" ;;
       10)
         [ "$checked" != "$(w "$name" rev-parse HEAD)" ] ||
           stop 2 "$name: lib-check.sh passed, but recorded no pass for lib-push.sh"

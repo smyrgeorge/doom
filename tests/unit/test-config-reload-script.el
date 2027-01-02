@@ -7,9 +7,9 @@
 ;; Emacs with Doom's library, its own server socket (EMACS_SOCKET_NAME),
 ;; that config loaded as Doom loads it. A merge: its config files loaded
 ;; (a new part, a default changed), what waits for a restart said
-;; (packages.el, init.el, a file gone), sync.sh and restart.sh named, not
-;; run. A file failing: said, the others loaded, 1. FILE...: those, as they
-;; are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in;
+;; (packages.el, init.el, a file gone), sync.sh named, not run, and a
+;; restart asked for. A file failing: said, the others loaded, 1. FILE...:
+;; those, as they are (a .local/ one: config.el, which loads it); COMMIT: that commit's; BRANCH: the merge that brought it in;
 ;; OLD..NEW: every commit's between (a default changed in the first); nothing of Emacs's changed: said, no Emacs
 ;; reached. No Emacs: 3. An Emacs loading another config: refused. Wrong
 ;; uses: 2. Another load going: waited for. scripts/flow-load.sh, a flow's step the coordinator runs: the
@@ -177,8 +177,8 @@ started, gone after. SPEC: (SETUP DIR [USER-DIR])."
 (ert-deftest config-reload-script/a-merge-loaded ()
   "The last commit a merge: its config files loaded into the Emacs, in
 Doom's order (a new part, a default changed set again), each said;
-packages.el and init.el waiting for a restart, sync.sh and restart.sh
-named, not run."
+packages.el and init.el waiting for a restart: sync.sh named, not run, and
+a restart asked for."
   (let ((dir (+test-crs--config)))
     (+test-crs (setup dir)
       (+test-crs--merge dir '(("config/a.el" . "(defvar +test-crs-a 1)\n(load! \"a/one\")\n(load! \"a/two\")")
@@ -195,7 +195,7 @@ named, not run."
                                              "  ✔ config/a/two\\.el, new ([0-9.]+ s)\n")))
         (should (+test-crs--said run "==> Waits for a restart"))
         (should (+test-crs--said run "  • packages\\.el: Doom reads it as it starts, after doom sync"))
-        (should (+test-crs--said run "  \\$ scripts/sync\\.sh\n  \\$ scripts/restart\\.sh"))
+        (should (+test-crs--said run "  \\$ scripts/sync\\.sh\n  ⚠ restart Emacs for these"))
         (should-not (string-match-p "docs/a\\.md" (cdr run))))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'one-new))
       (should (eq (+test-crs--eval setup '+test-crs-one) 'new))
@@ -479,7 +479,7 @@ loaded, the struct, its slot and the restart said. No record: 0, loaded."
       (let ((run (+test-crs--load dir (plist-get setup :socket))))
         (should (eql (car run) 4))
         (should (string-search "✖ +test-crs-rec: added effort\n" (cdr run)))
-        (should (string-search "$ scripts/restart.sh" (cdr run)))
+        (should (string-search "holds records made before. Restart Emacs" (cdr run)))
         (should (string-search "flow-load.sh: feature not loaded: nothing to fix, restart Emacs" (cdr run))))
       (should (eq (+test-crs--eval setup '(+test-crs-one)) 'old))
       (+test-crs--eval setup '(progn (setq +my/test-crs-held nil) t))
