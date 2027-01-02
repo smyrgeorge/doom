@@ -239,6 +239,8 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 ;; config/emacs/structs.el, before: a struct whose slots changed while Emacs
 ;; holds records of it can't be loaded, only restarted into; scripts/
 ;; lib-reload.sh asks it too, for the agent libraries.
+;; config/emacs/package-reload.el: the packages doom sync updated loaded
+;; again, for scripts/sync.sh (scripts/packages-reload.sh's Emacs side).
 
 ;; FEATURES TURNED OFF (config/emacs/features.el)
 ;; A feature named in `+my/features-off' (.local/init.el) isn't loaded:
@@ -298,6 +300,7 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/restart")
 (load! "emacs/reload")
 (load! "emacs/structs")
+(load! "emacs/package-reload")
 (load! "emacs/features")
 (when +my/neomacs-p
   (load! "emacs/neomacs"))
