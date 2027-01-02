@@ -57,7 +57,7 @@
 ;; the pins to the latest commits, once the tests pass with them. Unpinned, one
 ;; moves with each scripts/sync.sh (always `doom sync -u'), so the tests on
 ;; GitHub (a cache of Doom's packages) ran with an older one than yours. A pin
-;; moved is loaded into the running Emacs by scripts/sync.sh too.
+;; moved is loaded into the running Emacs by both.
 
 ;; Use git-delta (syntax highlighting, word diffs) for diffs in magit.
 (package! magit-delta :pin "5fc7dbddcfacfe46d3fd876172ad02a9ab6ac616")

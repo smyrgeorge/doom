@@ -116,5 +116,23 @@ Exit status: 0 synced, even if a restart is needed, 1 no Doom, 5 synced but a re
 loads nothing and exits with `doom sync`'s status. The next run loads what that one updated. So it does when the packages'
 reload stopped before it loaded them all.
 
+## After an upgrade
+
+`scripts/upgrade.sh` loads what it updated in the same way, once its tests pass and the new pins are committed: the
+packages that changed (one without a pin too), the agent libraries built on them, and the config's files that configure
+them. It holds back the same ones. Its last line says if a restart is needed, and names each package held back or
+failed, with why.
+
+| When | What |
+|---|---|
+| A test fails, with `--keep` or not | Nothing is loaded. It names the packages updated that your Emacs doesn't run: the next `scripts/sync.sh` loads them |
+| No Emacs is running | The load is skipped. The next Emacs has it all |
+| A reload fails | It's named, and the commit stays |
+
+Exit status: 0 done, even if a restart is needed, 1 a step failed and nothing was loaded, 2 a wrong use, 5 done and
+committed but a reload failed.
+
+## After another update
+
 `scripts/packages-reload.sh` can run around any other update of the packages: `--note DIR` before it, `--noted DIR`
 after.
