@@ -511,8 +511,8 @@ pulled or not; 0."
 
 (ert-deftest sync-script/a-package-failing ()
   "5, its reason last; the library and the config loaded all the same. Its
-notes gone once your Emacs knows (1), kept when it was never asked (3)."
-  (dolist (status '(1 3))
+notes gone once your Emacs knows (5), kept when it was never asked (3)."
+  (dolist (status '(5 3))
     (pcase-let* ((`(,dir ,home ,range) (+test-sync-script--pulled '("a.el") '("agent-ui"))))
       (+test-sync-script--status dir "packages" status)
       (+test-sync-script--packages dir '("reasons" . "acp: its reload failed\n"))
@@ -523,6 +523,18 @@ notes gone once your Emacs knows (1), kept when it was never asked (3)."
                        (list "lib-reload.sh agent-ui --noted (noted)" (concat "config-reload.sh " range))))
         (should (eq (= status 3)
                     (file-directory-p (expand-file-name ".cache/agent-libraries/packages" (substring home 5)))))))))
+
+(ert-deftest sync-script/the-packages-reload-stopped ()
+  "It ended with 1, nothing loaded, no reason written: 5, a restart asked
+for, not \"synced and loaded\"; its notes kept for the next run."
+  (let* ((dir (+test-sync-script--dir))
+         (home (make-temp-file (+test-tmp-file "sync-script/home-") t)))
+    (+test-sync-script--status dir "packages" 1)
+    (let ((run (+test-sync-script--run dir (list (concat "HOME=" home)))))
+      (should (= (car run) 5))
+      (should (string-suffix-p "restart.sh): the packages that changed: not loaded, see above"
+                               (+test-sync-script--last run))))
+    (should (file-directory-p (expand-file-name ".cache/agent-libraries/packages" home)))))
 
 (ert-deftest sync-script/packages-not-loaded-with-no-reload ()
   "--no-reload: a package that changed asks for a restart, its notes kept;

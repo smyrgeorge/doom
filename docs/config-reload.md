@@ -87,12 +87,14 @@ It asks for a restart when:
 - a reload failed. It's named, and the others still run;
 - you ran it with `--rebuild`, or `--no-reload` kept what changed from loading.
 
-It holds back these, and the packages and libraries built on them. Each is named, with why, by every run until you
-restart:
+It holds back these, and the packages and libraries built on them:
 
 - Org and evil;
 - a package whose native module is loaded, such as ghostel;
 - one with a struct or a class whose slots changed while your Emacs holds records of it.
+
+Each is named, with why. A package held back, and what is built on it, is named again by every run until you restart. An
+agent library held back for its own structs is named only by the run that pulled it.
 
 When `acp`, `shell-maker` or `agent-shell` is loaded again, it says so, with the number of open sessions: what they set
 up before keeps the old code. When telega changed, it names `scripts/telega.sh`, as telega can need another TDLib.
@@ -101,7 +103,8 @@ With nothing changed, it loads nothing: restart Emacs if you changed `init.el` y
 the load and says so.
 
 Exit status: 0 synced, even if a restart is needed, 1 no Doom, 5 synced but a reload failed. If `doom sync` fails, it
-loads nothing and exits with `doom sync`'s status. The next run loads what that one updated.
+loads nothing and exits with `doom sync`'s status. The next run loads what that one updated. So it does when the packages'
+reload stopped before it loaded them all.
 
 `scripts/packages-reload.sh` can run around any other update of the packages: `--note DIR` before it, `--noted DIR`
 after.

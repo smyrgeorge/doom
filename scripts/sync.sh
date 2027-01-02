@@ -313,14 +313,15 @@ else
       held+=("$name") held_by+=("$name")
     done < <(cat "$tmp/packages/held" 2>/dev/null)
     case $code in
-      0|1)
+      0|5)
         # Loaded, or your Emacs knows what it waits for.
         rm -rf "$NOTES"
         [ "$code" = 0 ] || failed=1 ;;
       *)
+        # Its notes kept: the next run loads them.
         failed=1
-        ui_fail "the packages: their reload failed (exit $code)"
-        reasons+=("the packages: their reload failed, see above") ;;
+        ui_fail "the packages: their reload failed (exit $code): scripts/sync.sh again tries it again"
+        reasons+=("the packages that changed: not loaded, see above") ;;
     esac
   else
     reasons+=("the packages not noted, those that changed not loaded")
