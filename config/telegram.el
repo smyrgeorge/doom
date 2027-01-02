@@ -116,9 +116,11 @@ keyring: M-x +my/telegram-own-app-save), not telega's.")
 
 ;; YOUR AGENTS ON TELEGRAM (config/telegram/crew.el)
 ;; A bot of yours through which your crews' agents reach you, each crew in
-;; a Telegram group of its own, a topic per agent: Agent workspace
-;; Telegram, its own package (packages.el, from ~/dev/agent-workspace-
-;; telegram; its docs: github.com/smyrgeorge/agent-workspace-telegram).
+;; a Telegram group of its own. A lead has its own topic there, any other
+;; agent one when you open it (Chat on its message in Agents, or /chat
+;; NAME). Agent workspace Telegram, its own package (packages.el, from
+;; ~/dev/agent-workspace-telegram; its docs:
+;; github.com/smyrgeorge/agent-workspace-telegram).
 ;; Its mode on: the bot runs while a crew is open in this Emacs, and in one
 ;; Emacs at a time (its lock, telegram-bot.lock, beside its file). Once:
 ;; M-x agent-workspace-telegram-bot-setup (your bot, paired with you); once a
