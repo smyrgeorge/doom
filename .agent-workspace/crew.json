@@ -43,11 +43,9 @@
       }
     },
     "scaling": {
-      "enabled": true,
       "add_after_minutes": 5,
       "roles": {
         "builder": {
-          "max": 3,
           "add_after_minutes": 2
         }
       }
