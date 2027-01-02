@@ -887,6 +887,155 @@ next window; the others close."
           (+my/webkit-pointer w2 'hand)
           (should (eq (get-text-property (point-min) 'pointer) 'arrow)))))))
 
+;; doom-qig7
+(defmacro +test-webkit--with-mouse (&rest body)
+  "BODY with the mouse at `position' over `under', a window (both set in it)."
+  (declare (indent 0))
+  `(let ((position '(50 . 3)) (under nil))
+     (cl-letf (((symbol-function 'mouse-pixel-position)
+                (lambda () (cons (selected-frame) position)))
+               ((symbol-function 'window-at-x-y) (lambda (&rest _) under)))
+       ,@body)))
+
+(defun +test-webkit--pointer-asks (xw)
+  "How many times XW's page was asked its pointer."
+  (seq-count (lambda (run) (equal run (list xw +my/webkit--pointer-js #'+my/webkit--pointer-answer)))
+             +test-webkit--scripts))
+
+(defun +test-webkit--pointer-of (buffer)
+  (with-current-buffer buffer (get-text-property (point-min) 'pointer)))
+
+(ert-deftest webkit/pointer-of-a-page-that-says-none ()
+  "Asked of the page under the mouse once it has loaded, as the mouse moves
+and once more where it stops: a hand or an arrow. Its title isn't touched."
+  (+test-webkit
+    (+test-webkit--with-mouse
+      (let* ((page (+test-webkit--page))
+             (w1 (+test-webkit--show page))
+             (w2 (+test-webkit--show page (split-window w1 nil 'right)))
+             (x1 (+test-webkit--xw page w1))
+             (x2 (+test-webkit--xw page w2)))
+        (setf (+test-webkit--xw-title x2) "A title")
+        (setq under w2)
+        (+my/webkit--watch)                     ; still loading
+        (should (= (+test-webkit--pointer-asks x2) 0))
+        (xwidget-put x1 '+my/webkit-loaded t)
+        (xwidget-put x2 '+my/webkit-loaded t)
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks x2) 1))
+        (should (= (+test-webkit--pointer-asks x1) 0)) ; not under the mouse
+        (+my/webkit--watch)                     ; one question at a time
+        (should (= (+test-webkit--pointer-asks x2) 1))
+        (+test-webkit--answer x2 "hand" #'+my/webkit--pointer-answer)
+        (should (eq (+test-webkit--pointer-of page) 'hand))
+        (+my/webkit--watch)                     ; stopped: once more, no more
+        (+test-webkit--answer x2 "hand" #'+my/webkit--pointer-answer)
+        (+my/webkit--watch)
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks x2) 2))
+        ;; Off the button, then on it.
+        (setq position '(80 . 90))
+        (+my/webkit--watch)
+        (+test-webkit--answer x2 "arrow" #'+my/webkit--pointer-answer)
+        (should (eq (+test-webkit--pointer-of page) 'arrow))
+        (setq position '(50 . 3))
+        (+my/webkit--watch)
+        (+test-webkit--answer x2 "hand" #'+my/webkit--pointer-answer)
+        (should (eq (+test-webkit--pointer-of page) 'hand))
+        ;; No answer in a second: asked again.
+        (setq position '(51 . 3))
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks x2) 5))
+        (xwidget-put x2 '+my/webkit-pointer-asked (- (float-time) 1.5))
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks x2) 6))
+        (should (equal (+test-webkit--xw-title x2) "A title"))
+        ;; Over no page: not asked.
+        (+test-webkit--answer x2 "hand" #'+my/webkit--pointer-answer)
+        (setq position '(52 . 3) under nil)
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks x2) 6))))))
+
+(ert-deftest webkit/pointer-a-page-says-wins ()
+  "A page whose watch function gives its pointer keeps it: an answer on its
+way changes nothing, and it isn't asked again; one whose mode says so
+beforehand is never asked."
+  (+test-webkit
+    (+test-webkit--with-mouse
+      (let* ((page (+test-webkit--page))
+             (window (+test-webkit--show page))
+             (xw (+test-webkit--xw page window)))
+        (setq under window)
+        (xwidget-put xw '+my/webkit-loaded t)
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks xw) 1))
+        (with-current-buffer page
+          (setq-local +my/webkit-watch-function
+                      (lambda (window _xw) (+my/webkit-pointer window 'text))))
+        (+my/webkit--watch)
+        (should (eq (+test-webkit--pointer-of page) 'text))
+        (+test-webkit--answer xw "hand" #'+my/webkit--pointer-answer)
+        (should (eq (+test-webkit--pointer-of page) 'text))
+        (setq position '(80 . 90))
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks xw) 1)))
+      (let* ((page (+test-webkit--page "own"))
+             (window (+test-webkit--show page))
+             (xw (+test-webkit--xw page window)))
+        (with-current-buffer page (setq-local +my/webkit-own-pointer t))
+        (setq under window)
+        (xwidget-put xw '+my/webkit-loaded t)
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks xw) 0))
+        (should-not (+test-webkit--pointer-of page))))))
+
+(ert-deftest webkit/pointer-not-asked-of-a-view-its-watch-function-closed ()
+  (+test-webkit
+    (+test-webkit--with-mouse
+      (let* ((page (+test-webkit--page))
+             (window (+test-webkit--show page))
+             (xw (+test-webkit--xw page window)))
+        (setq under window)
+        (xwidget-put xw '+my/webkit-loaded t)
+        (with-current-buffer page
+          (setq-local +my/webkit-watch-function (lambda (&rest _) (kill-buffer page))))
+        (+my/webkit--watch)
+        (should (= (+test-webkit--pointer-asks xw) 0))))))
+
+(defconst +test-webkit--pointer-page-js
+  "function el(name, hovered, children = [], cursor = 'auto', shadow = []) {
+  children.forEach((child, i) => { child.nextElementSibling = children[i + 1] || null; });
+  return {name, cursor, firstElementChild: children[0] || null, nextElementSibling: null,
+          shadowRoot: shadow.length ? {firstElementChild: shadow[0]} : null,
+          matches: selector => selector === ':hover' ? hovered : selector.split(', ').includes(name)};
+}
+globalThis.getComputedStyle = element => ({cursor: element.cursor});
+const ask = (...body) => {
+  globalThis.document = {documentElement: el('html', true, [el('body', true, body)])};
+  return %s;
+};
+console.log(JSON.stringify([
+  ask(el('button:enabled', false), el('p', true)),
+  ask(el('p', false), el('button:enabled', true, [el('b', true)])),
+  ask(el(':any-link', true)),
+  ask(el('div', true, [], 'pointer')),
+  ask(el('x-card', true, [], 'auto', [el('button:enabled', true)])),
+  ask(),
+  (() => { globalThis.document = {}; return %s; })()]));"
+  "Stand-in pages for the pointer's script, for `format' with it, twice: its
+value with the mouse on a paragraph, a button's text, a link, what CSS gives
+a hand, a button in a shadow tree, nothing, and in a page with no element.")
+
+(ert-deftest webkit/pointer-script ()
+  (skip-unless (executable-find "node"))
+  (let ((file (+test-tmp-file "webkit-pointer.js")))
+    (with-temp-file file
+      (insert (format +test-webkit--pointer-page-js +my/webkit--pointer-js +my/webkit--pointer-js)))
+    (with-temp-buffer
+      (should (zerop (call-process "node" nil t nil file)))
+      (should (equal (json-parse-string (buffer-string) :array-type 'list)
+                     '("arrow" "hand" "hand" "hand" "hand" "arrow" "arrow"))))))
+
 ;; HOME
 
 (ert-deftest webkit/point-and-window-start-stay-where-the-views-are ()

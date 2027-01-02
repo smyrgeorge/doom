@@ -144,12 +144,21 @@ used. An Agent UI canvas showing a lone panel: its title (config/agent-ui.el).")
 
 (defvar +my/tabs-real-modes '(ibuffer-mode
                                beads-list-mode beads-detail-mode beads-detail-vui-mode
-                               +my/database-table-mode)
+                               +my/database-table-mode
+                               +my/webkit-mode)
   "Major modes whose buffers keep a tab though they visit no file, as files
 do: in the workspace, listed by SPC b b, killed once no window has them as
 a tab (q too). The buffer list (SPC b i); the issue list and its issues
 \(SPC o i, config/beads.el); a table's rows opened from the database
-explorer (config/database/table.el).")
+explorer (config/database/table.el); a web page (config/webkit.el). Modes
+derived from them too, but those of `+my/tabs-own-rule-modes'.")
+
+(defvar +my/tabs-own-rule-modes '(+my/pdf-mode +my/excalidraw-mode +my/html-page-mode
+                                  +md-preview-page-mode +my/mermaid-preview-page-mode)
+  "Modes derived from one of `+my/tabs-real-modes' that it doesn't take in.
+A PDF and a drawing are files: their tab is a file's, and q only hides them.
+An HTML page is one of tiling's applications. The Markdown and Mermaid
+previews are part of their file's pane: no tab.")
 
 ;; A pane's tab line never resizes it (a pane below another: Emacs drags its
 ;; top edge from wherever its tab line has no keymap): every part of it has

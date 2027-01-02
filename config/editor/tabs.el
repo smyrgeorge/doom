@@ -39,8 +39,11 @@
 ;; tab, its tab closed (see CLOSING A TAB below) or q (`quit-window', which
 ;; only buried it).
 (defun +my/tabs-real-mode-p (buffer)
-  "For `doom-real-buffer-functions': BUFFER in a mode of `+my/tabs-real-modes'."
-  (provided-mode-derived-p (buffer-local-value 'major-mode buffer) +my/tabs-real-modes))
+  "For `doom-real-buffer-functions': BUFFER in a mode of `+my/tabs-real-modes',
+or derived from one, but not in one of `+my/tabs-own-rule-modes'."
+  (let ((mode (buffer-local-value 'major-mode buffer)))
+    (and (provided-mode-derived-p mode +my/tabs-real-modes)
+         (not (provided-mode-derived-p mode +my/tabs-own-rule-modes)))))
 
 (add-hook 'doom-real-buffer-functions #'+my/tabs-real-mode-p)
 

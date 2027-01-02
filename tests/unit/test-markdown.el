@@ -697,6 +697,7 @@ back). Seen run: e2e-markdown/resized-keeps-the-cursor-s-line."
            (scroll (format +md-preview--scroll-js 4)))
       ;; Its watch only sets the pointer (the hand over a link), never scrolls.
       (with-current-buffer preview
+        (should +my/webkit-own-pointer)
         (should (eq +my/webkit-watch-function #'+md-preview--watch)))
       (should (string-prefix-p "window.emacsKeepPlace=" scroll))
       (should (string-suffix-p "window.emacsKeepPlace();" scroll))

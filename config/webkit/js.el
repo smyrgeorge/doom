@@ -92,6 +92,8 @@ null, no error). Nil if there's no view."
 (defvar +my/webkit--under nil
   "The window under the mouse, while watching.")
 
+(declare-function +my/webkit--default-pointer "input")
+
 (defun +my/webkit-title-json (xwidget prefix)
   "What XWIDGET's page says in its title after PREFIX, JSON, as a plist; nil
 until it has said it."
@@ -116,9 +118,12 @@ until it has said it."
             (with-current-buffer buffer
               (when (eq window (selected-window))
                 (+my/webkit--looked-at window))
-              (when-let* ((watch +my/webkit-watch-function)
-                          (xwidget (+my/webkit-xwidget window)))
-                (funcall watch window xwidget)))))))))
+              (when-let* ((xwidget (+my/webkit-xwidget window)))
+                (when +my/webkit-watch-function
+                  (funcall +my/webkit-watch-function window xwidget))
+                ;; Still its view: that function may have closed it.
+                (when (eq (+my/webkit-xwidget window) xwidget)
+                  (+my/webkit--default-pointer window xwidget mouse))))))))))
 
 ;; THE READING PLACE
 ;; WebKit keeps a page's scroll in pixels: its pane narrowed or widened (tiling

@@ -274,6 +274,50 @@ shown. Modes of `+my/tabs-real-modes': real, their tab kept; q closes them
           (should (equal (+test-tabs--tabs) (list a)))
           (should-not (buffer-live-p buffer)))))))
 
+;; doom-qig7
+(ert-deftest tabs/a-web-page-keeps-its-tab ()
+  "A buffer in `+my/webkit-mode' (config/webkit.el) named *...*, or in a mode
+derived from it: its tab kept once another buffer covers it, the page shown
+again by its tab, as the tab line's click does; q closes it."
+  (+test-tabs
+    (let ((+my/neomacs-p nil)) (+test-load "config/webkit"))
+    (define-derived-mode +test-tabs--page-mode +my/webkit-mode "Test page")
+    (let ((a (+test-tabs--file "a.txt")))
+      (dolist (mode '(+my/webkit-mode +test-tabs--page-mode))
+        (let ((page (generate-new-buffer "*webkit button*")))
+          (with-current-buffer page (funcall mode))
+          (+test-tabs--show a page)
+          (should (equal (+test-tabs--tabs) (list a page)))
+          (should-not (doom-unreal-buffer-p page)) ; what Doom's workspaces add
+          (+test-tabs--show a)
+          (should (equal (+test-tabs--tabs) (list a page)))
+          (tab-line-select-tab (+test-tabs--event (selected-window) page 'mouse-1))
+          (should (eq (window-buffer) page))
+          (should (equal (+test-tabs--tabs) (list a page)))
+          (quit-window)
+          (should (eq (window-buffer) a))
+          (should-not (buffer-live-p page)))))))
+
+(ert-deftest tabs/web-pages-with-a-rule-of-their-own ()
+  "The config's own pages, derived from `+my/webkit-mode', are as they were: a
+preview (part of its file's pane) gets no tab, and q only hides a PDF or a
+drawing (files)."
+  (+test-tabs
+    (dolist (mode '(+my/pdf-mode +my/excalidraw-mode +my/html-page-mode
+                    +md-preview-page-mode +my/mermaid-preview-page-mode))
+      (let ((buffer (+test-buffer "Preview: a.md"))
+            (parent (get mode 'derived-mode-parent)))
+        ;; Its parent, as its `define-derived-mode' says it.
+        (unwind-protect
+            (progn
+              (put mode 'derived-mode-parent '+my/webkit-mode)
+              (with-current-buffer buffer (setq major-mode mode))
+              (should (provided-mode-derived-p mode '+my/webkit-mode))
+              (should-not (+my/tabs-real-mode-p buffer))
+              (should-not (+my/tabs-p buffer)))
+          (put mode 'derived-mode-parent parent)
+          (kill-buffer buffer))))))
+
 (ert-deftest tabs/the-buffer-list-closes-with-its-tab ()
   "The buffer list (a mode of `+my/tabs-real-modes') is closed as a file is:
 killed once no window has it as a tab, by its ✕, a middle click or q; kept

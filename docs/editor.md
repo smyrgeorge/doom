@@ -6,8 +6,8 @@ files get an error stripe, notices and a sticky header.
 ## Tabs per window
 
 Each window has its own tabs: the files shown in it, new buffers (`SPC b N`), the buffer list (`SPC b i`), the
-issue list and its issues (`SPC o i`), and the tables opened from the [database explorer](database.md#explorer). The tabs
-are the current workspace's buffers only.
+issue list and its issues (`SPC o i`), the tables opened from the [database explorer](database.md#explorer), and web
+pages. The tabs are the current workspace's buffers only.
 
 | macOS | Linux | Action |
 |---|---|---|
@@ -23,7 +23,7 @@ are the current workspace's buffers only.
 - A tab isn't buried, even when it isn't the one shown: `SPC b Z` kills only the buffers no pane has as a tab.
 - A session or terminal still running asks first, and so does a buffer with unsaved changes. Answer no and nothing
   closes.
-- The buffer list and the issues also close with their `q`.
+- The buffer list, the issues and a web page also close with their `q`.
 - The buffer list (`SPC b i`) is grouped by workspace. Each buffer is under the workspace it's in, and so are the
   issues and an agent's session. Buffers in no workspace are under Default.
 
@@ -185,6 +185,8 @@ in an Emacs without WebKit, the page opens in your browser instead.
 | `gr` | Reload, as opening it again does |
 | `y`, `Cmd+C` | Copy the selection (Linux: `y`, `Ctrl+Shift+C`) |
 | `q` | Close |
+
+The mouse pointer is a hand over links and buttons, and an arrow elsewhere.
 
 ## Sticky header
 
