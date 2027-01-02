@@ -105,14 +105,15 @@ The crew's issues are the project's [Beads](issues.md) issues.
 
 ## This project's crew
 
-[Scaling](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#scaling) is on for this project. The
-committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the lead, ada. The lead keeps its name, its
-role and its conversation, and always stays. Scaling adds
+[Scaling](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#scaling) is on here, as it is by
+default. The committed crew, `.agent-workspace/crew.json`, is where it starts: one agent, the lead, ada. The lead keeps
+its name, its role and its conversation, and always stays. Scaling adds
 [workers](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#workers) when issues wait and no worker
 is free, and removes each again once it has been idle for long enough. A worker takes the next ready issue, whatever its
 role: it builds one, then reviews another, in a fresh session each time.
 
-- Up to 7 workers with the lead (`max_agents` is 8), and at most 3 at once in one role.
+- Up to 7 workers with the lead (`max_agents` is 8), and at most 3 at once in one role (`max_per_role`): the
+  default limits.
 - The last place is kept for a role with no worker busy: with builds waiting, a review still gets a worker at once.
 - An issue that waits for a limit says which in the flow's pane.
 
@@ -125,8 +126,8 @@ Workers are added sooner here than by default; the options not named here are at
 - **An idle worker goes after 1 minute,** the last one too: the defaults of `down_to_one_after_minutes` and
   `down_to_zero_after_minutes`. It has nothing worth keeping, as its next issue starts it in a fresh session. To keep
   idle ones longer, set either under `scaling` in `.agent-workspace/crew.json`.
-- **Builders come sooner:** a role's own options are under `roles`. The builder's `add_after_minutes` is 2, and its
-  `max` 3: issues to build wait 2 minutes for one more worker, up to 3 building at once.
+- **Builders come sooner:** a role's own options are under `roles`. The builder's `add_after_minutes` is 2: issues
+  to build wait 2 minutes for one more worker, up to the default limit of 3 building at once.
 - **Turn it off for everyone:** set `"enabled": false` under `scaling`, in the `settings` of
   `.agent-workspace/crew.json`.
 - **Turn it off on your machine alone:** add `"scaling": {"enabled": false}` to the `settings` of your own
@@ -461,7 +462,7 @@ docs and scripts ([cmd/agent-workspace](cmd.md#cmdagent-workspace)): the same op
 | `.agent-workspace/flows/build.yml` | [build](#build): your step, where a fix waits, then the builder's and the reviewer's, their parts, then those that no agent does |
 | `.agent-workspace/flows/investigate.yml` | [investigate](#investigate): the investigator's step, its fixes sent to `build` |
 | `.agent-workspace/monitors/beads-too-big.el` | [This project's monitors](#this-projects-monitors): the Beads database cleaned up when its journal has grown, while the crew is idle |
-| `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the lead, which a fresh clone starts, the layout and the settings, [scaling](#this-projects-crew) on, [the coordinator's](#several-issues-at-once); each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
+| `.agent-workspace/crew.json` | [This project's crew](https://github.com/smyrgeorge/agent-workspace/blob/main/docs/agents.md#the-projects-crew), committed: the lead, which a fresh clone starts, the layout and the settings, [scaling](#this-projects-crew)'s, [the coordinator's](#several-issues-at-once); each machine's own `.agent-shell/agent-workspace/crew.json` read over it. Written by `c`'s Save as the project's crew |
 | `config/agent-shell/context.el` | What every session is told, a crew's agent's lines among them |
 | `config/agent-shell/permissions.el` | Another agent's permission requests, answered by its role's rules |
 | `config/beads/look.el` | An issue type's look, the issue list's too |
