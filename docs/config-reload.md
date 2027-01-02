@@ -29,12 +29,13 @@ It says each file it loaded, and what waits for a restart.
 The script names these, then the commands for you to run. It never restarts Emacs or runs `doom sync` itself: a restart
 ends every agent's session.
 
-- `packages.el` and `init.el`: `scripts/sync.sh`, then `scripts/restart.sh`.
+- `packages.el`: `scripts/sync.sh`, which loads what changed ([After a pull](#after-a-pull)).
+- `init.el`: `scripts/sync.sh`, then `scripts/restart.sh`.
 - A file deleted: what it defined stays until a restart.
 - A feature you turned off in `.local/init.el` ([more](local.md#turning-a-feature-off)): it stays loaded until a
   restart.
 - A setting or a face kept as you had it.
-- A struct (`cl-defstruct`) whose slots changed while your Emacs holds records of it: the new code would read them in
+- A struct (`cl-defstruct`) or a class (`defclass`) whose slots changed while your Emacs holds records of it: the new code would read them in
   the wrong places. The script names the struct and its slots, and loads nothing.
 - A key the change binds to a command Emacs doesn't have until a restart, such as one of a module just turned on in
   `init.el` (Doom loads modules as Emacs starts). Until then, the key says that it needs a restart of Emacs and names
@@ -58,27 +59,52 @@ change to this config passes.
 
 ## After a pull
 
-`scripts/sync.sh` pulls this config and the `~/dev` working copies of the agent libraries, runs `doom sync`, then loads
-what it pulled into your running Emacs: each library that got new commits (`scripts/lib-reload.sh`), then the config's
-new commits. Its last line says if a restart is needed, and why.
+`scripts/sync.sh` pulls this config and the `~/dev` working copies of the agent libraries, and runs `doom sync -u`, which
+updates Doom's packages too. Then it loads what changed into your running Emacs, in this order:
+
+1. **The packages** your Emacs has loaded whose commit changed (a pin moved in `packages.el` or in Doom, an update), and
+   every loaded one built on them (`scripts/packages-reload.sh`). A package it hasn't loaded stays so: its new version
+   loads when first used.
+2. **The agent libraries** with new commits, or built on a package or a library that changed (`scripts/lib-reload.sh`).
+3. **This config**: its new commits, and its files that advise or configure a package loaded again.
+
+Its last line says if a restart is needed, and why.
 
 | Command | What |
 |---|---|
-| `scripts/sync.sh` | Pull, `doom sync`, load what was pulled |
-| `scripts/sync.sh --no-reload` | The same, loading nothing |
+| `scripts/sync.sh` | Pull, `doom sync -u`, load what changed |
+| `scripts/sync.sh --no-reload` | The same, loading nothing. The next `scripts/sync.sh` loads the packages |
 
-Other options go to `doom sync` (`-u`, `--rebuild`).
+Other options go to `doom sync` (`--rebuild`). `-U` updates no package.
+
+With no network, it syncs without updating the packages, and says so.
 
 It asks for a restart when:
 
-- `init.el` or `packages.el` changed;
-- a struct's slots changed, so a library or the config wasn't loaded. The pulled libraries built on that library aren't
-  loaded either: each is named;
+- `init.el`, `early-init.el` or `modules` changed, or Doom itself since your Emacs started;
+- a package, a library or the config was held back (below);
+- a package was removed from `packages.el` while your Emacs has it loaded;
 - a reload failed. It's named, and the others still run;
-- you ran it with `-u` or `--rebuild`, or `--no-reload` kept what it pulled from loading.
+- you ran it with `--rebuild`, or `--no-reload` kept what changed from loading.
 
-With nothing pulled, it loads nothing: restart Emacs if you changed `init.el` or `packages.el` yourself. With no Emacs
-running, it skips the load and says so.
+It holds back these, and the packages and libraries built on them:
+
+- Org and evil;
+- a package whose native module is loaded, such as ghostel;
+- one with a struct or a class whose slots changed while your Emacs holds records of it.
+
+Each is named, with why. A package held back, and what is built on it, is named again by every run until you restart. An
+agent library held back for its own structs is named only by the run that pulled it.
+
+When `acp`, `shell-maker` or `agent-shell` is loaded again, it says so, with the number of open sessions: what they set
+up before keeps the old code. When telega changed, it names `scripts/telega.sh`, as telega can need another TDLib.
+
+With nothing changed, it loads nothing: restart Emacs if you changed `init.el` yourself. With no Emacs running, it skips
+the load and says so.
 
 Exit status: 0 synced, even if a restart is needed, 1 no Doom, 5 synced but a reload failed. If `doom sync` fails, it
-loads nothing and exits with `doom sync`'s status.
+loads nothing and exits with `doom sync`'s status. The next run loads what that one updated. So it does when the packages'
+reload stopped before it loaded them all.
+
+`scripts/packages-reload.sh` can run around any other update of the packages: `--note DIR` before it, `--noted DIR`
+after.

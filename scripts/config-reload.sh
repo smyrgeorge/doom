@@ -38,7 +38,8 @@
 # Its files are read from this checkout, the one your Emacs loads its config
 # from. EMACSCLIENT (default emacsclient) reaches your Emacs.
 # CONFIG_RELOAD_WAITS, a file (scripts/sync.sh's): what waits for a restart
-# written there too, a line each.
+# written there too, a line each. CONFIG_RELOAD_SYNCED=1 (its too): doom sync ran
+# since, and the packages it changed are loaded: packages.el waits for nothing.
 #
 # Exit status: 0 loaded (or nothing to), 1 a file failed (said which), 2 a
 # wrong use (your Emacs loading another config too), 3 no Emacs to reach (or
@@ -144,7 +145,9 @@ while IFS=$'\t' read -r status file; do
   case $file in
     config.el|config/*.el)
       if [ "$status" = D ]; then gone+=("$file"); else load+=("$file"); fi ;;
-    packages.el|init.el|early-init.el|modules/*)
+    packages.el)
+      [ -n "${CONFIG_RELOAD_SYNCED:-}" ] || sync+=("$file") ;;
+    init.el|early-init.el|modules/*)
       sync+=("$file") ;;
     # Your own (docs/local.md), named: config.el loaded again, which loads
     # them in their places (init.el after its settings, config.el last).

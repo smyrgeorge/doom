@@ -1,8 +1,9 @@
 ;;; $DOOMDIR/config/emacs/structs.el -*- lexical-binding: t; -*-
-;; Structs (cl-defstruct) whose slots a change moved, while the running Emacs
-;; holds records of them: what scripts/lib-reload.sh and
-;; scripts/config-reload.sh ask before they load anything. Loaded from
-;; config/emacs.el; the scripts load it again first, so it runs as it is now.
+;; Structs (cl-defstruct) and classes (defclass) whose slots a change moved,
+;; while the running Emacs holds records of them: what scripts/lib-reload.sh,
+;; scripts/config-reload.sh and scripts/packages-reload.sh ask before they load
+;; anything. Loaded from config/emacs.el; the scripts load it again first, so
+;; it runs as it is now.
 
 ;; A struct's accessors are compiled to fixed positions. A slot added, removed
 ;; or moved, and the code loaded again reads and writes the records made
@@ -15,7 +16,12 @@
 ;; from Emacs (`cl-struct-slot-info'). The records are looked for from the
 ;; variables of the agent packages and of this config, what buffers, timers
 ;; and processes have, through lists, vectors, hash tables, records and
-;; closures. Not done in `+my/structs-seconds': taken as held.
+;; closures. Not done in `+my/structs-seconds': taken as held. For a package
+;; (EVERYWHERE), from every variable and symbol property, as its records can
+;; be anyone's (transient's menus are properties of their commands).
+
+;; A class's objects are records too, their slots found by place in the class
+;; they were made with, its methods compiled for the new one: the same.
 
 (require 'cl-lib)
 (require 'seq)
@@ -46,11 +52,50 @@
               (goto-char next))))))
     structs))
 
+(defun +my/structs--read-classes (files)
+  "The classes FILES define with defclass: (NAME PARENTS SLOTS) each, as
+written, without the slots the whole class shares (:allocation :class)."
+  (let (classes)
+    (dolist (file files)
+      (with-temp-buffer
+        (insert-file-contents file)
+        (with-syntax-table emacs-lisp-mode-syntax-table
+          (while (re-search-forward "^[ \t]*(defclass[ \t\n]" nil t)
+            (let ((next (point)))
+              (goto-char (match-beginning 0))
+              (pcase-let ((`(,_ ,name ,parents ,slots . ,_) (read (current-buffer))))
+                (push (list name parents
+                            (delq nil (mapcar (lambda (slot)
+                                                (cond ((symbolp slot) slot)
+                                                      ((memq (plist-get (cdr slot) :allocation) '(:class (quote :class))) nil)
+                                                      (t (car slot))))
+                                              slots)))
+                      classes))
+              (goto-char next))))))
+    classes))
+
 (defun +my/structs--here (name)
-  "Struct NAME's slots in this Emacs, in order; `none' if it has no NAME."
-  (if (cl-typep (cl-find-class name) 'cl-structure-class)
-      (remq 'cl-tag-slot (mapcar #'car (cl-struct-slot-info name)))
-    'none))
+  "Struct or class NAME's slots in this Emacs, in order; `none' if it has no
+NAME."
+  (let ((class (cl-find-class name)))
+    (cond ((cl-typep class 'cl-structure-class)
+           (remq 'cl-tag-slot (mapcar #'car (cl-struct-slot-info name))))
+          ((and (fboundp 'eieio--class-p) (eieio--class-p class))
+           (mapcar #'cl--slot-descriptor-name (append (cl--class-slots class) nil)))
+          (t 'none))))
+
+(defun +my/structs--new-class (class classes)
+  "CLASS's slots, its parents' first, each once: a parent's of CLASSES, else
+Emacs's."
+  (pcase-let ((`(,_ ,parents ,slots) class))
+    (seq-uniq (append (mapcan (lambda (parent)
+                                (if-let* ((known (assq parent classes)))
+                                    (+my/structs--new-class known classes)
+                                  (let ((here (+my/structs--here parent)))
+                                    (and (listp here) (copy-sequence here)))))
+                              parents)
+                      slots)
+              #'eq)))
 
 (defun +my/structs--new (struct structs)
   "STRUCT's slots, its parent's first: that one's of STRUCTS, else Emacs's."
@@ -92,12 +137,17 @@
                       (concat "reordered, now " (funcall names new)))))
      "; ")))
 
-(defun +my/structs--roots ()
-  "Where records are looked for from."
+(defun +my/structs--roots (&optional everywhere)
+  "Where records are looked for from. EVERYWHERE: every variable, and the
+symbols' properties, too."
   (let ((roots (list timer-list timer-idle-list)))
     (mapatoms (lambda (symbol)
+                (when everywhere
+                  (push (symbol-plist symbol) roots))
                 (when (and (boundp symbol)
-                           (string-match-p "\\`\\(?:agent-\\|\\+my/\\)" (symbol-name symbol)))
+                           (if everywhere
+                               (not (memq symbol '(load-history obarray roots)))
+                             (string-match-p "\\`\\(?:agent-\\|\\+my/\\)" (symbol-name symbol))))
                   (push (symbol-value symbol) roots)
                   (when (default-boundp symbol)
                     (push (default-value symbol) roots)))))
@@ -155,15 +205,20 @@ struct including it. All those left, after SECONDS."
                        (when (memq name left)
                          (push name held)
                          (setq left (remq name left))))))
-                 (dotimes (i (length value))
-                   (push (aref value i) roots)))))))
+                 ;; Not in a class itself: it holds an object of its own.
+                 (unless (and (recordp value)
+                              (memq (type-of value) '(eieio--class cl-structure-class)))
+                   (dotimes (i (length value))
+                     (push (aref value i) roots))))))))
     held))
 
-(defun +my/structs-changed (files)
-  "The structs of FILES, as they are now, that can't be loaded into this
-Emacs: their slots changed, and it holds records of them. \"NAME: what
-changed\" each, a | between them; empty if none."
+(defun +my/structs-changed (files &optional everywhere)
+  "The structs and classes of FILES, as they are now, that can't be loaded
+into this Emacs: their slots changed, and it holds records of them. \"NAME:
+what changed\" each, a | between them; empty if none. EVERYWHERE:
+`+my/structs--roots''s."
   (let* ((structs (+my/structs--read files))
+         (classes (+my/structs--read-classes files))
          (changed (delq nil
                         (mapcar (lambda (struct)
                                   (let ((old (+my/structs--here (car struct)))
@@ -171,7 +226,12 @@ changed\" each, a | between them; empty if none."
                                     (unless (or (eq old 'none) (equal old new))
                                       (cons (car struct) (+my/structs--difference old new)))))
                                 structs))))
-    (dolist (name (+my/structs--gone files structs))
+    (dolist (class classes)
+      (let ((old (+my/structs--here (car class)))
+            (new (+my/structs--new-class class classes)))
+        (unless (or (eq old 'none) (equal old new))
+          (push (cons (car class) (+my/structs--difference old new)) changed))))
+    (dolist (name (+my/structs--gone files (append structs classes)))
       (push (cons name "gone") changed))
     (when changed
       ;; Interpreted, it takes ten times as long. Its package first: a `let' of
@@ -182,10 +242,14 @@ changed\" each, a | between them; empty if none."
           (byte-compile '+my/structs--held)))
       (let* ((names (mapcar #'car changed))
              ;; One made of lists or vectors: its records can't be told.
-             (untold (seq-filter (lambda (name) (cl--struct-class-type (cl-find-class name))) names))
+             (untold (seq-filter (lambda (name)
+                                       (let ((class (cl-find-class name)))
+                                         (and (cl-typep class 'cl-structure-class)
+                                              (cl--struct-class-type class))))
+                                     names))
              (held (append untold
                            (+my/structs--held (seq-difference names untold #'eq)
-                                              (+my/structs--roots) +my/structs-seconds))))
+                                              (+my/structs--roots everywhere) +my/structs-seconds))))
         (setq changed (seq-filter (lambda (each) (memq (car each) held)) changed))))
     (mapconcat (lambda (each) (format "%s: %s" (car each) (cdr each)))
                (sort changed (lambda (a b) (string< (car a) (car b))))

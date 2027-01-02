@@ -1942,7 +1942,7 @@ set again, said, its files loaded all the same."
          (build (+test-lib--build libs))
          ;; Its Emacs's program, but for the comparison.
          (emacs (+test-lib--write (expand-file-name "emacs" libs)
-                                  (format "#!/bin/sh\ncase \"$*\" in *lib-reload-defaults*) exit 1 ;; esac\nexec %s \"$@\"\n"
+                                  (format "#!/bin/sh\ncase \"$*\" in *package-defaults*) exit 1 ;; esac\nexec %s \"$@\"\n"
                                           (shell-quote-argument +test-lib--emacs))
                                   #o755))
          (run (+test-lib--reload libs build (concat "EMACSCLIENT=" (+test-lib--client libs build nil emacs)))))

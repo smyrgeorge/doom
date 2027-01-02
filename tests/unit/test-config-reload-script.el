@@ -203,6 +203,20 @@ named, not run."
       ;; Not run: the same Emacs.
       (should (integerp (+test-crs--eval setup '(emacs-pid)))))))
 
+(ert-deftest config-reload-script/packages-el-already-synced ()
+  "CONFIG_RELOAD_SYNCED (scripts/sync.sh's): packages.el waits for nothing,
+init.el still does."
+  (let ((dir (+test-crs--config))
+        (process-environment (cons "CONFIG_RELOAD_SYNCED=1" process-environment)))
+    (+test-crs--commit dir "Pins" '(("packages.el" . ";; a pin moved")))
+    (let ((run (+test-crs--run dir "/no/such")))
+      (should (eql (car run) 0))
+      (should-not (string-search "packages.el:" (cdr run))))
+    (+test-crs--commit dir "Modules" '(("packages.el" . ";; another") ("init.el" . ";; more")))
+    (let ((run (+test-crs--run dir "/no/such")))
+      (should (+test-crs--said run "  • init\\.el: Doom reads it"))
+      (should-not (string-search "packages.el:" (cdr run))))))
+
 (ert-deftest config-reload-script/a-branch-s-merge ()
   "BRANCH: the merge that brought it in, though another landed since; in
 a long history (looking for it went on after it was found: git log's
