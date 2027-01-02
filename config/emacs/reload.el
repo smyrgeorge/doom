@@ -49,9 +49,9 @@
 ;; their keys found before the files load and after (the keymaps variables
 ;; hold, and those in them): a key bound to one since, still not defined nor
 ;; by a file of this config (its own come as their part loads), made to say
-;; that it needs a restart of Emacs, scripts/restart.sh (running it, once
-;; it's defined); said, under what waits for a restart. A key bound so before
-;; (as Emacs started) left: a restart doesn't change it.
+;; that it needs a restart of Emacs (running it, once it's defined); said,
+;; under what waits for a restart. A key bound so before (as Emacs started)
+;; left: a restart doesn't change it.
 
 (require 'cl-lib)
 (require 'seq)
@@ -577,10 +577,9 @@ command, or a package's): saying so, named by DESCRIPTION (its key's, or
 nil); SYMBOL run once it's a command. An uninterned symbol of SYMBOL's
 name, as which-key and describe-key show it, not offered by M-x."
   (let ((command (make-symbol (symbol-name symbol)))
-        (text (format "%s needs a restart of Emacs%s: run %s"
+        (text (format "%s needs a restart of Emacs%s"
                       (or description symbol)
-                      (if description (format " (%s isn't defined until then)" symbol) ", not defined until then")
-                      (abbreviate-file-name (expand-file-name "scripts/restart.sh" +my/reload--dir)))))
+                      (if description (format " (%s isn't defined until then)" symbol) ", not defined until then"))))
     (fset command
           (lambda ()
             (:documentation

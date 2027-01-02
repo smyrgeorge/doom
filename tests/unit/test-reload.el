@@ -371,7 +371,7 @@ starts), and to its part's.")
 
 (ert-deftest reload/a-key-to-a-command-not-defined-yet ()
   "A key the reload binds to a command not defined until a restart (a
-module's): it says so, naming scripts/restart.sh, not commandp's error;
+module's): it says so, not commandp's error;
 the leader's (its description kept), another map's, an evil state's; said
 under what waits for a restart. Once the command is defined, the key runs
 it, and loading the file again (as a restart does) binds the command
@@ -395,9 +395,9 @@ symbol (follow-link's mouse-face: no command)."
             (should-not (eq command '+test-rl-module-command))
             (should (equal (symbol-name command) "+test-rl-module-command")))
           (should (equal (cdr (assq ?z (lookup-key doom-leader-map "o"))) (cons "Module" leader)))
-          (should (string-match-p "\\`Module needs a restart of Emacs (\\+test-rl-module-command isn't defined until then): run .*/scripts/restart\\.sh\\'"
+          (should (string-match-p "\\`Module needs a restart of Emacs (\\+test-rl-module-command isn't defined until then)\\'"
                                   (+test-rl--pressed leader)))
-          (should (string-match-p "\\`\\+test-rl-module-command needs a restart of Emacs, not defined until then: run .*/scripts/restart\\.sh\\'"
+          (should (string-match-p "\\`\\+test-rl-module-command needs a restart of Emacs, not defined until then\\'"
                                   (+test-rl--pressed key)))
           (should (string-match-p "needs a restart" (documentation key)))
           ;; Left as they are.

@@ -11,7 +11,7 @@
 #                    files that configure a package loaded
 #                    (scripts/config-reload.sh). No Emacs: skipped, said. What
 #                    it found is in the variables below
-#   restart_why      "restart Emacs (scripts/restart.sh): " and each reason
+#   restart_why      "restart Emacs: " and each reason
 #
 # The script sets, for load_changed: tmp, a folder of its own; and, when it
 # pulled some, libs (the agent libraries with new commits, their defaults in
@@ -67,7 +67,7 @@ packages_note() {
 restart_why() {
   local why
   why=$(printf '; %s' "${reasons[@]}")
-  printf 'restart Emacs (scripts/restart.sh): %s' "${why#; }"
+  printf 'restart Emacs: %s' "${why#; }"
 }
 
 # NAME's reload, ended with STATUS.

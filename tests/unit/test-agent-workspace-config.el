@@ -499,7 +499,7 @@ form; a commit in a library, a restart: not allowed by themselves."
                        "git -C ~/dev/agent-ui push" "git -C ~/w/agent-ui push origin main"
                        "git reset --hard main" "git branch -D feat/doom-x-y"))
       (ert-info (command) (should (eq (+test-awcfg--command rules command) 'reject))))
-    (dolist (command '("git -C ~/w/agent-ui commit -m x" "git commit -m x" "/main/scripts/restart.sh"))
+    (dolist (command '("git -C ~/w/agent-ui commit -m x" "git commit -m x" "emacsclient --eval '(restart-emacs)'"))
       (ert-info (command) (should-not (eq (+test-awcfg--command rules command) 'allow))))))
 
 (ert-deftest agent-workspace-config/returns-kept-low ()

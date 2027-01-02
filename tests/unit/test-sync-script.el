@@ -344,7 +344,7 @@ passed to doom sync."
                (run (+test-sync-script--run dir (list home) "-j" "4" "--no-reload")))
     (should (= (car run) 0))
     (should (equal (+test-sync-script--steps dir) '("doom sync -u -j 4")))
-    (should (string-match-p "restart Emacs .*--no-reload" (+test-sync-script--last run)))))
+    (should (string-match-p "restart Emacs: .*--no-reload" (+test-sync-script--last run)))))
 
 (ert-deftest sync-script/doom-sync-failing-loads-nothing ()
   "doom sync failing: nothing loaded, its status."
@@ -372,7 +372,7 @@ packages.el, nor -u."
       (should (= (car run) 0))
       (should (member (concat "config-reload.sh " range) (+test-sync-script--steps dir)))
       (should (string-match-p
-               "restart Emacs .*: init\\.el changed; agent-workspace: a struct's slots changed, not loaded$"
+               "restart Emacs: init\\.el changed; agent-workspace: a struct's slots changed, not loaded$"
                (+test-sync-script--last run)))))
   (let ((dir (+test-sync-script--dir)))
     (pcase-dolist (`(,option . ,why) '(("--rebuild" . "packages built again (--rebuild)")
@@ -439,7 +439,7 @@ config's: the same."
                          (list "doom sync -u" "lib-reload.sh agent-ui --noted (noted)"
                                "lib-reload.sh agent-workflow --noted (noted)" (concat "config-reload.sh " range))))
           (should (string-search (format "✖ %s: its reload failed (exit %d)" name status) (cdr run)))
-          (should (string-match-p (format "restart Emacs .*: %s: its reload failed" name)
+          (should (string-match-p (format "restart Emacs: %s: its reload failed" name)
                                   (+test-sync-script--last run))))))))
 
 ;; ====== THE PACKAGES ======
@@ -506,7 +506,7 @@ pulled or not; 0."
     (let ((run (+test-sync-script--run dir (list home))))
       (should (= (car run) 0))
       (should-not (member "lib-reload.sh agent-ui --noted (noted)" (+test-sync-script--steps dir)))
-      (should (string-suffix-p "restart.sh): acp: slots changed (x: added y); agent-ui: built on acp"
+      (should (string-suffix-p "restart Emacs: acp: slots changed (x: added y); agent-ui: built on acp"
                                (+test-sync-script--last run))))))
 
 (ert-deftest sync-script/a-package-failing ()
@@ -532,7 +532,7 @@ for, not \"synced and loaded\"; its notes kept for the next run."
     (+test-sync-script--status dir "packages" 1)
     (let ((run (+test-sync-script--run dir (list (concat "HOME=" home)))))
       (should (= (car run) 5))
-      (should (string-suffix-p "restart.sh): the packages that changed: not loaded, see above"
+      (should (string-suffix-p "restart Emacs: the packages that changed: not loaded, see above"
                                (+test-sync-script--last run))))
     (should (file-directory-p (expand-file-name ".cache/agent-libraries/packages" home)))))
 
@@ -548,7 +548,7 @@ none changed: no restart."
         (should (equal (+test-sync-script--all-steps dir)
                        '("packages-reload.sh --note" "doom sync -u" "packages-reload.sh --changed")))
         (should (eq (string-empty-p changed)
-                    (not (string-search "restart.sh" (+test-sync-script--last run)))))))))
+                    (not (string-search "restart Emacs: " (+test-sync-script--last run)))))))))
 
 (ert-deftest sync-script/doom-itself-changed ()
   "Doom's HEAD moved since your Emacs started: a restart. Before: none."

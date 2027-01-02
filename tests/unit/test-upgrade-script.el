@@ -394,7 +394,7 @@ loaded, what Emacs doesn't run named, its notes kept for scripts/sync.sh."
     (+test-upgrade-script--packages-say dir '("reasons" . "a: slots changed (x: added y)\nb: built on a\n"))
     (let ((run (+test-upgrade-script--run dir)))
       (should (= (car run) 0))
-      (should (string-suffix-p "restart Emacs (scripts/restart.sh): a: slots changed (x: added y); b: built on a"
+      (should (string-suffix-p "restart Emacs: a: slots changed (x: added y); b: built on a"
                                (+test-upgrade-script--last run))))))
 
 (ert-deftest upgrade-script/a-reload-failing-keeps-the-commit ()
@@ -410,7 +410,7 @@ files': 5, named last, the commit kept."
         (when (equal code "5") (+test-upgrade-script--packages-say dir '("reasons" . "a: its reload failed\n")))
         (let ((run (+test-upgrade-script--run dir)))
           (should (= (car run) 5))
-          (should (string-search (concat "restart Emacs (scripts/restart.sh): " why) (+test-upgrade-script--last run)))
+          (should (string-search (concat "restart Emacs: " why) (+test-upgrade-script--last run)))
           (should (equal (+test-upgrade-script--git dir "log" "-1" "--format=%s") +test-upgrade-script--committed)))))))
 
 (ert-deftest upgrade-script/no-emacs-to-load-into ()

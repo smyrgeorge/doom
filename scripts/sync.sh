@@ -28,8 +28,8 @@
 #    or modules changed, or Doom itself since your Emacs started; a package, a
 #    library or the config held back, or its reload failing; --rebuild;
 #    --no-reload. Nothing changed: restart it if you changed init.el. It never
-#    restarts Emacs itself: a restart ends every agent's session
-#    (scripts/restart.sh, yours to run).
+#    restarts Emacs itself: a restart ends every agent's session, and is
+#    yours to do.
 #
 #   scripts/sync.sh              doom sync -u, what changed loaded
 #   scripts/sync.sh --no-reload  nothing loaded into your Emacs (the next

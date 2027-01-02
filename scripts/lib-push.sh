@@ -382,7 +382,7 @@ case $status in
   0) ;;
   3) ui_error "lib-push.sh: $name $where, not loaded: no Emacs to reach; lib-reload.sh $name once it runs"
      exit 3 ;;
-  4) ui_error "lib-push.sh: $name $where, not loaded: the slots of a struct your Emacs holds changed, above. Nothing to fix: restart Emacs (scripts/restart.sh, the user's to run), which loads it"
+  4) ui_error "lib-push.sh: $name $where, not loaded: the slots of a struct your Emacs holds changed, above. Nothing to fix: restart Emacs (the user's to do), which loads it"
      exit 4 ;;
   12) ui_error "lib-push.sh: $name $where, not loaded: it doesn't compile or load in your Emacs"
      exit 12 ;;

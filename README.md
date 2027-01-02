@@ -374,7 +374,7 @@ git clone --depth 1 --recurse-submodules https://github.com/doomemacs/core ~/.co
 | Doom's packages | `scripts/upgrade.sh`; restart Emacs only if its last line says so ([more](docs/config-reload.md#after-an-upgrade)) |
 | Changing `init.el` or `packages.el` | `scripts/sync.sh` (pulls this config's repository, then the `~/dev` working copies of agent-ui, agent-workflow, agent-workspace, agent-workspace-telegram, agent-workspace-remote and agent-panel, then Doom's `doom sync -u` for this config, which updates the packages too); restart if its last line says so, or if you changed `init.el` (and `tools.sh` for a new module) |
 | Changes on GitHub, from another machine | `scripts/sync.sh` too: after `doom sync -u`, it loads what it pulled and the packages that changed into your running Emacs, and its last line says if a restart is needed, and why ([more](docs/config-reload.md#after-a-pull)) |
-| Changing `config.el` or `config/*.el` | `scripts/config-reload.sh` loads the change into your running Emacs ([more](docs/config-reload.md)); what it can't, it names, for `scripts/restart.sh`, which brings back what was open ([more](docs/restart.md)) |
+| Changing `config.el` or `config/*.el` | `scripts/config-reload.sh` loads the change into your running Emacs ([more](docs/config-reload.md)); what it can't, it names, for a restart ([more](docs/config-reload.md#what-waits-for-a-restart)) |
 | Changing `.local/init.el` or `.local/config.el` | `scripts/config-reload.sh .local/init.el` (or `.local/config.el`) loads it into your running Emacs ([more](docs/local.md)) |
 
 `packages.el` pins every package it adds but the agent libraries, so the tests on GitHub run with the commits you use.
@@ -439,7 +439,6 @@ use, such as mail, Telegram or the calendar, can be turned off there too
 - [Issues](docs/issues.md): the project's Beads issues
 - [AI agents](docs/ai-agents.md): this config's skills for agents (profiling Emacs, brainstorming, databases, email,
   calendar, AppleScript, changing the agent libraries), and skills from other repositories in `.agent-skills/`
-- [Restarting Emacs](docs/restart.md): `scripts/restart.sh`, what was open brought back
 - [Reloading the config](docs/config-reload.md): `scripts/config-reload.sh`, a change (a merge) loaded without a restart
 - [Terminal](docs/terminal.md): what differs in `emacs -nw`
 - [Neomacs](docs/neomacs.md): what differs in it, settings for it only

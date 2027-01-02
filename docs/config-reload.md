@@ -26,11 +26,11 @@ It says each file it loaded, and what waits for a restart.
 
 ## What waits for a restart
 
-The script names these, then the commands for you to run. It never restarts Emacs or runs `doom sync` itself: a restart
-ends every agent's session.
+The script names these, and asks for a restart. It never restarts Emacs or runs `doom sync` itself: a restart ends every
+agent's session.
 
 - `packages.el`: `scripts/sync.sh`, which loads what changed ([After a pull](#after-a-pull)).
-- `init.el`: `scripts/sync.sh`, then `scripts/restart.sh`.
+- `init.el`: `scripts/sync.sh`, then a restart.
 - A file deleted: what it defined stays until a restart.
 - A feature you turned off in `.local/init.el` ([more](local.md#turning-a-feature-off)): it stays loaded until a
   restart.
@@ -38,11 +38,21 @@ ends every agent's session.
 - A struct (`cl-defstruct`) or a class (`defclass`) whose slots changed while your Emacs holds records of it: the new code would read them in
   the wrong places. The script names the struct and its slots, and loads nothing.
 - A key the change binds to a command Emacs doesn't have until a restart, such as one of a module just turned on in
-  `init.el` (Doom loads modules as Emacs starts). Until then, the key says that it needs a restart of Emacs and names
-  `scripts/restart.sh`, instead of failing with `commandp`. If the command comes before that, the key runs it.
+  `init.el` (Doom loads modules as Emacs starts). Until then, the key says that it needs a restart of Emacs,
+  instead of failing with `commandp`. If the command comes before that, the key runs it.
 
 A function or a key binding a file no longer has stays until a restart too, and so does code a file runs once a package
 loads, changed before that package loaded.
+
+### Restarting Emacs
+
+| Key | Command | What |
+|---|---|---|
+| `SPC q r` | `doom/restart` | Restart Emacs |
+| `SPC q l` | `doom/quickload-session` | Once it's back: the workspaces saved as Emacs quit, with their files and panes, in place of those open |
+
+Crews, agents' sessions and terminals end with Emacs, and don't come back with the workspaces. Open a crew's app again to
+start it.
 
 | Setting | Default | What |
 |---|---|---|

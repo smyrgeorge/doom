@@ -59,7 +59,7 @@ status=0
 "$ROOT/scripts/config-reload.sh" "$merge" </dev/null || status=$?
 case $status in
   0|1|3) exit "$status" ;;
-  4) ui_error "flow-load.sh: $BRANCH not loaded: nothing to fix, restart Emacs (scripts/restart.sh), then run this step again"
+  4) ui_error "flow-load.sh: $BRANCH not loaded: nothing to fix, restart Emacs (the user's to do), then run this step again"
      exit 4 ;;
   *) exit 2 ;;
 esac

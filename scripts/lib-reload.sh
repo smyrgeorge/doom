@@ -20,8 +20,8 @@
 #    config/emacs/structs.el. One whose slots changed while your Emacs holds
 #    records of it (agent-workspace's agents, a crew running): its new code
 #    would read them in the wrong places, so nothing is loaded. It names the
-#    struct and its slots, and ends with 4: restart Emacs (scripts/restart.sh,
-#    yours to run: it ends every agent's session). The libraries built on it,
+#    struct and its slots, and ends with 4: restart Emacs (yours to do:
+#    it ends every agent's session). The libraries built on it,
 #    which have its slots' places compiled in, are compiled too, so that the
 #    restart runs them all anew.
 # 4. Loaded into your Emacs: the package's files it has loaded, in the order
@@ -261,8 +261,7 @@ if [ -n "$structs" ]; then
     fi
   done
   [ "$sync" = 0 ] || ui_cmd "scripts/sync.sh"
-  ui_cmd "scripts/restart.sh"
-  ui_error "lib-reload.sh: $name not loaded: the slots above changed, and your Emacs holds records made before. Restart Emacs, which then runs its new code (it ends every agent's session: the user's to run)"
+  ui_error "lib-reload.sh: $name not loaded: the slots above changed, and your Emacs holds records made before. Restart Emacs, which then runs its new code (it ends every agent's session: the user's to do)"
   exit 4
 fi
 ui_ok "none changed that it holds"

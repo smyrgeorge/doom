@@ -224,12 +224,6 @@ it is.")
   "Linux: the Secret Service collection secrets go in, by its alias: the
 default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 
-;; RESTARTED, WHAT WAS OPEN BROUGHT BACK (config/emacs/restart.el)
-;; scripts/restart.sh restarts Emacs, its frames, workspaces, windows, tabs,
-;; files and crews back after (docs/restart.md). Never while a buffer would be
-;; lost (a file not saved): it says which. Its part stands alone: the script
-;; loads it into an Emacs started before it came.
-
 ;; RELOADED, A CHANGE LOADED WITHOUT A RESTART (config/emacs/reload.el)
 ;; scripts/config-reload.sh loads what a change (a merge) did to config.el
 ;; and config/ into your running Emacs, in the order Doom loads them, each
@@ -297,7 +291,6 @@ default one (GNOME Keyring's login keyring, KWallet's default wallet).")
 (load! "emacs/load-list")
 (load! "emacs/gc")
 (load! "emacs/deleted")
-(load! "emacs/restart")
 (load! "emacs/reload")
 (load! "emacs/structs")
 (load! "emacs/package-reload")

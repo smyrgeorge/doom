@@ -25,7 +25,7 @@
 #    one whose slots changed while your Emacs holds records of it, and nothing
 #    is loaded: it names the struct and its slots, and ends with 4.
 # 2. What only a restart brings, said, not loaded: packages.el, init.el
-#    (scripts/sync.sh, then scripts/restart.sh), a file gone (what it defined
+#    (scripts/sync.sh, then a restart), a file gone (what it defined
 #    stays), a default kept, a key bound to a command not defined until a
 #    restart (a module init.el just turned on: the key says so, not
 #    commandp's error). It never restarts Emacs nor runs doom sync: a
@@ -205,8 +205,7 @@ if [ ${#load[@]} -gt 0 ]; then
       ui_fail "$line"
     done < <(printf '%s\n' "$structs" | tr '|' '\n')
     [ ${#sync[@]} -eq 0 ] || ui_cmd "scripts/sync.sh"
-    ui_cmd "scripts/restart.sh"
-    ui_error "config-reload.sh: nothing loaded: the slots above changed, and your Emacs holds records made before. Restart Emacs (it ends every agent's session: the user's to run)"
+    ui_error "config-reload.sh: nothing loaded: the slots above changed, and your Emacs holds records made before. Restart Emacs (it ends every agent's session: the user's to do)"
     exit 4
   fi
   # Each file as it was, for what a second load doesn't redo (a default
@@ -257,7 +256,7 @@ if [ ${#restart[@]} -gt 0 ]; then
     ui_info "$text"
   done
   [ ${#sync[@]} -eq 0 ] || ui_cmd "scripts/sync.sh"
-  ui_cmd "scripts/restart.sh"
+  ui_warn "restart Emacs for these: the user's to do"
 fi
 
 if [ "$failed" != 0 ]; then

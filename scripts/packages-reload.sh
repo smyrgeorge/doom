@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The packages a `doom sync' updated loaded into your running Emacs, without a
-# restart (docs/config-reload.md): what scripts/sync.sh runs around it, and
-# what any other script that updates them can.
+# restart (docs/config-reload.md): what scripts/sync.sh and scripts/upgrade.sh
+# run around it (scripts/load-changed.sh), and any other script that updates
+# them can.
 #
 #   scripts/packages-reload.sh --note DIR      before doom sync: what each
 #                                              package is at, noted in DIR
@@ -35,8 +36,8 @@
 # The agent libraries built from ~/dev (scripts/lib-reload.sh's to load) and
 # the config's files that advise or configure what was loaded
 # (scripts/config-reload.sh's) aren't loaded here: named, as the commands to
-# run, or with --out OUT written there, for sync.sh to run them. In OUT, a
-# line each: libraries, config (files), reasons (why Emacs is to restart),
+# run, or with --out OUT written there, for load-changed.sh to run them. In
+# OUT, a line each: libraries, config (files), reasons (why Emacs is to restart),
 # held (a library held back, TAB, why). --pulled "NAME...": the agent
 # libraries that changed too.
 #
@@ -328,6 +329,6 @@ rm -f "$out/reasons.emacs"
 if [ "${alone:-0}" = 1 ]; then
   while IFS= read -r library; do ui_cmd "scripts/lib-reload.sh $library"; done <"$out/libraries"
   if [ -s "$out/config" ]; then ui_cmd "scripts/config-reload.sh $(tr '\n' ' ' <"$out/config")"; fi
-  while IFS= read -r reason; do ui_warn "restart Emacs (scripts/restart.sh): $reason"; done <"$out/reasons"
+  while IFS= read -r reason; do ui_warn "restart Emacs: $reason"; done <"$out/reasons"
 fi
 exit "$failed"

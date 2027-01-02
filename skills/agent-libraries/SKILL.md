@@ -368,8 +368,8 @@ and so do the running sessions' handlers the new ones. `lib-reload.sh` checks th
   change.
 - **Where it looks for records:** the variables of the agent packages and of this config, and what buffers, timers and
   processes have. After 3 seconds (`+my/structs-seconds`), it takes the record as held.
-- **What to do:** nothing in the code. Tell the user to restart Emacs (`scripts/restart.sh`). Never run it yourself: it
-  ends every agent's session.
+- **What to do:** nothing in the code. Tell the user to restart Emacs. Never restart it yourself: it ends every agent's
+  session.
 - **Already compiled for that restart:** the library, and the libraries built on it, which have its slots' places
   compiled in. Until then, a file of theirs that Emacs loads for the first time comes new: restart soon.
 - **The other scripts:** `lib-push.sh` exits with 4 (pushed or landed), and so does `flow-publish.sh`. `config-reload.sh`
