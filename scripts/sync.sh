@@ -14,7 +14,8 @@
 # 2. doom sync -u, each package's commit noted first. No network: doom sync
 #    without it, the packages not updated, said. Failing otherwise, nothing is
 #    loaded.
-# 3. What changed is loaded into your Emacs, nothing else: each package it has
+# 3. What changed is loaded into your Emacs, nothing else
+#    (scripts/load-changed.sh, scripts/upgrade.sh's too): each package it has
 #    loaded whose commit changed (a pin moved, an update) and the loaded ones
 #    built on it (scripts/packages-reload.sh), the libraries with new commits
 #    or built on one of those (scripts/lib-reload.sh), then the config: all the
@@ -47,8 +48,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 # shellcheck source=scripts/ui.sh
 . "$ROOT/scripts/ui.sh"
-DOOM_BIN=${DOOM_BIN:-$HOME/.config/emacs/bin/doom}
-export EMACSCLIENT=${EMACSCLIENT:-emacsclient}
+# shellcheck source=scripts/load-changed.sh
+. "$ROOT/scripts/load-changed.sh"
 
 case "${1:-}" in
   -h|--help) sed -n '2,/^$/{s/^# \{0,1\}//;p;}' "$0"; exit 0 ;;
@@ -58,9 +59,9 @@ if [ ! -x "$DOOM_BIN" ]; then
   exit 1
 fi
 
-# doom sync's arguments, and why Emacs is to restart, a reason each. -u is
+# doom sync's arguments, and why Emacs is to restart (reasons). -u is
 # added below, unless given with others (-bu), or -U asks for none.
-reload=1 args=() reasons=() update=1
+reload=1 args=() update=1
 for arg in "$@"; do
   case $arg in
     --no-reload) reload=0; continue ;;
@@ -111,7 +112,6 @@ export DOOMDIR=${DOOMDIR:-$ROOT}
 # from them (its latest). SYNC_SH_PULLED, "PID OLD", says not to pull it again:
 # its process's id, kept by exec (another's, as an Emacs started after doom
 # sync had it, pulls all the same), and the commit it was at.
-config=0 config_old=''
 case "${SYNC_SH_PULLED:-}" in
   "$$"|"$$ "*)
     config=1
@@ -132,23 +132,12 @@ unset SYNC_SH_PULLED
 
 # The working copies packages.el builds these packages from, pulled then
 # (only fast-forwards), so doom sync builds their latest.
-DEV_DIR=$HOME/dev
-DEV_REPOS="agent-ui agent-workflow agent-workspace agent-workspace-telegram agent-workspace-remote agent-panel"
-present="" libs=()
-for name in $DEV_REPOS; do
-  [ -d "$DEV_DIR/$name" ] && present="$present $name"
-done
 if [ -n "$present" ]; then
   ui_step "Working copies pulled in $(ui_dim "$DEV_DIR")"
   for name in $present; do
     if pull "$name" "$DEV_DIR/$name"; then libs+=("$name"); fi
   done
 fi
-
-# Your Emacs answers. Not another editor started in its place.
-emacs_there() { ALTERNATE_EDITOR=false "$EMACSCLIENT" --eval t >/dev/null 2>&1; }
-
-lib_reload() { AGENT_LIBS=$DEV_DIR bash "$ROOT/scripts/lib-reload.sh" "$@"; }
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/sync.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
@@ -163,20 +152,7 @@ if [ "$reload" = 1 ] && [ ${#libs[@]} -gt 0 ] && emacs_there; then
   done
 fi
 
-# What each package is at, and how it was compiled: kept until it's loaded,
-# past a sync that fails. Not exported: doom sync would write it down.
-NOTES=${PACKAGES_NOTES:-$HOME/.cache/agent-libraries/packages}
-STRAIGHT_DIR=${STRAIGHT_DIR:-${DOOM_BIN%/bin/*}/.local/straight}
-packages() { STRAIGHT_DIR=$STRAIGHT_DIR bash "$ROOT/scripts/packages-reload.sh" "$@"; }
-noted=0
-if emacs_there; then
-  ui_step "The packages' commits noted"
-  if packages --note "$NOTES"; then
-    noted=1
-  else
-    ui_warn "the packages not noted: those that change aren't loaded"
-  fi
-fi
+packages_note
 
 # A host the packages come from that can't be reached: its name. One
 # repository asked for each host, 20 s at most.
@@ -227,36 +203,6 @@ fi
 
 # ====== LOADED ======
 
-failed=0
-# NAME's reload, ended with STATUS.
-reloaded() {
-  case $2 in
-    0) ;;
-    4) reasons+=("$1: a struct's slots changed, not loaded") ;;
-    *) failed=1
-       ui_fail "$1: its reload failed (exit $2)"
-       reasons+=("$1: its reload failed, see above") ;;
-  esac
-}
-
-# The libraries not to load on: each refused (4), and each built on one,
-# HELD_BY the refused one it comes from.
-held=() held_by=()
-# NAME, built on one of them (it requires it, or a part of it): held too, by
-# HOLDER. doom sync compiled it with the new slots' places, and your Emacs
-# holds records made before.
-holds() {
-  local i
-  for ((i = 0; i < ${#held[@]}; i++)); do
-    if grep -qsF "(require '${held[i]}" "$DEV_DIR/$1"/*.el; then
-      HOLDER=${held_by[i]}
-      held+=("$1") held_by+=("$HOLDER")
-      return 0
-    fi
-  done
-  return 1
-}
-
 if [ "$config" = 1 ] && [ -n "$config_old" ]; then
   # config-reload.sh says these wait for a restart, and ends with 0. packages.el
   # doesn't: what it changed is loaded.
@@ -278,15 +224,7 @@ if [ "$noted" = 1 ]; then
   esac
 fi
 
-# NAME among those after it.
-among() {
-  local name=$1 each
-  shift
-  for each in "$@"; do [ "$each" != "$name" ] || return 0; done
-  return 1
-}
-
-skipped=0 changed=''
+changed=''
 if [ "$noted" = 1 ] && [ "$reload" = 0 ]; then
   changed=$(packages --changed "$NOTES") || changed='?'
 fi
@@ -295,89 +233,15 @@ if [ "$reload" = 0 ]; then
     reasons+=("what changed isn't loaded (--no-reload)")
   fi
   ui_info "nothing loaded into your Emacs (--no-reload)"
-elif ! emacs_there; then
-  skipped=1
-  # The next Emacs has it all.
-  rm -rf "$NOTES"
-  ui_warn "no Emacs to reach ($EMACSCLIENT): the reload skipped"
 else
-  # The packages first: the libraries and the config are built on them.
-  built=() configures=()
-  if [ "$noted" = 1 ]; then
-    code=0
-    packages --noted "$NOTES" --out "$tmp/packages" --pulled "${libs[*]-}" || code=$?
-    while IFS= read -r line; do reasons+=("$line"); done < <(cat "$tmp/packages/reasons" 2>/dev/null)
-    while IFS= read -r line; do built+=("$line"); done < <(cat "$tmp/packages/libraries" 2>/dev/null)
-    while IFS= read -r line; do configures+=("$line"); done < <(cat "$tmp/packages/config" 2>/dev/null)
-    while IFS=$'\t' read -r name _; do
-      held+=("$name") held_by+=("$name")
-    done < <(cat "$tmp/packages/held" 2>/dev/null)
-    case $code in
-      0|5)
-        # Loaded, or your Emacs knows what it waits for.
-        rm -rf "$NOTES"
-        [ "$code" = 0 ] || failed=1 ;;
-      *)
-        # Its notes kept: the next run loads them.
-        failed=1
-        ui_fail "the packages: their reload failed (exit $code): scripts/sync.sh again tries it again"
-        reasons+=("the packages that changed: not loaded, see above") ;;
-    esac
-  else
-    reasons+=("the packages not noted, those that changed not loaded")
-  fi
-  # Each after those it's built on (DEV_REPOS's order); one not pulled too, as
-  # another can be built on it.
-  for name in $present; do
-    load=0
-    ! among "$name" ${libs[@]+"${libs[@]}"} ${built[@]+"${built[@]}"} || load=1
-    # Held back with a package it's built on: among the reasons already.
-    ! among "$name" ${held[@]+"${held[@]}"} || continue
-    if holds "$name"; then
-      [ "$load" = 1 ] || continue
-      ui_warn "$name: not loaded: it's built on $HOLDER, held back"
-      reasons+=("$name: built on $HOLDER, not loaded")
-    elif [ "$load" = 1 ]; then
-      code=0
-      if among "$name" ${libs[@]+"${libs[@]}"}; then
-        lib_reload "$name" --noted "$tmp/$name" || code=$?
-      else
-        lib_reload "$name" || code=$?
-      fi
-      reloaded "$name" "$code"
-      [ "$code" != 4 ] || { held+=("$name"); held_by+=("$name"); }
-    fi
-  done
-  code=0
-  if [ "$config" = 1 ] && [ -z "$config_old" ]; then
-    # Pulled by a sync.sh from before it told.
-    reasons+=("the config isn't loaded, the commit it was at not known")
-  elif [ "$config" = 1 ]; then
-    CONFIG_RELOAD_SYNCED=1 CONFIG_RELOAD_WAITS=$tmp/waits \
-      bash "$DOOMDIR/scripts/config-reload.sh" "$config_old..$config_new" || code=$?
-    reloaded config "$code"
-  fi
-  # Its files that configure a package loaded again, but those just loaded. Not
-  # once it's held back: they'd run with files it lacks.
-  files=()
-  for file in ${configures[@]+"${configures[@]}"}; do
-    [ "$config" = 0 ] || [ -z "$config_old" ] ||
-      git -C "$DOOMDIR" diff --quiet --no-renames "$config_old" "$config_new" -- "$file" || continue
-    files+=("$file")
-  done
-  if [ ${#files[@]} -gt 0 ] && [ "$code" != 4 ]; then
-    code=0
-    bash "$DOOMDIR/scripts/config-reload.sh" "${files[@]}" || code=$?
-    reloaded "the config's files for these packages" "$code"
-  fi
+  load_changed
 fi
 
 # ====== A RESTART, OR NOT ======
 
 note=${offline:+ ($offline)}
 if [ ${#reasons[@]} -gt 0 ]; then
-  why=$(printf '; %s' "${reasons[@]}")
-  ui_warn "synced$note: restart Emacs (scripts/restart.sh): ${why#; }"
+  ui_warn "synced$note: $(restart_why)"
 elif [ "$skipped" = 1 ]; then
   ui_ok "synced$note: no restart needed, the next Emacs started has it all"
 elif [ "$reload" = 0 ]; then

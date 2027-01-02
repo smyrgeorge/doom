@@ -31,7 +31,7 @@ its path."
          (log (expand-file-name "calls.log" dir))
          (doom (expand-file-name "doom/bin/doom" dir)))
     (make-directory (expand-file-name "scripts" dir) t)
-    (dolist (script '("sync.sh" "ui.sh"))
+    (dolist (script '("sync.sh" "load-changed.sh" "ui.sh"))
       (copy-file (expand-file-name (concat "scripts/" script) +test-root)
                  (expand-file-name (concat "scripts/" script) dir) t))
     (make-directory (file-name-directory doom) t)
