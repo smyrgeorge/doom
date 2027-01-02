@@ -4,6 +4,7 @@
 # tests/run.sh, tests/linux/run.sh and the agent libraries' checks.
 #
 #   image=$(tests/linux/image.sh)
+#   tests/linux/image.sh --docker    only whether Docker is there: no image
 #
 # Its tag is a hash of what the Dockerfile copies (Dockerfile.dockerignore's
 # list) and of the Dockerfile: the image is built when they change, in no run
@@ -40,6 +41,7 @@ if ! wait "$pid" 2>/dev/null; then
   echo "Docker isn't running"
   exit 3
 fi
+[ "${1:-}" != --docker ] || exit 0
 
 sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
 hash=$(

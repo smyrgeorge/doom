@@ -6,6 +6,7 @@
 #   tests/run.sh               unit tests (emacs --batch)
 #   tests/run.sh all           the same, and the end-to-end tests once enabled
 #   tests/run.sh unit tiling   only tests/unit/test-tiling.el (names, any kind)
+#   tests/run.sh --docker ...  the unit tests in Docker, or none (below)
 #
 # The end-to-end tests (tests/e2e: a GUI Emacs: WebKit, frames) are disabled:
 # `all', or a name alone, runs the unit tests and says so; `e2e' runs nothing,
@@ -21,6 +22,12 @@
 # with an EMACS of its own. A test failing in Docker is a failure, not run
 # again on the Mac. On Linux: here, no container. The end-to-end tests
 # always run here.
+#
+# --docker, or TESTS_ON=docker: the unit tests in Docker, on Linux too (those
+# tagged `mac' then run there with the others, and skip what only a Mac has).
+# Docker not installed, or not running: said, no test run, and it exits 1. With
+# an EMACS of your own (the container has its own), or --docker with
+# TESTS_ON=local: refused (2).
 #
 # EMACS (default: emacs) runs the unit tests, EMACS_GUI (default: macOS's
 # Emacs.app if there's one, else emacs) the end-to-end ones; E2E_TIMEOUT (default 180) seconds per
@@ -66,6 +73,30 @@ TESTS=$(cd "$(dirname "$0")" && pwd)
 . "$TESTS/../scripts/ui.sh"
 # shellcheck source=scripts/suite-place.sh
 . "$TESTS/../scripts/suite-place.sh"
+# --docker, anywhere among the arguments: TESTS_ON=docker.
+args=()
+for arg in "$@"; do
+  if [ "$arg" != --docker ]; then
+    args+=("$arg")
+  elif [ "${TESTS_ON:-docker}" = docker ]; then
+    TESTS_ON=docker
+  else
+    ui_error "run.sh: --docker with TESTS_ON=$TESTS_ON: one or the other"
+    exit 2
+  fi
+done
+set -- ${args[@]+"${args[@]}"}
+case "${TESTS_ON:-}" in
+  ''|local) ;;
+  docker)
+    if [ "${EMACS:-emacs}" != emacs ]; then
+      ui_error "run.sh: the unit tests in Docker (--docker, TESTS_ON=docker) with EMACS=$EMACS: one or the other, the container has its own Emacs"
+      exit 2
+    fi ;;
+  *) ui_error "run.sh: TESTS_ON=$TESTS_ON: local, docker, or not set"; exit 2 ;;
+esac
+# Not the tests', which run a run.sh of their own.
+export -n TESTS_ON
 KIND=${1:-unit}
 [ $# -gt 0 ] && shift
 case "$KIND" in
@@ -81,15 +112,13 @@ fi
 if [ "$KIND" = all ] && [ $# -eq 0 ]; then
   suite_place "$(cd "$TESTS/.." && pwd)" "tests/run.sh all"
 fi
-case "${TESTS_ON:-}" in
-  ''|local) ;;
-  *) ui_error "run.sh: TESTS_ON=$TESTS_ON: local, or not set"; exit 2 ;;
-esac
-# In the container a Mac's run.sh started: its folder for the run (mounted
+# In the container another run.sh started: its folder for the run (mounted
 # here at the same path), where the logs, the times and the result go. Not
-# seen by the tests, which run a run.sh of their own.
+# seen by the tests, which run a run.sh of their own. TESTS_HOST: the system
+# that one is on.
 IN_DOCKER=${TESTS_RUN:-}
-unset TESTS_RUN
+DOCKER_HOST_IS=${TESTS_HOST:-}
+unset TESTS_RUN TESTS_HOST
 OWN_EMACS=${EMACS:-}
 EMACS=${EMACS:-emacs}
 if [ -z "${EMACS_GUI:-}" ]; then
@@ -248,7 +277,7 @@ run_file() {  # run_file KIND FILE PART PARTS [SLOT SLOTS]: an end-to-end one's 
     [ "$parts" -gt 1 ] && chosen="(+test-part-selector $part $parts)"
     # The tests only a Mac can run: on it alone, the others in Docker.
     [ "$kind" = mac ] && chosen="(list 'and '(tag mac) $chosen)"
-    [ -n "$IN_DOCKER" ] && chosen="(list 'and '(not (tag mac)) $chosen)"
+    [ -n "$IN_DOCKER" ] && [ "$DOCKER_HOST_IS" = Darwin ] && chosen="(list 'and '(not (tag mac)) $chosen)"
     select=(--eval "(ert-run-tests-batch-and-exit $chosen)")
     TEST_TMP="$work" XDG_RUNTIME_DIR="$sock" TEST_USER_SOCKET_DIRS="$USER_SOCKETS" \
       env -u EMACS_SOCKET_NAME nice -n "$NICE" "$EMACS" --batch -Q --init-directory="$work/home" \
@@ -591,13 +620,18 @@ save_times() {  # save_times KIND FILE...: how long each file (each part) took, 
 }
 
 # The unit tests' image, in IMAGE, if they're to run in Docker: on a Mac, with
-# Docker running. 1 if they run here, said why unless it's what was asked.
-# The run ends if the image doesn't build: that's to fix.
+# Docker running, or asked to (TESTS_ON=docker). 1 if they run here, said why
+# unless it's what was asked. The run ends if the image doesn't build (that's
+# to fix), or if there's no Docker and it was asked for.
 docker_image() {
   local status
   IMAGE=''
-  [ -z "$IN_DOCKER" ] && [ "$(uname -s)" = Darwin ] && [ "${TESTS_ON:-}" != local ] || return 1
-  if [ -n "$OWN_EMACS" ]; then
+  [ -z "$IN_DOCKER" ] && [ "${TESTS_ON:-}" != local ] || return 1
+  if [ "${TESTS_ON:-}" = docker ]; then
+    :
+  elif [ "$(uname -s)" != Darwin ]; then
+    return 1
+  elif [ -n "$OWN_EMACS" ]; then
     ui_info "The unit tests run on the Mac, with EMACS=$OWN_EMACS"
     return 1
   fi
@@ -609,10 +643,14 @@ docker_image() {
   case "$status" in
     0) ;;
     3)
+      if [ "${TESTS_ON:-}" = docker ]; then
+        ui_error "run.sh: $IMAGE, and the unit tests were asked for in Docker (--docker, TESTS_ON=docker): none run"
+        exit 1
+      fi
       ui_warn "$IMAGE: the unit tests run on the Mac"
       return 1 ;;
     *)
-      ui_error "run.sh: no image to run the unit tests in (TESTS_ON=local runs them on the Mac)"
+      ui_error "run.sh: no image to run the unit tests in$([ "${TESTS_ON:-}" = docker ] || echo ' (TESTS_ON=local runs them on the Mac)')"
       exit 1 ;;
   esac
 }
@@ -847,12 +885,16 @@ sockets_left
 ram_disks_left
 if [ ${#UNIT[@]} -gt 0 ]; then
   if docker_image; then
-    ui_step "The unit tests, in Docker $(ui_dim "($IMAGE; TESTS_ON=local: on the Mac)")"
+    note="; TESTS_ON=local: on the Mac"
+    [ "${TESTS_ON:-}" != docker ] || note=''
+    ui_step "The unit tests, in Docker $(ui_dim "($IMAGE$note)")"
     run_docker "${UNIT[@]}"
     MAC=()
-    while IFS= read -r file; do
-      MAC+=("$file")
-    done < <(grep -l '^;; run\.sh: mac' "${UNIT[@]}")
+    if [ "$(uname -s)" = Darwin ]; then
+      while IFS= read -r file; do
+        MAC+=("$file")
+      done < <(grep -l '^;; run\.sh: mac' "${UNIT[@]}")
+    fi
     if [ ${#MAC[@]} -gt 0 ]; then
       ui_step "Those only the Mac can run"
       run_files mac "$JOBS" "${MAC[@]}"
