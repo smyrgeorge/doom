@@ -14,8 +14,8 @@
 #
 # Only from a crew agent's session (its AGENT_UI_SESSION), its crew linked to
 # a Telegram group: in its topic there when it has one, else in General, the
-# user's reply to it its next prompt. From anything else (another session, a script), send and ask are
-# refused; presence answers anyone.
+# user's reply to it its next prompt. From anything else (another session, a
+# script), send and ask are refused; presence answers anyone.
 #
 # While the user is at Emacs (here), ask is refused: ask them the usual way
 # (AskUserQuestion, a question on your canvas). While quiet, nothing is sent.
