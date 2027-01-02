@@ -2,7 +2,7 @@
 
 Telegram in Emacs, through [telega.el](https://github.com/zevlg/telega.el): your chats, groups and channels, as in
 Telegram's own apps. And a bot of yours, through which your [crews](agent-workspace.md)' agents reach you on your
-phone, each in a topic of its crew's group, and you talk to them.
+phone, each crew in a group of its own, and you talk to them.
 
 ![The chat list and, beside it, a crew's group: what you wrote ada, its answer, then its raised hand, with Allow and Reject](../examples/telegram.png)
 
@@ -116,13 +116,15 @@ oldest first. They go to the project's session, else the one you used last.
 
 ## A crew in a group
 
-Your [crews](agent-workspace.md)' agents reach you on Telegram through a bot of yours, each crew in a group of its own,
-an agent in a topic of its own: what you write there goes to the agent, and its answers and raised hands come back,
-with their buttons. It's [Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram), an agent
-library of its own, loaded from its working copy in `~/dev/agent-workspace-telegram`
-([agent libraries](ai-agents.md#agent-libraries)). Its docs say all it does: [the bot](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/the-bot.md) (its commands,
+Your [crews](agent-workspace.md)' agents reach you on Telegram through a bot of yours, each crew in a group of its own.
+A lead has its own topic there. Any other agent gets one when you open it: **💬 Chat** on its message in the Agents
+topic, or `/chat NAME`. What you write in an agent's topic goes to it, and its answers and raised hands come back there,
+with their buttons. Until you open one, its answers go on its message in Agents, and its raised hands to Requests.
+
+It's [Agent workspace Telegram](https://github.com/smyrgeorge/agent-workspace-telegram), an agent library of its own,
+loaded from its working copy in `~/dev/agent-workspace-telegram` ([agent libraries](ai-agents.md#agent-libraries)). Its docs say all it does: [the bot](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/the-bot.md) (its commands,
 how an agent's Markdown shows), [a crew in a group](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/groups.md) (talking to an agent, its raised hands, the crew's
-board, an agent's card and live message, threads on demand) and [the crew's topics](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/topics.md) (Agents, Monitors,
+board, an agent's card and live message, its thread) and [the crew's topics](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/topics.md) (Agents, Monitors,
 Activity, Requests, Issues, Pulse).
 
 Set it up once, then once per crew:
@@ -147,6 +149,6 @@ runs](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/the-
 | Its files | Doom's data folder: `telegram-bot.eld` (who the bot talks to), `telegram-bot.lock` (the Emacs that runs it) and `telegram-groups.eld` (the crews' groups) |
 
 Its other options keep its defaults: set them in `config.el` ([its options](https://github.com/smyrgeorge/agent-workspace-telegram/blob/main/docs/customization.md)), as
-`(setq agent-workspace-telegram-crew-threads 'on-demand)`.
+`(setq agent-workspace-telegram-crew-forward-brief nil)`.
 
 Sessions outside a crew, and workflows' runs, don't reach Telegram: answer them in Emacs.

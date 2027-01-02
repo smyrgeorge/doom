@@ -205,7 +205,10 @@ no layout's selected or open."
                          '(("ada" "lead" nil))))
           (should (equal (plist-get (plist-get data :settings) :scaling)
                          '(:enabled t :add_after_minutes 5
-                           :roles (:builder (:max 3 :add_after_minutes 2))))))
+                           :roles (:builder (:max 3 :add_after_minutes 2)))))
+          ;; Telegram's threads mode is gone (doom-7jps): an Emacs that
+          ;; read the file before can write it back.
+          (should-not (plist-member (plist-get data :settings) :telegram)))
       (remhash +test-root agent-workspace--roles-cache))
     (should-not (seq-difference (cl-loop for key in data by #'cddr collect key)
                                 '(:version :agents :favourites :layout :settings)))

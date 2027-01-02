@@ -42,9 +42,6 @@
         ]
       }
     },
-    "telegram": {
-      "threads": "on-demand"
-    },
     "scaling": {
       "enabled": true,
       "add_after_minutes": 5,
